@@ -702,6 +702,11 @@ erDiagram
     integer preco_saida
     integer preco_cache
   }
+  modelos_pagos_do_whatsapp {
+    uuid empresa_id PK
+    date mes PK
+    integer quantidade
+  }
   papeis_plataforma {
     uuid pessoa_id PK
     text papel
@@ -1237,6 +1242,7 @@ erDiagram
   empresas ||--o{ mensagens_com_contatos : "empresa_id"
   empresas ||--o{ mensagens_de_conversa : "empresa_id"
   empresas ||--o{ modelos_de_conta_de_ia : "empresa_id"
+  empresas ||--o{ modelos_pagos_do_whatsapp : "empresa_id"
   pessoas ||--o{ papeis_plataforma : "pessoa_id"
   empresas ||--o{ paradas_de_agentes : "empresa_id"
   empresas ||--o{ participantes_de_evento : "empresa_id"
@@ -2364,6 +2370,18 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | preco_entrada | integer | não |  | empresa | Centavos por milhão de tokens de entrada (do administrador). |
 | preco_saida | integer | não |  | empresa | Centavos por milhão de tokens de saída (do administrador). |
 | preco_cache | integer | não |  | empresa | Centavos por milhão de tokens de cache (do administrador). |
+
+### modelos_pagos_do_whatsapp
+
+Mensagens por modelo do WhatsApp da plataforma (M8-12), pagas pela Nolask: quantas por empresa e por mês (24 meses).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | A empresa da pessoa que recebeu o aviso. Chave primária. |
+| mes | date | sim |  | sistema | O mês (o dia 1, em UTC). Chave primária. |
+| quantidade | integer | sim | `0` | sistema | Quantos modelos a Meta aceitou no mês. |
 
 ### papeis_plataforma
 

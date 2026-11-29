@@ -161,6 +161,36 @@ describe.skipIf(!bancoDisponivel)("convite para criar empresa", () => {
     ).toBe(400);
   });
 
+  it("o Dono vê as mensagens pagas do WhatsApp de cada empresa, no mês atual e no anterior (M8-12)", async () => {
+    const e = await dono.query<{ id: string }>(
+      "insert into empresas (nome) values ('Paga WhatsApp') returning id",
+    );
+    const empresaId = e.rows[0]?.id as string;
+    await dono.query(
+      `insert into modelos_pagos_do_whatsapp (empresa_id, mes, quantidade) values
+         ($1, date_trunc('month', now() at time zone 'UTC')::date, 7),
+         ($1, (date_trunc('month', now() at time zone 'UTC') - interval '1 month')::date, 3),
+         ($1, (date_trunc('month', now() at time zone 'UTC') - interval '5 months')::date, 99)`,
+      [empresaId],
+    );
+    const lista = (await pedir("GET", "/plataforma/empresas", sandro)).json() as {
+      empresas: { id: string; whatsappPago: { mesAtual: number; mesAnterior: number } }[];
+    };
+    expect(lista.empresas.find((x) => x.id === empresaId)?.whatsappPago).toEqual({
+      mesAtual: 7,
+      mesAnterior: 3,
+    });
+    // Quem não é Dono não chega na função, nem direto pelo banco.
+    const fabio = await dono.query<{ id: string }>(
+      "select id from pessoas where email = 'fabio@teste.invalid'",
+    );
+    await expect(
+      poolAcesso.query("select * from acesso.whatsapp_pago_da_plataforma($1)", [fabio.rows[0]?.id]),
+    ).rejects.toThrow(/Só o Dono/);
+    // Os outros testes contam as empresas da lista.
+    await dono.query("delete from empresas where id = $1", [empresaId]);
+  });
+
   it("quem é novo cria a senha e a conta pelo link, e vira administrador; o Dono não entra", async () => {
     const r = await pedir("POST", "/plataforma/empresas/convites", sandro, {
       nome: "Clara Cliente",

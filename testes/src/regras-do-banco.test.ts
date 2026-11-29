@@ -29,6 +29,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "acesso.e_dono_da_plataforma": "diz se a própria pessoa é Dono da plataforma",
   "acesso.empresa_inicial": "a empresa em que a própria pessoa entra",
   "acesso.empresas_da_plataforma": "lista de empresas, só para o Dono da plataforma (confere quem pede)",
+  "acesso.whatsapp_pago_da_plataforma":
+    "contagem das mensagens pagas do WhatsApp, só para o Dono (confere quem pede)",
   "acesso.exige_passkey": "regra de passkey da própria pessoa",
   "acesso.mudar_regras_da_plataforma": "regras da plataforma, só o Dono (confere quem pede)",
   "acesso.pessoa_do_convite": "a pessoa do convite, pelo resumo do código",

@@ -2,7 +2,7 @@
  * Empresas (M1-11), só para o Dono da plataforma: a lista de contas (só o cadastro, nada de dentro), os convites
  * pendentes e o convite para criar uma conta nova. O Dono não entra nas contas: quem cria vira o administrador.
  */
-import { formatarDocumento } from "@mago-os/contratos";
+import { formatarDocumento, PRECO_ESTIMADO_DO_MODELO_EM_DOLAR } from "@mago-os/contratos";
 import { useCallback, useEffect, useState } from "react";
 import {
   type ContaDaPlataforma,
@@ -22,6 +22,9 @@ import { ParadaDaPlataforma } from "./Parada";
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
 
 const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
+/** A estimativa em dólar das mensagens pagas (M8-12): uma referência, o valor certo vem na fatura da Meta. */
+const dolar = (n: number) =>
+  `US$ ${(n * PRECO_ESTIMADO_DO_MODELO_EM_DOLAR).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function Empresas() {
   const [dados, setDados] = useState<{ empresas: ContaDaPlataforma[]; convites: ConviteDeConta[] } | null>(
@@ -160,11 +163,24 @@ export function Empresas() {
                 <span className="text-texto-2">
                   {e.pessoas} {e.pessoas === 1 ? "pessoa" : "pessoas"} · desde {data(e.criadaEm)}
                 </span>
+                <span
+                  className="text-texto-2"
+                  title="Mensagens por modelo do WhatsApp do Mago OS, pagas pela Nolask"
+                >
+                  WhatsApp pago: {e.whatsappPago.mesAtual} neste mês ({dolar(e.whatsappPago.mesAtual)}) ·{" "}
+                  {e.whatsappPago.mesAnterior} no anterior ({dolar(e.whatsappPago.mesAnterior)})
+                </span>
               </span>
             </li>
           ))}
         </ul>
       </Card>
+      {dados && dados.empresas.length > 0 && (
+        <p className="text-xs text-texto-2">
+          WhatsApp pago: estimativa a US$ {PRECO_ESTIMADO_DO_MODELO_EM_DOLAR.toFixed(4)} por mensagem
+          (Utilidade, Brasil). O valor certo vem na fatura da Meta.
+        </p>
+      )}
     </main>
   );
 }

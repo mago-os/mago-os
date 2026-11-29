@@ -467,3 +467,8 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `mensagens_com_contatos.chave_de_api_id` (`[sistema]`) marca a mensagem que saiu pela API pública ([decisão 0060](../decisoes/0060-conversas-na-api.md)): a caixa mostra "pela API" e a rota conta as da última hora por chave (até 60), pelo índice parcial `mensagens_com_contatos_pela_api`. Sem chave estrangeira: a chave removida da lista não apaga a marca.
 - Os webhooks da empresa podem escolher os 4 eventos das conversas. Os gatilhos `avisos_de_webhook_da_conversa` (aberta, passada para uma pessoa, resolvida) e `avisos_de_webhook_da_mensagem_com_contato` (só a que chegou) gravam a entrega na mesma transação, como os do M7 (seção 54), só com os ids e o motivo da passagem (código fixo). O texto do cliente e o resumo da passagem nunca vão no aviso.
 - "Passada para uma pessoa" vale quando o agente ou o sistema passa (`passada_em` deixa de ser nula, com o motivo) e quando alguém da equipe ou um agente põe um dono (motivo `atribuida`).
+
+## 66. Mensagens pagas do WhatsApp por empresa (29/11/2026, M8-12)
+
+- `modelos_pagos_do_whatsapp` guarda, por empresa e por mês (o dia 1, em UTC), quantos modelos do WhatsApp da plataforma a Meta aceitou ([decisão 0061](../decisoes/0061-whatsapp-pago-por-empresa.md)). Isolamento por empresa, como as outras tabelas; o núcleo soma no envio e apaga o que passou de 24 meses.
+- `acesso.whatsapp_pago_da_plataforma()` (SECURITY DEFINER, só para `mago_acesso`) confere se quem pede é o Dono e devolve só as contagens do mês atual e do anterior, como `acesso.empresas_da_plataforma()`.

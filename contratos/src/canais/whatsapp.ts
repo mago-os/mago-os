@@ -15,6 +15,15 @@ import { FormatoDoCodigoDoTelegram } from "./telegram.ts";
 export const HORAS_DA_JANELA_DO_WHATSAPP = 24;
 /** No máximo, quantas mensagens por modelo (pagas pela Nolask) cada pessoa recebe por dia. */
 export const MODELOS_POR_DIA_NO_WHATSAPP = 10;
+/**
+ * Estimativa do preço de uma mensagem por modelo (Utilidade, Brasil), em dólar, para a coluna "WhatsApp pago" do Dono
+ * (M8-12, decisão 0061). É uma referência: o valor certo vem na fatura da Meta, que ainda não publicou a tabela em
+ * reais. Trocar quando a Meta publicar.
+ */
+export const PRECO_ESTIMADO_DO_MODELO_EM_DOLAR = 0.0068;
+/** Por quantos meses a contagem das mensagens pagas fica guardada. */
+export const MESES_DA_CONTAGEM_DO_WHATSAPP = 24;
+
 /** A Meta aceita até 4096 letras numa mensagem de texto. */
 export const MAXIMO_DA_MENSAGEM_DO_WHATSAPP = 4096;
 

@@ -115,6 +115,18 @@ export function registrarRotasDasContas(app: FastifyInstance, o: OpcoesDasContas
       criada_em: Date;
       pessoas: number;
     }>("select * from acesso.empresas_da_plataforma($1)", [sessao.pessoa.id]);
+    // As mensagens pagas do WhatsApp da plataforma (M8-12, decisão 0061): só as contagens, mês atual e anterior.
+    const pagos = await poolAcesso.query<{ empresa_id: string; mes: string; quantidade: number }>(
+      "select empresa_id, to_char(mes, 'YYYY-MM') as mes, quantidade from acesso.whatsapp_pago_da_plataforma($1)",
+      [sessao.pessoa.id],
+    );
+    const agora = new Date();
+    const mesAtual = agora.toISOString().slice(0, 7);
+    const mesAnterior = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth() - 1, 1))
+      .toISOString()
+      .slice(0, 7);
+    const pagosDe = (empresaId: string, mes: string) =>
+      pagos.rows.find((p) => p.empresa_id === empresaId && p.mes === mes)?.quantidade ?? 0;
     const convites = await poolAcesso.query<{
       id: string;
       nome: string;
@@ -134,6 +146,7 @@ export function registrarRotasDasContas(app: FastifyInstance, o: OpcoesDasContas
         situacao: e.situacao,
         criadaEm: e.criada_em.toISOString(),
         pessoas: e.pessoas,
+        whatsappPago: { mesAtual: pagosDe(e.id, mesAtual), mesAnterior: pagosDe(e.id, mesAnterior) },
       })),
       convites: convites.rows.map((c) => ({
         id: c.id,

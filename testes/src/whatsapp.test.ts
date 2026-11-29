@@ -520,6 +520,12 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
     expect(new Set(modelos.map((m) => JSON.stringify(m.modelo)))).toEqual(
       new Set([JSON.stringify({ nome: "mencao_na_tarefa", valores: ["Flora", "Revisar o contrato"] })]),
     );
+    // M8-12: cada modelo aceito conta no mês da empresa (o texto dentro da janela, que é de graça, não conta).
+    const contagem = await dono.query<{ quantidade: number }>(
+      "select quantidade from modelos_pagos_do_whatsapp where empresa_id = $1 and mes = date_trunc('month', now() at time zone 'UTC')::date",
+      [empresaId],
+    );
+    expect(contagem.rows[0]?.quantidade).toBeGreaterThanOrEqual(10);
   });
 
   it("fora da janela, a tarefa nova, o prazo e a menção vão pelos modelos próprios; o resto não tem modelo", () => {

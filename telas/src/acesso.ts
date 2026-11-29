@@ -462,6 +462,8 @@ export interface ContaDaPlataforma {
   situacao: string;
   criadaEm: string;
   pessoas: number;
+  /** Mensagens pagas do WhatsApp da plataforma (M8-12): no mês atual e no anterior. */
+  whatsappPago: { mesAtual: number; mesAnterior: number };
 }
 
 export interface ConviteDeConta {

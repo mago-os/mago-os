@@ -13,6 +13,7 @@ import {
   HORAS_PARA_DESISTIR_DO_AVISO_NO_TELEGRAM,
   horaDoResumo,
   MAXIMO_DA_MENSAGEM_DO_WHATSAPP,
+  MESES_DA_CONTAGEM_DO_WHATSAPP,
   MODELOS_DO_WHATSAPP,
   MODELOS_POR_DIA_NO_WHATSAPP,
   type TipoDeAviso,
@@ -219,6 +220,7 @@ export async function cuidarDasAprovacoesNoWhatsapp(
           primeiroNome(n.nome),
           n.agente.slice(0, 200),
         ]);
+        await contarModeloPago(o, empresaId);
       } else mensagemId = "sem-envio";
     } catch (erro) {
       o.log.warn({ erro: (erro as Error).message }, "WhatsApp: o pedido de aprovação não foi mandado");
@@ -374,14 +376,36 @@ export async function avisarNoWhatsapp(o: Opcoes, empresaId: string, agora = new
       ? o.carteiro.enviarModelo(e.numero, e.modelo.nome, e.modelo.valores)
       : o.carteiro.enviarTexto(e.numero, e.texto);
     await envio
-      .then(() => {
+      .then(async () => {
         enviados++;
+        if (e.modelo) await contarModeloPago(o, empresaId);
       })
       .catch((erro) =>
         o.log.warn({ erro: (erro as Error).message }, "WhatsApp: o aviso não foi (fica no app)"),
       );
   }
   return enviados;
+}
+
+/**
+ * Conta um modelo que a Meta aceitou (pago pela Nolask), no mês da empresa (M8-12, decisão 0061), e apaga a contagem
+ * de mais de 24 meses. Falhar aqui não desfaz o aviso: só fica no registro.
+ */
+async function contarModeloPago(o: Opcoes, empresaId: string): Promise<void> {
+  await comEmpresa(o.poolApp, empresaId, async (c) => {
+    await c.query(
+      `insert into modelos_pagos_do_whatsapp (empresa_id, mes, quantidade)
+       values (empresa_ativa(), date_trunc('month', now() at time zone 'UTC')::date, 1)
+       on conflict (empresa_id, mes) do update set quantidade = modelos_pagos_do_whatsapp.quantidade + 1`,
+    );
+    await c.query(
+      `delete from modelos_pagos_do_whatsapp where empresa_id = empresa_ativa()
+          and mes < (date_trunc('month', now() at time zone 'UTC') - make_interval(months => $1))::date`,
+      [MESES_DA_CONTAGEM_DO_WHATSAPP],
+    );
+  }).catch((erro) =>
+    o.log.warn({ erro: (erro as Error).message }, "WhatsApp: a contagem do modelo pago falhou"),
+  );
 }
 
 const MINUTOS_DA_JANELA_DO_RESUMO = 120;
