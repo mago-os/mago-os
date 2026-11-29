@@ -1,18 +1,18 @@
 /**
  * O número de equipe da empresa (M8-13, decisão 0062): o número de WhatsApp dela (pela Evolution) com a finalidade
- * "equipe" ou "clientes e equipe". Por ele, cada pessoa vinculada recebe os avisos, as aprovações e fala com o
+ * "equipe" ou "clientes e equipe". Por ele, cada pessoa vinculada recebe os avisos, as aprovações (por "1" ou "2") e fala com o
  * coordenador, como pelo número do Mago OS (M8-09), mas sem janela de 24 horas nem modelo, e com o custo da empresa.
  *
  * Num número de clientes e equipe, a mensagem de um celular vinculado (ou um código de vínculo) vai para a equipe; a de
  * qualquer outra pessoa segue para a caixa de clientes. Num número só de equipe, quem não é da equipe recebe a resposta
  * fixa e nada é gravado.
  */
-import { type MensagemQueChegou, RESPOSTAS_DO_WHATSAPP, reservaDaEnquete } from "@mago-os/contratos";
+import { type MensagemQueChegou, RESPOSTAS_DO_WHATSAPP, respostaNumerada } from "@mago-os/contratos";
 import type pg from "pg";
 import { nomeDaInstancia } from "../conversas/evolution.ts";
 import { comEmpresa } from "../empresa.ts";
 import { type CarteiroDaEquipe, carteiroDaEvolution, type EnvioPelaEvolution } from "./carteiro.ts";
-import { type OpcoesDoWhatsapp, tratarMensagemDaEquipe } from "./servico.ts";
+import { type OpcoesDoWhatsapp, reconhecerWhatsapp, tratarMensagemDaEquipe } from "./servico.ts";
 
 export interface NumeroDaEquipe {
   canalId: string;
@@ -59,26 +59,16 @@ export async function carteiroDoNumeroDaEquipe(
     return (r.rowCount ?? 0) > 0;
   });
   if (!ok) return null;
-  return carteiroDaEvolution(
-    cliente,
-    nomeDaInstancia(empresaId, canalId),
-    RESPOSTAS_DO_WHATSAPP.perguntaDaEnquete,
-    reservaDaEnquete,
-  );
+  return carteiroDaEvolution(cliente, nomeDaInstancia(empresaId, canalId), respostaNumerada);
 }
 
-/** O voto numa enquete, já decifrado pela Evolution (pollUpdateMessage.vote.selectedOptions); ou nulo. */
-export function votoDaEnquete(data: unknown): { enqueteId: string; opcao: string } | null {
+/**
+ * Um voto numa enquete (pollUpdateMessage). A Evolution só o decifra se guardar as mensagens no banco dela, o que fica
+ * desligado de propósito; então o voto não diz a escolha, e quem é da equipe recebe a instrução do "1" ou "2".
+ */
+export function eVotoDeEnquete(data: unknown): boolean {
   const d = (data ?? {}) as { message?: Record<string, unknown> };
-  const p = (d.message?.pollUpdateMessage ?? null) as {
-    pollCreationMessageKey?: { id?: unknown };
-    vote?: { selectedOptions?: unknown };
-  } | null;
-  const id = p?.pollCreationMessageKey?.id;
-  const opcoes = p?.vote?.selectedOptions;
-  const opcao = Array.isArray(opcoes) ? opcoes.find((o) => typeof o === "string") : undefined;
-  if (typeof id !== "string" || !id || id.length > 200 || typeof opcao !== "string") return null;
-  return { enqueteId: id, opcao: opcao.slice(0, 100) };
+  return !!d.message?.pollUpdateMessage;
 }
 
 /**
@@ -101,32 +91,35 @@ export async function receberDaEquipeNaEvolution(
     return r.rows[0]?.finalidade ?? "clientes";
   });
   if (finalidade === "clientes") return false;
-  const carteiro = carteiroDaEvolution(
-    cliente,
-    instancia,
-    RESPOSTAS_DO_WHATSAPP.perguntaDaEnquete,
-    reservaDaEnquete,
-  );
-  const voto = votoDaEnquete(data);
+  const carteiro = carteiroDaEvolution(cliente, instancia, respostaNumerada);
   // O identificador vem no formato internacional (+55...); o vínculo guarda só os dígitos (ou o lid:...).
   const numero = mensagem.identificador.replace(/^\+/, "");
+  const voto = eVotoDeEnquete(data);
+  if (voto) {
+    // O voto numa enquete (de um pedido antigo): para quem é da equipe, a instrução do "1" ou "2".
+    if (!(await reconhecerWhatsapp(o.poolApp, numero, quem.canalId))) return finalidade === "equipe";
+    await carteiro
+      .enviarTexto(numero, RESPOSTAS_DO_WHATSAPP.respondaUmOuDois)
+      .catch((erro: unknown) =>
+        o.log.warn({ erro: (erro as Error).message }, "WhatsApp: a instrução do 1 ou 2 não foi"),
+      );
+    return true;
+  }
   const tratada = await tratarMensagemDaEquipe(o, quem, carteiro, {
     id: mensagem.idNoProvedor ?? `${mensagem.identificador}:${Date.now()}`,
     numero,
     nome: mensagem.nomeDoPerfil ?? "Sem nome",
     texto: mensagem.texto ?? "",
     botao: null,
-    voto,
-    soTexto: mensagem.tipo === "texto" || voto !== null,
+    soTexto: mensagem.tipo === "texto",
   });
   if (tratada) return true;
   if (finalidade !== "equipe") return false;
   // Só de equipe: quem não é da equipe recebe a resposta fixa, e nada é gravado.
-  if (!voto)
-    await carteiro
-      .enviarTexto(numero, RESPOSTAS_DO_WHATSAPP.soEquipe)
-      .catch((erro: unknown) =>
-        o.log.warn({ erro: (erro as Error).message }, "WhatsApp: a resposta do número só de equipe não foi"),
-      );
+  await carteiro
+    .enviarTexto(numero, RESPOSTAS_DO_WHATSAPP.soEquipe)
+    .catch((erro: unknown) =>
+      o.log.warn({ erro: (erro as Error).message }, "WhatsApp: a resposta do número só de equipe não foi"),
+    );
   return true;
 }

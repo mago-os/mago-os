@@ -6,7 +6,7 @@ Desde a M8-13 ([decisão 0062](../decisoes/0062-whatsapp-da-equipe-pela-empresa.
 
 - **Escolher o número da equipe:** em Canais, o administrador escolhe para que serve cada número de WhatsApp (Clientes, Equipe, ou Clientes e equipe). Só um número por empresa pode ser da equipe.
 - **Vincular o celular:** em Meu perfil › WhatsApp, cada pessoa gera o código e manda pelo link para o número da equipe da empresa.
-- **Pela Evolution (o QR code):** não há janela de 24 horas nem modelo. Avisos, aprovações e o resumo do dia saem sempre como texto. A aprovação vai como enquete ("Aprovar" e "Recusar"), com "responda 1 ou 2" de reserva, e depois pede o código do autenticador.
+- **Pela Evolution (o QR code):** não há janela de 24 horas nem modelo. Avisos, aprovações e o resumo do dia saem sempre como texto. A aprovação vai como texto, terminando com "Responda 1 para aprovar ou 2 para recusar.", e depois pede o código do autenticador. Não vai como enquete: a Evolution só decifra o voto se guardar as mensagens no banco dela, o que fica desligado de propósito.
 - **Num número de clientes e equipe:** a mensagem de um celular vinculado (ou um código de vínculo) vai para a equipe; a de qualquer outra pessoa vai para a caixa de clientes. Num número só de equipe, quem não é da equipe recebe "Este número é só para a equipe da empresa." e nada é gravado.
 - **Empresa sem número de equipe:** recebe os avisos só pelo app, pelo push e pelo Telegram.
 - **Trocar o número da equipe** (ou mudá-lo para Clientes) desfaz os vínculos dele, e as pessoas são avisadas para vincular de novo.

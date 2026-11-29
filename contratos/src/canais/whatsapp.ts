@@ -153,13 +153,13 @@ export const RESPOSTAS_DO_WHATSAPP = {
   foraDoTempo: "O tempo para mandar o código acabou. Toque em Aprovar de novo.",
   // M8-13: o número só de equipe responde isto a quem não está vinculado (e nada é gravado).
   soEquipe: "Este número é só para a equipe da empresa.",
-  // M8-13: pela Evolution, a pergunta da enquete das aprovações.
-  perguntaDaEnquete: "Aprovar ou recusar?",
+  // M8-13: pela Evolution, a aprovação é por "1" ou "2" (o voto numa enquete não chega decifrado, decisão 0062).
+  respondaUmOuDois: "Para decidir, responda 1 para aprovar ou 2 para recusar.",
 } as const;
 
-/** Pela Evolution (M8-13), junto da enquete: a resposta numerada, para quando a enquete não aparece. */
-export const reservaDaEnquete = (opcoes: readonly string[]) =>
-  `Ou responda ${opcoes
+/** Pela Evolution (M8-13): no fim do pedido, as escolhas numeradas ("Responda 1 para aprovar ou 2 para recusar."). */
+export const respostaNumerada = (opcoes: readonly string[]) =>
+  `Responda ${opcoes
     .map((o, i) => `${i + 1} para ${o.toLowerCase()}`)
     .join(", ")
     .replace(/, ([^,]*)$/, " ou $1")}.`;

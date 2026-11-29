@@ -230,7 +230,7 @@ equipe (custo e controle dela), e o número do Mago OS fica só para a Nolask.
 - [ ] Finalidade de cada número em Canais: Clientes, Equipe ou Clientes e equipe (só um de equipe por empresa)
 - [ ] Vínculo do celular da pessoa pelo número da empresa; num número de clientes e equipe, o celular vinculado vai
   para a equipe e o resto é cliente
-- [ ] Pela Evolution: avisos e resumo como texto, aprovação por enquete (com a resposta 1 ou 2 como reserva) e o código
+- [ ] Pela Evolution: avisos e resumo como texto, aprovação por texto com "responda 1 ou 2" (a enquete não chega decifrada) e o código
   do autenticador
 - [ ] O número do Mago OS só para a empresa da Nolask; os vínculos de outras empresas com ele são desfeitos
 - [ ] Testes, vazamento e o manual em dia
