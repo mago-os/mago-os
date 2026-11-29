@@ -22,7 +22,7 @@ export interface CarteiroDaEquipe {
   oficial: boolean;
   /** Texto simples. Devolve o id da mensagem. */
   enviarTexto(para: string, texto: string): Promise<string>;
-  /** Texto com até 3 escolhas: botões pela Meta; pela Evolution, uma enquete com a resposta numerada de reserva. */
+  /** Texto com até 3 escolhas: botões pela Meta; pela Evolution, as escolhas numeradas no fim do texto. */
   enviarBotoes(para: string, texto: string, botoes: BotaoDoWhatsapp[]): Promise<string>;
   /** Mensagem por modelo aprovado (só pela Meta, fora da janela de 24 horas), em pt_BR. */
   enviarModelo(para: string, modelo: string, valores: string[]): Promise<string>;
@@ -173,23 +173,21 @@ export function carteiroFalsoDaMeta(numero = "15551536171"): CarteiroFalsoDaMeta
   return falso;
 }
 
-/** O que o carteiro da Evolution precisa do cliente da Evolution (M8-13): texto e enquete. */
+/** O que o carteiro da Evolution precisa do cliente da Evolution (M8-13): só o texto. */
 export interface EnvioPelaEvolution {
   enviarTexto(instancia: string, para: string, texto: string): Promise<{ id: string }>;
-  enviarEnquete(instancia: string, para: string, pergunta: string, opcoes: string[]): Promise<{ id: string }>;
 }
 
 /**
  * Carteiro pela Evolution, no número da empresa (M8-13): sem janela de 24 horas e sem modelo. As escolhas (Aprovar e
- * Recusar) vão como enquete, que o WhatsApp mostra em qualquer celular, depois do texto com a resposta numerada de
- * reserva; o id devolvido é o da enquete, para achar o pedido quando o voto chegar. "para" é o identificador do
- * WhatsApp (dígitos ou lid:...).
+ * Recusar) vão numeradas no fim do texto ("Responda 1 para aprovar ou 2 para recusar."). Não vão como enquete: a
+ * Evolution só decifra o voto se guardar as mensagens no banco dela, que fica desligado de propósito (decisão 0062).
+ * "para" é o identificador do WhatsApp (dígitos ou lid:...).
  */
 export function carteiroDaEvolution(
   cliente: EnvioPelaEvolution,
   instancia: string,
-  pergunta: string,
-  reserva: (opcoes: readonly string[]) => string,
+  numeradas: (opcoes: readonly string[]) => string,
 ): CarteiroDaEquipe {
   const destino = (para: string) => (para.startsWith("lid:") ? `${para.slice(4)}@lid` : para);
   return {
@@ -199,12 +197,13 @@ export function carteiroDaEvolution(
         .id,
     async enviarBotoes(para, texto, botoes) {
       const opcoes = botoes.slice(0, 3).map((b) => b.titulo.slice(0, 100));
-      await cliente.enviarTexto(
-        instancia,
-        destino(para),
-        `${texto}\n\n${reserva(opcoes)}`.slice(0, MAXIMO_DA_MENSAGEM_DO_WHATSAPP),
-      );
-      return (await cliente.enviarEnquete(instancia, destino(para), pergunta, opcoes)).id;
+      return (
+        await cliente.enviarTexto(
+          instancia,
+          destino(para),
+          `${texto}\n\n${numeradas(opcoes)}`.slice(0, MAXIMO_DA_MENSAGEM_DO_WHATSAPP),
+        )
+      ).id;
     },
     async enviarModelo() {
       throw new Error("Pela Evolution não há modelo: a mensagem vai como texto.");

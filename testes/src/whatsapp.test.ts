@@ -697,7 +697,7 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
       expect(carteiro.enviados.filter((e) => e.para === GIL && e.modelo)).toHaveLength(0);
     });
 
-    it("a aprovação vai por enquete com a resposta numerada; o voto pede o código, e o 2 pede o motivo", async () => {
+    it("a aprovação vai como texto com responda 1 ou 2; o 1 pede o código, o 2 pede o motivo, e o voto de enquete recebe a instrução", async () => {
       const agente = await dono.query<{ id: string }>(
         "insert into agentes (empresa_id, nome, responsavel_id) values ($1, 'Robô da loja', $2) returning id",
         [lojaId, ids.gil],
@@ -712,22 +712,22 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
         ).rows[0]?.id as string;
       const primeira = await nova();
       await cuidarDasAprovacoesNoWhatsapp(opcoes, lojaId);
-      const enviadas = paraLoja(GIL);
-      const enquete = enviadas.at(-1);
-      expect(enquete?.enquete).toEqual({ pergunta: "Aprovar ou recusar?", opcoes: ["Aprovar", "Recusar"] });
-      expect(enviadas.at(-2)?.texto).toMatch(/Ou responda 1 para aprovar ou 2 para recusar\.$/);
+      const pedidoEnviado = paraLoja(GIL).at(-1);
+      expect(pedidoEnviado?.texto).toMatch(/Responda 1 para aprovar ou 2 para recusar\.$/);
+      // Sem enquete: a Evolution só decifra o voto guardando as mensagens no banco dela (desligado de propósito).
+      expect(evo.enviadas.some((e) => "enquete" in e)).toBe(false);
+      // O voto de uma enquete antiga (que chega sem a escolha) recebe a instrução do 1 ou 2.
+      expect(
+        await chegar(GIL, {
+          pollUpdateMessage: { pollCreationMessageKey: { id: "X" }, vote: { encPayload: "x" } },
+        }),
+      ).toBe(true);
+      expect(paraLoja(GIL).at(-1)?.texto).toBe("Para decidir, responda 1 para aprovar ou 2 para recusar.");
       await dono.query(
         "insert into acesso.dois_fatores (pessoa_id, segredo, codigos_recuperacao, verificado) values ($1, 'cifrado', 'x', true) on conflict do nothing",
         [ids.gil],
       );
-      expect(
-        await chegar(GIL, {
-          pollUpdateMessage: {
-            pollCreationMessageKey: { id: enquete?.id },
-            vote: { selectedOptions: ["Aprovar"] },
-          },
-        }),
-      ).toBe(true);
+      expect(await texto(GIL, "1")).toBe(true);
       expect(paraLoja(GIL).at(-1)?.texto).toMatch(/^Para aprovar "Prioridade alta", mande agora o código/);
       const pedido = await dono.query<{ aprovacao_id: string; acao: string }>(
         "select aprovacao_id, acao from pedidos_de_codigo_no_whatsapp where pessoa_id = $1",

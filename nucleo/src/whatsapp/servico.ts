@@ -3,7 +3,7 @@
  * da equipe, venha ela do número do Mago OS (a Meta, só para a empresa da Nolask) ou do número da própria empresa (a
  * Evolution, no número com a finalidade de equipe). É o mesmo que o bot do Telegram faz (M5): vincular pelo código,
  * reconhecer a pessoa, as palavras nova, tarefas, sair e ajuda, a conversa com o coordenador (o mesmo motor e a mesma
- * conversa do app) e as aprovações (botões pela Meta, enquete pela Evolution) com o código do autenticador.
+ * conversa do app) e as aprovações (botões pela Meta, "1" ou "2" pela Evolution) com o código do autenticador.
  *
  * Toda mensagem passa primeiro pelas travas (mensagens por minuto, códigos errados). No número do Mago OS, quem não tem
  * vínculo recebe sempre a mesma resposta fixa; no número da empresa, a mensagem de quem não é da equipe volta para a
@@ -89,8 +89,6 @@ export interface MensagemDaEquipe {
   texto: string;
   /** O id do botão tocado (Meta). */
   botao: string | null;
-  /** O voto numa enquete (Evolution): o id da enquete e a opção escolhida. */
-  voto?: { enqueteId: string; opcao: string } | null;
   soTexto: boolean;
 }
 
@@ -221,7 +219,7 @@ export async function tratarMensagemDaEquipe(
   m: MensagemDaEquipe,
 ): Promise<boolean> {
   const daEquipe =
-    (m.soTexto && !m.botao && !m.voto && codigoDaMensagem(m.texto) !== null) ||
+    (m.soTexto && !m.botao && codigoDaMensagem(m.texto) !== null) ||
     (await reconhecerWhatsapp(opcoes.poolApp, m.numero, canal.canalId)) !== null;
   if (!daEquipe) return false;
   const nova = await opcoes.poolApp.query<{ nova: boolean }>("select mensagem_nova_do_whatsapp($1) as nova", [
@@ -245,7 +243,7 @@ async function tratarMensagem(
     o.canalId ? `${o.canalId}:${numero}` : numero,
   ]);
   if ((n.rows[0]?.n ?? 0) > MENSAGENS_POR_MINUTO_DO_TELEGRAM) return;
-  const codigo = m.soTexto && !m.botao && !m.voto ? codigoDaMensagem(m.texto) : null;
+  const codigo = m.soTexto && !m.botao ? codigoDaMensagem(m.texto) : null;
   if (codigo) return vincular(o, numero, m.nome, codigo.codigo);
   const pessoa = await reconhecerWhatsapp(o.poolApp, numero, o.canalId);
   if (!pessoa) {
@@ -258,7 +256,7 @@ async function tratarMensagem(
       "update vinculos_do_whatsapp set ultima_mensagem_em = now() where pessoa_id = pessoa_ativa() and empresa_id = empresa_ativa()",
     ),
   );
-  const botao = m.botao ?? (await botaoDoVoto(o, pessoa, m));
+  const botao = m.botao ?? (await botaoDaRespostaNumerada(o, pessoa, m));
   if (botao && (await tocarBotaoDeAprovacao(o, pessoa, botao))) return;
   if (!m.soTexto) {
     await o.carteiro.enviarTexto(numero, RESPOSTAS_DO_WHATSAPP.soTexto);
@@ -276,36 +274,31 @@ async function tratarMensagem(
 }
 
 /**
- * Pela Evolution (M8-13): o voto na enquete de um pedido de aprovação, ou a resposta numerada de reserva ("1" aprova,
- * "2" recusa o pedido mais recente ainda aberto), vira o toque no botão. Nulo: não é nada disso.
+ * Pela Evolution (M8-13): a resposta numerada ("1" aprova, "2" recusa o pedido mais recente ainda aberto) vira o toque
+ * no botão. Nulo: não é isso, ou um toque já espera o código ou o motivo (aí "1" e "2" são a resposta dele).
  */
-async function botaoDoVoto(o: NoNumero, p: PessoaDoWhatsapp, m: MensagemDaEquipe): Promise<string | null> {
-  if (o.carteiro.oficial) return null;
-  const numerada = m.soTexto && !m.voto ? /^\s*([12])\s*$/.exec(m.texto)?.[1] : undefined;
-  if (!m.voto && !numerada) return null;
+async function botaoDaRespostaNumerada(
+  o: NoNumero,
+  p: PessoaDoWhatsapp,
+  m: MensagemDaEquipe,
+): Promise<string | null> {
+  if (o.carteiro.oficial || !m.soTexto) return null;
+  const numerada = /^\s*([12])\s*$/.exec(m.texto)?.[1];
+  if (!numerada) return null;
   return comPessoa(o.poolApp, p.pessoaId, p.empresaId, async (c) => {
-    // Com um toque já esperando o código ou o motivo, "1" e "2" são a resposta dele, não um toque novo.
-    if (numerada) {
-      const aberto = await c.query(
-        "select 1 from pedidos_de_codigo_no_whatsapp where pessoa_id = pessoa_ativa()",
-      );
-      if ((aberto.rowCount ?? 0) > 0) return null;
-    }
+    const aberto = await c.query(
+      "select 1 from pedidos_de_codigo_no_whatsapp where pessoa_id = pessoa_ativa()",
+    );
+    if ((aberto.rowCount ?? 0) > 0) return null;
     const r = await c.query<{ aprovacao_id: string }>(
-      m.voto
-        ? `select aprovacao_id from aprovacoes_no_whatsapp
-            where empresa_id = empresa_ativa() and pessoa_id = pessoa_ativa() and mensagem_id = $1`
-        : `select aprovacao_id from aprovacoes_no_whatsapp
-            where empresa_id = empresa_ativa() and pessoa_id = pessoa_ativa() and atualizada_em is null
-              and mensagem_id is not null and mensagem_id <> 'sem-envio'
-            order by enviada_em desc limit 1`,
-      m.voto ? [m.voto.enqueteId] : [],
+      `select aprovacao_id from aprovacoes_no_whatsapp
+        where empresa_id = empresa_ativa() and pessoa_id = pessoa_ativa() and atualizada_em is null
+          and mensagem_id is not null and mensagem_id <> 'sem-envio'
+        order by enviada_em desc limit 1`,
     );
     const id = r.rows[0]?.aprovacao_id;
     if (!id) return null;
-    const aprovar = m.voto ? /^aprovar$/i.test(m.voto.opcao.trim()) : numerada === "1";
-    const recusar = m.voto ? /^recusar$/i.test(m.voto.opcao.trim()) : numerada === "2";
-    return aprovar ? `ap:a:${id}` : recusar ? `ap:r:${id}` : null;
+    return numerada === "1" ? `ap:a:${id}` : `ap:r:${id}`;
   });
 }
 
