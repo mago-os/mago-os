@@ -105,6 +105,7 @@ import {
   entregarNoWhatsapp,
   entregarPendentesNoWhatsapp,
 } from "./whatsapp/entrega.ts";
+import { carteiroDoNumeroDaEquipe, receberDaEquipeNaEvolution } from "./whatsapp/numero-da-equipe.ts";
 import { type MetaLigada, registrarRotasDoWhatsapp } from "./whatsapp/rotas.ts";
 import { type OpcoesDoWhatsapp, tratarAvisoDaMeta } from "./whatsapp/servico.ts";
 
@@ -349,12 +350,19 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
         }
       : null;
     if (!meta) app.log.warn("WhatsApp da plataforma desligado: faltam os segredos MAGO_META_*");
+    // O WhatsApp da equipe (M8-09 e M8-13): pelo número do Mago OS (só a empresa da Nolask) e pelo número de equipe
+    // de cada empresa (pela Evolution). Liga com qualquer um dos dois.
     const opcoesDoWhatsapp: OpcoesDoWhatsapp | null =
-      meta && config.meta
+      meta || config.evolution
         ? {
             poolApp: banco.pool,
-            carteiro: meta.carteiro,
-            numeroId: config.meta.numeroId,
+            carteiro: meta?.carteiro ?? null,
+            numeroId: config.meta?.numeroId ?? "",
+            empresaDoMagoOs: config.meta?.empresa ?? null,
+            carteiroDoCanal: (empresaId, canalId) =>
+              evolution
+                ? carteiroDoNumeroDaEquipe(banco.pool, evolution.cliente, empresaId, canalId)
+                : Promise.resolve(null),
             log: app.log,
             conversa: {
               catalogo: verificador.catalogo,
@@ -700,6 +708,20 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
                     },
                     transcrever: (empresaId, mensagemId) =>
                       enfileirarTranscricao(empresaId, mensagemId, true),
+                    // O número de equipe (M8-13): a mensagem da equipe vai para o coordenador, não para a caixa.
+                    ...(opcoesDoWhatsapp
+                      ? {
+                          equipe: (quem, instancia, data, mensagem) =>
+                            receberDaEquipeNaEvolution(
+                              opcoesDoWhatsapp,
+                              evolution.cliente,
+                              quem,
+                              instancia,
+                              data,
+                              mensagem,
+                            ),
+                        }
+                      : {}),
                   },
                   t.data.aviso,
                 ),
@@ -874,22 +896,26 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       poolAcesso: poolDoLogin,
       poolApp: banco.pool,
       meta,
+      empresaDoMagoOs: config.meta?.empresa ?? null,
+      equipe: opcoesDoWhatsapp,
       receber: async (aviso) => {
         await fila.send(FILA_WHATSAPP, { aviso, rastreio: levarRastreio() }, { retryLimit: 0 });
       },
     });
-    if (meta && opcoesDoWhatsapp) {
+    if (opcoesDoWhatsapp) {
       trabalhos.push(async () => {
-        await fila.createQueue(FILA_WHATSAPP);
-        await fila.work<{ aviso: Parameters<typeof tratarAvisoDaMeta>[1]; rastreio?: RastreioLevado }>(
-          FILA_WHATSAPP,
-          async (lote) => {
-            for (const t of lote)
-              await continuarRastreio(t.data.rastreio, FILA_WHATSAPP, () =>
-                tratarAvisoDaMeta(opcoesDoWhatsapp, t.data.aviso),
-              );
-          },
-        );
+        if (meta) {
+          await fila.createQueue(FILA_WHATSAPP);
+          await fila.work<{ aviso: Parameters<typeof tratarAvisoDaMeta>[1]; rastreio?: RastreioLevado }>(
+            FILA_WHATSAPP,
+            async (lote) => {
+              for (const t of lote)
+                await continuarRastreio(t.data.rastreio, FILA_WHATSAPP, () =>
+                  tratarAvisoDaMeta(opcoesDoWhatsapp, t.data.aviso),
+                );
+            },
+          );
+        }
         await fila.createQueue(FILA_WHATSAPP_ENTREGAS);
         await fila.schedule(FILA_WHATSAPP_ENTREGAS, "* * * * *");
         await fila.work(FILA_WHATSAPP_ENTREGAS, () =>
@@ -900,6 +926,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           }),
         );
         // O número do Mago OS (para o link do wa.me): não segura a subida; tenta de novo a cada minuto.
+        if (!meta) return;
         const descobrir = async () => {
           try {
             await meta.carteiro.descobrirNumero();

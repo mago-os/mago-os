@@ -7,6 +7,7 @@ import {
   type ConversaComContato,
   conferir,
   LIMITES_DA_API,
+  type MensagemQueChegou,
   PedidoDeEnviarSugestao,
   PedidoDeMensagemNaConversa,
   type Problema,
@@ -50,6 +51,16 @@ export interface OpcoesDasMensagens {
   atendimento?: OpcoesDoAtendimento;
   /** O áudio que chega vai para a fila de transcrição (M8-08); o agente atende depois dela. */
   transcrever?: (empresaId: string, mensagemId: string) => Promise<void>;
+  /**
+   * O número de equipe (M8-13): antes da caixa, a mensagem de uma pessoa vinculada da equipe (ou um código de vínculo)
+   * é tratada por lá. Verdadeiro: não vai para a caixa de clientes.
+   */
+  equipe?: (
+    quem: { empresaId: string; canalId: string },
+    instancia: string,
+    data: unknown,
+    mensagem: Omit<MensagemQueChegou, "canalId">,
+  ) => Promise<boolean>;
 }
 
 /** Até quantas vezes a fila tenta mandar uma mensagem antes de marcar "falhou". */
@@ -121,6 +132,7 @@ export async function tratarMensagemNova(
 ): Promise<void> {
   const lida = lerMensagemDaEvolution(data);
   if (lida.ignorar) return;
+  if (o.equipe && !lida.mensagem.doCelular && (await o.equipe(quem, instancia, data, lida.mensagem))) return;
   const r = await comEmpresa(o.poolApp, quem.empresaId, async (c) => {
     const canal = await c.query(
       "select 1 from canais_de_contato where id = $1 and empresa_id = empresa_ativa() and provedor = 'evolution'",

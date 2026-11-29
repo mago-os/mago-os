@@ -382,6 +382,41 @@ describe.skipIf(!bancoDisponivel)("canais de WhatsApp pela Evolution", () => {
     ]);
   });
 
+  it("a finalidade do número (M8-13): só um de equipe por empresa, e deixar de ser da equipe desfaz os vínculos", async () => {
+    const um = (await pedir("POST", "/canais", "ana@teste.invalid", { nome: "Equipe 1" })).json() as {
+      canal: Canal;
+    };
+    const dois = (await pedir("POST", "/canais", "ana@teste.invalid", { nome: "Equipe 2" })).json() as {
+      canal: Canal;
+    };
+    const vira = await pedir("POST", `/canais/${um.canal.id}`, "ana@teste.invalid", { finalidade: "equipe" });
+    expect(vira.json()).toMatchObject({ canal: { finalidade: "equipe" } });
+    const outro = await pedir("POST", `/canais/${dois.canal.id}`, "ana@teste.invalid", {
+      finalidade: "clientes_e_equipe",
+    });
+    expect(outro.statusCode).toBe(400);
+    expect(outro.json().message).toMatch(/já tem um número para a equipe/);
+    // A Flora vinculada pelo número da equipe: mudar o número para clientes tira o vínculo e avisa.
+    await dono.query(
+      "insert into vinculos_do_whatsapp (empresa_id, pessoa_id, canal_id, numero, nome) values ($1, $2, $3, '5511900001111', 'Flora')",
+      [ids.empresa, ids.flora, um.canal.id],
+    );
+    const volta = await pedir("POST", `/canais/${um.canal.id}`, "ana@teste.invalid", {
+      finalidade: "clientes",
+    });
+    expect(volta.json()).toMatchObject({ canal: { finalidade: "clientes" } });
+    expect(
+      (await dono.query("select 1 from vinculos_do_whatsapp where pessoa_id = $1", [ids.flora])).rowCount,
+    ).toBe(0);
+    const aviso = await dono.query(
+      "select 1 from avisos where pessoa_id = $1 and tipo = 'whatsapp_desvinculado'",
+      [ids.flora],
+    );
+    expect(aviso.rowCount).toBe(1);
+    await pedir("DELETE", `/canais/${um.canal.id}`, "ana@teste.invalid");
+    await pedir("DELETE", `/canais/${dois.canal.id}`, "ana@teste.invalid");
+  });
+
   it("aviso de instância que não é nossa ou em formato desconhecido é ignorado sem erro", async () => {
     expect(
       (await avisar({ event: "connection.update", instance: "qualquer", data: { state: "open" } }))

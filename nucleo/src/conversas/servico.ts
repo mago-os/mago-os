@@ -320,6 +320,7 @@ interface LinhaDoCanal {
   prazo_para_assumir: number;
   mensagem_de_passagem: string;
   sugerir_com_pessoa: boolean;
+  finalidade: "clientes" | "equipe" | "clientes_e_equipe";
   chave_publica: string | null;
   dominios: string[];
   cor: string;
@@ -331,7 +332,7 @@ interface LinhaDoCanal {
 
 const COLUNAS_DO_CANAL = `id, empresa_id, nome, provedor, situacao, identificador, area, agente_id, criado_por, criado_em,
   modo, instrucoes, horario, mensagem_fora_do_horario, limite_de_autonomia, sugestoes_sem_edicao,
-  assuntos_para_pessoas, prazo_para_assumir, mensagem_de_passagem, sugerir_com_pessoa, chave_publica, dominios, cor,
+  assuntos_para_pessoas, prazo_para_assumir, mensagem_de_passagem, sugerir_com_pessoa, finalidade, chave_publica, dominios, cor,
   posicao, boas_vindas, politica_url, whatsapp_canal_id`;
 
 const paraCanal = (l: LinhaDoCanal): Canal => ({
@@ -353,6 +354,7 @@ const paraCanal = (l: LinhaDoCanal): Canal => ({
   prazoParaAssumir: l.prazo_para_assumir,
   mensagemDePassagem: l.mensagem_de_passagem,
   sugerirComPessoa: l.sugerir_com_pessoa,
+  finalidade: l.finalidade,
   ...(l.provedor === "site"
     ? {
         chavePublica: l.chave_publica,

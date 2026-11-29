@@ -1,6 +1,17 @@
-# WhatsApp oficial da plataforma (a equipe)
+# WhatsApp da equipe
 
-O número oficial do Mago OS faz pela equipe o mesmo que o bot do Telegram: vincular a conta, falar com o coordenador, aprovar pedidos e receber os avisos urgentes ([decisão 0059](../decisoes/0059-whatsapp-da-plataforma.md), M8-09). Por enquanto, é o número de teste da Meta, que só fala com até 5 números cadastrados no painel.
+Pelo WhatsApp, a equipe faz o mesmo que pelo bot do Telegram: vincular a conta, falar com o coordenador, aprovar pedidos e receber os avisos urgentes ([decisão 0059](../decisoes/0059-whatsapp-da-plataforma.md), M8-09).
+
+Desde a M8-13 ([decisão 0062](../decisoes/0062-whatsapp-da-equipe-pela-empresa.md)), cada empresa usa **o próprio número** para isso, com o custo e o controle dela:
+
+- **Escolher o número da equipe:** em Canais, o administrador escolhe para que serve cada número de WhatsApp (Clientes, Equipe, ou Clientes e equipe). Só um número por empresa pode ser da equipe.
+- **Vincular o celular:** em Meu perfil › WhatsApp, cada pessoa gera o código e manda pelo link para o número da equipe da empresa.
+- **Pela Evolution (o QR code):** não há janela de 24 horas nem modelo. Avisos, aprovações e o resumo do dia saem sempre como texto. A aprovação vai como enquete ("Aprovar" e "Recusar"), com "responda 1 ou 2" de reserva, e depois pede o código do autenticador.
+- **Num número de clientes e equipe:** a mensagem de um celular vinculado (ou um código de vínculo) vai para a equipe; a de qualquer outra pessoa vai para a caixa de clientes. Num número só de equipe, quem não é da equipe recebe "Este número é só para a equipe da empresa." e nada é gravado.
+- **Empresa sem número de equipe:** recebe os avisos só pelo app, pelo push e pelo Telegram.
+- **Trocar o número da equipe** (ou mudá-lo para Clientes) desfaz os vínculos dele, e as pessoas são avisadas para vincular de novo.
+
+O **número oficial do Mago OS** (Meta) fica só para a empresa da Nolask, escolhida pelo segredo `MAGO_META_EMPRESA`. Por enquanto é o número de teste da Meta, que só fala com até 5 números cadastrados no painel. O resto deste manual é sobre ele.
 
 ## Na Meta
 
@@ -12,7 +23,7 @@ O número oficial do Mago OS faz pela equipe o mesmo que o bot do Telegram: vinc
 - **Destinatários de teste:** até 5 números, em WhatsApp › Configuração da API › "Para".
 - **Modelos (Utilidade, pt_BR, rodapé "Mago OS"):** um por tipo de aviso, usados só fora da janela de 24 horas. {{1}} é o primeiro nome da pessoa. Modelo novo só com o ok do Sandro.
   - `tarefa_atribuida_v2`: "Olá, {{1}}. Você recebeu a tarefa "{{2}}" no Mago OS. Abra o Mago OS para ver os detalhes." ({{2}} = o título; a tarefa nova).
-  - `lembrete_de_tarefa_v2`: "Olá, {{1}}. A tarefa "{{2}}" vence hoje. Abra o Mago OS para ver os detalhes." ({{2}} = o título; o prazo de hoje ou vencido).
+  - `lembrete_de_tarefa_v3`: "Olá, {{1}}. A tarefa "{{2}}", atribuída a você no Mago OS, vence hoje. Abra o Mago OS para ver os detalhes." ({{2}} = o título; o prazo de hoje ou vencido). Substitui o `lembrete_de_tarefa_v2` desde 29/11/2026, que a Meta reclassificou como Marketing.
   - `mencao_na_tarefa`: "Olá, {{1}}. Você foi mencionado na tarefa "{{2}}" no Mago OS. Abra o Mago OS para ver os detalhes." ({{2}} = o título).
   - `aprovacao_pedida`: "Olá, {{1}}. O agente {{2}} pediu a sua aprovação no Mago OS. Abra o Mago OS para aprovar ou recusar." ({{2}} = o nome do agente).
   - O corpo leva o texto fixo e só detalhes nas variáveis (a Meta recusa como Utilidade o modelo com o aviso inteiro numa variável, como o `aviso_do_mago_os`, que ficou de fora). Os exemplos vão nos campos de exemplo. Os outros avisos urgentes, fora da janela, ficam no app e no Telegram.
@@ -27,8 +38,9 @@ O número oficial do Mago OS faz pela equipe o mesmo que o bot do Telegram: vinc
 | `MAGO_META_NUMERO` | O id do número na Meta (1587526754433555) | Só muda com outro número |
 | `MAGO_META_SEGREDO_DO_APP` | A chave secreta do app, que confere a assinatura de cada aviso | Em Configurações do app › Básico › Redefinir; gravar a nova logo, porque a antiga para de valer |
 | `MAGO_META_VERIFICACAO` | O texto do desafio do webhook (gerado com `openssl rand -hex 32`) | Gravar o novo e, no painel da Meta, editar o webhook com o mesmo texto |
+| `MAGO_META_EMPRESA` | O id da empresa da Nolask, a única que fala pelo número do Mago OS (M8-13). Opcional: sem ele, o número não vincula ninguém | Gravar o id da empresa (em Empresas, no app) e rodar `segredos.sh` |
 
-As quatro juntas, ou nenhuma: sem elas, o WhatsApp da equipe fica desligado e Meu perfil avisa. O `segredos.sh` leva as quatro ao `api.env` (a cópia do servidor, em `/opt/mago-os/bin/segredos.sh`, precisa da versão nova do repositório). Depois, `publicar.sh forcar` sobe a API com elas.
+As quatro primeiras juntas, ou nenhuma: sem elas, o WhatsApp da equipe fica desligado e Meu perfil avisa. O `segredos.sh` leva as quatro ao `api.env` (a cópia do servidor, em `/opt/mago-os/bin/segredos.sh`, precisa da versão nova do repositório). Depois, `publicar.sh forcar` sobe a API com elas.
 
 ## Ligar no teste
 

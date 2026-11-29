@@ -46,9 +46,16 @@ export interface Config {
    * WhatsApp oficial da plataforma (M8-09, decisão 0059). Variáveis MAGO_META_TOKEN (o token permanente do usuário
    * do sistema), MAGO_META_NUMERO (o id do número na Meta), MAGO_META_SEGREDO_DO_APP (a chave secreta do app, que
    * confere a assinatura dos avisos) e MAGO_META_VERIFICACAO (o texto do desafio do webhook), as quatro ou nenhuma.
-   * Sem elas, o WhatsApp da equipe fica desligado.
+   * Sem elas, o WhatsApp da equipe fica desligado. MAGO_META_EMPRESA (opcional, M8-13): o id da única empresa que
+   * fala pelo número do Mago OS (a da Nolask); sem ela, o número não vincula ninguém.
    */
-  meta?: { token: string; numeroId: string; segredoDoApp: string; verificacao: string } | null;
+  meta?: {
+    token: string;
+    numeroId: string;
+    segredoDoApp: string;
+    verificacao: string;
+    empresa?: string | null;
+  } | null;
 }
 
 export interface ConfigDoCofre {
@@ -176,7 +183,10 @@ function lerMeta(
     problemas.push("MAGO_META_SEGREDO_DO_APP não parece a chave secreta do app");
   if (!/^[A-Za-z0-9_-]{16,256}$/.test(verificacao))
     problemas.push("MAGO_META_VERIFICACAO precisa ter de 16 a 256 letras, números, _ ou -");
-  return { token, numeroId, segredoDoApp, verificacao };
+  const empresa = env.MAGO_META_EMPRESA?.trim() || null;
+  if (empresa && !/^[0-9a-f-]{36}$/i.test(empresa))
+    problemas.push("MAGO_META_EMPRESA precisa ser o id (UUID) da empresa da Nolask");
+  return { token, numeroId, segredoDoApp, verificacao, empresa };
 }
 
 function lerEvolution(env: Record<string, string | undefined>, problemas: string[]): Config["evolution"] {

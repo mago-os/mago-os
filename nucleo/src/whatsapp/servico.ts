@@ -1,12 +1,13 @@
 /**
- * O WhatsApp oficial da plataforma para a equipe (M8-09, decisão 0059): o que o Mago OS faz com cada mensagem que a
- * Meta entrega no número da plataforma. É o mesmo que o bot do Telegram faz (M5): vincular pelo código, reconhecer a
- * pessoa, as palavras nova, tarefas, empresa, sair e ajuda, a conversa com o coordenador (o mesmo motor e a mesma
- * conversa do app) e as aprovações com os botões e o código do autenticador. As regras que não dependem do canal são
- * as do Telegram (o código e o resumo dele, as prioridades, o autenticador e as travas das aprovações, por pessoa).
+ * O WhatsApp da equipe (M8-09, decisão 0059; M8-13, decisão 0062): o que o Mago OS faz com cada mensagem de uma pessoa
+ * da equipe, venha ela do número do Mago OS (a Meta, só para a empresa da Nolask) ou do número da própria empresa (a
+ * Evolution, no número com a finalidade de equipe). É o mesmo que o bot do Telegram faz (M5): vincular pelo código,
+ * reconhecer a pessoa, as palavras nova, tarefas, sair e ajuda, a conversa com o coordenador (o mesmo motor e a mesma
+ * conversa do app) e as aprovações (botões pela Meta, enquete pela Evolution) com o código do autenticador.
  *
- * Toda mensagem passa primeiro pelas travas (mensagens por minuto, códigos errados). Quem não tem vínculo recebe
- * sempre a mesma resposta fixa, que não diz se o número ou o código existem. Por aqui, por enquanto, só texto.
+ * Toda mensagem passa primeiro pelas travas (mensagens por minuto, códigos errados). No número do Mago OS, quem não tem
+ * vínculo recebe sempre a mesma resposta fixa; no número da empresa, a mensagem de quem não é da equipe volta para a
+ * caixa de clientes (ou recebe "só para a equipe"). Por aqui, por enquanto, só texto.
  */
 import {
   type Aprovacao,
@@ -46,7 +47,7 @@ import { listarPrioridades } from "../tarefas/prioridades.ts";
 import type { Autenticador } from "../telegram/autenticador.ts";
 import { partesDoTexto, textoDasPrioridades } from "../telegram/conversa.ts";
 import { codigoDaMensagem, resumoDoCodigo } from "../telegram/servico.ts";
-import type { CarteiroDaMeta } from "./carteiro.ts";
+import type { CarteiroDaEquipe, CarteiroDaMeta } from "./carteiro.ts";
 
 export interface Registro {
   info(obj: unknown, msg?: string): void;
@@ -56,9 +57,14 @@ export interface Registro {
 
 export interface OpcoesDoWhatsapp {
   poolApp: pg.Pool;
-  carteiro: CarteiroDaMeta;
+  /** O número do Mago OS pela Meta; nulo: desligado neste ambiente. */
+  carteiro: CarteiroDaMeta | null;
   /** O id do número da plataforma na Meta: o aviso de outro número (o de uma empresa, M8-10) não é daqui. */
   numeroId: string;
+  /** A única empresa que fala pelo número do Mago OS (M8-13): a da Nolask. Nula: ninguém. */
+  empresaDoMagoOs: string | null;
+  /** O carteiro do número de equipe de uma empresa (M8-13, pela Evolution); nulo: sem número ou desconectado. */
+  carteiroDoCanal?: (empresaId: string, canalId: string) => Promise<CarteiroDaEquipe | null>;
   log: Registro;
   /** A conversa com o coordenador e as aprovações. */
   conversa?: {
@@ -71,6 +77,23 @@ export interface OpcoesDoWhatsapp {
 
 export const ORIGEM_WHATSAPP: DadosDoEvento["origem"] = { canal: "whatsapp", ip: null, aparelho: "WhatsApp" };
 
+/** As opções num número só: o carteiro dele e de qual número é (nulo: o do Mago OS). */
+type NoNumero = Omit<OpcoesDoWhatsapp, "carteiro"> & { carteiro: CarteiroDaEquipe; canalId: string | null };
+
+/** Uma mensagem de alguém no número, já lida do provedor (a Meta ou a Evolution). */
+export interface MensagemDaEquipe {
+  id: string;
+  /** O WhatsApp de quem mandou: dígitos (ou lid:... pela Evolution). */
+  numero: string;
+  nome: string;
+  texto: string;
+  /** O id do botão tocado (Meta). */
+  botao: string | null;
+  /** O voto numa enquete (Evolution): o id da enquete e a opção escolhida. */
+  voto?: { enqueteId: string; opcao: string } | null;
+  soTexto: boolean;
+}
+
 export interface PessoaDoWhatsapp {
   pessoaId: string;
   empresaId: string;
@@ -79,14 +102,18 @@ export interface PessoaDoWhatsapp {
   empresaNome: string;
 }
 
-/** Quem é o número (só vínculos ativos), ou nulo. */
-export async function reconhecerWhatsapp(pool: pg.Pool, numero: string): Promise<PessoaDoWhatsapp | null> {
+/** Quem é o WhatsApp no número (o da empresa ou, nulo, o do Mago OS), só vínculos ativos; ou nulo. */
+export async function reconhecerWhatsapp(
+  pool: pg.Pool,
+  numero: string,
+  canalId: string | null,
+): Promise<PessoaDoWhatsapp | null> {
   const r = await pool.query<{
     pessoa_id: string;
     empresa_id: string;
     pessoa_nome: string;
     empresa_nome: string;
-  }>("select * from reconhecer_whatsapp($1)", [numero]);
+  }>("select * from reconhecer_whatsapp($1, $2)", [numero, canalId]);
   const l = r.rows[0];
   return l
     ? {
@@ -112,18 +139,18 @@ export function textoDaAjudaNoWhatsapp(p: Pick<PessoaDoWhatsapp, "pessoaNome" | 
   ].join("\n");
 }
 
-/** A palavra de comando no começo da mensagem (nova, tarefas, empresa, sair, ajuda), e o resto. */
+/** A palavra de comando no começo da mensagem (nova, tarefas, sair, ajuda), e o resto. */
 export function comandoDoWhatsapp(texto: string): { comando: string; resto: string } | null {
   const m = /^\/?([a-zà-ú]+)(?:\s+([\s\S]*))?$/i.exec(texto.trim());
   const palavra = m?.[1]?.toLowerCase();
   if (!palavra || !COMANDOS_DO_WHATSAPP.some((c) => c.comando === palavra)) return null;
   const resto = (m?.[2] ?? "").trim();
   // "sair", "ajuda" e "tarefas" só valem sozinhos (uma frase que começa com "ajuda" é pedido ao coordenador).
-  if (resto && palavra !== "nova" && palavra !== "empresa") return null;
+  if (resto && palavra !== "nova") return null;
   return { comando: palavra, resto };
 }
 
-/** A mensagem de botão, de texto ou de resposta rápida de modelo: o que interessa dela. */
+/** A mensagem de botão, de texto ou de resposta rápida de modelo (da Meta): o que interessa dela. */
 function lerMensagem(m: MensagemDaMeta): { texto: string; botao: string | null; soTexto: boolean } {
   if (m.type === "interactive" && m.interactive?.button_reply)
     return { texto: m.interactive.button_reply.title, botao: m.interactive.button_reply.id, soTexto: true };
@@ -139,23 +166,8 @@ function lerMensagem(m: MensagemDaMeta): { texto: string; botao: string | null; 
  */
 export async function tratarAvisoDaMeta(opcoes: OpcoesDoWhatsapp, aviso: AvisoDaMeta): Promise<void> {
   const carteiro = opcoes.carteiro;
-  const engolir =
-    (f: (...a: never[]) => Promise<string>) =>
-    (...a: never[]) =>
-      f(...a).catch((erro) => {
-        opcoes.log.warn({ erro: (erro as Error).message }, "WhatsApp: a resposta não foi enviada");
-        return "";
-      });
-  const o: OpcoesDoWhatsapp = {
-    ...opcoes,
-    carteiro: {
-      numero: carteiro.numero,
-      descobrirNumero: () => carteiro.descobrirNumero(),
-      enviarTexto: engolir(carteiro.enviarTexto as never),
-      enviarBotoes: engolir(carteiro.enviarBotoes as never),
-      enviarModelo: engolir(carteiro.enviarModelo as never),
-    },
-  };
+  if (!carteiro) return;
+  const o: NoNumero = { ...opcoes, carteiro: engolirErros(carteiro, opcoes.log), canalId: null };
   for (const entrada of aviso.entry)
     for (const mudanca of entrada.changes) {
       if (mudanca.field !== "messages" || mudanca.value.metadata?.phone_number_id !== o.numeroId) continue;
@@ -168,55 +180,140 @@ export async function tratarAvisoDaMeta(opcoes: OpcoesDoWhatsapp, aviso: AvisoDa
           [m.id],
         );
         if (!nova.rows[0]?.nova) continue;
-        await tratarMensagem(o, m, nomes.get(m.from) || "Sem nome").catch((erro) =>
+        const lida = lerMensagem(m);
+        await tratarMensagem(
+          o,
+          { id: m.id, numero: m.from, nome: nomes.get(m.from) || "Sem nome", ...lida },
+          "responder",
+        ).catch((erro) =>
           o.log.error({ erro: (erro as Error).message }, "WhatsApp: a mensagem não foi tratada"),
         );
       }
     }
 }
 
-async function tratarMensagem(o: OpcoesDoWhatsapp, m: MensagemDaMeta, nome: string): Promise<void> {
-  const numero = m.from;
-  const n = await o.poolApp.query<{ n: number }>("select contar_mensagem_do_whatsapp($1) as n", [numero]);
+/** O carteiro que nunca lança: o pior caso é a resposta não chegar (fica no registro). */
+function engolirErros(carteiro: CarteiroDaEquipe, log: Registro): CarteiroDaEquipe {
+  const engolir =
+    (f: (...a: never[]) => Promise<string>) =>
+    (...a: never[]) =>
+      f(...a).catch((erro) => {
+        log.warn({ erro: (erro as Error).message }, "WhatsApp: a resposta não foi enviada");
+        return "";
+      });
+  return {
+    oficial: carteiro.oficial,
+    enviarTexto: engolir(carteiro.enviarTexto.bind(carteiro) as never),
+    enviarBotoes: engolir(carteiro.enviarBotoes.bind(carteiro) as never),
+    enviarModelo: engolir(carteiro.enviarModelo.bind(carteiro) as never),
+  };
+}
+
+/**
+ * Uma mensagem que chegou no número de equipe de uma empresa (M8-13, pela Evolution). Devolve verdadeiro quando ela é
+ * da equipe (um código de vínculo, ou de alguém vinculado nesse número) e já foi tratada; falso quando é de outra
+ * pessoa, e então quem chamou decide (a caixa de clientes, ou "só para a equipe"). Cada mensagem é tratada uma vez.
+ */
+export async function tratarMensagemDaEquipe(
+  opcoes: OpcoesDoWhatsapp,
+  canal: { empresaId: string; canalId: string },
+  carteiro: CarteiroDaEquipe,
+  m: MensagemDaEquipe,
+): Promise<boolean> {
+  const daEquipe =
+    (m.soTexto && !m.botao && !m.voto && codigoDaMensagem(m.texto) !== null) ||
+    (await reconhecerWhatsapp(opcoes.poolApp, m.numero, canal.canalId)) !== null;
+  if (!daEquipe) return false;
+  const nova = await opcoes.poolApp.query<{ nova: boolean }>("select mensagem_nova_do_whatsapp($1) as nova", [
+    `evo:${canal.canalId}:${m.id}`.slice(0, 200),
+  ]);
+  if (!nova.rows[0]?.nova) return true;
+  const o: NoNumero = { ...opcoes, carteiro: engolirErros(carteiro, opcoes.log), canalId: canal.canalId };
+  await tratarMensagem(o, m, "devolver").catch((erro) =>
+    o.log.error({ erro: (erro as Error).message }, "WhatsApp: a mensagem da equipe não foi tratada"),
+  );
+  return true;
+}
+
+async function tratarMensagem(
+  o: NoNumero,
+  m: MensagemDaEquipe,
+  semVinculo: "responder" | "devolver",
+): Promise<void> {
+  const numero = m.numero;
+  const n = await o.poolApp.query<{ n: number }>("select contar_mensagem_do_whatsapp($1) as n", [
+    o.canalId ? `${o.canalId}:${numero}` : numero,
+  ]);
   if ((n.rows[0]?.n ?? 0) > MENSAGENS_POR_MINUTO_DO_TELEGRAM) return;
-  const lida = lerMensagem(m);
-  const codigo = lida.soTexto && !lida.botao ? codigoDaMensagem(lida.texto) : null;
-  if (codigo) return vincular(o, numero, nome, codigo.codigo);
-  const pessoa = await reconhecerWhatsapp(o.poolApp, numero);
+  const codigo = m.soTexto && !m.botao && !m.voto ? codigoDaMensagem(m.texto) : null;
+  if (codigo) return vincular(o, numero, m.nome, codigo.codigo);
+  const pessoa = await reconhecerWhatsapp(o.poolApp, numero, o.canalId);
   if (!pessoa) {
-    await o.carteiro.enviarTexto(numero, RESPOSTAS_DO_WHATSAPP.semVinculo);
+    if (semVinculo === "responder") await o.carteiro.enviarTexto(numero, RESPOSTAS_DO_WHATSAPP.semVinculo);
     return;
   }
   // A mensagem da pessoa abre (ou renova) a janela de 24 horas da Meta.
   await comPessoa(o.poolApp, pessoa.pessoaId, pessoa.empresaId, (c) =>
-    c.query("update vinculos_do_whatsapp set ultima_mensagem_em = now() where pessoa_id = pessoa_ativa()"),
+    c.query(
+      "update vinculos_do_whatsapp set ultima_mensagem_em = now() where pessoa_id = pessoa_ativa() and empresa_id = empresa_ativa()",
+    ),
   );
-  if (lida.botao) {
-    const empresa = /^em:([0-9a-f-]{36})$/.exec(lida.botao);
-    if (empresa) return trocarEmpresa(o, pessoa, empresa[1] as string);
-    if (await tocarBotaoDeAprovacao(o, pessoa, lida.botao)) return;
-  }
-  if (!lida.soTexto) {
+  const botao = m.botao ?? (await botaoDoVoto(o, pessoa, m));
+  if (botao && (await tocarBotaoDeAprovacao(o, pessoa, botao))) return;
+  if (!m.soTexto) {
     await o.carteiro.enviarTexto(numero, RESPOSTAS_DO_WHATSAPP.soTexto);
     return;
   }
-  if (await receberCodigoOuMotivo(o, pessoa, lida.texto)) return;
-  if (!lida.texto.trim()) return;
-  const cmd = comandoDoWhatsapp(lida.texto);
+  if (await receberCodigoOuMotivo(o, pessoa, m.texto)) return;
+  if (!m.texto.trim()) return;
+  const cmd = comandoDoWhatsapp(m.texto);
   if (cmd?.comando === "sair") return sair(o, pessoa);
-  if (cmd?.comando === "empresa") return trocarEmpresa(o, pessoa, cmd.resto);
   if (cmd?.comando === "ajuda") {
     await o.carteiro.enviarTexto(numero, textoDaAjudaNoWhatsapp(pessoa));
     return;
   }
-  return conversar(o, pessoa, lida.texto, cmd);
+  return conversar(o, pessoa, m.texto, cmd);
 }
 
-async function vincular(o: OpcoesDoWhatsapp, numero: string, nome: string, codigo: string): Promise<void> {
+/**
+ * Pela Evolution (M8-13): o voto na enquete de um pedido de aprovação, ou a resposta numerada de reserva ("1" aprova,
+ * "2" recusa o pedido mais recente ainda aberto), vira o toque no botão. Nulo: não é nada disso.
+ */
+async function botaoDoVoto(o: NoNumero, p: PessoaDoWhatsapp, m: MensagemDaEquipe): Promise<string | null> {
+  if (o.carteiro.oficial) return null;
+  const numerada = m.soTexto && !m.voto ? /^\s*([12])\s*$/.exec(m.texto)?.[1] : undefined;
+  if (!m.voto && !numerada) return null;
+  return comPessoa(o.poolApp, p.pessoaId, p.empresaId, async (c) => {
+    // Com um toque já esperando o código ou o motivo, "1" e "2" são a resposta dele, não um toque novo.
+    if (numerada) {
+      const aberto = await c.query(
+        "select 1 from pedidos_de_codigo_no_whatsapp where pessoa_id = pessoa_ativa()",
+      );
+      if ((aberto.rowCount ?? 0) > 0) return null;
+    }
+    const r = await c.query<{ aprovacao_id: string }>(
+      m.voto
+        ? `select aprovacao_id from aprovacoes_no_whatsapp
+            where empresa_id = empresa_ativa() and pessoa_id = pessoa_ativa() and mensagem_id = $1`
+        : `select aprovacao_id from aprovacoes_no_whatsapp
+            where empresa_id = empresa_ativa() and pessoa_id = pessoa_ativa() and atualizada_em is null
+              and mensagem_id is not null and mensagem_id <> 'sem-envio'
+            order by enviada_em desc limit 1`,
+      m.voto ? [m.voto.enqueteId] : [],
+    );
+    const id = r.rows[0]?.aprovacao_id;
+    if (!id) return null;
+    const aprovar = m.voto ? /^aprovar$/i.test(m.voto.opcao.trim()) : numerada === "1";
+    const recusar = m.voto ? /^recusar$/i.test(m.voto.opcao.trim()) : numerada === "2";
+    return aprovar ? `ap:a:${id}` : recusar ? `ap:r:${id}` : null;
+  });
+}
+
+async function vincular(o: NoNumero, numero: string, nome: string, codigo: string): Promise<void> {
   const errados = async (errou: boolean) =>
     (
       await o.poolApp.query<{ n: number }>("select codigos_errados_do_whatsapp($1, $2, $3) as n", [
-        numero,
+        o.canalId ? `${o.canalId}:${numero}` : numero,
         errou,
         MINUTOS_DA_TRAVA_DO_TELEGRAM,
       ])
@@ -233,7 +330,12 @@ async function vincular(o: OpcoesDoWhatsapp, numero: string, nome: string, codig
     tirada_de: string | null;
     tirada_de_empresa: string | null;
     trocou_numero: boolean;
-  }>("select * from vincular_whatsapp($1, $2, $3)", [resumoDoCodigo(codigo), numero, nome.slice(0, 200)]);
+  }>("select * from vincular_whatsapp($1, $2, $3, $4)", [
+    resumoDoCodigo(codigo),
+    numero,
+    nome.slice(0, 200),
+    o.canalId,
+  ]);
   const v = r.rows[0];
   if (!v) {
     if ((await errados(true)) >= CODIGOS_ERRADOS_DO_TELEGRAM) {
@@ -295,9 +397,11 @@ async function vincular(o: OpcoesDoWhatsapp, numero: string, nome: string, codig
   );
 }
 
-async function sair(o: OpcoesDoWhatsapp, p: PessoaDoWhatsapp): Promise<void> {
+async function sair(o: NoNumero, p: PessoaDoWhatsapp): Promise<void> {
   await comPessoa(o.poolApp, p.pessoaId, p.empresaId, (c) =>
-    c.query("delete from vinculos_do_whatsapp where pessoa_id = pessoa_ativa()"),
+    c.query(
+      "delete from vinculos_do_whatsapp where pessoa_id = pessoa_ativa() and empresa_id = empresa_ativa()",
+    ),
   );
   await auditar(
     o.poolApp,
@@ -314,65 +418,9 @@ async function sair(o: OpcoesDoWhatsapp, p: PessoaDoWhatsapp): Promise<void> {
   await o.carteiro.enviarTexto(p.numero, RESPOSTAS_DO_WHATSAPP.desvinculado);
 }
 
-/** "empresa" lista as empresas da pessoa (com botões, até 3); "empresa 2" (ou o botão) troca. */
-async function trocarEmpresa(o: OpcoesDoWhatsapp, p: PessoaDoWhatsapp, resto: string): Promise<void> {
-  const empresas = await comPessoa(o.poolApp, p.pessoaId, null, async (c) => {
-    const r = await c.query<{ id: string; nome: string }>(
-      `select e.id, e.nome from empresas e
-         join vinculos v on v.empresa_id = e.id and v.pessoa_id = pessoa_ativa() and v.situacao = 'ativo'
-        where e.situacao = 'ativa' order by e.nome, e.id`,
-    );
-    return r.rows;
-  });
-  if (empresas.length <= 1) {
-    await o.carteiro.enviarTexto(p.numero, `Você só está na ${p.empresaNome}.`);
-    return;
-  }
-  const escolha = /^\d{1,3}$/.test(resto)
-    ? empresas[Number(resto) - 1]
-    : empresas.find((e) => e.id === resto);
-  if (!escolha) {
-    const lista = empresas.map((e, i) => `${i + 1}. ${e.nome}${e.id === p.empresaId ? " (agora)" : ""}`);
-    const texto = ['Em qual empresa você quer conversar? Mande "empresa" e o número.', "", ...lista].join(
-      "\n",
-    );
-    if (empresas.length <= 3)
-      await o.carteiro.enviarBotoes(
-        p.numero,
-        texto,
-        empresas.map((e) => ({ id: `em:${e.id}`, titulo: e.nome })),
-      );
-    else await o.carteiro.enviarTexto(p.numero, texto);
-    return;
-  }
-  if (escolha.id === p.empresaId) {
-    await o.carteiro.enviarTexto(p.numero, `Você já está na ${escolha.nome}.`);
-    return;
-  }
-  await comPessoa(o.poolApp, p.pessoaId, null, (c) =>
-    c.query(
-      "update vinculos_do_whatsapp set empresa_id = $1, conversa_id = null where pessoa_id = pessoa_ativa()",
-      [escolha.id],
-    ),
-  );
-  await auditar(
-    o.poolApp,
-    {
-      empresaId: escolha.id,
-      ator: { tipo: "pessoa", pessoaId: p.pessoaId },
-      acao: "whatsapp.trocou_empresa",
-      alvo: { tipo: "pessoa", id: p.pessoaId },
-      origem: ORIGEM_WHATSAPP,
-      detalhes: { de: p.empresaId },
-    },
-    o.log,
-  );
-  await o.carteiro.enviarTexto(p.numero, `Pronto. Agora você está na ${escolha.nome}.`);
-}
-
 /** Texto, "nova", "tarefas" e a menção a um especialista: o mesmo caminho da conversa no app e no Telegram. */
 async function conversar(
-  o: OpcoesDoWhatsapp,
+  o: NoNumero,
   p: PessoaDoWhatsapp,
   texto: string,
   comando: { comando: string; resto: string } | null,
@@ -409,7 +457,9 @@ async function conversar(
   }
   if (comando?.comando === "nova") {
     await comPessoa(o.poolApp, p.pessoaId, p.empresaId, (c) =>
-      c.query("update vinculos_do_whatsapp set conversa_id = null where pessoa_id = pessoa_ativa()"),
+      c.query(
+        "update vinculos_do_whatsapp set conversa_id = null where pessoa_id = pessoa_ativa() and empresa_id = empresa_ativa()",
+      ),
     );
     await o.carteiro.enviarTexto(p.numero, RESPOSTAS_DO_TELEGRAM.conversaNova);
     if (!comando.resto) return;
@@ -462,9 +512,10 @@ async function conversar(
     if (atual && "erro" in r && (r.erro === "nao_encontrada" || r.erro === "sem_coordenador"))
       r = await receberMensagemDaPessoa(c, pedido);
     if ("conversa" in r && r.conversa.id !== atual)
-      await c.query("update vinculos_do_whatsapp set conversa_id = $1 where pessoa_id = pessoa_ativa()", [
-        r.conversa.id,
-      ]);
+      await c.query(
+        "update vinculos_do_whatsapp set conversa_id = $1 where pessoa_id = pessoa_ativa() and empresa_id = empresa_ativa()",
+        [r.conversa.id],
+      );
     return r;
   });
   if ("erro" in feito) {
@@ -496,8 +547,12 @@ const SITUACAO_EM_TEXTO: Record<string, string> = {
   pendente: "pendente",
 };
 
-/** A janela de 24 horas da Meta está aberta para a pessoa (a última mensagem dela foi há menos de 24 horas). */
-export const DENTRO_DA_JANELA = `ultima_mensagem_em > now() - make_interval(hours => ${HORAS_DA_JANELA_DO_WHATSAPP})`;
+/**
+ * A janela de 24 horas da Meta está aberta para o vínculo (a última mensagem da pessoa foi há menos de 24 horas). Pelo
+ * número da empresa (Evolution, M8-13) não há janela: sempre aberta. "w" é o apelido do vínculo na consulta.
+ */
+export const dentroDaJanela = (w: string) =>
+  `(${w}.canal_id is not null or ${w}.ultima_mensagem_em > now() - make_interval(hours => ${HORAS_DA_JANELA_DO_WHATSAPP}))`;
 
 /** Travado: 3 códigos errados (no WhatsApp ou no Telegram), ou o 2FA do login travado. */
 async function travado(poolApp: pg.Pool, pessoaId: string): Promise<boolean> {
@@ -516,7 +571,7 @@ async function administra(c: pg.PoolClient): Promise<boolean> {
 
 /** O toque em Aprovar ou Recusar (o id do botão é ap:a:<pedido> ou ap:r:<pedido>). */
 export async function tocarBotaoDeAprovacao(
-  o: OpcoesDoWhatsapp,
+  o: NoNumero,
   p: PessoaDoWhatsapp,
   botao: string,
 ): Promise<boolean> {
@@ -592,11 +647,7 @@ export async function tocarBotaoDeAprovacao(
 }
 
 /** A mensagem que chega com um toque em Aprovar ou Recusar aberto: o código ou o motivo. */
-async function receberCodigoOuMotivo(
-  o: OpcoesDoWhatsapp,
-  p: PessoaDoWhatsapp,
-  bruto: string,
-): Promise<boolean> {
+async function receberCodigoOuMotivo(o: NoNumero, p: PessoaDoWhatsapp, bruto: string): Promise<boolean> {
   const ap = o.conversa?.aprovacoes;
   if (!ap) return false;
   const pedido = await comPessoa(o.poolApp, p.pessoaId, null, async (c) => {

@@ -29,6 +29,8 @@ pelo WhatsApp oficial do Mago OS (com o número de teste da Meta, se o app ainda
 | M8-09 | WhatsApp oficial da plataforma: vincular o número da pessoa, avisos e conversa com o coordenador | M8-01 | M |
 | M8-10 | WhatsApp oficial para os números das empresas (conexão pela Meta, janela de 24 horas e modelos) | M8-03, aprovação da Meta | M |
 | M8-11 | Conversas na API pública, no MCP e nos webhooks | M8-04 | P |
+| M8-12 | ~~Contagem das mensagens pagas do WhatsApp no admin~~ (não vai ser feita: só a Nolask usa o número pago, decisão 0062) | M8-09 | P |
+| M8-13 | WhatsApp da equipe pelo número da própria empresa (finalidade de cada número, vínculo pelo número da empresa) | M8-09, M8-02 | M |
 
 A ordem da tabela é a de construção. A M8-10 só começa quando a Meta aprovar o app (M7-06). Se a aprovação não chegar
 até o fim das outras tarefas, ela passa para o M9 e não segura o marco. A M8-09 começa com o número de teste da Meta,
@@ -219,6 +221,19 @@ Só começa quando a Meta aprovar o app. Precisa da aprovação do Sandro (conta
   com ids, como no M7)
 - [ ] Documentação da API em dia e o teste de vazamento cobrindo as rotas novas
 
+
+### M8-13 WhatsApp da equipe pelo número da própria empresa
+
+Mudança de escopo aprovada pelo Sandro em 29/11/2026 (decisão 0062): cada empresa usa o próprio número também para a
+equipe (custo e controle dela), e o número do Mago OS fica só para a Nolask.
+
+- [ ] Finalidade de cada número em Canais: Clientes, Equipe ou Clientes e equipe (só um de equipe por empresa)
+- [ ] Vínculo do celular da pessoa pelo número da empresa; num número de clientes e equipe, o celular vinculado vai
+  para a equipe e o resto é cliente
+- [ ] Pela Evolution: avisos e resumo como texto, aprovação por enquete (com a resposta 1 ou 2 como reserva) e o código
+  do autenticador
+- [ ] O número do Mago OS só para a empresa da Nolask; os vínculos de outras empresas com ele são desfeitos
+- [ ] Testes, vazamento e o manual em dia
 ## Decisões para o Sandro
 
 1. **Conversas com contatos separadas.** Recomendado: as conversas com clientes ficam numa estrutura própria, porque

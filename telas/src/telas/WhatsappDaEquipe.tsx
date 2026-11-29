@@ -1,6 +1,7 @@
 /**
- * WhatsApp em Meu perfil (M8-09, decisão 0059): gerar o código de vínculo (vale 10 minutos, uma vez só), abrir o
- * WhatsApp pelo link que já leva o código para o número do Mago OS, ver o número vinculado e desvincular.
+ * WhatsApp em Meu perfil (M8-09, decisão 0059; M8-13, decisão 0062): gerar o código de vínculo (vale 10 minutos, uma
+ * vez só), abrir o WhatsApp pelo link que já leva o código para o número da equipe da empresa ativa (ou, na Nolask, o
+ * do Mago OS), ver o número vinculado e desvincular.
  */
 import type { CodigoDoWhatsapp, SituacaoDoWhatsapp } from "@mago-os/contratos";
 import { MessageCircle } from "lucide-react";
@@ -65,19 +66,35 @@ export function WhatsappDaEquipe() {
   return (
     <Card className="gap-3">
       <CardTitulo className="flex items-center gap-2">
-        <MessageCircle className="size-4" aria-hidden /> WhatsApp
+        <MessageCircle className="size-4" aria-hidden /> Avisos pelo WhatsApp
       </CardTitulo>
       <CardDescricao>
-        Converse com o Mago OS pelo WhatsApp: fale com o coordenador, aprove pedidos e receba os avisos
-        urgentes. O número fica ligado só a você, e o Mago OS nunca pede senha por lá.
+        Receba os avisos urgentes, aprove pedidos e fale com o coordenador pelo seu WhatsApp, através do
+        número da equipe da empresa. O seu número fica ligado só a você, e o Mago OS nunca pede senha por lá.
       </CardDescricao>
-      {!situacao.ligado ? (
-        <p className="text-sm text-texto-2">O WhatsApp do Mago OS ainda não está ligado neste ambiente.</p>
+      {situacao.numeroDaEquipe && (
+        <p className="text-sm text-texto-2">
+          Número da equipe: <strong>+{situacao.numeroDaEquipe}</strong>
+          {situacao.deQuem === "mago_os" ? " (o número do Mago OS)" : ""}.
+        </p>
+      )}
+      {!situacao.ligado && !v ? (
+        <p className="text-sm text-texto-2">
+          {situacao.numeroDaEquipe
+            ? "O número da equipe está desconectado. Peça ao administrador para ler o QR code de novo em Canais."
+            : "A empresa ainda não tem um número de WhatsApp para a equipe. Os avisos chegam pelo app, pelo push e pelo Telegram."}
+        </p>
       ) : v ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <p>
-            Vinculado ao número terminado em <strong>{v.finalDoNumero}</strong>, conversando na{" "}
-            <strong>{v.empresa.nome}</strong>.
+            {v.finalDoNumero === "----" ? (
+              "Vinculado ao seu WhatsApp"
+            ) : (
+              <>
+                Vinculado ao número terminado em <strong>{v.finalDoNumero}</strong>
+              </>
+            )}
+            , na <strong>{v.empresa.nome}</strong>.
           </p>
           <Button variant="contorno" size="pequeno" disabled={ocupado} onClick={() => void desvincular()}>
             Desvincular

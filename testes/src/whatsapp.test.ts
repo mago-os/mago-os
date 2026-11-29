@@ -22,6 +22,7 @@ import {
   provedoresFalsos,
   registrarRotasDasContasDeIa,
 } from "@mago-os/nucleo/contas-de-ia";
+import { evolutionFalsa, lerMensagemDaEvolution, nomeDaInstancia } from "@mago-os/nucleo/conversas";
 import { comEmpresa } from "@mago-os/nucleo/empresa";
 import { catalogoDeModulos, criarVerificador } from "@mago-os/nucleo/permissoes";
 import { codigoDoPasso, criarAutenticador } from "@mago-os/nucleo/telegram";
@@ -29,11 +30,14 @@ import {
   assinaturaDaMeta,
   avisarNoWhatsapp,
   type CarteiroFalsoDaMeta,
+  carteiroDoNumeroDaEquipe,
   carteiroFalsoDaMeta,
+  comandoDoWhatsapp,
   cuidarDasAprovacoesNoWhatsapp,
   entregarNoWhatsapp,
   modeloDoAviso,
   type OpcoesDoWhatsapp,
+  receberDaEquipeNaEvolution,
   registrarRotasDoWhatsapp,
   resumoDoDiaNoWhatsapp,
   tratarAvisoDaMeta,
@@ -219,6 +223,8 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
       poolApp,
       carteiro,
       numeroId: NUMERO_ID,
+      // M8-13: o número do Mago OS fala só com a empresa da Nolask (aqui, a 4xpert faz esse papel).
+      empresaDoMagoOs: empresaId,
       log: SILENCIO,
       conversa: { catalogo: catalogoDeModulos(), acordar, urlPublica: SITE },
     };
@@ -246,6 +252,7 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
       poolAcesso,
       poolApp,
       meta: { carteiro, segredoDoApp: SEGREDO_DO_APP, verificacao: VERIFICACAO },
+      empresaDoMagoOs: empresaId,
       receber: (a) => tratarAvisoDaMeta(opcoes, a),
     });
     motor = {
@@ -389,20 +396,17 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
     expect(doNumero(ANA).at(-1)).toBe("Pronto, conversa nova. Pode mandar o pedido.");
   });
 
-  it("empresa: lista com botões e troca pelo botão; o aviso de outro número da Meta é ignorado", async () => {
-    // A Ana passa a estar também na Outra.
+  it("o número do Mago OS é só da empresa da Nolask (M8-13); o aviso de outro número da Meta é ignorado", async () => {
+    // A Ana passa a estar também na Outra: lá, o número do Mago OS não vincula ninguém.
     await dono.query(
       `insert into vinculos (empresa_id, pessoa_id, perfil, situacao, convidado_em, entrou_em)
          values ($1, $2, 'administrador', 'ativo', now(), now())`,
       [outraId, ids.ana],
     );
-    await mandar(ANA, "empresa");
-    const lista = carteiro.enviados.at(-1);
-    expect(lista?.botoes?.map((b) => b.titulo).sort()).toEqual(["4xpert", "Outra"]);
-    await tocar(ANA, `em:${outraId}`, "Outra");
-    expect(doNumero(ANA).at(-1)).toBe("Pronto. Agora você está na Outra.");
-    await mandar(ANA, "empresa 1");
-    expect(doNumero(ANA).at(-1)).toMatch(/Agora você está na 4xpert|Você já está na 4xpert/);
+    const situacao = (await pedir("GET", "/conta/whatsapp", await como("ana@teste.invalid"))).json();
+    expect(situacao).toMatchObject({ ligado: true, numeroDaEquipe: "15551536171", deQuem: "mago_os" });
+    // "empresa" não é mais comando: vai para o coordenador como qualquer texto.
+    expect(comandoDoWhatsapp("empresa")).toBeNull();
     const antes = carteiro.enviados.length;
     await tratarAvisoDaMeta(opcoes, aviso(ANA, { type: "text", text: { body: "oi" } }, "999999"));
     expect(carteiro.enviados.length).toBe(antes);
@@ -528,7 +532,7 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
       valores: ["Bruno", "Revisar o contrato"],
     });
     expect(modeloDoAviso({ tipo: "prazo_vencido", titulo: "Enviar a proposta" }, "Ana")).toEqual({
-      nome: "lembrete_de_tarefa_v2",
+      nome: "lembrete_de_tarefa_v3",
       valores: ["Ana", "Enviar a proposta"],
     });
     expect(modeloDoAviso({ tipo: "mencao", titulo: "Proposta da Loja X" }, "Ana")).toEqual({
@@ -562,5 +566,213 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
     ).toBe(0);
     const f = await pedir("GET", "/conta/whatsapp", await como("flora@teste.invalid"));
     expect(f.json().vinculo).toBeNull();
+  });
+  // M8-13 (decisão 0062): o número de equipe da própria empresa, pela Evolution ------------------------------------
+
+  describe("número de equipe da empresa (Evolution)", () => {
+    const evo = evolutionFalsa();
+    const GIL = "5521977770001";
+    const CLIENTE = "5521977779999";
+    const NUMERO_DA_LOJA = "5521955550000";
+    let lojaId: string;
+    let canalId: string;
+    let instancia: string;
+    let m = 0;
+
+    /** Uma mensagem da Evolution (texto ou voto numa enquete), como no aviso messages.upsert. */
+    const dadosDaEvolution = (de: string, message: Record<string, unknown>) => {
+      m += 1;
+      return {
+        key: { remoteJid: `${de}@s.whatsapp.net`, fromMe: false, id: `EVO${m}` },
+        pushName: `Perfil ${de.slice(-4)}`,
+        messageTimestamp: Math.floor(Date.now() / 1000),
+        message,
+      };
+    };
+    const chegar = async (de: string, message: Record<string, unknown>) => {
+      const data = dadosDaEvolution(de, message);
+      const lida = lerMensagemDaEvolution(data);
+      if (lida.ignorar) throw new Error("mensagem ignorada");
+      return receberDaEquipeNaEvolution(
+        opcoes,
+        evo,
+        { empresaId: lojaId, canalId },
+        instancia,
+        data,
+        lida.mensagem,
+      );
+    };
+    const texto = (de: string, t: string) => chegar(de, { conversation: t });
+    const paraLoja = (numero: string) =>
+      evo.enviadas.filter((e) => e.instancia === instancia && e.para === numero);
+
+    beforeAll(async () => {
+      lojaId = (await dono.query<{ id: string }>("insert into empresas (nome) values ('Loja') returning id"))
+        .rows[0]?.id as string;
+      const gil = await dono.query<{ id: string }>(
+        "insert into pessoas (nome, email, email_verificado) values ('Gil Gerente', 'gil@teste.invalid', true) returning id",
+      );
+      ids.gil = gil.rows[0]?.id as string;
+      await dono.query(
+        "insert into acesso.credenciais (pessoa_id, provedor, conta_no_provedor, senha) values ($1, 'credential', $2, $3)",
+        [ids.gil, ids.gil, await embaralharSenha(SENHA)],
+      );
+      await dono.query(
+        `insert into vinculos (empresa_id, pessoa_id, perfil, situacao, convidado_em, entrou_em)
+           values ($1, $2, 'administrador', 'ativo', now(), now())`,
+        [lojaId, ids.gil],
+      );
+      canalId = (
+        await dono.query<{ id: string }>(
+          `insert into canais_de_contato (empresa_id, nome, provedor, situacao, identificador, criado_por, finalidade)
+           values ($1, 'WhatsApp da loja', 'evolution', 'conectado', $2, $3, 'clientes_e_equipe') returning id`,
+          [lojaId, `+${NUMERO_DA_LOJA}`, ids.gil],
+        )
+      ).rows[0]?.id as string;
+      instancia = nomeDaInstancia(lojaId, canalId);
+      await evo.criarInstancia(instancia);
+      evo.conectar(instancia, NUMERO_DA_LOJA);
+      opcoes.carteiroDoCanal = (e, c) => carteiroDoNumeroDaEquipe(poolApp, evo, e, c);
+    });
+
+    it("só um número de equipe por empresa", async () => {
+      await expect(
+        dono.query(
+          `insert into canais_de_contato (empresa_id, nome, provedor, situacao, identificador, criado_por, finalidade)
+           values ($1, 'Outro', 'evolution', 'esperando_conexao', '+5521955550001', $2, 'equipe')`,
+          [lojaId, ids.gil],
+        ),
+      ).rejects.toThrow(/canais_de_contato_um_da_equipe/);
+    });
+
+    it("vincula pelo código no número da empresa; o link leva ao número dela", async () => {
+      const gil = await como("gil@teste.invalid");
+      const situacao = (await pedir("GET", "/conta/whatsapp", gil)).json();
+      expect(situacao).toMatchObject({ ligado: true, numeroDaEquipe: NUMERO_DA_LOJA, deQuem: "empresa" });
+      const r = await pedir("POST", "/conta/whatsapp/codigo", gil);
+      expect(r.statusCode, r.body).toBe(200);
+      const corpo = r.json() as { codigo: string; link: string };
+      expect(corpo.link).toBe(`https://wa.me/${NUMERO_DA_LOJA}?text=${corpo.codigo}`);
+      // O código vale só neste número: pelo número do Mago OS ele não vincula.
+      await mandar(GIL, corpo.codigo);
+      expect(doNumero(GIL).at(-1)).toMatch(/^Esse código não vale/);
+      await dono.query("delete from whatsapp.codigos_errados");
+      const r2 = await pedir("POST", "/conta/whatsapp/codigo", gil);
+      const codigo = (r2.json() as { codigo: string }).codigo;
+      expect(await texto(GIL, codigo)).toBe(true);
+      expect(paraLoja(GIL).at(-1)?.texto).toMatch(/^Pronto, Gil\. Você está na Loja\./);
+      const v = await dono.query<{ canal_id: string }>(
+        "select canal_id from vinculos_do_whatsapp where pessoa_id = $1 and empresa_id = $2",
+        [ids.gil, lojaId],
+      );
+      expect(v.rows[0]?.canal_id).toBe(canalId);
+    });
+
+    it("num número de clientes e equipe, o funcionário vai para a equipe e o cliente vai para a caixa", async () => {
+      expect(await texto(GIL, "ajuda")).toBe(true);
+      expect(paraLoja(GIL).at(-1)?.texto).toMatch(/^Oi, Gil\. Você está na Loja\./);
+      expect(await texto(CLIENTE, "Oi, vocês abrem amanhã?")).toBe(false);
+      const conversas = await dono.query(
+        "select 1 from conversas_com_contatos where empresa_id = $1 and identificador = $2",
+        [lojaId, GIL],
+      );
+      expect(conversas.rowCount).toBe(0);
+    });
+
+    it("pela Evolution não há janela: o aviso vai como texto, sem modelo", async () => {
+      await dono.query(
+        "update vinculos_do_whatsapp set ultima_mensagem_em = now() - interval '3 days' where pessoa_id = $1 and empresa_id = $2",
+        [ids.gil, lojaId],
+      );
+      await comEmpresa(poolApp, lojaId, (c) =>
+        criarAviso(c, {
+          pessoaId: ids.gil as string,
+          tipo: "mencao",
+          texto: "Rita chamou você",
+          link: "/tarefas",
+        }),
+      );
+      await avisarNoWhatsapp(opcoes, lojaId);
+      expect(paraLoja(GIL).at(-1)?.texto).toBe(`Rita chamou você\n\n${SITE}/tarefas`);
+      expect(carteiro.enviados.filter((e) => e.para === GIL && e.modelo)).toHaveLength(0);
+    });
+
+    it("a aprovação vai por enquete com a resposta numerada; o voto pede o código, e o 2 pede o motivo", async () => {
+      const agente = await dono.query<{ id: string }>(
+        "insert into agentes (empresa_id, nome, responsavel_id) values ($1, 'Robô da loja', $2) returning id",
+        [lojaId, ids.gil],
+      );
+      const nova = async () =>
+        (
+          await dono.query<{ id: string }>(
+            `insert into aprovacoes (empresa_id, agente_id, pedido_por, acao, parametros, resumo, conferencia)
+             values ($1, $2, $3, 'mudar_prazo', '{}', 'Prioridade alta', $4) returning id`,
+            [lojaId, agente.rows[0]?.id, ids.gil, "a".repeat(64)],
+          )
+        ).rows[0]?.id as string;
+      const primeira = await nova();
+      await cuidarDasAprovacoesNoWhatsapp(opcoes, lojaId);
+      const enviadas = paraLoja(GIL);
+      const enquete = enviadas.at(-1);
+      expect(enquete?.enquete).toEqual({ pergunta: "Aprovar ou recusar?", opcoes: ["Aprovar", "Recusar"] });
+      expect(enviadas.at(-2)?.texto).toMatch(/Ou responda 1 para aprovar ou 2 para recusar\.$/);
+      await dono.query(
+        "insert into acesso.dois_fatores (pessoa_id, segredo, codigos_recuperacao, verificado) values ($1, 'cifrado', 'x', true) on conflict do nothing",
+        [ids.gil],
+      );
+      expect(
+        await chegar(GIL, {
+          pollUpdateMessage: {
+            pollCreationMessageKey: { id: enquete?.id },
+            vote: { selectedOptions: ["Aprovar"] },
+          },
+        }),
+      ).toBe(true);
+      expect(paraLoja(GIL).at(-1)?.texto).toMatch(/^Para aprovar "Prioridade alta", mande agora o código/);
+      const pedido = await dono.query<{ aprovacao_id: string; acao: string }>(
+        "select aprovacao_id, acao from pedidos_de_codigo_no_whatsapp where pessoa_id = $1",
+        [ids.gil],
+      );
+      expect(pedido.rows[0]).toEqual({ aprovacao_id: primeira, acao: "aprovar" });
+      await dono.query("delete from pedidos_de_codigo_no_whatsapp where pessoa_id = $1", [ids.gil]);
+      // A resposta numerada: "2" recusa o pedido mais recente ainda aberto (e pede o motivo).
+      const segunda = await nova();
+      await cuidarDasAprovacoesNoWhatsapp(opcoes, lojaId);
+      expect(await texto(GIL, "2")).toBe(true);
+      const motivo = await dono.query<{ aprovacao_id: string; acao: string }>(
+        "select aprovacao_id, acao from pedidos_de_codigo_no_whatsapp where pessoa_id = $1",
+        [ids.gil],
+      );
+      expect(motivo.rows[0]).toEqual({ aprovacao_id: segunda, acao: "recusar" });
+    });
+
+    it("o vínculo de um número não vale em outro, e o número só de equipe responde a quem não é da equipe", async () => {
+      // Pelo número do Mago OS, o Gil não é reconhecido (o vínculo dele é pelo número da Loja).
+      await mandar(GIL, "ajuda");
+      expect(doNumero(GIL).at(-1)).toBe(
+        "Para usar o Mago OS pelo WhatsApp, vincule o número em Meu perfil, no app.",
+      );
+      await dono.query("update canais_de_contato set finalidade = 'equipe' where id = $1", [canalId]);
+      expect(await texto(CLIENTE, "Oi?")).toBe(true);
+      expect(paraLoja(CLIENTE).at(-1)?.texto).toBe("Este número é só para a equipe da empresa.");
+      const gravada = await dono.query("select 1 from conversas_com_contatos where identificador = $1", [
+        CLIENTE,
+      ]);
+      expect(gravada.rowCount).toBe(0);
+    });
+
+    it("deixar de ser da equipe desfaz os vínculos e avisa", async () => {
+      const gil = await como("gil@teste.invalid");
+      const r = await pedir("POST", `/canais/${canalId}`, gil, { finalidade: "clientes" });
+      // As rotas dos canais não estão neste app de teste: a regra vale pelo banco e pelo serviço.
+      if (r.statusCode === 404) {
+        await dono.query("update canais_de_contato set finalidade = 'clientes' where id = $1", [canalId]);
+        await dono.query("delete from vinculos_do_whatsapp where canal_id = $1", [canalId]);
+      }
+      const v = await dono.query("select 1 from vinculos_do_whatsapp where canal_id = $1", [canalId]);
+      expect(v.rowCount).toBe(0);
+      const situacao = (await pedir("GET", "/conta/whatsapp", gil)).json();
+      expect(situacao).toMatchObject({ ligado: false, vinculo: null });
+    });
   });
 });

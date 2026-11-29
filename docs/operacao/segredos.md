@@ -33,6 +33,7 @@ Todos os segredos do Mago OS ficam no Infisical Cloud (região EUA, https://app.
 | `MAGO_META_NUMERO` | O id do número de teste na Meta | API, WhatsApp da plataforma (M8-09) |
 | `MAGO_META_SEGREDO_DO_APP` | A chave secreta do app Mago OS na Meta: confere a assinatura de cada aviso do webhook | API, webhook do WhatsApp (M8-09) |
 | `MAGO_META_VERIFICACAO` | O texto do desafio do webhook (`openssl rand -hex 32`), o mesmo no painel da Meta | API, webhook do WhatsApp (M8-09) |
+| `MAGO_META_EMPRESA` | O id da empresa da Nolask, a única que fala pelo número do Mago OS. Opcional: sem ele, o número não vincula ninguém | API, WhatsApp da equipe (M8-13) |
 | `GRAFANA_OTLP_ENDPOINT` | Endereço OTLP do Grafana Cloud (Grafana Cloud › a stack › OpenTelemetry › Configure), colado pelo Sandro na web do Infisical. Opcional: sem os três do Grafana, nada sai do servidor | API, rastreio e registros (M6-02) |
 | `GRAFANA_OTLP_INSTANCIA` | Número da instância (Instance ID) da mesma tela | API, rastreio e registros (M6-02) |
 | `GRAFANA_OTLP_TOKEN` | Token do Grafana Cloud só de escrita (Access Policy com `traces:write`, `logs:write` e `metrics:write`). Trocar: criar outro token, gravar, rodar o `segredos.sh` e `publicar.sh forcar`, e só então apagar o antigo | API, rastreio e registros (M6-02) |

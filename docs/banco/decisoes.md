@@ -467,3 +467,10 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `mensagens_com_contatos.chave_de_api_id` (`[sistema]`) marca a mensagem que saiu pela API pública ([decisão 0060](../decisoes/0060-conversas-na-api.md)): a caixa mostra "pela API" e a rota conta as da última hora por chave (até 60), pelo índice parcial `mensagens_com_contatos_pela_api`. Sem chave estrangeira: a chave removida da lista não apaga a marca.
 - Os webhooks da empresa podem escolher os 4 eventos das conversas. Os gatilhos `avisos_de_webhook_da_conversa` (aberta, passada para uma pessoa, resolvida) e `avisos_de_webhook_da_mensagem_com_contato` (só a que chegou) gravam a entrega na mesma transação, como os do M7 (seção 54), só com os ids e o motivo da passagem (código fixo). O texto do cliente e o resumo da passagem nunca vão no aviso.
 - "Passada para uma pessoa" vale quando o agente ou o sistema passa (`passada_em` deixa de ser nula, com o motivo) e quando alguém da equipe ou um agente põe um dono (motivo `atribuida`).
+
+## 66. WhatsApp da equipe pelo número da própria empresa (29/11/2026, M8-13)
+
+- `canais_de_contato.finalidade` (`clientes`, `equipe` ou `clientes_e_equipe`, [decisão 0062](../decisoes/0062-whatsapp-da-equipe-pela-empresa.md)): só o WhatsApp pode ser de equipe, e o índice único parcial `canais_de_contato_um_da_equipe` garante um número de equipe por empresa.
+- `vinculos_do_whatsapp` e `codigos_do_whatsapp` ganham o `canal_id` (o número da empresa; nulo: o número do Mago OS), com chave estrangeira por empresa (`ON DELETE CASCADE`). O celular deixou de ser único na plataforma toda: passa a ser único por número (`UNIQUE NULLS NOT DISTINCT (canal_id, numero)`), e continua um vínculo por pessoa por empresa (`UNIQUE (empresa_id, pessoa_id)`). O número aceita o endereço LID (`lid:...`). A política de isolamento não muda.
+- `reconhecer_whatsapp()` e `vincular_whatsapp()` passam a receber o canal: o código só vale no número para onde foi gerado.
+- Os vínculos que existiam (todos pelo número do Mago OS) foram desfeitos na migração, com o aviso `whatsapp_desvinculado`, porque o número do Mago OS ficou só para a empresa da Nolask.

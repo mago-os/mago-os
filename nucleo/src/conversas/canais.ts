@@ -6,6 +6,7 @@
  * Cada canal é uma instância da Evolution com o nome "<empresa>_<canal>": o aviso diz de que empresa é, e o banco
  * (RLS) só deixa mexer num canal daquela empresa. Os avisos passam pela fila para nunca se perderem.
  */
+
 import { timingSafeEqual } from "node:crypto";
 import {
   AvisoDaEvolution,
@@ -26,6 +27,7 @@ import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import type { OpcoesDoAtendimento } from "./atendimento.ts";
+import type { OpcoesDasMensagens } from "./envio.ts";
 import { tratarEntrega, tratarMensagemNova } from "./envio.ts";
 import {
   CABECALHO_DO_SEGREDO,
@@ -100,6 +102,8 @@ export interface OpcoesDosAvisosDaEvolution {
   atendimento?: OpcoesDoAtendimento;
   /** O áudio que chega vai para a fila de transcrição (M8-08). */
   transcrever?: (empresaId: string, mensagemId: string) => Promise<void>;
+  /** O número de equipe (M8-13): a mensagem de uma pessoa da equipe não vai para a caixa de clientes. */
+  equipe?: OpcoesDasMensagens["equipe"];
   log: {
     info(o: unknown, m?: string): void;
     warn(o: unknown, m?: string): void;
@@ -131,6 +135,7 @@ export async function tratarAvisoDaEvolution(
     log: o.log,
     ...(o.atendimento ? { atendimento: o.atendimento } : {}),
     ...(o.transcrever ? { transcrever: o.transcrever } : {}),
+    ...(o.equipe ? { equipe: o.equipe } : {}),
   };
   if (evento === "messages.upsert") return tratarMensagemNova(mensagens, quem, aviso.instance, aviso.data);
   if (evento === "messages.update") return tratarEntrega(mensagens, quem, aviso.data);
@@ -390,6 +395,40 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             throw new RecusaDasConversas("O balão precisa do link da política de privacidade.");
           if (v.horario && v.horario.inicio >= v.horario.fim)
             throw new RecusaDasConversas("O horário de atendimento precisa começar antes de terminar.");
+          // Para que serve o número (M8-13): só o WhatsApp pela Evolution atende a equipe por enquanto, e só um por
+          // empresa. Deixar de ser da equipe desfaz os vínculos dele (as pessoas são avisadas para vincular de novo).
+          if (v.finalidade !== undefined && v.finalidade !== antes.finalidade) {
+            if (v.finalidade !== "clientes" && antes.provedor !== "evolution")
+              throw new RecusaDasConversas("Só um número de WhatsApp pode ser usado pela equipe.");
+            if (v.finalidade !== "clientes") {
+              const outro = await c.query(
+                "select 1 from canais_de_contato where empresa_id = empresa_ativa() and finalidade <> 'clientes' and id <> $1",
+                [id],
+              );
+              if ((outro.rowCount ?? 0) > 0)
+                throw new RecusaDasConversas(
+                  "A empresa já tem um número para a equipe. Mude aquele para Clientes antes de escolher este.",
+                );
+            }
+            if (v.finalidade === "clientes") {
+              const saem = await c.query<{ pessoa_id: string }>(
+                "delete from vinculos_do_whatsapp where empresa_id = empresa_ativa() and canal_id = $1 returning pessoa_id",
+                [id],
+              );
+              for (const s of saem.rows)
+                await criarAviso(c, {
+                  pessoaId: s.pessoa_id,
+                  tipo: "whatsapp_desvinculado",
+                  texto:
+                    "O número de WhatsApp da equipe mudou. Vincule de novo em Meu perfil quando houver um número para a equipe.",
+                  link: "/perfil",
+                });
+            }
+            await c.query(
+              "update canais_de_contato set finalidade = $2, atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()",
+              [id, v.finalidade],
+            );
+          }
           await c.query(
             `update canais_de_contato set nome = coalesce($2, nome),
                 area = case when $3::boolean then $4 else area end,
@@ -459,6 +498,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             "prazoParaAssumir",
             "mensagemDePassagem",
             "sugerirComPessoa",
+            "finalidade",
             "dominios",
             "cor",
             "posicao",

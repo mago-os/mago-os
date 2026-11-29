@@ -35,6 +35,11 @@ export interface ClienteDaEvolution {
       legenda?: string;
     },
   ): Promise<{ id: string }>;
+  /**
+   * Manda uma enquete de uma escolha (M8-13, as aprovações da equipe pelo número da empresa). O voto volta como
+   * mensagem nova, já decifrado pela Evolution (pollUpdateMessage.vote.selectedOptions).
+   */
+  enviarEnquete(nome: string, para: string, pergunta: string, opcoes: string[]): Promise<{ id: string }>;
   /** Manda uma mensagem de voz (M8-08): a Evolution converte o áudio do navegador para o formato do WhatsApp. */
   enviarVoz(nome: string, para: string, base64: string): Promise<{ id: string }>;
   /** O arquivo de uma mensagem que chegou (base64), ou nulo se a Evolution não tem. */
@@ -161,6 +166,15 @@ export function criarClienteDaEvolution(
       });
       return { id: idDaResposta(r) };
     },
+    async enviarEnquete(nome, para, pergunta, opcoes) {
+      const r = await pedir<{ key?: { id?: unknown } }>("POST", `/message/sendPoll/${nomeNaUrl(nome)}`, {
+        number: para,
+        name: pergunta.slice(0, 255),
+        selectableCount: 1,
+        values: opcoes.slice(0, 12).map((o) => o.slice(0, 100)),
+      });
+      return { id: idDaResposta(r) };
+    },
     async enviarArquivo(nome, para, a) {
       const r = await pedir<{ key?: { id?: unknown } }>("POST", `/message/sendMedia/${nomeNaUrl(nome)}`, {
         number: para,
@@ -223,6 +237,7 @@ export interface EvolutionFalsa extends ClienteDaEvolution {
     texto?: string;
     arquivo?: { mime: string; nomeDoArquivo: string };
     voz?: boolean;
+    enquete?: { pergunta: string; opcoes: string[] };
   }[];
   /** Os arquivos que a Evolution tem, pelo número da mensagem (o teste põe). */
   arquivos: Map<string, { base64: string; mime: string }>;
@@ -262,6 +277,15 @@ export function evolutionFalsa(): EvolutionFalsa {
         ...(a.legenda ? { texto: a.legenda } : {}),
         arquivo: { mime: a.mime, nomeDoArquivo: a.nomeDoArquivo },
       });
+      return { id };
+    },
+    async enviarEnquete(nome, para, pergunta, opcoes) {
+      if (falsa.foraDoAr) throw new ErroDaEvolution("A Evolution não respondeu (falsa).");
+      if (instancias.get(nome)?.estado !== "open")
+        throw new ErroDaEvolution("A Evolution respondeu 400 em POST message.");
+      numero += 1;
+      const id = `FALSA${numero}`;
+      falsa.enviadas.push({ instancia: nome, para, id, enquete: { pergunta, opcoes } });
       return { id };
     },
     async enviarVoz(nome, para, _base64) {
