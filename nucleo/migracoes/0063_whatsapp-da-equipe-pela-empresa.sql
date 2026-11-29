@@ -54,7 +54,6 @@ ALTER TABLE public.codigos_do_whatsapp
 COMMENT ON COLUMN public.codigos_do_whatsapp.canal_id IS
   '[sistema] O número da empresa para onde o código vale (M8-13). Nulo: o número do Mago OS.';
 
-DROP FUNCTION public.reconhecer_whatsapp(text);
 CREATE FUNCTION public.reconhecer_whatsapp(numero_wa text, canal uuid)
   RETURNS TABLE (pessoa_id uuid, empresa_id uuid, pessoa_nome text, empresa_nome text)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
@@ -69,7 +68,6 @@ CREATE FUNCTION public.reconhecer_whatsapp(numero_wa text, canal uuid)
 COMMENT ON FUNCTION public.reconhecer_whatsapp(text, uuid) IS
   'Acha a pessoa e a empresa de um WhatsApp num número (o da empresa ou, nulo, o do Mago OS). Só vínculos ativos.';
 
-DROP FUNCTION public.vincular_whatsapp(text, text, text);
 CREATE FUNCTION public.vincular_whatsapp(resumo_do_codigo text, numero_wa text, nome_wa text, canal uuid)
   RETURNS TABLE (pessoa_id uuid, empresa_id uuid, pessoa_nome text, empresa_nome text,
                  tirada_de uuid, tirada_de_empresa uuid, trocou_numero boolean)
@@ -111,6 +109,22 @@ CREATE FUNCTION public.vincular_whatsapp(resumo_do_codigo text, numero_wa text, 
 COMMENT ON FUNCTION public.vincular_whatsapp(text, text, text, uuid) IS
   'Usa o código de vínculo do WhatsApp no número (da empresa ou, nulo, do Mago OS): liga o celular à pessoa.';
 
+-- A versão anterior da API (durante a publicação) continua chamando as funções sem o canal: elas valem para o número do
+-- Mago OS (canal nulo), pelas funções novas.
+CREATE OR REPLACE FUNCTION public.reconhecer_whatsapp(numero_wa text)
+  RETURNS TABLE (pessoa_id uuid, empresa_id uuid, pessoa_nome text, empresa_nome text)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+  AS $$ SELECT * FROM public.reconhecer_whatsapp(numero_wa, NULL::uuid) $$;
+COMMENT ON FUNCTION public.reconhecer_whatsapp(text) IS
+  'Como reconhecer_whatsapp(numero, canal), no número do Mago OS (para a versão anterior da API).';
+CREATE OR REPLACE FUNCTION public.vincular_whatsapp(resumo_do_codigo text, numero_wa text, nome_wa text)
+  RETURNS TABLE (pessoa_id uuid, empresa_id uuid, pessoa_nome text, empresa_nome text,
+                 tirada_de uuid, tirada_de_empresa uuid, trocou_numero boolean)
+  LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp
+  AS $$ SELECT * FROM public.vincular_whatsapp(resumo_do_codigo, numero_wa, nome_wa, NULL::uuid) $$;
+COMMENT ON FUNCTION public.vincular_whatsapp(text, text, text) IS
+  'Como vincular_whatsapp(código, número, nome, canal), no número do Mago OS (para a versão anterior da API).';
+
 REVOKE EXECUTE ON FUNCTION public.reconhecer_whatsapp(text, uuid) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.vincular_whatsapp(text, text, text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.reconhecer_whatsapp(text, uuid) TO mago_app;
@@ -118,6 +132,8 @@ GRANT EXECUTE ON FUNCTION public.vincular_whatsapp(text, text, text, uuid) TO ma
 
 -- Down Migration
 
+DROP FUNCTION public.vincular_whatsapp(text, text, text);
+DROP FUNCTION public.reconhecer_whatsapp(text);
 DROP FUNCTION public.vincular_whatsapp(text, text, text, uuid);
 DROP FUNCTION public.reconhecer_whatsapp(text, uuid);
 DELETE FROM public.vinculos_do_whatsapp;
