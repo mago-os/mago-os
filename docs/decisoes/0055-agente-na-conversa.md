@@ -76,6 +76,8 @@ pontos que pedem o olho do Sandro estão marcados com **pede o seu olho**.
 - Quando a execução do atendimento falha ou para (teto, sem modelo), a conversa vai para as pessoas e a equipe do canal é avisada, como na parada.
 - Uma sugestão pendente por conversa: a nova substitui a que ninguém usou. A sugestão enviada sem mudança sai com o agente como autor; a editada, com a pessoa.
 - Mudar o modo do canal recomeça a contagem da autonomia.
+- Ajuste do teste do marco (29/11/2026, aprovado pelo Sandro): ao clicar em "Enviar" ou "Enviar editada" numa sugestão que ainda tenha um trecho entre colchetes (o que o agente deixa para a equipe completar, como "[confirmar a carga horária]"), a tela pergunta "Esta resposta ainda tem um trecho para completar. Enviar mesmo assim?". No teste, uma sugestão assim chegou ao cliente com um clique só.
+- Também do teste do marco (29/11/2026, aprovado pelo Sandro): a sugestão ou mensagem que chega em tempo real não empurra o campo de resposta quando ele está à vista (a página rola o que entrou acima dele), e a sugestão recém-chegada só aceita "Enviar" e "Descartar" depois de 1,5 segundo. No teste, a sugestão apareceu de repente e o "Enviar" caiu onde o Sandro ia clicar.
 - Endereços: `POST /canais/:id/atendente` e `POST /conversas-com-contatos/:id/sugestoes/:sugestaoId/{enviar,descartar}`.
 
 ## O que foi descartado
