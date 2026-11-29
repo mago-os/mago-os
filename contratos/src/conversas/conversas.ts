@@ -91,6 +91,16 @@ export const CorDoBalao = Type.String({ pattern: "^#[0-9a-fA-F]{6}$" });
 export const PosicaoDoBalao = Type.Enum(["direita", "esquerda"] as const);
 export const LinkDaPolitica = Type.String({ pattern: "^https://", maxLength: 500 });
 
+/**
+ * Para que serve o número de WhatsApp (M8-13, decisão 0062): clientes (a caixa, o padrão), equipe (avisos, aprovações
+ * e o coordenador, pelo celular vinculado de cada pessoa) ou os dois. Só um número de equipe por empresa.
+ */
+export const FINALIDADES_DO_CANAL = ["clientes", "equipe", "clientes_e_equipe"] as const;
+export const FinalidadeDoCanal = Type.Enum(FINALIDADES_DO_CANAL, {
+  description: "clientes (a caixa), equipe (avisos e coordenador) ou clientes_e_equipe.",
+});
+export type FinalidadeDoCanal = Static<typeof FinalidadeDoCanal>;
+
 /** Um canal da empresa. A configuração do provedor não sai daqui (e nunca tem segredo). */
 export const Canal = Type.Object(
   {
@@ -104,6 +114,8 @@ export const Canal = Type.Object(
     /** A equipe que atende (a área das pessoas). Nula: todos os funcionários veem as conversas do canal. */
     area: OuNulo(Area),
     agenteId: OuNulo(Id),
+    /** Para que serve o número (M8-13). No balão do site, sempre clientes. */
+    finalidade: Type.Optional(FinalidadeDoCanal),
     /** O agente no canal (M8-05): so_pessoas, sugere (a pessoa envia) ou sozinho. */
     modo: Type.Optional(ModoDoCanal),
     instrucoes: Type.Optional(OuNulo(Type.String({ maxLength: 8000 }))),
@@ -571,6 +583,8 @@ export const PedidoDeEditarCanal = Type.Object(
     area: Type.Optional(OuNulo(Area)),
     // O agente no canal (M8-05, só o administrador).
     agenteId: Type.Optional(OuNulo(Id)),
+    // Para que serve o número (M8-13, só o administrador).
+    finalidade: Type.Optional(FinalidadeDoCanal),
     modo: Type.Optional(ModoDoCanal),
     instrucoes: Type.Optional(OuNulo(Type.String({ maxLength: 8000 }))),
     horario: Type.Optional(HorarioDoCanal),

@@ -25,9 +25,10 @@ export const MAXIMO_DA_MENSAGEM_DO_WHATSAPP = 4096;
  * avisos urgentes, fora da janela de 24 horas, ficam no app e no Telegram.
  */
 export const MODELOS_DO_WHATSAPP = {
-  // Os _v2 substituem os de 27/11/2026, que ficaram com os exemplos dentro do corpo.
+  // Os _v2 substituem os de 27/11/2026, que ficaram com os exemplos dentro do corpo. O lembrete é o _v3 (29/11/2026): a
+  // Meta reclassificou o _v2 como Marketing.
   tarefaAtribuida: "tarefa_atribuida_v2",
-  lembreteDeTarefa: "lembrete_de_tarefa_v2",
+  lembreteDeTarefa: "lembrete_de_tarefa_v3",
   mencao: "mencao_na_tarefa",
   aprovacao: "aprovacao_pedida",
 } as const;
@@ -43,15 +44,22 @@ export const CodigoDoWhatsapp = Type.Object(
 );
 export type CodigoDoWhatsapp = Static<typeof CodigoDoWhatsapp>;
 
-/** Meu perfil › WhatsApp: se está ligado neste ambiente, o número do Mago OS e o vínculo (ou nulo). */
+/**
+ * Meu perfil › WhatsApp: se a empresa ativa tem um número para a equipe (o dela, M8-13, ou o do Mago OS, só na empresa
+ * da Nolask), qual é, e o vínculo da pessoa nela (ou nulo).
+ */
 export const SituacaoDoWhatsapp = Type.Object(
   {
     ligado: Type.Boolean(),
+    /** O número da equipe, para a pessoa saber de onde chegam os avisos (nulo: a empresa ainda não tem). */
+    numeroDaEquipe: Type.Optional(OuNulo(Type.String({ pattern: "^[0-9]{8,15}$" }))),
+    /** De quem é o número: da própria empresa ou o do Mago OS. */
+    deQuem: Type.Optional(OuNulo(Type.Enum(["empresa", "mago_os"] as const))),
     vinculo: OuNulo(
       Type.Object(
         {
-          /** Os 4 últimos números do WhatsApp da pessoa (o número inteiro não sai daqui). */
-          finalDoNumero: Type.String({ pattern: "^[0-9]{4}$" }),
+          /** Os 4 últimos números do WhatsApp da pessoa (o número inteiro não sai daqui; LID: 4 traços). */
+          finalDoNumero: Type.String({ pattern: "^([0-9]{4}|-{4})$" }),
           nome: Type.String({ maxLength: 200 }),
           empresa: Type.Object({ id: Id, nome: Type.String() }, { additionalProperties: false }),
           vinculadoEm: DataHora,
@@ -127,7 +135,6 @@ export type AvisoDaMeta = Static<typeof AvisoDaMeta>;
 export const COMANDOS_DO_WHATSAPP = [
   { comando: "nova", descricao: "começar uma conversa nova com o coordenador" },
   { comando: "tarefas", descricao: "ver as prioridades de hoje" },
-  { comando: "empresa", descricao: "trocar a empresa desta conversa" },
   { comando: "sair", descricao: "desvincular este WhatsApp do Mago OS" },
   { comando: "ajuda", descricao: "como usar o Mago OS pelo WhatsApp" },
 ] as const;
@@ -144,7 +151,18 @@ export const RESPOSTAS_DO_WHATSAPP = {
   aprovacoesTravadas:
     "Muitos códigos errados. As aprovações pelo WhatsApp e pelo Telegram ficam travadas por 15 minutos. Aprove pelo app, se precisar.",
   foraDoTempo: "O tempo para mandar o código acabou. Toque em Aprovar de novo.",
+  // M8-13: o número só de equipe responde isto a quem não está vinculado (e nada é gravado).
+  soEquipe: "Este número é só para a equipe da empresa.",
+  // M8-13: pela Evolution, a pergunta da enquete das aprovações.
+  perguntaDaEnquete: "Aprovar ou recusar?",
 } as const;
+
+/** Pela Evolution (M8-13), junto da enquete: a resposta numerada, para quando a enquete não aparece. */
+export const reservaDaEnquete = (opcoes: readonly string[]) =>
+  `Ou responda ${opcoes
+    .map((o, i) => `${i + 1} para ${o.toLowerCase()}`)
+    .join(", ")
+    .replace(/, ([^,]*)$/, " ou $1")}.`;
 
 /** Toque em Aprovar pelo WhatsApp: o código fica no chat (a Meta não deixa apagar), mas vale uma vez e por 30 segundos. */
 export const respostaPedindoCodigoNoWhatsapp = (resumo: string) =>

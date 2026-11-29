@@ -13,17 +13,26 @@ export interface BotaoDoWhatsapp {
   titulo: string;
 }
 
-export interface CarteiroDaMeta {
+/**
+ * O que sai para a equipe pelo WhatsApp (M8-13, decisão 0062): pela Meta (o número do Mago OS) ou pela Evolution (o
+ * número da empresa). Os ids devolvidos são os da mensagem no provedor.
+ */
+export interface CarteiroDaEquipe {
+  /** Pela Meta: vale a janela de 24 horas e os modelos. Pela Evolution: não há janela, tudo vai como texto. */
+  oficial: boolean;
+  /** Texto simples. Devolve o id da mensagem. */
+  enviarTexto(para: string, texto: string): Promise<string>;
+  /** Texto com até 3 escolhas: botões pela Meta; pela Evolution, uma enquete com a resposta numerada de reserva. */
+  enviarBotoes(para: string, texto: string, botoes: BotaoDoWhatsapp[]): Promise<string>;
+  /** Mensagem por modelo aprovado (só pela Meta, fora da janela de 24 horas), em pt_BR. */
+  enviarModelo(para: string, modelo: string, valores: string[]): Promise<string>;
+}
+
+export interface CarteiroDaMeta extends CarteiroDaEquipe {
   /** O número do Mago OS (só dígitos), para o link do wa.me. Vazio até a Meta responder (descobrirNumero). */
   numero: string;
   /** Pergunta à Meta o número do id configurado (ao subir a API). */
   descobrirNumero(): Promise<string>;
-  /** Texto simples. Devolve o id da mensagem na Meta. */
-  enviarTexto(para: string, texto: string): Promise<string>;
-  /** Texto com até 3 botões de resposta. */
-  enviarBotoes(para: string, texto: string, botoes: BotaoDoWhatsapp[]): Promise<string>;
-  /** Mensagem por modelo aprovado (fora da janela de 24 horas), em pt_BR, com os valores do corpo. */
-  enviarModelo(para: string, modelo: string, valores: string[]): Promise<string>;
 }
 
 /** Erro de uma chamada à Meta, sem o token. foraDaJanela: a Meta recusou porque a janela de 24 horas fechou. */
@@ -64,6 +73,7 @@ export function carteiroDaMeta(c: { token: string; numeroId: string }): Carteiro
     return json.messages[0].id;
   };
   const carteiro: CarteiroDaMeta = {
+    oficial: true,
     numero: "",
     async descobrirNumero() {
       const r = await fetch(
@@ -131,6 +141,7 @@ export interface CarteiroFalsoDaMeta extends CarteiroDaMeta {
 export function carteiroFalsoDaMeta(numero = "15551536171"): CarteiroFalsoDaMeta {
   let n = 0;
   const falso: CarteiroFalsoDaMeta = {
+    oficial: true,
     numero,
     async descobrirNumero() {
       return numero;
@@ -160,4 +171,43 @@ export function carteiroFalsoDaMeta(numero = "15551536171"): CarteiroFalsoDaMeta
     },
   };
   return falso;
+}
+
+/** O que o carteiro da Evolution precisa do cliente da Evolution (M8-13): texto e enquete. */
+export interface EnvioPelaEvolution {
+  enviarTexto(instancia: string, para: string, texto: string): Promise<{ id: string }>;
+  enviarEnquete(instancia: string, para: string, pergunta: string, opcoes: string[]): Promise<{ id: string }>;
+}
+
+/**
+ * Carteiro pela Evolution, no número da empresa (M8-13): sem janela de 24 horas e sem modelo. As escolhas (Aprovar e
+ * Recusar) vão como enquete, que o WhatsApp mostra em qualquer celular, depois do texto com a resposta numerada de
+ * reserva; o id devolvido é o da enquete, para achar o pedido quando o voto chegar. "para" é o identificador do
+ * WhatsApp (dígitos ou lid:...).
+ */
+export function carteiroDaEvolution(
+  cliente: EnvioPelaEvolution,
+  instancia: string,
+  pergunta: string,
+  reserva: (opcoes: readonly string[]) => string,
+): CarteiroDaEquipe {
+  const destino = (para: string) => (para.startsWith("lid:") ? `${para.slice(4)}@lid` : para);
+  return {
+    oficial: false,
+    enviarTexto: async (para, texto) =>
+      (await cliente.enviarTexto(instancia, destino(para), texto.slice(0, MAXIMO_DA_MENSAGEM_DO_WHATSAPP)))
+        .id,
+    async enviarBotoes(para, texto, botoes) {
+      const opcoes = botoes.slice(0, 3).map((b) => b.titulo.slice(0, 100));
+      await cliente.enviarTexto(
+        instancia,
+        destino(para),
+        `${texto}\n\n${reserva(opcoes)}`.slice(0, MAXIMO_DA_MENSAGEM_DO_WHATSAPP),
+      );
+      return (await cliente.enviarEnquete(instancia, destino(para), pergunta, opcoes)).id;
+    },
+    async enviarModelo() {
+      throw new Error("Pela Evolution não há modelo: a mensagem vai como texto.");
+    },
+  };
 }

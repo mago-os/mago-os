@@ -7,6 +7,8 @@ import {
   AVISO_DE_RISCO_DA_EVOLUTION,
   AVISO_DE_USO_DA_EVOLUTION,
   type Canal,
+  FINALIDADES_DO_CANAL,
+  type FinalidadeDoCanal,
   type ModoDoCanal,
   type QrDoCanal,
   type SituacaoDeCanal,
@@ -34,6 +36,12 @@ const NOMES_DAS_SITUACOES: Record<SituacaoDeCanal, string> = {
 const SEGUNDOS_DO_QR = 4;
 
 /** +5511987654321 → +55 11 98765-4321 (os de fora do Brasil ficam como estão). */
+const NOMES_DAS_FINALIDADES: Record<FinalidadeDoCanal, string> = {
+  clientes: "Clientes (atendimento na caixa)",
+  equipe: "Equipe (avisos e coordenador)",
+  clientes_e_equipe: "Clientes e equipe",
+};
+
 function numeroParaLer(n: string | null): string {
   if (!n) return "";
   const br = /^\+55(\d{2})(\d{4,5})(\d{4})$/.exec(n);
@@ -535,6 +543,7 @@ function CartaoDoCanal({
   const [editando, setEditando] = useState(false);
   const [nome, setNome] = useState(canal.nome);
   const [area, setArea] = useState<string | null>(canal.area);
+  const [finalidade, setFinalidade] = useState<FinalidadeDoCanal>(canal.finalidade ?? "clientes");
   const conectou = useCallback(() => {
     setLendo(false);
     aoMudar({ tipo: "ok", texto: `"${canal.nome}" conectado.` });
@@ -542,7 +551,19 @@ function CartaoDoCanal({
   const caiu = canal.situacao === "desconectado";
 
   async function salvar() {
-    const r = await pedir("POST", `/canais/${canal.id}`, { nome, area });
+    if (
+      canal.finalidade !== "clientes" &&
+      finalidade === "clientes" &&
+      !confirm(
+        "Deixar de usar este número para a equipe? Quem vinculou o WhatsApp nele precisa vincular de novo.",
+      )
+    )
+      return;
+    const r = await pedir("POST", `/canais/${canal.id}`, {
+      nome,
+      area,
+      ...(canal.provedor === "evolution" ? { finalidade } : {}),
+    });
     if (!r.ok) return aoMudar({ tipo: "erro", texto: r.mensagem ?? "" });
     setEditando(false);
     aoMudar({ tipo: "ok", texto: "Canal salvo." });
@@ -577,6 +598,9 @@ function CartaoDoCanal({
             </span>
             {canal.identificador ? ` · ${numeroParaLer(canal.identificador)}` : ""}
             {` · ${canal.area ? `equipe ${canal.area}` : "todos os funcionários"}`}
+            {canal.finalidade && canal.finalidade !== "clientes"
+              ? ` · ${NOMES_DAS_FINALIDADES[canal.finalidade]}`
+              : ""}
           </CardDescricao>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -619,6 +643,30 @@ function CartaoDoCanal({
             onChange={(e) => setNome(e.target.value)}
           />
           <EscolherEquipe id={`equipe-${canal.id}`} valor={area} aoMudar={setArea} equipes={equipes} />
+          {canal.provedor === "evolution" && (
+            <div className="grid gap-1 text-sm">
+              <label htmlFor={`finalidade-${canal.id}`} className="font-medium">
+                Para que serve este número
+              </label>
+              <select
+                id={`finalidade-${canal.id}`}
+                className="h-9 rounded-md border border-linha bg-fundo px-2"
+                value={finalidade}
+                onChange={(e) => setFinalidade(e.target.value as FinalidadeDoCanal)}
+              >
+                {FINALIDADES_DO_CANAL.map((f) => (
+                  <option key={f} value={f}>
+                    {NOMES_DAS_FINALIDADES[f]}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-texto-2">
+                Equipe: os funcionários vinculam o próprio WhatsApp em Meu perfil e recebem por aqui os
+                avisos, as aprovações e a conversa com o coordenador. Só um número da empresa pode ser da
+                equipe. Para não misturar, prefira um número só para a equipe.
+              </span>
+            </div>
+          )}
           <div>
             <Button type="submit" size="pequeno">
               Salvar

@@ -1,6 +1,8 @@
 /**
- * O que sai pelo WhatsApp da plataforma (M8-09, decisão 0059), na verificação a cada minuto e ao fim de cada execução:
- * as respostas do coordenador, os pedidos de aprovação (com os botões), os avisos e o resumo do dia.
+ * O que sai pelo WhatsApp da equipe (M8-09, decisão 0059; M8-13, decisão 0062), na verificação a cada minuto e ao fim
+ * de cada execução: as respostas do coordenador, os pedidos de aprovação (com os botões), os avisos e o resumo do dia.
+ * Cada vínculo fala pelo número dele: o da empresa (Evolution, sem janela nem modelo: tudo como texto, e a aprovação
+ * por enquete) ou o do Mago OS (Meta, só na empresa da Nolask, com a janela e os modelos abaixo).
  *
  * A janela de 24 horas da Meta conta da última mensagem da pessoa. Dentro dela, tudo vai como texto (sem custo de
  * modelo). Fora dela, só por modelo aprovado, que a Nolask paga, um por tipo (a tarefa nova, o prazo, a menção e o
@@ -27,10 +29,20 @@ import { comEmpresa, comPessoa } from "../empresa.ts";
 import { permissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { listarPrioridades } from "../tarefas/prioridades.ts";
 import { partesDoTexto, textoDasPrioridades } from "../telegram/conversa.ts";
-import { ErroDaMeta } from "./carteiro.ts";
-import { DENTRO_DA_JANELA, type OpcoesDoWhatsapp } from "./servico.ts";
+import { type CarteiroDaEquipe, ErroDaMeta } from "./carteiro.ts";
+import { dentroDaJanela, type OpcoesDoWhatsapp } from "./servico.ts";
 
-type Opcoes = Pick<OpcoesDoWhatsapp, "poolApp" | "carteiro" | "log" | "conversa">;
+type Opcoes = Pick<OpcoesDoWhatsapp, "poolApp" | "carteiro" | "log" | "conversa" | "carteiroDoCanal">;
+
+/** O carteiro do número do vínculo: o da empresa (canal) ou o do Mago OS (nulo). Nulo: não há por onde mandar. */
+async function carteiroDoVinculo(
+  o: Opcoes,
+  empresaId: string,
+  canalId: string | null,
+): Promise<CarteiroDaEquipe | null> {
+  if (!canalId) return o.carteiro;
+  return (await o.carteiroDoCanal?.(empresaId, canalId)) ?? null;
+}
 
 /** Depois de 1 hora, a resposta que não foi pelo WhatsApp fica só no app. */
 const MINUTOS_PARA_DESISTIR_DA_ENTREGA = 60;
@@ -70,9 +82,10 @@ export async function entregarNoWhatsapp(o: Opcoes, empresaId: string): Promise<
       tarefas: string[];
       partes_enviadas: number;
       numero: string | null;
+      canal_id: string | null;
       velha: boolean;
     }>(
-      `select m.id, m.texto, m.tarefas, m.whatsapp_partes_enviadas as partes_enviadas, w.numero,
+      `select m.id, m.texto, m.tarefas, m.whatsapp_partes_enviadas as partes_enviadas, w.numero, w.canal_id,
               m.criada_em < now() - make_interval(mins => $1) as velha
          from mensagens_de_conversa m
          left join vinculos_do_whatsapp w on w.pessoa_id = m.pessoa_id and w.empresa_id = m.empresa_id
@@ -88,6 +101,11 @@ export async function entregarNoWhatsapp(o: Opcoes, empresaId: string): Promise<
         continue;
       }
       if (falhouPara.has(m.numero)) continue;
+      const carteiro = await carteiroDoVinculo(o, empresaId, m.canal_id);
+      if (!carteiro) {
+        await gravar("update mensagens_de_conversa set whatsapp_pendente = false where id = $1", [m.id]);
+        continue;
+      }
       const links = o.conversa
         ? m.tarefas.map((id) => `${o.conversa?.urlPublica}/tarefas/${id}`).join("\n")
         : "";
@@ -97,7 +115,7 @@ export async function entregarNoWhatsapp(o: Opcoes, empresaId: string): Promise<
       );
       try {
         for (let i = m.partes_enviadas; i < partes.length; i++) {
-          await o.carteiro.enviarTexto(m.numero, partes[i] as string);
+          await carteiro.enviarTexto(m.numero, partes[i] as string);
           await gravar(
             i === partes.length - 1
               ? `update mensagens_de_conversa set whatsapp_pendente = false, whatsapp_enviada_em = now(),
@@ -155,6 +173,7 @@ export async function cuidarDasAprovacoesNoWhatsapp(
       aprovacao_id: string;
       pessoa_id: string;
       numero: string;
+      canal_id: string | null;
       nome: string;
       janela: boolean;
       fuso: string;
@@ -168,9 +187,9 @@ export async function cuidarDasAprovacoesNoWhatsapp(
           where p.empresa_id = empresa_ativa() and p.situacao = 'pendente' and p.vence_em > now()
          on conflict do nothing
          returning aprovacao_id, pessoa_id)
-       select n.aprovacao_id, n.pessoa_id, w.numero, pe.nome, w.${DENTRO_DA_JANELA} as janela,
+       select n.aprovacao_id, n.pessoa_id, w.numero, w.canal_id, pe.nome, ${dentroDaJanela("w")} as janela,
               coalesce(pe.fuso_horario, 'UTC') as fuso
-         from novos n join vinculos_do_whatsapp w on w.pessoa_id = n.pessoa_id
+         from novos n join vinculos_do_whatsapp w on w.pessoa_id = n.pessoa_id and w.empresa_id = empresa_ativa()
          join pessoas pe on pe.id = n.pessoa_id`,
     );
     const saida: {
@@ -178,6 +197,7 @@ export async function cuidarDasAprovacoesNoWhatsapp(
       agente: string;
       pessoaId: string;
       numero: string;
+      canalId: string | null;
       nome: string;
       janela: boolean;
       modelo: boolean;
@@ -191,6 +211,7 @@ export async function cuidarDasAprovacoesNoWhatsapp(
         agente: await nomeDoAgente(c, a.agenteId),
         pessoaId: n.pessoa_id,
         numero: n.numero,
+        canalId: n.canal_id,
         nome: n.nome,
         janela: n.janela,
         modelo,
@@ -201,8 +222,10 @@ export async function cuidarDasAprovacoesNoWhatsapp(
   let mandadas = 0;
   for (const n of novos) {
     let mensagemId: string;
+    const carteiro = await carteiroDoVinculo(o, empresaId, n.canalId);
     try {
-      if (n.janela) {
+      if (!carteiro) mensagemId = "sem-envio";
+      else if (n.janela) {
         const texto = `${textoDaAprovacaoNoTelegram({
           agente: n.agente,
           resumo: n.aprovacao.resumo,
@@ -210,12 +233,12 @@ export async function cuidarDasAprovacoesNoWhatsapp(
           parametros: n.aprovacao.parametros,
           venceEm: n.aprovacao.venceEm,
         })}\n\nNo app: ${urlPublica}/aprovacoes/${n.aprovacao.id}`;
-        mensagemId = await o.carteiro.enviarBotoes(n.numero, texto, [
+        mensagemId = await carteiro.enviarBotoes(n.numero, texto, [
           { id: `ap:a:${n.aprovacao.id}`, titulo: "Aprovar" },
           { id: `ap:r:${n.aprovacao.id}`, titulo: "Recusar" },
         ]);
-      } else if (n.modelo) {
-        mensagemId = await o.carteiro.enviarModelo(n.numero, MODELOS_DO_WHATSAPP.aprovacao, [
+      } else if (n.modelo && carteiro.oficial) {
+        mensagemId = await carteiro.enviarModelo(n.numero, MODELOS_DO_WHATSAPP.aprovacao, [
           primeiroNome(n.nome),
           n.agente.slice(0, 200),
         ]);
@@ -241,9 +264,10 @@ export async function cuidarDasAprovacoesNoWhatsapp(
       aprovacao_id: string;
       pessoa_id: string;
       numero: string | null;
+      canal_id: string | null;
       janela: boolean | null;
     }>(
-      `select n.aprovacao_id, n.pessoa_id, w.numero, w.${DENTRO_DA_JANELA} as janela
+      `select n.aprovacao_id, n.pessoa_id, w.numero, w.canal_id, ${dentroDaJanela("w")} as janela
          from aprovacoes_no_whatsapp n
          join aprovacoes p on p.empresa_id = n.empresa_id and p.id = n.aprovacao_id
          left join vinculos_do_whatsapp w on w.pessoa_id = n.pessoa_id and w.empresa_id = n.empresa_id
@@ -252,10 +276,23 @@ export async function cuidarDasAprovacoesNoWhatsapp(
                or (p.situacao = 'pendente' and p.vence_em <= now()))
         limit 50`,
     );
-    const saida: { aprovacao: Aprovacao; pessoaId: string; numero: string | null; janela: boolean }[] = [];
+    const saida: {
+      aprovacao: Aprovacao;
+      pessoaId: string;
+      numero: string | null;
+      canalId: string | null;
+      janela: boolean;
+    }[] = [];
     for (const n of r.rows) {
       const a = await buscarAprovacao(c, n.aprovacao_id);
-      if (a) saida.push({ aprovacao: a, pessoaId: n.pessoa_id, numero: n.numero, janela: n.janela === true });
+      if (a)
+        saida.push({
+          aprovacao: a,
+          pessoaId: n.pessoa_id,
+          numero: n.numero,
+          canalId: n.canal_id,
+          janela: n.janela === true,
+        });
     }
     return saida;
   });
@@ -268,7 +305,8 @@ export async function cuidarDasAprovacoesNoWhatsapp(
           ? `O pedido "${d.aprovacao.resumo}" venceu: a ação não aconteceu.`
           : `O pedido "${d.aprovacao.resumo}" foi ${SITUACAO_EM_TEXTO[situacao] ?? situacao}.`;
       try {
-        await o.carteiro.enviarTexto(d.numero, linha);
+        const carteiro = await carteiroDoVinculo(o, empresaId, d.canalId);
+        if (carteiro) await carteiro.enviarTexto(d.numero, linha);
       } catch (erro) {
         if (!(erro instanceof ErroDaMeta && erro.foraDaJanela)) {
           o.log.warn({ erro: (erro as Error).message }, "WhatsApp: a decisão do pedido não foi avisada");
@@ -289,7 +327,7 @@ export async function cuidarDasAprovacoesNoWhatsapp(
 
 /**
  * O modelo de um aviso fora da janela, com o primeiro nome e o título da tarefa: a tarefa nova vai pelo
- * tarefa_atribuida_v2, o prazo (de hoje ou vencido) pelo lembrete_de_tarefa_v2 e a menção pelo mencao_na_tarefa. Os
+ * tarefa_atribuida_v2, o prazo (de hoje ou vencido) pelo lembrete_de_tarefa_v3 e a menção pelo mencao_na_tarefa. Os
  * outros avisos não têm modelo (nulo): fora da janela, ficam no app e no Telegram.
  */
 export function modeloDoAviso(
@@ -327,17 +365,24 @@ export async function avisarNoWhatsapp(o: Opcoes, empresaId: string, agora = new
     const pessoas = await c.query<{
       pessoa_id: string;
       numero: string;
+      canal_id: string | null;
       nome: string;
       fuso: string;
       janela: boolean;
     }>(
-      `select distinct a.pessoa_id, w.numero, p.nome, coalesce(p.fuso_horario, 'UTC') as fuso, w.${DENTRO_DA_JANELA} as janela
+      `select distinct a.pessoa_id, w.numero, w.canal_id, p.nome, coalesce(p.fuso_horario, 'UTC') as fuso,
+              ${dentroDaJanela("w")} as janela
          from avisos a
          join vinculos_do_whatsapp w on w.empresa_id = a.empresa_id and w.pessoa_id = a.pessoa_id
          join pessoas p on p.id = a.pessoa_id
         where a.empresa_id = empresa_ativa() and a.whatsapp_pendente`,
     );
-    const saida: { numero: string; texto: string; modelo: { nome: string; valores: string[] } | null }[] = [];
+    const saida: {
+      numero: string;
+      canalId: string | null;
+      texto: string;
+      modelo: { nome: string; valores: string[] } | null;
+    }[] = [];
     for (const pessoa of pessoas.rows) {
       const prefs = await preferenciasDe(c, pessoa.pessoa_id);
       if (emSilencio(prefs.silencio, agoraNoFuso(pessoa.fuso, agora).hora)) continue;
@@ -356,13 +401,14 @@ export async function avisarNoWhatsapp(o: Opcoes, empresaId: string, agora = new
         if (pessoa.janela)
           saida.push({
             numero: pessoa.numero,
+            canalId: pessoa.canal_id,
             texto: textoDoAvisoNoTelegram(a.texto, `${urlPublica}${a.link}`),
             modelo: null,
           });
         else {
           const modelo = modeloDoAviso(a, primeiroNome(pessoa.nome));
           if (modelo && (await reservarModelo(c, pessoa.pessoa_id, pessoa.fuso, agora)))
-            saida.push({ numero: pessoa.numero, texto: "", modelo });
+            saida.push({ numero: pessoa.numero, canalId: pessoa.canal_id, texto: "", modelo });
         }
       }
     }
@@ -370,9 +416,11 @@ export async function avisarNoWhatsapp(o: Opcoes, empresaId: string, agora = new
   });
   let enviados = 0;
   for (const e of envios) {
+    const carteiro = await carteiroDoVinculo(o, empresaId, e.canalId);
+    if (!carteiro) continue;
     const envio = e.modelo
-      ? o.carteiro.enviarModelo(e.numero, e.modelo.nome, e.modelo.valores)
-      : o.carteiro.enviarTexto(e.numero, e.texto);
+      ? carteiro.enviarModelo(e.numero, e.modelo.nome, e.modelo.valores)
+      : carteiro.enviarTexto(e.numero, e.texto);
     await envio
       .then(() => {
         enviados++;
@@ -403,16 +451,17 @@ export async function resumoDoDiaNoWhatsapp(
     const r = await c.query<{
       pessoa_id: string;
       numero: string;
+      canal_id: string | null;
       fuso: string;
       resumo_do_dia_em: string | null;
       janela: boolean;
     }>(
-      `select w.pessoa_id, w.numero, coalesce(p.fuso_horario, 'UTC') as fuso, w.resumo_do_dia_em::text,
-              w.${DENTRO_DA_JANELA} as janela
+      `select w.pessoa_id, w.numero, w.canal_id, coalesce(p.fuso_horario, 'UTC') as fuso, w.resumo_do_dia_em::text,
+              ${dentroDaJanela("w")} as janela
          from vinculos_do_whatsapp w join pessoas p on p.id = w.pessoa_id
         where w.empresa_id = empresa_ativa()`,
     );
-    const saida: { pessoaId: string; numero: string }[] = [];
+    const saida: { pessoaId: string; numero: string; canalId: string | null }[] = [];
     for (const v of r.rows) {
       const { dia, hora } = agoraNoFuso(v.fuso, agora);
       if (v.resumo_do_dia_em === dia) continue;
@@ -429,7 +478,7 @@ export async function resumoDoDiaNoWhatsapp(
         horaDoDia !== null &&
         emMinutos(hora) - emMinutos(horaDoDia) < MINUTOS_DA_JANELA_DO_RESUMO
       )
-        saida.push({ pessoaId: v.pessoa_id, numero: v.numero });
+        saida.push({ pessoaId: v.pessoa_id, numero: v.numero, canalId: v.canal_id });
     }
     return saida;
   });
@@ -456,8 +505,10 @@ export async function resumoDoDiaNoWhatsapp(
         itens.length === 0
           ? `Resumo do dia: nada pedindo a sua atenção hoje.${avisos}`
           : `Resumo do dia. Prioridades de hoje:\n\n${textoDasPrioridades(itens, conv.urlPublica)}${avisos}`;
+      const carteiro = await carteiroDoVinculo(o, empresaId, d.canalId);
+      if (!carteiro) continue;
       for (const parte of partesDoTexto(texto, MAXIMO_DA_MENSAGEM_DO_WHATSAPP))
-        await o.carteiro.enviarTexto(d.numero, parte);
+        await carteiro.enviarTexto(d.numero, parte);
       enviados++;
     } catch (erro) {
       o.log.warn(

@@ -5,7 +5,8 @@
  *   pela assinatura X-Hub-Signature-256 (HMAC SHA-256 do corpo, com a chave secreta do app), em tempo constante; sem
  *   ela, 401 e nada é lido. A resposta é 200 na hora e o trabalho vai para a fila.
  * - GET /conta/whatsapp, POST /conta/whatsapp/codigo e DELETE /conta/whatsapp: Meu perfil › WhatsApp, só para a
- *   própria pessoa, com a sessão completa.
+ *   própria pessoa, com a sessão completa, na empresa ativa. O número é o de equipe da empresa (M8-13) ou, só na empresa
+ *   da Nolask, o do Mago OS.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import {
@@ -23,7 +24,9 @@ import { origemDoPedido, type SessaoDoPedido, sessaoDoPedido } from "../acesso/r
 import { auditar } from "../auditoria/registrar.ts";
 import { comPessoa } from "../empresa.ts";
 import { gerarCodigoDoTelegram, resumoDoCodigo } from "../telegram/servico.ts";
-import type { CarteiroDaMeta } from "./carteiro.ts";
+import type { CarteiroDaEquipe, CarteiroDaMeta } from "./carteiro.ts";
+import { numeroDaEquipe } from "./numero-da-equipe.ts";
+import type { OpcoesDoWhatsapp } from "./servico.ts";
 
 export interface MetaLigada {
   carteiro: CarteiroDaMeta;
@@ -39,6 +42,10 @@ export interface OpcoesDasRotasDoWhatsapp {
   poolApp: pg.Pool;
   /** Nulo: o WhatsApp da plataforma está desligado neste ambiente (sem os segredos). */
   meta: MetaLigada | null;
+  /** A única empresa que fala pelo número do Mago OS (M8-13); nula: ninguém. */
+  empresaDoMagoOs?: string | null;
+  /** O WhatsApp da equipe (para o aviso de desvínculo pelo número da empresa). */
+  equipe?: OpcoesDoWhatsapp | null;
   /** Leva o aviso à fila (na API) ou trata na hora (nos testes). */
   receber: (a: AvisoDaMeta) => Promise<void>;
 }
@@ -114,10 +121,39 @@ export function registrarRotasDoWhatsapp(app: FastifyInstance, o: OpcoesDasRotas
     return sessao;
   };
 
+  /** Por onde a equipe da empresa fala: o número de equipe dela, ou o do Mago OS (só na empresa da Nolask). */
+  const destinoDaEmpresa = async (
+    c: pg.PoolClient,
+    empresaId: string | null,
+  ): Promise<{
+    canalId: string | null;
+    numero: string;
+    ligado: boolean;
+    deQuem: "empresa" | "mago_os";
+  } | null> => {
+    const daEquipe = await numeroDaEquipe(c);
+    if (daEquipe)
+      return {
+        canalId: daEquipe.canalId,
+        numero: daEquipe.numero ?? "",
+        ligado: daEquipe.conectado && !!daEquipe.numero,
+        deQuem: "empresa",
+      };
+    if (meta && empresaId && o.empresaDoMagoOs === empresaId)
+      return {
+        canalId: null,
+        numero: meta.carteiro.numero,
+        ligado: meta.carteiro.numero !== "",
+        deQuem: "mago_os",
+      };
+    return null;
+  };
+
   app.get("/conta/whatsapp", async (pedido, resposta): Promise<SituacaoDoWhatsapp | FastifyReply> => {
     const sessao = await exigirCompleta(pedido, resposta);
     if (!sessao) return resposta;
-    const v = await comPessoa(o.poolApp, sessao.pessoa.id, null, async (c) => {
+    const feito = await comPessoa(o.poolApp, sessao.pessoa.id, sessao.empresaId, async (c) => {
+      const destino = sessao.empresaId ? await destinoDaEmpresa(c, sessao.empresaId) : null;
       const r = await c.query<{
         numero: string;
         nome: string;
@@ -126,15 +162,19 @@ export function registrarRotasDoWhatsapp(app: FastifyInstance, o: OpcoesDasRotas
         vinculado_em: Date;
       }>(
         `select w.numero, w.nome, w.empresa_id, e.nome as empresa_nome, w.vinculado_em
-           from vinculos_do_whatsapp w join empresas e on e.id = w.empresa_id where w.pessoa_id = pessoa_ativa()`,
+           from vinculos_do_whatsapp w join empresas e on e.id = w.empresa_id
+          where w.pessoa_id = pessoa_ativa() and w.empresa_id = empresa_ativa()`,
       );
-      return r.rows[0] ?? null;
+      return { destino, v: r.rows[0] ?? null };
     });
+    const { destino, v } = feito;
     return {
-      ligado: meta !== null && meta.carteiro.numero !== "",
+      ligado: destino?.ligado ?? false,
+      numeroDaEquipe: destino?.numero || null,
+      deQuem: destino?.deQuem ?? null,
       vinculo: v
         ? {
-            finalDoNumero: v.numero.slice(-4),
+            finalDoNumero: v.numero.startsWith("lid:") ? "----" : v.numero.slice(-4),
             nome: v.nome,
             empresa: { id: v.empresa_id, nome: v.empresa_nome },
             vinculadoEm: v.vinculado_em.toISOString(),
@@ -146,36 +186,39 @@ export function registrarRotasDoWhatsapp(app: FastifyInstance, o: OpcoesDasRotas
   app.post("/conta/whatsapp/codigo", async (pedido, resposta): Promise<CodigoDoWhatsapp | FastifyReply> => {
     const sessao = await exigirCompleta(pedido, resposta);
     if (!sessao) return resposta;
-    if (!meta)
-      return resposta.code(409).send({
-        code: "WHATSAPP_DESLIGADO",
-        message: "O WhatsApp do Mago OS não está ligado neste ambiente.",
-      });
     if (!sessao.empresaId)
       return resposta
         .code(409)
         .send({ code: "SEM_EMPRESA", message: "Escolha a empresa antes de vincular o WhatsApp." });
     const codigo = gerarCodigoDoTelegram();
     const venceEm = new Date(Date.now() + MINUTOS_DO_CODIGO_DO_TELEGRAM * 60_000);
-    const ok = await comPessoa(o.poolApp, sessao.pessoa.id, sessao.empresaId, async (c) => {
+    const feito = await comPessoa(o.poolApp, sessao.pessoa.id, sessao.empresaId, async (c) => {
       const e = await c.query<{ e: string | null }>("select empresa_ativa() as e");
-      if (!e.rows[0]?.e) return false;
+      if (!e.rows[0]?.e) return "sem_vinculo" as const;
+      const destino = await destinoDaEmpresa(c, sessao.empresaId);
+      if (!destino?.ligado) return "desligado" as const;
       await c.query("select pg_advisory_xact_lock(hashtextextended('whatsapp:' || pessoa_ativa()::text, 0))");
       await c.query(
         "update codigos_do_whatsapp set usado_em = now() where pessoa_id = pessoa_ativa() and usado_em is null",
       );
       await c.query(
-        `insert into codigos_do_whatsapp (empresa_id, pessoa_id, resumo, vence_em)
-         values (empresa_ativa(), pessoa_ativa(), $1, $2)`,
-        [resumoDoCodigo(codigo), venceEm],
+        `insert into codigos_do_whatsapp (empresa_id, pessoa_id, resumo, vence_em, canal_id)
+         values (empresa_ativa(), pessoa_ativa(), $1, $2, $3)`,
+        [resumoDoCodigo(codigo), venceEm, destino.canalId],
       );
-      return true;
+      return destino;
     });
-    if (!ok)
+    if (feito === "sem_vinculo")
       return resposta.code(403).send({ code: "SEM_VINCULO", message: "Você não tem acesso a essa empresa." });
+    if (feito === "desligado")
+      return resposta.code(409).send({
+        code: "WHATSAPP_DESLIGADO",
+        message:
+          "A empresa ainda não tem um número de WhatsApp para a equipe. Os avisos chegam pelo app, pelo push e pelo Telegram.",
+      });
     return {
       codigo,
-      link: `https://wa.me/${meta.carteiro.numero}?text=${codigo}`,
+      link: `https://wa.me/${feito.numero}?text=${codigo}`,
       venceEm: venceEm.toISOString(),
     };
   });
@@ -183,9 +226,10 @@ export function registrarRotasDoWhatsapp(app: FastifyInstance, o: OpcoesDasRotas
   app.delete("/conta/whatsapp", async (pedido, resposta) => {
     const sessao = await exigirCompleta(pedido, resposta);
     if (!sessao) return resposta;
-    const apagado = await comPessoa(o.poolApp, sessao.pessoa.id, null, async (c) => {
-      const r = await c.query<{ empresa_id: string; numero: string }>(
-        "delete from vinculos_do_whatsapp where pessoa_id = pessoa_ativa() returning empresa_id, numero",
+    const apagado = await comPessoa(o.poolApp, sessao.pessoa.id, sessao.empresaId, async (c) => {
+      const r = await c.query<{ empresa_id: string; numero: string; canal_id: string | null }>(
+        `delete from vinculos_do_whatsapp where pessoa_id = pessoa_ativa() and empresa_id = empresa_ativa()
+         returning empresa_id, numero, canal_id`,
       );
       return r.rows[0] ?? null;
     });
@@ -203,8 +247,11 @@ export function registrarRotasDoWhatsapp(app: FastifyInstance, o: OpcoesDasRotas
       },
       pedido.log,
     );
-    await meta?.carteiro
-      .enviarTexto(apagado.numero, RESPOSTAS_DO_WHATSAPP.desvinculado)
+    const carteiro: CarteiroDaEquipe | null | undefined = apagado.canal_id
+      ? await o.equipe?.carteiroDoCanal?.(apagado.empresa_id, apagado.canal_id)
+      : meta?.carteiro;
+    await carteiro
+      ?.enviarTexto(apagado.numero, RESPOSTAS_DO_WHATSAPP.desvinculado)
       .catch((erro) =>
         pedido.log.warn({ erro: (erro as Error).message }, "WhatsApp: aviso de desvínculo não foi"),
       );

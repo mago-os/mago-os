@@ -1,7 +1,7 @@
 # 0062 WhatsApp da equipe pelo número da própria empresa
 
 - **Data:** 29/11/2026
-- **Situação:** proposta (esperando o ok do Sandro nos pontos marcados)
+- **Situação:** aceita (aprovada pelo Sandro no chat em 29/11/2026, com os pontos como propostos)
 - **Tarefa:** M8-13
 
 ## Contexto
@@ -67,6 +67,14 @@ Quando chega mensagem num número com a finalidade de equipe:
 - O Telegram, as preferências de aviso por tipo e os comandos (nova, tarefas, empresa, sair, ajuda) continuam iguais.
 - O comando `empresa` passa a trocar só entre as empresas cujo número de equipe é aquele mesmo número. Na prática, com um número por empresa, ele só lista a própria empresa, e por isso some da ajuda quando não há outra.
 - As aprovações continuam pedindo o código do autenticador e valendo uma vez só.
+
+## Ajustes ao construir (29/11/2026)
+
+- **Ritmo de envio:** as mensagens da equipe pela Evolution saem direto pelo cliente da Evolution, e não pela fila de envio das mensagens aos clientes. São respostas a quem escreveu e avisos de pouco volume. A trava de mensagens por minuto por celular continua valendo.
+- **O código vale só no número para onde foi gerado:** mandado ao número do Mago OS, um código do número da empresa responde "Esse código não vale" (e vice-versa).
+- **O número da pessoa é guardado só com os dígitos** (sem o +), ou como `lid:...` quando a Evolution esconde o telefone (o envio volta ao endereço LID).
+- **A aprovação pela Evolution:** primeiro vai o texto do pedido, com "Ou responda 1 para aprovar ou 2 para recusar.", e depois a enquete "Aprovar ou recusar?". O "1" ou "2" vale para o pedido mais recente ainda aberto, e não vale enquanto um toque espera o código ou o motivo.
+- **O lembrete de prazo passou a ser o modelo `lembrete_de_tarefa_v3`:** a Meta reclassificou o `_v2` como Marketing. O Sandro criou o `_v3` em 29/11/2026 ("Olá, {{1}}. A tarefa "{{2}}", atribuída a você no Mago OS, vence hoje. Abra o Mago OS para ver os detalhes.").
 
 ## O que foi descartado
 

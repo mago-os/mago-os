@@ -227,6 +227,7 @@ erDiagram
     text boas_vindas
     text politica_url
     uuid whatsapp_canal_id
+    text finalidade
   }
   chaves_de_agente {
     uuid id PK
@@ -285,6 +286,7 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone vence_em
     timestamp_with_time_zone usado_em
+    uuid canal_id
   }
   codigos_para_o_whatsapp {
     uuid id PK
@@ -984,6 +986,7 @@ erDiagram
     date dia_dos_modelos
     integer modelos_no_dia
     timestamp_with_time_zone vinculado_em
+    uuid canal_id
   }
   visitantes_do_site {
     uuid id PK
@@ -1631,6 +1634,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | boas_vindas | text | sim | `'Olá! Como podemos ajudar?'::text` | empresa | No balão do site: a mensagem de boas-vindas. |
 | politica_url | text | não |  | empresa | No balão do site: o link da política de privacidade da empresa (obrigatório para o balão abrir). |
 | whatsapp_canal_id | uuid | não |  | empresa | No balão do site: o canal de WhatsApp de "continuar no WhatsApp" (nulo: sem o botão). |
+| finalidade | text | sim | `'clientes'::text` | empresa | Para que serve o número (M8-13): clientes (a caixa), equipe (avisos e coordenador) ou os dois. Só um de equipe por empresa. |
 
 ### chaves_de_agente
 
@@ -1724,6 +1728,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando. |
 | vence_em | timestamp with time zone | sim |  | sistema | Até quando vale. |
 | usado_em | timestamp with time zone | não |  | sistema | Quando foi usado (ou anulado por outro). |
+| canal_id | uuid | não |  | sistema | O número da empresa para onde o código vale (M8-13). Nulo: o número do Mago OS. |
 
 ### codigos_para_o_whatsapp
 
@@ -2805,7 +2810,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 
 ### vinculos_do_whatsapp
 
-O WhatsApp de cada pessoa (um de cada lado, na plataforma toda) e a empresa da conversa por lá (M8-09).
+O WhatsApp de cada pessoa da equipe, pelo número da empresa (M8-13) ou pelo número do Mago OS (M8-09).
 
 Isolamento por empresa (Row Level Security): ligado e forçado.
 
@@ -2814,14 +2819,15 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa da conversa pelo WhatsApp (a pessoa precisa ter vínculo ativo nela). Aponta para empresas.id. |
 | pessoa_id | uuid | sim |  | sistema | A pessoa. Aponta para pessoas.id. |
-| numero | text | sim |  | pessoal | O número do WhatsApp da pessoa, só os dígitos. |
+| numero | text | sim |  | pessoal | O WhatsApp da pessoa: só os dígitos, ou o endereço LID quando a Evolution esconde o telefone. |
 | nome | text | sim |  | pessoal | O nome do perfil do WhatsApp. |
 | conversa_id | uuid | não |  | sistema | A conversa atual com o coordenador. |
-| ultima_mensagem_em | timestamp with time zone | não |  | sistema | A última mensagem da pessoa: abre a janela de 24 horas da Meta. |
+| ultima_mensagem_em | timestamp with time zone | não |  | sistema | A última mensagem da pessoa: abre a janela de 24 horas da Meta (pela Evolution não há janela). |
 | resumo_do_dia_em | date | não |  | sistema | O último dia em que o resumo foi. |
 | dia_dos_modelos | date | não |  | sistema | O dia da contagem dos modelos. |
 | modelos_no_dia | integer | sim | `0` | sistema | Mensagens por modelo (pagas pela Nolask) mandadas no dia: no máximo 10. |
 | vinculado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi vinculado. |
+| canal_id | uuid | não |  | sistema | O número da empresa por onde a pessoa fala (M8-13). Nulo: o número do Mago OS. |
 
 ### visitantes_do_site
 
