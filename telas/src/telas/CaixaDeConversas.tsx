@@ -464,6 +464,14 @@ interface ConversaCompleta {
   sugestoes: SugestaoDeResposta[];
 }
 
+/**
+ * Um trecho entre colchetes que o agente deixou para a equipe completar ("[confirmar a carga horária]"). Enviar a
+ * sugestão assim mandaria ao cliente uma anotação interna; por isso a tela pergunta antes.
+ */
+function temTrechoParaCompletar(texto: string): boolean {
+  return /\[[^[\]\n]*\S[^[\]\n]*\]/.test(texto);
+}
+
 /** A sugestão do agente: enviar como está, editar e enviar, ou descartar. */
 function Sugestao({
   s,
@@ -477,6 +485,11 @@ function Sugestao({
   const [texto, setTexto] = useState(s.texto);
   const [enviando, setEnviando] = useState(false);
   async function enviar() {
+    if (
+      temTrechoParaCompletar(texto) &&
+      !window.confirm("Esta resposta ainda tem um trecho para completar. Enviar mesmo assim?")
+    )
+      return;
     setEnviando(true);
     const mudou = texto.trim() !== s.texto;
     const r = await pedir(

@@ -7,7 +7,7 @@ import { criarPessoaDeTeste, entrar, type PessoaDeTeste } from "./ajuda.ts";
  * Caixa única (M8-04): a conversa esperando a equipe aparece com o número no menu; a pessoa abre, assume, deixa uma
  * nota interna (amarela, "Só a equipe vê"), usa uma resposta pronta com "/", responde (fica "Enviando..." sem o
  * WhatsApp ligado no teste de tela) e resolve. A conversa que o agente passou para a equipe (M8-06) mostra no alto o
- * motivo e o resumo.
+ * motivo e o resumo. A sugestão do agente com um trecho entre colchetes pergunta antes de enviar.
  */
 test.describe("caixa de conversas", () => {
   let pessoa: PessoaDeTeste;
@@ -56,6 +56,12 @@ test.describe("caixa de conversas", () => {
        values ($1, $2, $3, 'chegou', 'contato', 'audio', 'É para a moto de 2019.', 'pronta', now())`,
       [pessoa.empresaId, conversaId, canal.rows[0]?.id],
     );
+    // Uma sugestão do agente com um trecho para a equipe completar (M8-05, ajuste do teste do marco).
+    await c.query(
+      `insert into sugestoes_de_resposta (empresa_id, conversa_id, texto)
+       values ($1, $2, 'Temos sim! A peça 42 custa [confirmar o preço].')`,
+      [pessoa.empresaId, conversaId],
+    );
     await c.query(
       "insert into respostas_prontas (empresa_id, nome, texto, criada_por) values ($1, 'horario', 'Atendemos das 9h às 18h.', $2)",
       [pessoa.empresaId, quem],
@@ -86,6 +92,29 @@ test.describe("caixa de conversas", () => {
     // A passagem para uma pessoa (M8-06): o motivo e o resumo do agente no alto.
     await expect(aberta.getByText(/O agente passou para a equipe: o cliente pediu uma pessoa/)).toBeVisible();
     await expect(aberta.getByText("A Carla quer saber se tem a peça 42.")).toBeVisible();
+
+    // A sugestão com trecho entre colchetes: a tela pergunta antes de enviar; cancelar não envia.
+    const sugestao = aberta.getByRole("region", { name: "Sugestão do agente" });
+    await expect(sugestao.getByLabel("Texto da sugestão")).toHaveValue(/\[confirmar o preço\]/);
+    let pergunta = "";
+    page.once("dialog", (d) => {
+      pergunta = d.message();
+      void d.dismiss();
+    });
+    await sugestao.getByRole("button", { name: "Enviar", exact: true }).click();
+    await expect
+      .poll(() => pergunta)
+      .toBe("Esta resposta ainda tem um trecho para completar. Enviar mesmo assim?");
+    await expect(sugestao).toBeVisible();
+    // Completado o trecho, envia sem perguntar.
+    await sugestao.getByLabel("Texto da sugestão").fill("Temos sim! A peça 42 custa R$ 80.");
+    page.once("dialog", () => {
+      throw new Error("Não devia perguntar sem colchetes.");
+    });
+    await sugestao.getByRole("button", { name: "Enviar editada" }).click();
+    await expect(sugestao).toBeHidden();
+    await expect(aberta.getByText("Temos sim! A peça 42 custa R$ 80.", { exact: true })).toBeVisible();
+    page.removeAllListeners("dialog");
 
     await aberta.getByRole("button", { name: "Assumir" }).click();
     await expect(aberta.getByText("Conversa com você.")).toBeVisible();
