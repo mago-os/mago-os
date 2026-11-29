@@ -7,11 +7,13 @@ import { criarPessoaDeTeste, entrar, type PessoaDeTeste } from "./ajuda.ts";
  * Caixa única (M8-04): a conversa esperando a equipe aparece com o número no menu; a pessoa abre, assume, deixa uma
  * nota interna (amarela, "Só a equipe vê"), usa uma resposta pronta com "/", responde (fica "Enviando..." sem o
  * WhatsApp ligado no teste de tela) e resolve. A conversa que o agente passou para a equipe (M8-06) mostra no alto o
- * motivo e o resumo. A sugestão do agente com um trecho entre colchetes pergunta antes de enviar.
+ * motivo e o resumo. A sugestão do agente recém-chegada espera um instante antes de aceitar o clique, e a que tem um trecho
+ * entre colchetes pergunta antes de enviar.
  */
 test.describe("caixa de conversas", () => {
   let pessoa: PessoaDeTeste;
   let conversaId: string;
+  let outraId: string;
 
   test.beforeAll(async () => {
     pessoa = await criarPessoaDeTeste(`caixa-${test.info().project.name}`, {
@@ -56,6 +58,26 @@ test.describe("caixa de conversas", () => {
        values ($1, $2, $3, 'chegou', 'contato', 'audio', 'É para a moto de 2019.', 'pronta', now())`,
       [pessoa.empresaId, conversaId, canal.rows[0]?.id],
     );
+    // Outra conversa, para a sugestão que chega em tempo real com a conversa aberta.
+    const outro = await c.query<{ id: string }>(
+      "insert into contatos (empresa_id, tipo, nome, criado_por) values ($1, 'pessoa', 'Davi Cliente', $2) returning id",
+      [pessoa.empresaId, quem],
+    );
+    outraId = (
+      await c.query<{ id: string }>(
+        `insert into conversas_com_contatos (empresa_id, canal_id, contato_id, identificador, situacao, ultimo_a_responder,
+                                             ultima_mensagem_em)
+         values ($1, $2, $3, '+5511955553333', 'esperando_equipe', 'contato', now() - interval '1 minute') returning id`,
+        [pessoa.empresaId, canal.rows[0]?.id, outro.rows[0]?.id],
+      )
+    ).rows[0]?.id as string;
+    for (let i = 1; i <= 12; i++) {
+      await c.query(
+        `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto)
+         values ($1, $2, $3, 'chegou', 'contato', 'texto', $4)`,
+        [pessoa.empresaId, outraId, canal.rows[0]?.id, `Mensagem ${i} do Davi`],
+      );
+    }
     // Uma sugestão do agente com um trecho para a equipe completar (M8-05, ajuste do teste do marco).
     await c.query(
       `insert into sugestoes_de_resposta (empresa_id, conversa_id, texto)
@@ -96,6 +118,9 @@ test.describe("caixa de conversas", () => {
     // A sugestão com trecho entre colchetes: a tela pergunta antes de enviar; cancelar não envia.
     const sugestao = aberta.getByRole("region", { name: "Sugestão do agente" });
     await expect(sugestao.getByLabel("Texto da sugestão")).toHaveValue(/\[confirmar o preço\]/);
+    // Recém-chegada, a sugestão ainda não aceita o clique (ela empurra a tela); logo depois, aceita.
+    await expect(sugestao.getByRole("button", { name: "Enviar", exact: true })).toBeDisabled();
+    await expect(sugestao.getByRole("button", { name: "Enviar", exact: true })).toBeEnabled();
     let pergunta = "";
     page.once("dialog", (d) => {
       pergunta = d.message();
@@ -135,5 +160,30 @@ test.describe("caixa de conversas", () => {
 
     await aberta.getByRole("button", { name: "Resolver" }).click();
     await expect(aberta.getByText(/Conversa resolvida. Reabra para responder./)).toBeVisible();
+  });
+
+  test("a sugestão que chega em tempo real não empurra o campo de resposta", async ({ page }) => {
+    await entrar(page, pessoa.email);
+    await page.goto(`/conversas/${outraId}`);
+    const aberta = page.getByRole("region", { name: "Conversa aberta" });
+    await expect(aberta.getByText("Mensagem 12 do Davi")).toBeVisible();
+    const campo = aberta.getByLabel("Mensagem para o contato");
+    await campo.scrollIntoViewIfNeeded();
+    const antes = await campo.boundingBox();
+
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    await c.query("insert into sugestoes_de_resposta (empresa_id, conversa_id, texto) values ($1, $2, $3)", [
+      pessoa.empresaId,
+      outraId,
+      "Oi Davi! Já vejo isso para você.\nUm instante, por favor.\nObrigado pela paciência.",
+    ]);
+    // A mudança na conversa avisa a tela em tempo real, como quando o agente sugere.
+    await c.query("update conversas_com_contatos set ultima_mensagem_em = now() where id = $1", [outraId]);
+    await c.end();
+
+    await expect(aberta.getByRole("region", { name: "Sugestão do agente" })).toBeVisible();
+    const depois = await campo.boundingBox();
+    expect(Math.abs((depois?.y ?? 0) - (antes?.y ?? 0))).toBeLessThan(2);
   });
 });

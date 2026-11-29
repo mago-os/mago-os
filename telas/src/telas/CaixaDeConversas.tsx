@@ -30,7 +30,7 @@ import {
   StickyNote,
   UserRound,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Card, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
@@ -472,6 +472,9 @@ function temTrechoParaCompletar(texto: string): boolean {
   return /\[[^[\]\n]*\S[^[\]\n]*\]/.test(texto);
 }
 
+/** Quanto tempo a sugestão recém-chegada espera antes de aceitar o clique em "Enviar" ou "Descartar". */
+const SUGESTAO_PRONTA_EM_MS = 1500;
+
 /** A sugestão do agente: enviar como está, editar e enviar, ou descartar. */
 function Sugestao({
   s,
@@ -484,6 +487,13 @@ function Sugestao({
 }) {
   const [texto, setTexto] = useState(s.texto);
   const [enviando, setEnviando] = useState(false);
+  // A sugestão aparece em tempo real e empurra a tela para baixo: o botão "Enviar" pode cair onde a pessoa ia clicar.
+  // Nos primeiros instantes, os botões ainda não respondem (ajuste do teste do marco, 29/11/2026).
+  const [pronta, setPronta] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setPronta(true), SUGESTAO_PRONTA_EM_MS);
+    return () => clearTimeout(t);
+  }, []);
   async function enviar() {
     if (
       temTrechoParaCompletar(texto) &&
@@ -522,10 +532,10 @@ function Sugestao({
         maxLength={4096}
       />
       <div className="flex gap-2">
-        <Button size="pequeno" disabled={enviando || !texto.trim()} onClick={() => void enviar()}>
+        <Button size="pequeno" disabled={!pronta || enviando || !texto.trim()} onClick={() => void enviar()}>
           {texto.trim() === s.texto ? "Enviar" : "Enviar editada"}
         </Button>
-        <Button size="pequeno" variant="fantasma" onClick={() => void descartar()}>
+        <Button size="pequeno" variant="fantasma" disabled={!pronta} onClick={() => void descartar()}>
           Descartar
         </Button>
       </div>
@@ -938,9 +948,50 @@ function ConversaAberta({
   useEffect(() => {
     void carregar();
   }, [carregar, versao]);
+  // A tela não empurra o que está sob o cursor (ajuste do teste do marco, 29/11/2026): quando chega uma mensagem ou
+  // uma sugestão do agente em tempo real e o campo de resposta está à vista, ele fica no mesmo lugar da tela (a página
+  // rola o que entrou acima dele). Sem o campo à vista (a conversa acabou de abrir), desce até a última mensagem.
+  const ancora = useRef<HTMLDivElement | null>(null);
+  const ondeEstava = useRef<number | null>(null);
+  const [folga, setFolga] = useState(0);
+  const marca = dados
+    ? `${dados.mensagens.length}|${dados.sugestoes.map((s) => `${s.id}:${s.texto.length}`).join(",")}`
+    : "";
+  const marcaAnterior = useRef("");
+  useLayoutEffect(() => {
+    const el = ancora.current;
+    const antes = ondeEstava.current;
+    const mudou = marca !== marcaAnterior.current;
+    marcaAnterior.current = marca;
+    if (!el || !mudou) return;
+    const agora = el.getBoundingClientRect().top;
+    if (antes !== null && antes >= 0 && antes < window.innerHeight && agora !== antes) {
+      const falta = agora - antes;
+      const cabe = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+      if (falta > cabe) setFolga((f) => f + (falta - cabe));
+      window.scrollBy(0, falta);
+    } else if (antes === null || antes >= window.innerHeight) {
+      fim.current?.scrollIntoView({ block: "end" });
+    }
+    ondeEstava.current = el.getBoundingClientRect().top;
+  }, [marca]);
   useEffect(() => {
-    fim.current?.scrollIntoView({ block: "end" });
-  }, [dados?.mensagens.length]);
+    const guardar = () => {
+      if (ancora.current) ondeEstava.current = ancora.current.getBoundingClientRect().top;
+    };
+    guardar();
+    window.addEventListener("scroll", guardar, { passive: true });
+    window.addEventListener("resize", guardar);
+    return () => {
+      window.removeEventListener("scroll", guardar);
+      window.removeEventListener("resize", guardar);
+    };
+  });
+  // A folga (o espaço para a página poder rolar) só vale enquanto a conversa está aberta.
+  useEffect(() => {
+    setFolga(0);
+    ondeEstava.current = null;
+  }, [id]);
 
   async function agir(caminho: string, corpo?: unknown, ok?: string) {
     const r = await pedir("POST", `/conversas-com-contatos/${id}/${caminho}`, corpo);
@@ -1201,17 +1252,20 @@ function ConversaAberta({
                 }}
               />
             ))}
-          {dados.pode.responder && (
-            <Escrever
-              dados={dados}
-              respostas={respostas}
-              pessoas={pessoas}
-              aoMandar={(m) => {
-                setMensagem(m ?? null);
-                void carregar();
-              }}
-            />
-          )}
+          <div ref={ancora}>
+            {dados.pode.responder && (
+              <Escrever
+                dados={dados}
+                respostas={respostas}
+                pessoas={pessoas}
+                aoMandar={(m) => {
+                  setMensagem(m ?? null);
+                  void carregar();
+                }}
+              />
+            )}
+          </div>
+          {folga > 0 && <div aria-hidden="true" style={{ height: folga }} />}
         </div>
         <div className={cn("lg:block", verFicha ? "block" : "hidden")}>
           <Ficha contatoId={c.contatoId} nome={c.contatoNome} />
