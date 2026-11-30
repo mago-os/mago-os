@@ -81,10 +81,37 @@ export async function criarBancoTemporario(
       const fim = new pg.Client({ connectionString: urlServidor });
       await fim.connect();
       try {
+        await esperarConexoesFecharem(fim, nome);
         await fim.query(`drop database if exists ${nome} with (force)`);
       } finally {
         await fim.end();
       }
     },
   };
+}
+
+/**
+ * Espera as conexões que o teste já fechou saírem do servidor antes de apagar o banco. Sem isso, o "with (force)"
+ * derrubava uma conexão que ainda estava terminando, e o cliente dela recebia o aviso do servidor (FATAL 57P01) sem
+ * ninguém escutando: o Vitest marcava erro não tratado e a verificação falhava à toa. Depois de alguns segundos, o
+ * banco é apagado do mesmo jeito.
+ */
+// Só as conexões de clientes contam: o autovacuum do banco novo também aparece em pg_stat_activity.
+export async function esperarConexoesFecharem(
+  cliente: pg.Client,
+  nome: string,
+  ate = 5000,
+  aCada = 50,
+): Promise<number> {
+  const limite = Date.now() + ate;
+  for (;;) {
+    const r = await cliente.query<{ n: number }>(
+      `select count(*)::int as n from pg_stat_activity
+        where datname = $1 and pid <> pg_backend_pid() and backend_type = 'client backend'`,
+      [nome],
+    );
+    const abertas = r.rows[0]?.n ?? 0;
+    if (abertas === 0 || Date.now() >= limite) return abertas;
+    await new Promise((pronto) => setTimeout(pronto, aCada));
+  }
 }
