@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Confere a memória livre e o disco da VPS02 (M6-05) e avisa o monitoramento (avisar.sh recursos): "falha" com
-# menos de 1 GB de memória disponível, disco acima de 80% ou o Backblaze (todos os buckets) acima de 7 GB; senão,
-# "ok". O teste e a produção dividem a VPS02 (e a conta grátis do Backblaze, de 10 GB): um só aviso olha tudo.
+# menos de 1 GB de memória disponível, disco acima de 80%, o Backblaze (todos os buckets) acima de 7 GB ou o envio
+# contínuo do backup (WAL) do teste ou da produção falhando há mais de 10 minutos; senão, "ok". O teste e a produção dividem a VPS02 (e a conta grátis do Backblaze, de 10 GB): um só aviso olha tudo.
 # Roda a cada 5 minutos pelo cron da produção. Também dá para rodar na hora: recursos.sh
 set -uo pipefail
 BASE=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -64,7 +64,25 @@ else
   b2_mb="?"; problemas+=("não consegui medir o espaço no Backblaze")
 fi
 
-resumo="memória livre ${disponivel_mb} MB, disco ${disco_pct}%, Backblaze ${b2_mb} MB"
+# O envio contínuo do backup (WAL) de cada ambiente: falha sem envio bom há mais de 10 minutos vira problema
+# (decisão 0064; em 30/11/2026 o limite diário de leituras do Backblaze parou o envio e ninguém foi avisado). O
+# Uptime Kuma só avisa quando a situação muda, então a mesma falha não gera um aviso a cada 5 minutos.
+for par in "teste:mago-os-db-1" "produção:mago-os-producao-db-1"; do
+  ambiente=${par%%:*}; banco=${par#*:}
+  docker inspect "$banco" >/dev/null 2>&1 || continue
+  minutos=$(docker exec "$banco" psql -U mago -d mago -Atc "select case when last_failed_time is not null
+      and last_failed_time > coalesce(last_archived_time, 'epoch'::timestamptz)
+      and now() - coalesce(last_archived_time, 'epoch'::timestamptz) > interval '10 minutes'
+      then extract(epoch from now() - coalesce(last_archived_time, last_failed_time))::int / 60 else 0 end
+      from pg_stat_archiver" 2>/dev/null)
+  if [ -z "$minutos" ]; then
+    problemas+=("não consegui conferir o envio do backup ($ambiente)")
+  elif [ "$minutos" -gt 0 ]; then
+    problemas+=("envio do backup contínuo ($ambiente) falhando há ${minutos} min")
+  fi
+done
+
+resumo="memória livre ${disponivel_mb} MB, disco ${disco_pct}%, Backblaze ${b2_mb} MB, envio do backup ok"
 if [ ${#problemas[@]} -eq 0 ]; then
   "$BASE/bin/avisar.sh" recursos ok "$resumo"
 else
