@@ -223,7 +223,7 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
       ambiente: "teste",
     });
     registrarRotasDasConversas(app, verificador, poolApp);
-    registrarRotasDaCaixa(app, { verificador, poolApp });
+    registrarRotasDaCaixa(app, { verificador, poolApp, atendimento: atendimento() });
     registrarRotasDosCanais(app, { verificador, poolApp, evolution: null, receber: async () => {} });
     registrarRotasDoEnvio(app, {
       verificador,
@@ -476,8 +476,12 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
 
   it("devolver ao agente: a passagem acaba e o agente volta a responder, lendo o que a equipe disse", async () => {
     const id = conversas.pediu as string;
+    const naFila = filaDoAgente.length;
     const d = await pedir("POST", `/conversas-com-contatos/${id}/devolver`, "rita@teste.invalid");
     expect(d.statusCode, d.body).toBe(200);
+    // O "Oi?" do contato ficou sem resposta (as sugestões estavam desligadas): o agente é chamado na hora, e a mensagem
+    // seguinte do contato entra nessa mesma execução.
+    expect(filaDoAgente.length).toBe(naFila + 1);
     const c = await conversa(id);
     expect(c.conversa).toMatchObject({ comAgente: true, passagem: null });
     expect(c.sugestoes).toEqual([]);
@@ -488,6 +492,31 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
     const parte = pedidos.at(-1)?.partes[0];
     expect(parte?.papel === "usuario" && parte.texto).toMatch(/Já vou ver o seu pedido!/);
     expect(await saidas(id)).toContain("O pedido 99 sai amanhã.");
+  });
+
+  it("devolver com a última mensagem do contato sem resposta: o agente responde na hora, sem contar as notas", async () => {
+    const p = await clienteEscreve("Quero falar com alguém", "5511900000009", "Fabi");
+    expect(p.pedido).toBe("passou");
+    filaDoAgente.length = 0;
+    await pedir("POST", `/conversas-com-contatos/${p.conversaId}/assumir`, "rita@teste.invalid");
+    expect((await clienteEscreve("Ainda está caro.", "5511900000009", "Fabi")).pedido).toBe("sugestao");
+    filaDoAgente.length = 0;
+    // Uma nota interna depois da mensagem do contato não conta como resposta.
+    const nota = await pedir("POST", `/conversas-com-contatos/${p.conversaId}/notas`, "rita@teste.invalid", {
+      texto: "Ver se dá para dar mais desconto",
+    });
+    expect(nota.statusCode, nota.body).toBeLessThan(300);
+    const d = await pedir("POST", `/conversas-com-contatos/${p.conversaId}/devolver`, "rita@teste.invalid");
+    expect(d.statusCode, d.body).toBe(200);
+    expect(filaDoAgente).toHaveLength(1);
+    roteiro = [responde("Entendo! Posso ver uma condição melhor para você.")];
+    await rodarFila();
+    expect(await saidas(p.conversaId)).toContain("Entendo! Posso ver uma condição melhor para você.");
+    expect((await conversa(p.conversaId)).conversa.comAgente).toBe(true);
+    // Com a última mensagem já respondida, devolver não chama o agente: ele espera o contato escrever.
+    await pedir("POST", `/conversas-com-contatos/${p.conversaId}/assumir`, "rita@teste.invalid");
+    await pedir("POST", `/conversas-com-contatos/${p.conversaId}/devolver`, "rita@teste.invalid");
+    expect(filaDoAgente).toHaveLength(0);
   });
 
   it("assunto do canal e pergunta repetida passam sem chamar a IA", async () => {

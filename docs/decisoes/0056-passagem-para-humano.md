@@ -57,7 +57,11 @@ falha ou com a parada. Os pontos que pedem o olho do Sandro estão marcados com 
    sugestão enviada sai com a pessoa como autora e não conta para a autonomia gradual.
 8. **Devolver ao agente:** o botão que já existe na caixa (M8-04) limpa a passagem e o prazo e descarta a sugestão
    pendente; o agente volta a responder na próxima mensagem do contato, lendo as últimas 30 mensagens (com as da
-   equipe e as notas internas) e o resumo, e por isso sabe o que foi combinado. A conversa nova do contato depois de
+   equipe e as notas internas) e o resumo, e por isso sabe o que foi combinado. **Ajuste de 30/11/2026 (teste do
+   marco, escolhido pelo Sandro):** se a última mensagem da conversa (sem contar as notas internas) for do contato e
+   ainda estiver sem resposta, o agente responde na hora ao devolver, em vez de esperar o contato escrever de novo;
+   se a última for da equipe ou do agente, ele espera, como antes. A execução que esperava só para sugerir passa a
+   atender. A conversa nova do contato depois de
    resolvida (passada a folga de 1 hora) nasce no modo do canal, como hoje. A conversa que a equipe reabre fica com a
    pessoa que reabriu.
 9. **Testes com o provedor de IA falso:** cada sinal (as palavras, a pergunta repetida, o assunto do canal, as 15

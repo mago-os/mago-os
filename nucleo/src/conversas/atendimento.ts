@@ -143,7 +143,8 @@ export async function pedirAoAtendente(
     );
     const l = r.rows[0];
     if (!l || !l.agente_id || l.modo === "so_pessoas" || l.situacao === "resolvida") return null;
-    // Uma execução do tipo pedido na fila (a que já esperava vira esta, menos quando é para atender).
+    // Uma execução do tipo pedido na fila (a que já esperava vira esta). Para atender, a que já esperava para atender
+    // fica como está; a que esperava só para sugerir (a conversa acabou de voltar ao agente) passa a atender.
     const enfileirar = async (tipo: TipoDeAtendimento) =>
       (
         await c.query<{ id: string }>(
@@ -151,7 +152,8 @@ export async function pedirAoAtendente(
                                             leu_texto_de_outros, tipo_de_atendimento)
            values (empresa_ativa(), $1, $2, 'atendimento', $3, true, $4)
            on conflict (conversa_com_contato_id) where situacao = 'na_fila'
-           ${tipo === "atender" ? "do nothing" : "do update set tipo_de_atendimento = excluded.tipo_de_atendimento"}
+           do update set tipo_de_atendimento = excluded.tipo_de_atendimento
+           ${tipo === "atender" ? "where execucoes_de_agente.tipo_de_atendimento = 'sugerir'" : ""}
            returning id`,
           [l.agente_id, l.responsavel_id, conversaId, tipo],
         )

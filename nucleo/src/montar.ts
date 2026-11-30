@@ -530,7 +530,16 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDaAgenda(app, verificador, banco.pool);
     registrarRotasDosContatos(app, verificador, banco.pool);
     registrarRotasDasConversas(app, verificador, banco.pool);
-    registrarRotasDaCaixa(app, { verificador, poolApp: banco.pool });
+    registrarRotasDaCaixa(app, {
+      verificador,
+      poolApp: banco.pool,
+      // Devolver ao agente com a última mensagem do contato sem resposta: o agente responde na hora.
+      atendimento: {
+        poolApp: banco.pool,
+        acordar: acordarAgente,
+        enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+      },
+    });
     // Canais de WhatsApp pela Evolution API (M8-02): os avisos dela vão para a fila, com novas tentativas.
     const evolution = config.evolution
       ? {
