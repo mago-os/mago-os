@@ -104,6 +104,7 @@ export const NomesNoBalao = Type.Object(
     automaticas: OuNulo(Texto(60, "O nome das mensagens automáticas; nulo usa o nome do canal.")),
     marcaDeIa: Type.Boolean(),
     textoDaMarca: Texto(40, "O texto da marca de IA ao lado do nome do agente."),
+    titulo: Type.Optional(OuNulo(Texto(60, "O título no topo do balão; nulo usa o nome do canal."))),
   },
   { additionalProperties: false },
 );
@@ -115,6 +116,7 @@ export const NOMES_NO_BALAO_PADRAO: NomesNoBalao = {
   automaticas: null,
   marcaDeIa: true,
   textoDaMarca: "assistente virtual",
+  titulo: null,
 };
 
 /**

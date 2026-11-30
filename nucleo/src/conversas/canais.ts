@@ -236,6 +236,7 @@ function nomesLimpos(n: NomesNoBalao): NomesNoBalao {
     automaticas: limpo(n.automaticas),
     marcaDeIa: n.marcaDeIa,
     textoDaMarca: n.textoDaMarca.trim(),
+    titulo: limpo(n.titulo ?? null),
   };
 }
 

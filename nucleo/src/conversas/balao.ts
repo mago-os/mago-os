@@ -107,6 +107,7 @@ async function canalDaChave(
 
 interface CanalDoBalao {
   id: string;
+  /** O que o visitante vê no topo: o título do balão (decisão 0063) ou, sem ele, o nome do canal. */
   nome: string;
   dominios: string[];
   cor: string;
@@ -118,8 +119,8 @@ interface CanalDoBalao {
 
 async function lerCanal(c: pg.PoolClient, canalId: string): Promise<CanalDoBalao | null> {
   const r = await c.query<CanalDoBalao>(
-    `select cn.id, cn.nome, cn.dominios, cn.cor, cn.posicao, cn.boas_vindas, cn.politica_url,
-            w.identificador as whatsapp
+    `select cn.id, coalesce(nullif(trim(cn.nomes_no_balao->>'titulo'), ''), cn.nome) as nome, cn.dominios, cn.cor,
+            cn.posicao, cn.boas_vindas, cn.politica_url, w.identificador as whatsapp
        from canais_de_contato cn
        left join canais_de_contato w on w.id = cn.whatsapp_canal_id and w.empresa_id = cn.empresa_id
                                      and w.provedor = 'evolution' and w.identificador is not null
