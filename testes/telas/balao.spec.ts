@@ -62,6 +62,7 @@ test.describe("balão do site", () => {
     await c.query("delete from conversas_com_contatos where empresa_id = $1", [pessoa.empresaId]);
     await c.query("delete from contatos where empresa_id = $1", [pessoa.empresaId]);
     await c.query("delete from canais_de_contato where empresa_id = $1", [pessoa.empresaId]);
+    await c.query("delete from agentes where empresa_id = $1", [pessoa.empresaId]);
     await c.end();
     await pessoa.limpar();
   });
@@ -103,8 +104,29 @@ test.describe("balão do site", () => {
        values ($1, $2, $3, 'saiu', 'sistema', 'texto', 'Temos sim, pode vir buscar.', 'pendente')`,
       [pessoa.empresaId, m.rows[0]?.conversa_id, canalId],
     );
+    // Os nomes que o visitante vê (decisão 0063): a mensagem automática sai com o nome que o canal escolheu, e a do
+    // agente com a marca de IA.
+    await c.query(
+      `update canais_de_contato set nomes_no_balao = nomes_no_balao || '{"automaticas": "Loja do Gil", "agente": "Gil Virtual"}'::jsonb
+        where id = $1`,
+      [canalId],
+    );
+    const agente = await c.query<{ id: string }>(
+      `insert into agentes (empresa_id, nome, tipo, papel, situacao, responsavel_id)
+       values ($1, 'Atendimento', 'interno', 'atendimento', 'pausado', (select pessoa_id from vinculos where empresa_id = $1 limit 1))
+       returning id`,
+      [pessoa.empresaId],
+    );
+    await c.query(
+      `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_agente_id, tipo, texto, entrega)
+       values ($1, $2, $3, 'saiu', 'agente', $4, 'texto', 'Também temos a peça 43.', 'pendente')`,
+      [pessoa.empresaId, m.rows[0]?.conversa_id, canalId, agente.rows[0]?.id],
+    );
     await c.end();
     await expect(quadro.getByText("Temos sim, pode vir buscar.")).toBeVisible({ timeout: 10_000 });
+    await expect(quadro.getByText("Também temos a peça 43.")).toBeVisible({ timeout: 10_000 });
+    await expect(quadro.getByText("Gil Virtual")).toBeVisible();
+    await expect(quadro.getByText("assistente virtual")).toBeVisible();
     await quadro.getByRole("button", { name: "Fechar a conversa" }).click();
     await expect(page.locator('iframe[title="Conversa com Chat da loja"]')).toBeHidden();
   });

@@ -153,7 +153,13 @@
       if (vistas.has(m.id)) continue;
       vistas.add(m.id);
       const item = el("li", { class: m.de === "visitante" ? "minha" : "deles" }, [
-        ...(m.de === "empresa" && m.nome ? [el("span", { class: "nome", texto: m.nome })] : []),
+        ...(m.de === "empresa" && m.nome
+          ? [
+              el("span", { class: "nome", texto: m.nome }, [
+                ...(m.marca ? [el("span", { class: "marca", texto: m.marca })] : []),
+              ]),
+            ]
+          : []),
         el("p", { texto: m.texto }),
       ]);
       lista.appendChild(item);

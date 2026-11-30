@@ -10,6 +10,8 @@ import {
   FINALIDADES_DO_CANAL,
   type FinalidadeDoCanal,
   type ModoDoCanal,
+  NOMES_NO_BALAO_PADRAO,
+  type NomesNoBalao,
   type QrDoCanal,
   type SituacaoDeCanal,
 } from "@mago-os/contratos";
@@ -384,6 +386,13 @@ function BalaoDoSite({
   const [boasVindas, setBoasVindas] = useState(canal.boasVindas ?? "");
   const [politica, setPolitica] = useState(canal.politicaUrl ?? "");
   const [whatsapp, setWhatsapp] = useState(canal.whatsappCanalId ?? "");
+  const nomes = canal.nomesNoBalao ?? NOMES_NO_BALAO_PADRAO;
+  const [nomeDoAgente, setNomeDoAgente] = useState(nomes.agente ?? "");
+  const [equipe, setEquipe] = useState<NomesNoBalao["equipe"]>(nomes.equipe);
+  const [equipeFixo, setEquipeFixo] = useState(nomes.equipeFixo ?? "");
+  const [automaticas, setAutomaticas] = useState(nomes.automaticas ?? "");
+  const [marcaDeIa, setMarcaDeIa] = useState(nomes.marcaDeIa);
+  const [textoDaMarca, setTextoDaMarca] = useState(nomes.textoDaMarca);
   const linha = `<script src="${window.location.origin}/balao.js" data-canal="${canal.chavePublica ?? ""}" async></script>`;
 
   async function salvar() {
@@ -394,6 +403,14 @@ function BalaoDoSite({
       ...(boasVindas.trim() ? { boasVindas: boasVindas.trim() } : {}),
       ...(politica.trim() ? { politicaUrl: politica.trim() } : {}),
       whatsappCanalId: whatsapp || null,
+      nomesNoBalao: {
+        agente: nomeDoAgente.trim() || null,
+        equipe,
+        equipeFixo: equipe === "fixo" ? equipeFixo.trim() || null : null,
+        automaticas: automaticas.trim() || null,
+        marcaDeIa,
+        textoDaMarca: textoDaMarca.trim() || NOMES_NO_BALAO_PADRAO.textoDaMarca,
+      },
     });
     aoMudar(r.ok ? { tipo: "ok", texto: "Balão salvo." } : { tipo: "erro", texto: r.mensagem ?? "" });
   }
@@ -517,6 +534,62 @@ function BalaoDoSite({
               ))}
             </select>
           </label>
+          <fieldset className="grid gap-3 rounded-md border border-linha p-3">
+            <legend className="px-1 font-medium">Nomes que o visitante vê</legend>
+            <Campo
+              rotulo="Nome do agente (vazio: o nome do agente)"
+              id={`nome-do-agente-${canal.id}`}
+              maxLength={60}
+              value={nomeDoAgente}
+              onChange={(e) => setNomeDoAgente(e.target.value)}
+            />
+            <label className="grid gap-1.5">
+              <span className="font-medium">Mensagens da equipe</span>
+              <select
+                className="h-10 rounded-md border border-linha bg-cartao px-3"
+                value={equipe}
+                onChange={(e) => setEquipe(e.target.value as NomesNoBalao["equipe"])}
+              >
+                <option value="primeiro_nome">Primeiro nome de quem respondeu</option>
+                <option value="primeiro_nome_e_empresa">Primeiro nome e a empresa</option>
+                <option value="fixo">Um nome fixo</option>
+              </select>
+            </label>
+            {equipe === "fixo" && (
+              <Campo
+                rotulo="Nome fixo da equipe"
+                id={`equipe-fixo-${canal.id}`}
+                maxLength={60}
+                placeholder="Equipe da loja"
+                value={equipeFixo}
+                onChange={(e) => setEquipeFixo(e.target.value)}
+              />
+            )}
+            <Campo
+              rotulo="Nome das mensagens automáticas (vazio: o nome do canal)"
+              id={`automaticas-${canal.id}`}
+              maxLength={60}
+              value={automaticas}
+              onChange={(e) => setAutomaticas(e.target.value)}
+            />
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={marcaDeIa} onChange={(e) => setMarcaDeIa(e.target.checked)} />
+              <span className="font-medium">Mostrar marca de IA nas mensagens do agente</span>
+            </label>
+            {marcaDeIa && (
+              <Campo
+                rotulo="Texto da marca de IA"
+                id={`marca-${canal.id}`}
+                maxLength={40}
+                value={textoDaMarca}
+                onChange={(e) => setTextoDaMarca(e.target.value)}
+              />
+            )}
+            <span className="text-xs text-texto-2">
+              Em alguns países, a lei exige avisar o visitante de que ele fala com uma IA. Desligar a marca é
+              responsabilidade do administrador.
+            </span>
+          </fieldset>
           <div>
             <Button type="submit" size="pequeno">
               Salvar o balão

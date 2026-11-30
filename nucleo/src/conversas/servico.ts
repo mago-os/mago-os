@@ -328,12 +328,13 @@ interface LinhaDoCanal {
   boas_vindas: string;
   politica_url: string | null;
   whatsapp_canal_id: string | null;
+  nomes_no_balao: NonNullable<Canal["nomesNoBalao"]>;
 }
 
 const COLUNAS_DO_CANAL = `id, empresa_id, nome, provedor, situacao, identificador, area, agente_id, criado_por, criado_em,
   modo, instrucoes, horario, mensagem_fora_do_horario, limite_de_autonomia, sugestoes_sem_edicao,
   assuntos_para_pessoas, prazo_para_assumir, mensagem_de_passagem, sugerir_com_pessoa, finalidade, chave_publica, dominios, cor,
-  posicao, boas_vindas, politica_url, whatsapp_canal_id`;
+  posicao, boas_vindas, politica_url, whatsapp_canal_id, nomes_no_balao`;
 
 const paraCanal = (l: LinhaDoCanal): Canal => ({
   id: l.id,
@@ -364,6 +365,7 @@ const paraCanal = (l: LinhaDoCanal): Canal => ({
         boasVindas: l.boas_vindas,
         politicaUrl: l.politica_url,
         whatsappCanalId: l.whatsapp_canal_id,
+        nomesNoBalao: l.nomes_no_balao,
       }
     : {}),
   criadoEm: l.criado_em.toISOString(),

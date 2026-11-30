@@ -7,7 +7,7 @@
  * apagamento das conversas sem contato em 90 dias; e o isolamento entre empresas.
  */
 import { createHash } from "node:crypto";
-import type { Canal } from "@mago-os/contratos";
+import { type Canal, NOMES_NO_BALAO_PADRAO } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import {
@@ -368,6 +368,26 @@ describe.skipIf(!bancoDisponivel)("chat no site", () => {
     expect(await entrega()).toBe("entregue");
     await balao("GET", "/mensagens?aberto=1", { visitante: eu });
     expect(await entrega()).toBe("lida");
+
+    // Os nomes que o visitante vê (decisão 0063): o administrador escolhe; nome fixo exige o nome; WhatsApp recusa.
+    const semFixo = await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", {
+      nomesNoBalao: { ...NOMES_NO_BALAO_PADRAO, equipe: "fixo" },
+    });
+    expect(semFixo.statusCode).toBe(400);
+    const nomes = await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", {
+      nomesNoBalao: { ...NOMES_NO_BALAO_PADRAO, equipe: "fixo", equipeFixo: " Equipe da loja " },
+    });
+    expect(nomes.statusCode, nomes.body).toBe(200);
+    expect(nomes.json().canal.nomesNoBalao).toMatchObject({ equipe: "fixo", equipeFixo: "Equipe da loja" });
+    expect((await balao("GET", "/mensagens", { visitante: eu })).json().mensagens.at(-1)).toMatchObject({
+      de: "empresa",
+      nome: "Equipe da loja",
+    });
+    const noWhatsapp = await pedir("POST", `/canais/${ids.zap}`, "ana@teste.invalid", {
+      nomesNoBalao: NOMES_NO_BALAO_PADRAO,
+    });
+    expect(noWhatsapp.statusCode).toBe(400);
+    await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { nomesNoBalao: NOMES_NO_BALAO_PADRAO });
 
     // Outro visitante não vê nada disso; o código errado não entra.
     const outro = await entrar();

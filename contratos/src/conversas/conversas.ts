@@ -92,6 +92,32 @@ export const PosicaoDoBalao = Type.Enum(["direita", "esquerda"] as const);
 export const LinkDaPolitica = Type.String({ pattern: "^https://", maxLength: 500 });
 
 /**
+ * Os nomes que o visitante vê no balão (decisão 0063): cada origem com o seu nome. Vazio (nulo) mantém o de sempre: o
+ * nome do agente, o primeiro nome de quem respondeu e o nome do canal. A marca de IA vai nas mensagens do agente.
+ */
+export const EQUIPE_NO_BALAO = ["primeiro_nome", "primeiro_nome_e_empresa", "fixo"] as const;
+export const NomesNoBalao = Type.Object(
+  {
+    agente: OuNulo(Texto(60, "O nome do agente no balão; nulo usa o nome do agente.")),
+    equipe: Type.Enum(EQUIPE_NO_BALAO),
+    equipeFixo: OuNulo(Texto(60, "O nome fixo das mensagens da equipe (quando equipe = fixo).")),
+    automaticas: OuNulo(Texto(60, "O nome das mensagens automáticas; nulo usa o nome do canal.")),
+    marcaDeIa: Type.Boolean(),
+    textoDaMarca: Texto(40, "O texto da marca de IA ao lado do nome do agente."),
+  },
+  { additionalProperties: false },
+);
+export type NomesNoBalao = Static<typeof NomesNoBalao>;
+export const NOMES_NO_BALAO_PADRAO: NomesNoBalao = {
+  agente: null,
+  equipe: "primeiro_nome",
+  equipeFixo: null,
+  automaticas: null,
+  marcaDeIa: true,
+  textoDaMarca: "assistente virtual",
+};
+
+/**
  * Para que serve o número de WhatsApp (M8-13, decisão 0062): clientes (a caixa, o padrão), equipe (avisos, aprovações
  * e o coordenador, pelo celular vinculado de cada pessoa) ou os dois. Só um número de equipe por empresa.
  */
@@ -140,6 +166,7 @@ export const Canal = Type.Object(
     boasVindas: Type.Optional(Texto(500, "A mensagem de boas-vindas do balão.")),
     politicaUrl: Type.Optional(OuNulo(LinkDaPolitica)),
     whatsappCanalId: Type.Optional(OuNulo(Id)),
+    nomesNoBalao: Type.Optional(NomesNoBalao),
     criadoEm: DataHora,
   },
   {
@@ -602,6 +629,7 @@ export const PedidoDeEditarCanal = Type.Object(
     boasVindas: Type.Optional(Texto(500, "A mensagem de boas-vindas do balão.")),
     politicaUrl: Type.Optional(OuNulo(LinkDaPolitica)),
     whatsappCanalId: Type.Optional(OuNulo(Id)),
+    nomesNoBalao: Type.Optional(NomesNoBalao),
   },
   { additionalProperties: false, minProperties: 1 },
 );
