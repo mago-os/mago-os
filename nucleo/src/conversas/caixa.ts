@@ -25,6 +25,7 @@ import { idsForaDaEmpresa, uuidsDe } from "../ids-da-empresa.ts";
 import { catalogoDeModulos } from "../permissoes/modulos.ts";
 import { acessoDo, permissoesNaEmpresa, type Verificador } from "../permissoes/verificar.ts";
 import { passarConversaPara } from "./acoes.ts";
+import { type OpcoesDoAtendimento, pedirAoAtendente } from "./atendimento.ts";
 import { limparPassagem } from "./passagem.ts";
 import {
   type AcaoNasConversas,
@@ -51,7 +52,7 @@ const naoEncontrada = (resposta: FastifyReply) =>
 
 export function registrarRotasDaCaixa(
   app: FastifyInstance,
-  o: { verificador: Verificador; poolApp: pg.Pool },
+  o: { verificador: Verificador; poolApp: pg.Pool; atendimento?: OpcoesDoAtendimento },
 ): void {
   const { verificador, poolApp } = o;
   const naEmpresa = <T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) => {
@@ -103,6 +104,7 @@ export function registrarRotasDaCaixa(
       pedido: FastifyRequest,
     ) => Promise<Record<string, unknown> | void>,
     conferirCorpo?: (corpo: unknown) => { ok: true } | { ok: false; problemas: Problema[] },
+    depois?: (pedido: FastifyRequest, detalhes: Record<string, unknown>) => Promise<void>,
   ) =>
     app.post(
       `/conversas-com-contatos/:id/${caminho}`,
@@ -122,6 +124,7 @@ export function registrarRotasDaCaixa(
           });
           if (!feito) return naoEncontrada(resposta);
           await registrar(pedido, nome, { tipo: "conversa", id }, feito.detalhes);
+          if (depois) await depois(pedido, feito.detalhes);
           return { conversa: feito.conversa };
         });
       },
@@ -149,20 +152,41 @@ export function registrarRotasDaCaixa(
     (corpo) => conferir(PedidoDePassarConversa, corpo),
   );
 
-  acao("devolver", "conversa.devolveu", async (c, conversa) => {
-    const canal = await c.query<{ agente_id: string | null }>(
-      "select agente_id from canais_de_contato where id = $1 and empresa_id = empresa_ativa()",
-      [conversa.canal.id],
-    );
-    if (!canal.rows[0]?.agente_id) throw new RecusaDasConversas("Este canal ainda não tem um agente.");
-    if (conversa.situacao === "resolvida") throw new RecusaDasConversas("Reabra a conversa antes.");
-    await c.query(
-      "update conversas_com_contatos set dono_id = null, com_agente = true where id = $1 and empresa_id = empresa_ativa()",
-      [conversa.id],
-    );
-    // A passagem acaba (M8-06): o prazo, a sugestão pendente e a contagem das respostas seguidas recomeçam.
-    await limparPassagem(c, conversa.id);
-  });
+  acao(
+    "devolver",
+    "conversa.devolveu",
+    async (c, conversa) => {
+      const canal = await c.query<{ agente_id: string | null }>(
+        "select agente_id from canais_de_contato where id = $1 and empresa_id = empresa_ativa()",
+        [conversa.canal.id],
+      );
+      if (!canal.rows[0]?.agente_id) throw new RecusaDasConversas("Este canal ainda não tem um agente.");
+      if (conversa.situacao === "resolvida") throw new RecusaDasConversas("Reabra a conversa antes.");
+      await c.query(
+        "update conversas_com_contatos set dono_id = null, com_agente = true where id = $1 and empresa_id = empresa_ativa()",
+        [conversa.id],
+      );
+      // A passagem acaba (M8-06): o prazo, a sugestão pendente e a contagem das respostas seguidas recomeçam.
+      await limparPassagem(c, conversa.id);
+      // A última mensagem (sem contar as notas internas) é do contato e ficou sem resposta: o agente responde na hora,
+      // em vez de esperar o contato escrever de novo (ajuste do teste do marco, 30/11/2026).
+      const ultima = await c.query<{ direcao: string }>(
+        `select direcao from mensagens_com_contatos
+        where conversa_id = $1 and empresa_id = empresa_ativa() and direcao <> 'interna'
+        order by coalesce(recebida_em, enviada_em) desc, id desc limit 1`,
+        [conversa.id],
+      );
+      return { semResposta: ultima.rows[0]?.direcao === "chegou" };
+    },
+    undefined,
+    async (pedido, detalhes) => {
+      if (!detalhes.semResposta || !o.atendimento) return;
+      const { id } = pedido.params as { id: string };
+      await pedirAoAtendente(o.atendimento, acessoDo(pedido).sessao.empresaId, id).catch((erro: unknown) =>
+        pedido.log.error({ err: erro, conversaId: id }, "O agente não foi chamado ao devolver a conversa."),
+      );
+    },
+  );
 
   acao("resolver", "conversa.resolveu", async (c, conversa, pedido) => {
     if (conversa.situacao === "resolvida") throw new RecusaDasConversas("A conversa já está resolvida.");
