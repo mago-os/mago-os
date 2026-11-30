@@ -110,6 +110,7 @@ para quem não tem login. Os pontos que pedem o olho do Sandro estão marcados c
 - Pelo balão sai só texto (o arquivo mandado pela caixa é recusado); a mensagem fica "pendente" até o balão receber.
 - O telefone que o visitante deixa sem o + e com 10 ou 11 dígitos é lido como do Brasil (+55).
 - A verificação diária (fila `balao-visitantes`) apaga os visitantes vencidos, os pedidos de mais de um dia e as conversas de visitante sem contato de 90 dias.
+- Cache dos arquivos (30/11/2026, escolhido pelo Sandro no teste do marco, depois de a marca de IA demorar a aparecer por causa da cópia guardada na Cloudflare): a página do quadro pede `quadro.js` e `quadro.css` com a versão no endereço (`?v=`, o começo do SHA-256 do conteúdo), guardados por um ano; sem a versão certa, 5 minutos. O `balao.js`, colado nos sites sempre no mesmo endereço, fica com 5 minutos (`Cache-Control` e `CDN-Cache-Control`). Se a zona da Cloudflare impuser um tempo mínimo no navegador maior que esse, vale o dela para o `balao.js`.
 - Endereços: `POST /canais/site` e `POST /canais/:id/chave`; as rotas públicas em `/balao/:chave/{configuracao,desafio,visitante,mensagens,whatsapp}`.
 
 ## O que foi descartado
