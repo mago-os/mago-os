@@ -26,7 +26,12 @@ import { comEmpresa, comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { contarSugestaoSemEdicao, type OpcoesDoAtendimento, pedirAoAtendente } from "./atendimento.ts";
 import { usarCodigoDoSite } from "./balao.ts";
-import { type ClienteDaEvolution, ErroDaEvolution, nomeDaInstancia } from "./evolution.ts";
+import {
+  type ClienteDaEvolution,
+  ErroDaEvolution,
+  type MensagemComArquivo,
+  nomeDaInstancia,
+} from "./evolution.ts";
 import {
   destinoDoIdentificador,
   lerEntregaDaEvolution,
@@ -123,6 +128,19 @@ async function gravarArquivo(
   }
 }
 
+/**
+ * A chave e o conteúdo da mensagem como chegaram no aviso, só para pedir o arquivo à Evolution (que não guarda as
+ * mensagens no banco dela). Não vão para o banco do Mago OS, para o registro nem para a auditoria.
+ */
+export function mensagemComArquivo(data: unknown): MensagemComArquivo | null {
+  if (!data || typeof data !== "object") return null;
+  const { key, message } = data as { key?: unknown; message?: unknown };
+  if (!key || typeof key !== "object" || !message || typeof message !== "object") return null;
+  const id = (key as { id?: unknown }).id;
+  if (typeof id !== "string" || id.length === 0) return null;
+  return { key: key as MensagemComArquivo["key"], message: message as Record<string, unknown> };
+}
+
 /** Mensagem nova da Evolution (do contato ou do próprio número). Grupos, status e controle são ignorados. */
 export async function tratarMensagemNova(
   o: OpcoesDasMensagens,
@@ -155,13 +173,12 @@ export async function tratarMensagemNova(
   };
   if (!lida.arquivo) return atender();
   let dados: Buffer | null = null;
-  if (o.arquivos && lida.mensagem.idNoProvedor) {
-    const baixado = await o.evolution
-      .baixarArquivo(instancia, lida.mensagem.idNoProvedor)
-      .catch((erro: unknown) => {
-        o.log.warn({ erro: (erro as Error).message }, "Arquivo da mensagem não baixou da Evolution");
-        return null;
-      });
+  const original = mensagemComArquivo(data);
+  if (o.arquivos && original) {
+    const baixado = await o.evolution.baixarArquivo(instancia, original).catch((erro: unknown) => {
+      o.log.warn({ erro: (erro as Error).message }, "Arquivo da mensagem não baixou da Evolution");
+      return null;
+    });
     if (baixado) {
       dados = Buffer.from(baixado.base64, "base64");
       lida.arquivo.mime = lida.arquivo.mime ?? baixado.mime;
