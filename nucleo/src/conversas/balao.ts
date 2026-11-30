@@ -68,6 +68,27 @@ const ARQUIVOS = {
   "quadro.css": readFileSync(new URL("./balao/quadro.css", import.meta.url), "utf8"),
 };
 
+/**
+ * A versão de cada arquivo do quadro (o começo do SHA-256 do conteúdo): a página do quadro pede o arquivo com ela no
+ * endereço, então cada publicação que muda o arquivo pega a cópia nova na hora, sem esperar o cache da Cloudflare nem
+ * o do navegador. Com a versão certa, o arquivo pode ficar guardado por um ano.
+ */
+export const VERSAO_DOS_ARQUIVOS = {
+  "quadro.js": sha256(ARQUIVOS["quadro.js"]).slice(0, 12),
+  "quadro.css": sha256(ARQUIVOS["quadro.css"]).slice(0, 12),
+} as const;
+
+/**
+ * Por quanto tempo guardar cada arquivo do balão. O balao.js fica colado no site dos clientes, sempre no mesmo
+ * endereço: cache curto (5 minutos), também na Cloudflare (CDN-Cache-Control). Os do quadro, com a versão certa no
+ * endereço, um ano; sem ela (ou com uma versão velha), também 5 minutos.
+ */
+export function cacheDoArquivo(nome: keyof typeof ARQUIVOS, versao: unknown): string {
+  if (nome !== "balao.js" && versao === VERSAO_DOS_ARQUIVOS[nome])
+    return "public, max-age=31536000, immutable";
+  return "public, max-age=300";
+}
+
 class LimiteDoBalao extends Error {}
 
 /** O canal da chave (a empresa vem do banco, por uma função que só devolve os ids). */
@@ -284,11 +305,11 @@ const PAGINA = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Conversa</title>
-<link rel="stylesheet" href="/balao/quadro.css">
+<link rel="stylesheet" href="/balao/quadro.css?v=${VERSAO_DOS_ARQUIVOS["quadro.css"]}">
 </head>
 <body>
 <main id="balao" aria-live="polite"></main>
-<script src="/balao/quadro.js"></script>
+<script src="/balao/quadro.js?v=${VERSAO_DOS_ARQUIVOS["quadro.js"]}"></script>
 </body>
 </html>
 `;
@@ -343,10 +364,11 @@ export function registrarRotasDoBalao(app: FastifyInstance, o: OpcoesDoBalao): v
     ["quadro.js", "text/javascript; charset=utf-8"],
     ["quadro.css", "text/css; charset=utf-8"],
   ] as const)
-    app.get(nome === "balao.js" ? "/balao.js" : `/balao/${nome}`, async (_pedido, resposta) =>
+    app.get(nome === "balao.js" ? "/balao.js" : `/balao/${nome}`, async (pedido, resposta) =>
       resposta
         .header("content-type", tipo)
-        .header("cache-control", "public, max-age=3600")
+        .header("cache-control", cacheDoArquivo(nome, (pedido.query as { v?: unknown }).v))
+        .header("cdn-cache-control", cacheDoArquivo(nome, (pedido.query as { v?: unknown }).v))
         .header("x-content-type-options", "nosniff")
         .header("cross-origin-resource-policy", "cross-origin")
         .send(ARQUIVOS[nome]),

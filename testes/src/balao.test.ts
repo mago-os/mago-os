@@ -268,11 +268,20 @@ describe.skipIf(!bancoDisponivel)("chat no site", () => {
     expect(pagina.headers["content-security-policy"]).toContain(`frame-ancestors ${LOJA}`);
     expect(pagina.headers["content-security-policy"]).toContain("script-src 'self'");
     expect(pagina.headers["x-frame-options"]).toBeUndefined();
-    expect(pagina.body).toContain('<script src="/balao/quadro.js"></script>');
+    // Os arquivos do quadro levam a versão no endereço: cada publicação que muda o arquivo aparece na hora.
+    const versao = pagina.body.match(/<script src="\/balao\/quadro\.js\?v=([0-9a-f]{12})"><\/script>/)?.[1];
+    expect(versao).toBeDefined();
+    expect(pagina.body).toMatch(/<link rel="stylesheet" href="\/balao\/quadro\.css\?v=[0-9a-f]{12}">/);
+    const comVersao = await app.inject({ method: "GET", url: `/balao/quadro.js?v=${versao}` });
+    expect(comVersao.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    const velha = await app.inject({ method: "GET", url: "/balao/quadro.js?v=000000000000" });
+    expect(velha.headers["cache-control"]).toBe("public, max-age=300");
     expect((await app.inject({ method: "GET", url: "/balao/AAAAAAAAAAAAAAAAAAAAAA" })).statusCode).toBe(404);
-    expect((await app.inject({ method: "GET", url: "/balao.js" })).headers["content-type"]).toMatch(
-      /javascript/,
-    );
+    // O balao.js, colado nos sites sempre no mesmo endereço: cache curto, também na Cloudflare.
+    const script = await app.inject({ method: "GET", url: "/balao.js?v=qualquer" });
+    expect(script.headers["content-type"]).toMatch(/javascript/);
+    expect(script.headers["cache-control"]).toBe("public, max-age=300");
+    expect(script.headers["cdn-cache-control"]).toBe("public, max-age=300");
 
     const daLoja = await balao("GET", "/configuracao", { origem: LOJA });
     expect(daLoja.statusCode).toBe(200);
