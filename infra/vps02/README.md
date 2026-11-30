@@ -26,6 +26,7 @@ Explicação completa: Wiki do cliente MagoOS, páginas `infraestrutura.md` e `b
 | `campainha.env.example` | `/opt/mago-os/campainha.env` (gerado por `bin/segredos.sh`) |
 | `bin/publicar.sh` | `/opt/mago-os/bin/publicar.sh` (publicação no teste, ver `docs/operacao/publicacao.md`) |
 | `caddy/mago-os.caddy.modelo` | `/opt/mago-os/caddy/mago-os.caddy.modelo` (o `publicar.sh` gera o `/etc/caddy/mago-os.caddy` a partir dele) |
+| `pagina-de-teste/index.html` | `/opt/mago-os/pagina-de-teste/index.html`, servida em https://teste.osmago.com/pagina-de-teste (só no teste). No servidor, o comentário `{{LINHA_DO_BALAO}}` dá lugar à linha do balão do canal "Chat no site" da 4xpert do teste |
 | `campainha/campainha.py` | `/opt/mago-os/campainha/campainha.py` |
 | `systemd/*` | `/etc/systemd/system/` (`mago-os-campainha.service`, `mago-os-publicar.service`, `.timer` e `.path`) |
 
