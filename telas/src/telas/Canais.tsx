@@ -387,6 +387,7 @@ function BalaoDoSite({
   const [politica, setPolitica] = useState(canal.politicaUrl ?? "");
   const [whatsapp, setWhatsapp] = useState(canal.whatsappCanalId ?? "");
   const nomes = canal.nomesNoBalao ?? NOMES_NO_BALAO_PADRAO;
+  const [titulo, setTitulo] = useState(nomes.titulo ?? "");
   const [nomeDoAgente, setNomeDoAgente] = useState(nomes.agente ?? "");
   const [equipe, setEquipe] = useState<NomesNoBalao["equipe"]>(nomes.equipe);
   const [equipeFixo, setEquipeFixo] = useState(nomes.equipeFixo ?? "");
@@ -410,6 +411,7 @@ function BalaoDoSite({
         automaticas: automaticas.trim() || null,
         marcaDeIa,
         textoDaMarca: textoDaMarca.trim() || NOMES_NO_BALAO_PADRAO.textoDaMarca,
+        titulo: titulo.trim() || null,
       },
     });
     aoMudar(r.ok ? { tipo: "ok", texto: "Balão salvo." } : { tipo: "erro", texto: r.mensagem ?? "" });
@@ -536,6 +538,14 @@ function BalaoDoSite({
           </label>
           <fieldset className="grid gap-3 rounded-md border border-linha p-3">
             <legend className="px-1 font-medium">Nomes que o visitante vê</legend>
+            <Campo
+              rotulo="Título do balão (vazio: o nome do canal)"
+              id={`titulo-${canal.id}`}
+              maxLength={60}
+              placeholder="Fale com a loja"
+              value={titulo}
+              onChange={(e) => setTitulo(e.target.value)}
+            />
             <Campo
               rotulo="Nome do agente (vazio: o nome do agente)"
               id={`nome-do-agente-${canal.id}`}

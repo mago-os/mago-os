@@ -16,6 +16,7 @@ import {
   criarDesafio,
   cuidarDosVisitantesVencidos,
   DIFICULDADE_DO_BALAO,
+  instrucoesDoAtendimento,
   partesDoAtendimento,
   receberMensagem,
   registrarRotasDaCaixa,
@@ -396,7 +397,25 @@ describe.skipIf(!bancoDisponivel)("chat no site", () => {
       nomesNoBalao: NOMES_NO_BALAO_PADRAO,
     });
     expect(noWhatsapp.statusCode).toBe(400);
+    // O título no topo do balão e o nome com que o agente se apresenta no site.
+    const comTitulo = await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", {
+      nomesNoBalao: { ...NOMES_NO_BALAO_PADRAO, titulo: " Fale com a loja ", agente: "Mago" },
+    });
+    expect(comTitulo.statusCode, comTitulo.body).toBe(200);
+    expect((await balao("GET", "/configuracao", { origem: LOJA })).json()).toMatchObject({
+      nome: "Fale com a loja",
+    });
+    const papel = await comEmpresa(poolApp, ids.empresa, (c) =>
+      instrucoesDoAtendimento(c, conversaId, "Atendimento"),
+    );
+    expect(papel).toMatch(/^Você é Mago,/);
     await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { nomesNoBalao: NOMES_NO_BALAO_PADRAO });
+    expect((await balao("GET", "/configuracao", { origem: LOJA })).json()).toMatchObject({
+      nome: "Chat do site",
+    });
+    expect(
+      await comEmpresa(poolApp, ids.empresa, (c) => instrucoesDoAtendimento(c, conversaId, "Atendimento")),
+    ).toMatch(/^Você é Atendimento,/);
 
     // Outro visitante não vê nada disso; o código errado não entra.
     const outro = await entrar();

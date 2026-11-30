@@ -19,6 +19,8 @@ Em cada canal do site, um bloco "Nomes que o visitante vê" (tela Canais, cartã
 
 - Guardado em `canais_de_contato.nomes_no_balao` (jsonb), conferido pelo contrato `NomesNoBalao` e por um `CHECK`. Canal que já existe fica com o padrão: nada muda até alguém mexer.
 - A mensagem do balão ganha `marca` (só nas do agente, com a marca ligada); o quadro mostra a marca ao lado do nome.
+- **Título do balão** (ajuste de 30/11/2026, escolhido pelo Sandro): o texto no topo do balão e no botão para leitores de tela ("Abrir a conversa com ..."). Vazio usa o nome do canal, que continua só para a equipe se organizar.
+- **O agente se apresenta com o nome do balão** (mesmo ajuste): nas conversas do site, quando há "Nome do agente", as instruções do atendimento usam esse nome (no teste, o balão mostrava "Mago" e o agente dizia ser "o Atendimento"). No WhatsApp, continua o nome do agente.
 - A caixa da equipe continua mostrando quem escreveu de verdade. O WhatsApp não muda (lá não aparece nome).
 
 ## O que foi descartado
