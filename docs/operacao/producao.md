@@ -39,7 +39,7 @@ como elas são compatíveis com a versão anterior, voltar o código basta. Para
 | Histórico de publicações | `/opt/mago-os-producao/estado/historico` (o que foi publicado de fato); GitHub › Releases (`producao-...`) registra as aprovações |
 | Containers | `docker ps --filter name=mago-os-producao` |
 | Backup | `cd /opt/mago-os-producao && docker compose exec -u postgres db pgbackrest --stanza=mago info` |
-| Memória, disco e Backblaze | `/opt/mago-os-producao/bin/recursos.sh` (roda a cada 5 minutos e avisa o monitoramento) |
+| Memória, disco, Backblaze e envio do backup contínuo | `/opt/mago-os-producao/bin/recursos.sh` (roda a cada 5 minutos e avisa o monitoramento; o envio do WAL falhando há mais de 10 minutos, no teste ou na produção, também é falha) |
 | Registros e rastreio | Grafana Cloud, ambiente `producao` no painel "Mago OS" ([rastreio.md](rastreio.md)) |
 
 ## Endereço e contas (M6-05b, 25/11/2026)

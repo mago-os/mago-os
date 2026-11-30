@@ -9,11 +9,13 @@ Estado em 16/11/2026 (M0-11). Explicação para leigos e histórico na Wiki do c
 
 | Depósito | Pasta no bucket | O que guarda | Por quanto tempo |
 | --- | --- | --- | --- |
-| repo1 | `/pgbackrest` | Cópia completa diária e o diário de alterações (WAL) contínuo | 30 dias, voltando a qualquer momento (perda máxima de uns 5 minutos) |
+| repo1 | `/pgbackrest` | Cópia completa diária e o diário de alterações (WAL) contínuo | 30 dias, voltando a qualquer momento (perda máxima de uns 5 minutos na produção e de 1 hora no teste, decisão 0064) |
 | repo2 | `/pgbackrest-semanal` | Cópia completa todo domingo | 90 dias, em pontos fixos |
 | repo3 | `/pgbackrest-mensal` | Cópia completa todo dia 1 | 1 ano, em pontos fixos |
 
 - **Agendamento** (`/etc/cron.d/mago-os-backup`): backup todo dia às 03:30 UTC (`bin/backup.sh`) e teste de restauração toda segunda-feira às 04:30 UTC (`bin/restauracao-teste.sh`). Registro em `/var/log/mago-os-backup.log`.
+- **Leituras no Backblaze (decisão 0064):** a conta grátis tem 2.500 leituras (Class B) por dia, somando os dois ambientes. Cada WAL enviado lê o `archive.info` dos 3 depósitos. Por isso o teste envia o WAL a cada hora (`archive_timeout=3600` no `compose.yaml` do teste) e a produção a cada 5 minutos. Se o limite acabar, o envio para até a virada do dia (00:00 UTC) e o PostgreSQL reenvia sozinho o que ficou pendente.
+- **Aviso do envio contínuo:** o `recursos.sh` (a cada 5 minutos) avisa "falha" no vigia "recursos" quando o envio do WAL do teste ou da produção falha há mais de 10 minutos.
 - **Avisos:** os dois scripts avisam o monitoramento (`bin/avisar.sh`) com "ok" ou "falha". Se o aviso de "ok" não chegar no prazo, o Uptime Kuma avisa o Sandro (M0-12).
 - **Trava (Object Lock) em modo compliance, 30 dias** (ligada em 17/11/2026, decisão do Sandro): todo arquivo gravado no bucket fica lacrado por 30 dias. Ninguém consegue apagá-lo antes disso, nem com a chave da VPS, nem o Sandro, nem o suporte do Backblaze. Protege contra um invasor que tente apagar os backups. Para os arquivos novos, o prazo pode ser mudado ou desligado no painel do Backblaze. Os lacres já aplicados não podem ser soltos antes do prazo.
 - **Arquivos apagados no B2:** quando o pgBackRest apaga uma cópia vencida, o B2 a esconde e só a apaga de vez 30 dias depois (regra de ciclo de vida do bucket). Isso dá uma janela para recuperar algo apagado por engano. Um arquivo lacrado só é apagado de verdade depois que o lacre vence.

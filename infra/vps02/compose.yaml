@@ -13,7 +13,9 @@ services:
       - -c
       - archive_command=pgbackrest --stanza=mago archive-push %p
       - -c
-      - archive_timeout=300
+      # Uma hora no teste (dados falsos): cada WAL enviado lê o archive.info dos 3 repositórios no Backblaze, e a
+      # conta grátis tem 2.500 leituras por dia (decisão 0064). A produção continua com 5 minutos.
+      - archive_timeout=3600
     volumes:
       - db-data:/var/lib/postgresql
       - ./pgbackrest:/etc/pgbackrest:ro
