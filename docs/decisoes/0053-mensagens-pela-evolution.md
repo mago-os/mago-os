@@ -57,6 +57,7 @@ telefone em `remoteJidAlt`.
 ## Ajustes ao construir (27/11/2026)
 
 - O arquivo que chega é baixado da Evolution pelo próprio trabalho da fila e conferido pelo antivírus em memória (até 25 MB), sem passar pela quarentena dos anexos: só o limpo vai para o depósito (`conversas/<empresa>/<arquivo>`). Sem o depósito configurado, ou se a Evolution não entregar, o arquivo fica "não baixado".
+- Correção de 30/11/2026 (teste do marco, escolhida pelo Sandro): o pedido do arquivo à Evolution leva a mensagem como chegou no aviso (`key` e `message`, com os dados do arquivo no WhatsApp), não só o número. A Evolution fica com `DATABASE_SAVE_DATA_NEW_MESSAGE=false` (não guarda as mensagens) e, só com o número, não achava o arquivo: o áudio do teste ficou sem transcrição. A mensagem completa só passa pelo pedido; não vai para o banco do Mago OS, para o registro nem para a auditoria. A Evolution falsa dos testes recusa o pedido só com o número, como a real.
 - O arquivo que sai vai no próprio pedido (base64, até 25 MB), passa pelo antivírus antes de virar mensagem e fica no depósito para a fila mandar. A tela de enviar é a caixa única (M8-04).
 - Vídeo entra como "tipo de mensagem ainda não mostrado aqui", com a legenda; reação, apagar e editar não viram mensagem.
 - A falha da Evolution volta para a fila em 30 e 60 segundos; na terceira, a mensagem fica "falhou" com o motivo. Número desconectado falha na hora, com o motivo.

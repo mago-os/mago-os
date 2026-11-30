@@ -4,6 +4,7 @@ import {
   criarClienteDaEvolution,
   daInstancia,
   ErroDaEvolution,
+  evolutionFalsa,
   nomeDaInstancia,
   numeroDoJid,
 } from "./evolution.ts";
@@ -58,6 +59,33 @@ describe("cliente da Evolution", () => {
     const cliente = criarClienteDaEvolution(CONFIG, buscar);
     expect(await cliente.pedirQr("x")).toBe("data:image/png;base64,AAAA");
     expect(await cliente.situacao("x")).toEqual({ estado: "open", numero: "+5511912340000" });
+  });
+
+  it("pede o arquivo com a mensagem como chegou (a Evolution não guarda as mensagens no banco dela)", async () => {
+    const { pedidos, buscar } = buscaFalsa({
+      "/chat/getBase64FromMediaMessage/": { base64: "data:audio/ogg;base64,T2dn", mimetype: "audio/ogg" },
+    });
+    const mensagem = {
+      key: { remoteJid: "5511988887777@s.whatsapp.net", fromMe: false, id: "ABC" },
+      message: {
+        audioMessage: { url: "https://mmg.whatsapp.net/x", mediaKey: "chave", mimetype: "audio/ogg" },
+      },
+    };
+    const r = await criarClienteDaEvolution(CONFIG, buscar).baixarArquivo("x_y", mensagem);
+    expect(r).toEqual({ base64: "T2dn", mime: "audio/ogg" });
+    expect(pedidos[0]?.corpo).toEqual({ message: mensagem, convertToMp4: false });
+  });
+
+  it("a Evolution falsa recusa o pedido só com a chave, como a real sem o banco de mensagens", async () => {
+    const falsa = evolutionFalsa();
+    falsa.arquivos.set("ABC", { base64: "T2dn", mime: "audio/ogg" });
+    await expect(falsa.baixarArquivo("x", { key: { id: "ABC" }, message: {} })).rejects.toBeInstanceOf(
+      ErroDaEvolution,
+    );
+    expect(await falsa.baixarArquivo("x", { key: { id: "ABC" }, message: { audioMessage: {} } })).toEqual({
+      base64: "T2dn",
+      mime: "audio/ogg",
+    });
   });
 
   it("resposta de erro vira ErroDaEvolution, sem a chave na mensagem", async () => {

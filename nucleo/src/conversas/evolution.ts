@@ -37,8 +37,21 @@ export interface ClienteDaEvolution {
   ): Promise<{ id: string }>;
   /** Manda uma mensagem de voz (M8-08): a Evolution converte o áudio do navegador para o formato do WhatsApp. */
   enviarVoz(nome: string, para: string, base64: string): Promise<{ id: string }>;
-  /** O arquivo de uma mensagem que chegou (base64), ou nulo se a Evolution não tem. */
-  baixarArquivo(nome: string, idDaMensagem: string): Promise<{ base64: string; mime: string | null } | null>;
+  /**
+   * O arquivo de uma mensagem que chegou (base64), ou nulo se a Evolution não tem. Vai junto a mensagem como chegou no
+   * aviso (key e message, com os dados do arquivo no WhatsApp): a Evolution não guarda as mensagens no banco dela
+   * (DATABASE_SAVE_DATA_NEW_MESSAGE=false), então só com o número ela não acha o arquivo.
+   */
+  baixarArquivo(
+    nome: string,
+    mensagem: MensagemComArquivo,
+  ): Promise<{ base64: string; mime: string | null } | null>;
+}
+
+/** A mensagem com arquivo como chegou no aviso da Evolution: a chave e o conteúdo (só para baixar, nunca guardado). */
+export interface MensagemComArquivo {
+  key: Record<string, unknown> & { id: string };
+  message: Record<string, unknown>;
 }
 
 /** Erro da Evolution: fora do ar, chave errada ou resposta inesperada. A tela mostra uma mensagem simples. */
@@ -184,11 +197,11 @@ export function criarClienteDaEvolution(
       );
       return { id: idDaResposta(r) };
     },
-    async baixarArquivo(nome, idDaMensagem) {
+    async baixarArquivo(nome, mensagem) {
       const r = await pedir<{ base64?: unknown; mimetype?: unknown }>(
         "POST",
         `/chat/getBase64FromMediaMessage/${nomeNaUrl(nome)}`,
-        { message: { key: { id: idDaMensagem } }, convertToMp4: false },
+        { message: { key: mensagem.key, message: mensagem.message }, convertToMp4: false },
       );
       if (typeof r.base64 !== "string" || r.base64.length === 0) return null;
       return {
@@ -273,9 +286,12 @@ export function evolutionFalsa(): EvolutionFalsa {
       falsa.enviadas.push({ instancia: nome, para, id, voz: true });
       return { id };
     },
-    async baixarArquivo(_nome, idDaMensagem) {
+    async baixarArquivo(_nome, mensagem) {
       if (falsa.foraDoAr) throw new ErroDaEvolution("A Evolution não respondeu (falsa).");
-      return falsa.arquivos.get(idDaMensagem) ?? null;
+      // Como a real sem o banco de mensagens: só com a chave, sem o conteúdo da mensagem, ela não acha o arquivo.
+      if (!mensagem.message || Object.keys(mensagem.message).length === 0)
+        throw new ErroDaEvolution("A Evolution respondeu 400 em POST chat (falsa).");
+      return falsa.arquivos.get(mensagem.key.id) ?? null;
     },
     conectar(nome, numero) {
       const i = instancias.get(nome);
