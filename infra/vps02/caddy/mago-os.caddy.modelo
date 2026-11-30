@@ -62,6 +62,15 @@ teste.osmago.com {
 		import mago_os_api
 	}
 
+	# Página de teste do chat no site (teste do marco M8, 30/11/2026): só no ambiente de testes, nunca na produção.
+	# Uma página estática com a linha do balão, fora da pasta das versões (infra/vps02/pagina-de-teste).
+	handle /pagina-de-teste {
+		root * /opt/mago-os/pagina-de-teste
+		rewrite * /index.html
+		header Cache-Control "no-cache"
+		file_server
+	}
+
 	# Tela: arquivos da versão publicada. Rotas do app caem no index.html.
 	handle {
 		root * {{PASTA_TELA}}
