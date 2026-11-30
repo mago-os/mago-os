@@ -70,6 +70,8 @@ export const MensagemDoBalao = Type.Object(
     id: Id,
     de: Type.Enum(["visitante", "empresa"] as const),
     nome: OuNulo(Type.String({ maxLength: 200 })),
+    /** A marca de IA nas mensagens do agente (decisão 0063), quando o canal mostra. */
+    marca: Type.Optional(Type.String({ maxLength: 40 })),
     texto: Type.String({ maxLength: 20000 }),
     enviadaEm: DataHora,
   },

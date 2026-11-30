@@ -228,6 +228,7 @@ erDiagram
     text politica_url
     uuid whatsapp_canal_id
     text finalidade
+    jsonb nomes_no_balao
   }
   chaves_de_agente {
     uuid id PK
@@ -1635,6 +1636,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | politica_url | text | não |  | empresa | No balão do site: o link da política de privacidade da empresa (obrigatório para o balão abrir). |
 | whatsapp_canal_id | uuid | não |  | empresa | No balão do site: o canal de WhatsApp de "continuar no WhatsApp" (nulo: sem o botão). |
 | finalidade | text | sim | `'clientes'::text` | empresa | Para que serve o número (M8-13): clientes (a caixa), equipe (avisos e coordenador) ou os dois. Só um de equipe por empresa. |
+| nomes_no_balao | jsonb | sim | `'{"agente": null, "equipe": "primeiro_nome", "marcaDeIa": true, "equipeFixo": null, "automaticas": null, "textoDaMarca": "assistente virtual"}'::jsonb` | empresa | Os nomes que o visitante vê no balão do site (decisão 0063): agente, equipe (primeiro_nome, primeiro_nome_e_empresa ou fixo, com equipeFixo), automaticas, marcaDeIa e textoDaMarca. Nulo em agente, equipeFixo e automaticas mantém o nome de sempre. Só vale para o balão. |
 
 ### chaves_de_agente
 

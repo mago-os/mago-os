@@ -81,6 +81,14 @@ header h1 {
   font-weight: 600;
   color: #6b7280;
 }
+.marca {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  font-weight: 500;
+  font-size: 11px;
+}
 .aviso {
   margin: 0 14px;
   color: #b91c1c;

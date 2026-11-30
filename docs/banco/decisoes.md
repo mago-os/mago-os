@@ -474,3 +474,7 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `vinculos_do_whatsapp` e `codigos_do_whatsapp` ganham o `canal_id` (o número da empresa; nulo: o número do Mago OS), com chave estrangeira por empresa (`ON DELETE CASCADE`). O celular deixou de ser único na plataforma toda: passa a ser único por número (`UNIQUE NULLS NOT DISTINCT (canal_id, numero)`), e continua um vínculo por pessoa por empresa (`UNIQUE (empresa_id, pessoa_id)`). O número aceita o endereço LID (`lid:...`). A política de isolamento não muda.
 - `reconhecer_whatsapp()` e `vincular_whatsapp()` passam a receber o canal: o código só vale no número para onde foi gerado.
 - Os vínculos que existiam (todos pelo número do Mago OS) foram desfeitos na migração, com o aviso `whatsapp_desvinculado`, porque o número do Mago OS ficou só para a empresa da Nolask.
+
+## 67. Nomes que o visitante vê no balão (30/11/2026, ajuste do teste do marco M8)
+
+- `canais_de_contato.nomes_no_balao` (jsonb, [decisão 0063](../decisoes/0063-nomes-no-balao.md)): o nome do agente, como saem as mensagens da equipe (`primeiro_nome`, `primeiro_nome_e_empresa` ou `fixo`, com `equipeFixo`), o nome das mensagens automáticas e a marca de IA (`marcaDeIa`, ligada por padrão, e `textoDaMarca`, padrão "assistente virtual"). Um `CHECK` confere a forma (o contrato `NomesNoBalao` confere o resto). Nulo mantém o nome de sempre. Só o balão usa; a caixa da equipe continua mostrando quem escreveu.

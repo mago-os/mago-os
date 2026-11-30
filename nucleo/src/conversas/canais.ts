@@ -12,6 +12,7 @@ import {
   AvisoDaEvolution,
   type Canal,
   conferir,
+  type NomesNoBalao,
   PedidoDeCanalDeWhatsapp,
   PedidoDeCanalDoSite,
   PedidoDeEditarCanal,
@@ -225,6 +226,19 @@ export interface OpcoesDasRotasDosCanais {
   receber: (aviso: AvisoDaEvolution) => Promise<void>;
 }
 
+/** Os nomes do balão sem espaços sobrando; o nome fixo só fica guardado quando a equipe usa nome fixo. */
+function nomesLimpos(n: NomesNoBalao): NomesNoBalao {
+  const limpo = (t: string | null) => t?.trim() || null;
+  return {
+    agente: limpo(n.agente),
+    equipe: n.equipe,
+    equipeFixo: n.equipe === "fixo" ? limpo(n.equipeFixo) : null,
+    automaticas: limpo(n.automaticas),
+    marcaDeIa: n.marcaDeIa,
+    textoDaMarca: n.textoDaMarca.trim(),
+  };
+}
+
 export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasDosCanais): void {
   const { verificador, poolApp } = o;
   const naEmpresa = <T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) => {
@@ -376,9 +390,15 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
               throw new RecusaDasConversas("Escolha um agente de atendimento desta empresa.");
           }
           // O balão do site (M8-07): os campos dele só valem nele, e o WhatsApp para continuar é um número da empresa.
-          const doSite = [v.dominios, v.cor, v.posicao, v.boasVindas, v.politicaUrl, v.whatsappCanalId].some(
-            (x) => x !== undefined,
-          );
+          const doSite = [
+            v.dominios,
+            v.cor,
+            v.posicao,
+            v.boasVindas,
+            v.politicaUrl,
+            v.whatsappCanalId,
+            v.nomesNoBalao,
+          ].some((x) => x !== undefined);
           if (doSite && antes.provedor !== "site")
             throw new RecusaDasConversas("Esses campos são só do balão do site.");
           if (v.whatsappCanalId) {
@@ -389,6 +409,8 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             if ((w.rowCount ?? 0) === 0)
               throw new RecusaDasConversas("Escolha um número de WhatsApp desta empresa.");
           }
+          if (v.nomesNoBalao?.equipe === "fixo" && !v.nomesNoBalao.equipeFixo?.trim())
+            throw new RecusaDasConversas("Escreva o nome fixo das mensagens da equipe.");
           if (v.dominios && v.dominios.length === 0)
             throw new RecusaDasConversas("O balão precisa de pelo menos um domínio.");
           if (v.politicaUrl === null)
@@ -448,6 +470,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
                 boas_vindas = coalesce($20, boas_vindas),
                 politica_url = coalesce($21, politica_url),
                 whatsapp_canal_id = case when $22::boolean then $23 else whatsapp_canal_id end,
+                nomes_no_balao = coalesce($24::jsonb, nomes_no_balao),
                 -- Mudar o modo recomeça a contagem da autonomia.
                 sugestoes_sem_edicao = case when $7 is not null and $7 <> modo then 0 else sugestoes_sem_edicao end,
                 autonomia_avisada_em = case when $7 is not null and $7 <> modo then null else autonomia_avisada_em end,
@@ -479,6 +502,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
               v.politicaUrl ?? null,
               v.whatsappCanalId !== undefined,
               v.whatsappCanalId ?? null,
+              v.nomesNoBalao ? JSON.stringify(nomesLimpos(v.nomesNoBalao)) : null,
             ],
           );
           return { antes, depois: (await buscarCanal(c, id)) as Canal };
@@ -505,6 +529,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             "boasVindas",
             "politicaUrl",
             "whatsappCanalId",
+            "nomesNoBalao",
           ] as const
         ).filter((k) => JSON.stringify(feito.antes[k]) !== JSON.stringify(feito.depois[k]));
         if (campos.length > 0) await registrar(pedido, "canal.editou", id, { campos });

@@ -15,6 +15,7 @@ import {
   type ContinuarNoWhatsapp,
   conferir,
   type MensagemDoBalao,
+  type NomesNoBalao,
   PedidoDeMensagemDoBalao,
   PedidoDeVisitante,
   type VisitanteDoBalao,
@@ -187,6 +188,31 @@ async function visitanteDoCodigo(c: pg.PoolClient, canalId: string, codigo: stri
   return r.rows[0]?.id ?? null;
 }
 
+/**
+ * O nome que o visitante vê em cada mensagem (decisão 0063): cada origem com o seu, como o canal escolheu. Nulo no
+ * canal mantém o de sempre (o nome do agente, o primeiro nome de quem respondeu, o nome do canal).
+ */
+export function nomeNoBalao(l: {
+  autor: string;
+  agente: string | null;
+  pessoa: string | null;
+  canal: string;
+  empresa: string;
+  nomes: NomesNoBalao;
+}): { nome: string | null; marca?: string } {
+  const n = l.nomes;
+  if (l.autor === "contato") return { nome: null };
+  if (l.autor === "agente")
+    return { nome: n.agente ?? l.agente, ...(n.marcaDeIa ? { marca: n.textoDaMarca } : {}) };
+  if (l.autor === "pessoa") {
+    if (n.equipe === "fixo" && n.equipeFixo) return { nome: n.equipeFixo };
+    if (n.equipe === "primeiro_nome_e_empresa")
+      return { nome: l.pessoa ? `${l.pessoa}, da ${l.empresa}` : l.empresa };
+    return { nome: l.pessoa };
+  }
+  return { nome: n.automaticas ?? l.canal };
+}
+
 /** As conversas do visitante no balão (a nota interna nunca sai). */
 async function mensagensDoVisitante(
   c: pg.PoolClient,
@@ -203,12 +229,15 @@ async function mensagensDoVisitante(
     agente: string | null;
     pessoa: string | null;
     canal: string;
+    empresa: string;
+    nomes: NomesNoBalao;
   }>(
     `select m.id, m.autor, m.texto, m.tipo, m.enviada_em, a.nome as agente, split_part(p.nome, ' ', 1) as pessoa,
-            cn.nome as canal
+            cn.nome as canal, e.nome as empresa, cn.nomes_no_balao as nomes
        from mensagens_com_contatos m
        join conversas_com_contatos cv on cv.id = m.conversa_id and cv.empresa_id = m.empresa_id
        join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
+       join empresas e on e.id = m.empresa_id
        left join agentes a on a.id = m.autor_agente_id and a.empresa_id = m.empresa_id
        left join pessoas p on p.id = m.autor_pessoa_id
       where m.empresa_id = empresa_ativa() and cv.canal_id = $1 and cv.identificador = $2 and m.direcao <> 'interna'
@@ -228,14 +257,7 @@ async function mensagensDoVisitante(
   return r.rows.reverse().map((l) => ({
     id: l.id,
     de: l.autor === "contato" ? "visitante" : "empresa",
-    nome:
-      l.autor === "contato"
-        ? null
-        : l.autor === "agente"
-          ? l.agente
-          : l.autor === "pessoa"
-            ? l.pessoa
-            : l.canal,
+    ...nomeNoBalao(l),
     texto: l.texto ?? (l.tipo === "texto" ? "" : "A equipe mandou um arquivo. Peça o link por aqui."),
     enviadaEm: l.enviada_em.toISOString(),
   }));
