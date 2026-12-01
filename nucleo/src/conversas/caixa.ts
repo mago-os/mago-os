@@ -176,7 +176,18 @@ export function registrarRotasDaCaixa(
         order by coalesce(recebida_em, enviada_em) desc, id desc limit 1`,
         [conversa.id],
       );
-      return { semResposta: ultima.rows[0]?.direcao === "chegou" };
+      const semResposta = ultima.rows[0]?.direcao === "chegou";
+      // A situação diz quem responde a seguir. Com a última mensagem da empresa (a resposta ou a mensagem automática
+      // da passagem), quem responde é o cliente: a conversa não pode ficar presa em "esperando a equipe" nem contar no
+      // número do menu (ajuste de 01/12/2026, decisão 0066). Com a do contato, o agente é chamado e a resposta dele
+      // já atualiza a situação.
+      if (ultima.rows[0] && !semResposta)
+        await c.query(
+          `update conversas_com_contatos set situacao = 'esperando_cliente'
+            where id = $1 and empresa_id = empresa_ativa() and situacao <> 'resolvida'`,
+          [conversa.id],
+        );
+      return { semResposta };
     },
     undefined,
     async (pedido, detalhes) => {

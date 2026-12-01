@@ -259,6 +259,93 @@ const IconeDoCanal = ({ provedor }: { provedor: ConversaComContato["canal"]["pro
     <MessageCircle className="size-4 shrink-0 text-texto-2" aria-label="WhatsApp" />
   );
 
+/**
+ * A cor de cada situação (decisão 0066): laranja quando a equipe precisa responder, cinza quando o cliente é que
+ * responde, verde resolvida e neutra aberta. O âmbar fica só para os agentes. A etiqueta é redonda, para não parecer
+ * botão.
+ */
+const COR_DA_SITUACAO: Record<SituacaoDeConversa, string> = {
+  esperando_equipe: "border-alerta/40 bg-alerta/10 text-alerta-texto",
+  esperando_cliente: "border-linha bg-suave text-texto-2",
+  resolvida: "border-ok/40 bg-ok/10 text-ok-texto",
+  aberta: "border-linha bg-cartao text-tinta",
+};
+const PONTO_DA_SITUACAO: Record<SituacaoDeConversa, string> = {
+  esperando_equipe: "bg-alerta",
+  esperando_cliente: "bg-texto-3",
+  resolvida: "bg-ok",
+  aberta: "bg-tinta",
+};
+
+function EtiquetaDaSituacao({ situacao, pequena }: { situacao: SituacaoDeConversa; pequena?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full border font-medium whitespace-nowrap",
+        pequena ? "px-2 py-px text-[11px]" : "px-2.5 py-0.5 text-xs",
+        COR_DA_SITUACAO[situacao],
+      )}
+      data-situacao={situacao}
+    >
+      <span aria-hidden="true" className={cn("size-1.5 rounded-full", PONTO_DA_SITUACAO[situacao])} />
+      {NOMES_DAS_SITUACOES[situacao]}
+    </span>
+  );
+}
+
+/** Com quem a conversa está, como a equipe lê: o agente, você, o nome da pessoa ou ninguém. */
+function comQuem(c: ConversaComContato, euId: string, nomes: Record<string, string>): string {
+  if (c.comAgente) return "Agente";
+  if (!c.donoId) return "Sem dono";
+  return c.donoId === euId ? "Você" : (nomes[c.donoId] ?? "Alguém da equipe");
+}
+
+/**
+ * A situação, com quem está e o canal, cada um com o seu rótulo (decisão 0066): antes era uma linha de palavras
+ * soltas, e o canal (que pode se chamar "Equipe") se confundia com a situação ("Esperando a equipe").
+ */
+function EtiquetasDaConversa({
+  c,
+  euId,
+  nomes,
+}: {
+  c: ConversaComContato;
+  euId: string;
+  nomes: Record<string, string>;
+}) {
+  const com = comQuem(c, euId, nomes);
+  return (
+    <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" aria-label="Situação da conversa">
+      <div className="flex items-center gap-1.5">
+        <dt className="text-xs text-texto-2">Situação</dt>
+        <dd>
+          <EtiquetaDaSituacao situacao={c.situacao} />
+        </dd>
+      </div>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <dt className="text-xs text-texto-2">Com quem</dt>
+        <dd className={cn("inline-flex items-center gap-1 font-medium", c.comAgente && "text-agente-texto")}>
+          {c.comAgente && <Sparkles className="size-3.5 text-agente" aria-hidden="true" />}
+          {com}
+        </dd>
+      </div>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <dt className="text-xs text-texto-2">Canal</dt>
+        <dd className="inline-flex min-w-0 items-center gap-1 font-medium">
+          <IconeDoCanal provedor={c.canal.provedor} />
+          <span className="truncate">{c.canal.nome}</span>
+        </dd>
+      </div>
+      {!c.contatoIdentificado && (
+        <div>
+          <dt className="sr-only">Contato</dt>
+          <dd className="text-xs text-texto-2">Contato não identificado</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
 /** As iniciais do nome, para o círculo da lista e da ficha. */
 const iniciais = (nome: string) =>
   nome
@@ -469,10 +556,7 @@ function Lista({
                   </span>
                   <span className="grid min-w-0 flex-1 gap-0.5">
                     <span className="flex items-center justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate font-semibold">{c.contatoNome}</span>
-                        <IconeDoCanal provedor={c.canal.provedor} />
-                      </span>
+                      <span className="truncate font-semibold">{c.contatoNome}</span>
                       <span className="shrink-0 text-xs text-texto-2">
                         {quando(c.ultimaMensagemEm ?? c.abertaEm)}
                       </span>
@@ -480,28 +564,21 @@ function Lista({
                     <span className="truncate text-texto-2">
                       {u ? `${QUEM_NA_LISTA[u.autor]}${u.trecho ?? SEM_TEXTO[u.tipo]}` : "Sem mensagens"}
                     </span>
-                    <span className="flex flex-wrap items-center gap-x-2 text-xs text-texto-2">
+                    {/* Compacto: a situação na etiqueta colorida, com quem está e o canal com o ícone, para não se confundirem. */}
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-texto-2">
+                      <EtiquetaDaSituacao situacao={c.situacao} pequena />
                       <span
-                        className={cn(
-                          "inline-flex items-center gap-1",
-                          c.situacao === "esperando_equipe" && "font-medium text-alerta",
-                        )}
+                        className={cn("inline-flex items-center gap-1", c.comAgente && "text-agente-texto")}
                       >
-                        {c.situacao === "esperando_equipe" && (
-                          <span aria-hidden="true" className="size-1.5 rounded-full bg-alerta" />
-                        )}
-                        {NOMES_DAS_SITUACOES[c.situacao]}
+                        {c.comAgente && <Sparkles className="size-3 text-agente" aria-hidden="true" />}
+                        <span className="sr-only">Com quem: </span>
+                        {comQuem(c, euId, nomes)}
                       </span>
-                      <span className={cn(c.comAgente && "text-agente-texto")}>
-                        {c.comAgente
-                          ? "com o agente"
-                          : c.donoId
-                            ? c.donoId === euId
-                              ? "com você"
-                              : (nomes[c.donoId] ?? "com alguém")
-                            : "sem dono"}
+                      <span className="inline-flex min-w-0 items-center gap-1">
+                        <IconeDoCanal provedor={c.canal.provedor} />
+                        <span className="sr-only">Canal: </span>
+                        <span className="truncate">{c.canal.nome}</span>
                       </span>
-                      <span className="truncate">{c.canal.nome}</span>
                     </span>
                   </span>
                 </button>
@@ -853,7 +930,16 @@ function Linha({
 }
 
 /** A ficha do contato e da conversa (quem não vê os contatos vê só o nome), na terceira coluna. */
-function Ficha({ dados, aoFechar }: { dados: ConversaCompleta; aoFechar: () => void }) {
+function Ficha({
+  dados,
+  com,
+  aoFechar,
+}: {
+  dados: ConversaCompleta;
+  /** Com quem a conversa está (o agente, você, o nome da pessoa ou "Sem dono"). */
+  com: string;
+  aoFechar: () => void;
+}) {
   const c = dados.conversa;
   const [ficha, setFicha] = useState<{
     contato?: { identificadores: { tipo: string; valor: string }[]; observacoes: string | null };
@@ -921,7 +1007,13 @@ function Ficha({ dados, aoFechar }: { dados: ConversaCompleta; aoFechar: () => v
             ))}
           </dl>
         )}
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
+          <dt className="text-texto-2">Situação</dt>
+          <dd>
+            <EtiquetaDaSituacao situacao={c.situacao} />
+          </dd>
+          <dt className="text-texto-2">Com quem</dt>
+          <dd className={cn("min-w-0 truncate", c.comAgente && "text-agente-texto")}>{com}</dd>
           <dt className="text-texto-2">Canal</dt>
           <dd className="min-w-0 truncate">{c.canal.nome}</dd>
           <dt className="text-texto-2">Aberta em</dt>
@@ -1352,13 +1444,6 @@ function ConversaAberta({
     .filter(([chave, ate]) => chave.startsWith(`${id}:`) && ate > Date.now())
     .map(([chave]) => nomes[chave.split(":")[1] ?? ""] ?? "Alguém");
   const resolvida = c.situacao === "resolvida";
-  const dono = c.comAgente
-    ? "com o agente"
-    : c.donoId
-      ? c.donoId === euId
-        ? "com você"
-        : (nomes[c.donoId] ?? "com alguém")
-      : "sem dono";
 
   return (
     <div className="relative flex h-full min-h-0">
@@ -1375,26 +1460,9 @@ function ConversaAberta({
             >
               <ArrowLeft />
             </Button>
-            <div className="grid min-w-0 flex-1 basis-72 gap-0.5">
-              <h2 className="flex min-w-0 items-center gap-2 text-lg font-bold tracking-tight">
-                <span className="truncate">{c.contatoNome}</span>
-                <IconeDoCanal provedor={c.canal.provedor} />
-              </h2>
-              <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-texto-2">
-                <span className={cn(c.situacao === "esperando_equipe" && "font-medium text-alerta")}>
-                  {NOMES_DAS_SITUACOES[c.situacao]}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="truncate">{c.canal.nome}</span>
-                <span aria-hidden="true">·</span>
-                <span className={cn(c.comAgente && "text-agente-texto")}>{dono}</span>
-                {!c.contatoIdentificado && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>contato não identificado</span>
-                  </>
-                )}
-              </p>
+            <div className="grid min-w-0 flex-1 basis-72 gap-1">
+              <h2 className="truncate text-lg font-bold tracking-tight">{c.contatoNome}</h2>
+              <EtiquetasDaConversa c={c} euId={euId} nomes={nomes} />
             </div>
             <Button
               variant={verFicha ? "contorno" : "fantasma"}
@@ -1630,7 +1698,7 @@ function ConversaAberta({
       {/* A ficha: terceira coluna no computador grande (recolhível); por cima da conversa nas telas menores. */}
       {verFicha && (
         <div className="absolute inset-0 z-20 border-linha md:left-auto md:w-80 md:border-l md:shadow-cartao xl:static xl:z-auto xl:w-[19rem] xl:shrink-0 xl:shadow-none 2xl:w-[21rem]">
-          <Ficha dados={dados} aoFechar={trocarFicha} />
+          <Ficha dados={dados} com={comQuem(c, euId, nomes)} aoFechar={trocarFicha} />
         </div>
       )}
     </div>
