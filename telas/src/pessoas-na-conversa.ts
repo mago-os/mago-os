@@ -1,12 +1,14 @@
 /**
  * Quem da equipe escreveu na conversa (pedido do Sandro em 01/12/2026, decisão 0066): o primeiro nome, com "(você)"
- * quando é a própria pessoa, e uma cor fixa para cada pessoa. A cor segue a ordem em que as pessoas entraram na
- * empresa (o vínculo, que nasce em ordem de tempo, inclusive os desligados): as 8 primeiras nunca repetem cor e a cor
- * de ninguém muda quando alguém entra ou sai. Sem a lista das pessoas (quem não pode ver a equipe), a cor sai do id.
+ * quando é a própria pessoa, e uma cor fixa para cada pessoa. O nome e a posição da cor vêm com a conversa
+ * (`PessoaNaConversa`), iguais para todos que a veem, mesmo quem não vê a lista de pessoas. A posição é a ordem em que
+ * as pessoas entraram na empresa, calculada no servidor sobre todas elas, inclusive as desligadas: as 8 primeiras
+ * nunca repetem cor e a cor de ninguém muda quando alguém entra ou sai. Sem a posição, a cor sai do id.
  * A paleta deixa de fora o âmbar (agentes), o amarelo (notas internas) e as cores de situação e de erro (laranja,
  * verde, vermelho) e a secundária (verde-azulado). Os tons ficam em `estilo.css` (`--pessoa-1` a `--pessoa-8`), com
  * contraste AA nos dois temas (conferido em `pessoas-na-conversa.test.ts`).
  */
+import type { PessoaNaConversa } from "@mago-os/contratos";
 
 /** As classes de cada cor: o nome em cima da mensagem, a borda do quadro e o ponto. */
 export const CORES_DAS_PESSOAS = [
@@ -23,12 +25,13 @@ export const CORES_DAS_PESSOAS = [
 export type CorDaPessoa = (typeof CORES_DAS_PESSOAS)[number];
 
 /**
- * A cor fixa da pessoa: a posição dela na ordem de entrada na empresa (`ordem`, os ids das pessoas pelo vínculo) ou,
- * quando ela não está na lista, uma conta sobre o id (o mesmo id dá sempre a mesma cor).
+ * A cor fixa da pessoa: a posição dela na ordem de entrada na empresa (`posicoes`, que vem com a conversa) ou, quando
+ * ela não tem posição, uma conta sobre o id (o mesmo id dá sempre a mesma cor).
  */
-export function corDaPessoa(pessoaId: string, ordem: readonly string[] = []): CorDaPessoa {
-  const posicao = ordem.indexOf(pessoaId);
-  if (posicao >= 0) return CORES_DAS_PESSOAS[posicao % CORES_DAS_PESSOAS.length] as CorDaPessoa;
+export function corDaPessoa(pessoaId: string, posicoes: Readonly<Record<string, number>> = {}): CorDaPessoa {
+  const posicao = posicoes[pessoaId];
+  if (posicao !== undefined && posicao >= 0)
+    return CORES_DAS_PESSOAS[posicao % CORES_DAS_PESSOAS.length] as CorDaPessoa;
   let soma = 0;
   for (const letra of pessoaId) soma = (soma * 31 + letra.charCodeAt(0)) >>> 0;
   return CORES_DAS_PESSOAS[soma % CORES_DAS_PESSOAS.length] as CorDaPessoa;
@@ -43,8 +46,13 @@ export function nomeNaConversa(pessoaId: string, euId: string, nomes: Record<str
   return nome ? primeiroNome(nome) : "Alguém da equipe";
 }
 
-/** Os ids das pessoas na ordem em que entraram na empresa (o id do vínculo nasce em ordem de tempo). */
-export const ordemDasPessoas = (pessoas: readonly { id: string; vinculoId: string }[]) =>
-  [...pessoas]
-    .sort((a, b) => (a.vinculoId < b.vinculoId ? -1 : a.vinculoId > b.vinculoId ? 1 : 0))
-    .map((p) => p.id);
+/** Os nomes e as posições das pessoas que vieram com a conversa, para `nomeNaConversa` e `corDaPessoa`. */
+export function dasPessoasDaConversa(pessoas: readonly PessoaNaConversa[] = []): {
+  nomes: Record<string, string>;
+  posicoes: Record<string, number>;
+} {
+  return {
+    nomes: Object.fromEntries(pessoas.map((p) => [p.id, p.primeiroNome])),
+    posicoes: Object.fromEntries(pessoas.map((p) => [p.id, p.posicao])),
+  };
+}

@@ -16,6 +16,7 @@ import {
   MINUTOS_DE_FOLGA_DEPOIS_DE_RESOLVER,
   MINUTOS_ENTRE_AVISOS_DA_CONVERSA,
   type MotivoDaPassagem,
+  type PessoaNaConversa,
   type ProvedorDeCanal,
   type ResumoDaConversa,
   type SituacaoDaTranscricao,
@@ -276,6 +277,46 @@ export async function mensagensDaConversa(
     [conversaId],
   );
   return r.rows.map(paraMensagem);
+}
+
+/**
+ * As pessoas da equipe que aparecem nas conversas (decisão 0066, ajuste de 01/12/2026): as que escreveram mensagens
+ * ou notas (com "comMensagens"), a dona atual e quem resolveu. Vem com a conversa para todos que a veem, mesmo quem
+ * não vê a lista de pessoas, e por isso leva só o id, o primeiro nome e a posição da cor. A posição é a ordem de
+ * entrada na empresa (o id do vínculo nasce em ordem de tempo), contada sobre todas as pessoas da empresa, inclusive
+ * as desligadas: é a mesma para todos que olham. As conversas já foram conferidas por quem chama.
+ */
+export async function pessoasDasConversas(
+  c: pg.PoolClient,
+  conversaIds: readonly string[],
+  comMensagens: boolean,
+): Promise<PessoaNaConversa[]> {
+  if (conversaIds.length === 0) return [];
+  const r = await c.query<{ id: string; nome: string; posicao: number }>(
+    `with ordem as (
+       select v.pessoa_id, (row_number() over (order by v.id) - 1)::int as posicao
+         from vinculos v where v.empresa_id = empresa_ativa()),
+     nas_conversas as (
+       select cv.dono_id as pessoa_id from conversas_com_contatos cv
+        where cv.id = any($1::uuid[]) and cv.empresa_id = empresa_ativa()
+       union
+       select cv.resolvida_por from conversas_com_contatos cv
+        where cv.id = any($1::uuid[]) and cv.empresa_id = empresa_ativa()
+       union
+       select m.autor_pessoa_id from mensagens_com_contatos m
+        where $2 and m.conversa_id = any($1::uuid[]) and m.empresa_id = empresa_ativa())
+     select p.id, p.nome, o.posicao
+       from nas_conversas n
+       join ordem o on o.pessoa_id = n.pessoa_id
+       join pessoas p on p.id = n.pessoa_id
+      order by o.posicao`,
+    [conversaIds, comMensagens],
+  );
+  return r.rows.map((l) => ({
+    id: l.id,
+    primeiroNome: l.nome.trim().split(/\s+/)[0] || l.nome,
+    posicao: l.posicao,
+  }));
 }
 
 /** A conversa resolvida logo antes desta, do mesmo contato no mesmo canal (o contexto da "conversa anterior"). */

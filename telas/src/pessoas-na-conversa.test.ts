@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   CORES_DAS_PESSOAS,
   corDaPessoa,
+  dasPessoasDaConversa,
   nomeNaConversa,
-  ordemDasPessoas,
   primeiroNome,
 } from "./pessoas-na-conversa";
 
@@ -34,17 +34,21 @@ describe("pessoas na conversa", () => {
   });
 
   it("as 8 primeiras pessoas da empresa nunca repetem cor, e a cor de ninguém muda quando alguém entra", () => {
-    // O id do vínculo nasce em ordem de tempo: a ordem é a de entrada na empresa, não a do nome.
-    const pessoas = Array.from({ length: 8 }, (_, i) => ({ id: id(100 - i), vinculoId: id(i + 1) }));
-    const ordem = ordemDasPessoas([...pessoas].reverse());
-    expect(ordem).toEqual(pessoas.map((p) => p.id));
-    const cores = ordem.map((p) => corDaPessoa(p, ordem).texto);
+    // A posição vem com a conversa: a ordem de entrada na empresa, calculada no servidor sobre todas as pessoas.
+    const pessoas = Array.from({ length: 8 }, (_, i) => ({
+      id: id(100 - i),
+      primeiroNome: `P${i}`,
+      posicao: i,
+    }));
+    const { posicoes, nomes } = dasPessoasDaConversa(pessoas);
+    expect(nomes[id(100)]).toBe("P0");
+    const cores = pessoas.map((p) => corDaPessoa(p.id, posicoes).texto);
     expect(new Set(cores).size).toBe(8);
-    const comMaisUma = ordemDasPessoas([...pessoas, { id: id(50), vinculoId: id(9) }]);
-    expect(ordem.map((p) => corDaPessoa(p, comMaisUma).texto)).toEqual(cores);
+    const comMaisUma = dasPessoasDaConversa([...pessoas, { id: id(50), primeiroNome: "Nova", posicao: 8 }]);
+    expect(pessoas.map((p) => corDaPessoa(p.id, comMaisUma.posicoes).texto)).toEqual(cores);
   });
 
-  it("fora da lista (quem não pode ver a equipe), a cor sai do id e é sempre a mesma", () => {
+  it("sem a posição, a cor sai do id e é sempre a mesma", () => {
     expect(corDaPessoa(id(7))).toEqual(corDaPessoa(id(7)));
     expect(CORES_DAS_PESSOAS).toContainEqual(corDaPessoa(id(7)));
   });

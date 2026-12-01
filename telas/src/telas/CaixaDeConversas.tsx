@@ -10,6 +10,7 @@ import type {
   ConversaComContato,
   FiltroDeConversas,
   MensagemDaConversa,
+  PessoaNaConversa,
   RespostaPronta,
   ResumoDaConversa,
   SituacaoDeConversa,
@@ -44,12 +45,11 @@ import {
 } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { listarPessoas } from "@/acesso";
 import { listarAgentes } from "@/agentes";
 import { Button } from "@/componentes/ui/button";
 import { cn } from "@/lib/utils";
 import { type Acontecimento, type Lado, MOTIVOS_DA_PASSAGEM, montarLinha } from "@/linha-da-conversa";
-import { corDaPessoa, nomeNaConversa, ordemDasPessoas } from "@/pessoas-na-conversa";
+import { corDaPessoa, dasPessoasDaConversa, nomeNaConversa, primeiroNome } from "@/pessoas-na-conversa";
 import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
@@ -397,7 +397,8 @@ function Lista({
   const [visoes, setVisoes] = useState<VisaoDeConversas[]>([]);
   const [visao, setVisao] = useState<VisaoDeConversas | null>(null);
   const [conversas, setConversas] = useState<ResumoDaConversa[] | null>(null);
-  const nomes = Object.fromEntries(usePessoas().map((p) => [p.id, p.nome]));
+  // O nome de quem está com cada conversa vem com a lista, para todos que a veem (decisão 0066).
+  const [nomes, setNomes] = useState<Record<string, string>>({});
 
   const filtro = useMemo<FiltroDeConversas>(() => {
     if (visao) return visao.filtro;
@@ -406,11 +407,12 @@ function Lista({
   }, [aba, canalId, busca, euId, visao]);
 
   const carregar = useCallback(async () => {
-    const r = await pedir<{ conversas: ResumoDaConversa[] }>(
+    const r = await pedir<{ conversas: ResumoDaConversa[]; pessoas?: PessoaNaConversa[] }>(
       "GET",
       `/conversas-com-contatos${query(filtro)}`,
     );
     setConversas(r.ok ? (r.dados?.conversas ?? []) : []);
+    setNomes(dasPessoasDaConversa(r.ok ? r.dados?.pessoas : []).nomes);
   }, [filtro]);
   useEffect(() => {
     void carregar();
@@ -604,6 +606,8 @@ interface ConversaCompleta {
   canalTemAgente: boolean;
   /** As sugestões do agente esperando uma pessoa (M8-05, modo "sugere"). */
   sugestoes: SugestaoDeResposta[];
+  /** Quem escreveu, está com a conversa ou a resolveu: o primeiro nome e a posição da cor (decisão 0066). */
+  pessoas?: PessoaNaConversa[];
 }
 
 /**
@@ -820,7 +824,7 @@ function Linha({
   dados,
   euId,
   nomes,
-  ordem,
+  posicoes,
   agentes,
   aoTentar,
   aoTranscrever,
@@ -828,8 +832,8 @@ function Linha({
   dados: ConversaCompleta;
   euId: string;
   nomes: Record<string, string>;
-  /** As pessoas na ordem de entrada na empresa, para a cor de cada uma. */
-  ordem: string[];
+  /** A posição de cada pessoa na ordem de entrada na empresa, para a cor dela (vem com a conversa). */
+  posicoes: Record<string, number>;
   agentes: Record<string, string>;
   aoTentar: (id: string) => void;
   aoTranscrever: (id: string) => void;
@@ -868,7 +872,7 @@ function Linha({
       );
     if (m.peloCelular) return "Pelo celular";
     if (!m.autorPessoaId) return "Equipe";
-    return <span className={corDaPessoa(m.autorPessoaId, ordem).texto}>{nomeDe(m.autorPessoaId)}</span>;
+    return <span className={corDaPessoa(m.autorPessoaId, posicoes).texto}>{nomeDe(m.autorPessoaId)}</span>;
   }
   return (
     <ol className="grid gap-3" aria-label="Mensagens">
@@ -900,7 +904,7 @@ function Linha({
         // A cor da pessoa da equipe vai no nome e na borda do quadro (pedido do Sandro, 01/12/2026).
         const cor =
           item.lado === "equipe" && primeira.autorPessoaId && !primeira.peloCelular
-            ? corDaPessoa(primeira.autorPessoaId, ordem)
+            ? corDaPessoa(primeira.autorPessoaId, posicoes)
             : null;
         return (
           <li key={item.chave} className={cn("grid gap-1", ALINHAMENTO[item.lado])}>
@@ -1377,13 +1381,9 @@ function ConversaAberta({
   const [resumoInteiro, setResumoInteiro] = useState(false);
   const [agentes, setAgentes] = useState<Record<string, string>>({});
   const pessoas = usePessoas();
-  // Todas as pessoas da empresa, inclusive as desligadas: o nome de quem já escreveu e a ordem que dá a cor de cada um.
-  const [todas, setTodas] = useState<{ id: string; nome: string; vinculoId: string }[]>([]);
-  useEffect(() => {
-    void listarPessoas().then((l) => setTodas(l ?? []));
-  }, []);
-  const nomes = Object.fromEntries((todas.length > 0 ? todas : pessoas).map((p) => [p.id, p.nome]));
-  const ordem = useMemo(() => ordemDasPessoas(todas), [todas]);
+  // O primeiro nome e a cor de quem escreveu, está com a conversa ou a resolveu vêm com ela, iguais para todos que a
+  // veem (decisão 0066). A lista "Passar para..." continua com as pessoas que cada um pode ver.
+  const { nomes, posicoes } = useMemo(() => dasPessoasDaConversa(dados?.pessoas), [dados?.pessoas]);
 
   const carregar = useCallback(async () => {
     const r = await pedir<ConversaCompleta>("GET", `/conversas-com-contatos/${id}`);
@@ -1462,7 +1462,11 @@ function ConversaAberta({
   const c = dados.conversa;
   const quemDigita = Object.entries(digitando)
     .filter(([chave, ate]) => chave.startsWith(`${id}:`) && ate > Date.now())
-    .map(([chave]) => nomes[chave.split(":")[1] ?? ""] ?? "Alguém");
+    .map(([chave]) => {
+      const pessoaId = chave.split(":")[1] ?? "";
+      const daLista = pessoas.find((p) => p.id === pessoaId)?.nome;
+      return nomes[pessoaId] ?? (daLista ? primeiroNome(daLista) : "Alguém");
+    });
   const resolvida = c.situacao === "resolvida";
 
   return (
@@ -1665,7 +1669,7 @@ function ConversaAberta({
                 dados={dados}
                 euId={euId}
                 nomes={nomes}
-                ordem={ordem}
+                posicoes={posicoes}
                 agentes={agentes}
                 aoTentar={(mid) => void agir(`mensagens/${mid}/tentar`, undefined, "Mandando de novo.")}
                 aoTranscrever={(mid) =>

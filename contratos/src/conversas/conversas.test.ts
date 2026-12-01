@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { conferir } from "../comum.ts";
-import { conferirMensagemQueChegou, FiltroDeConversas } from "./conversas.ts";
+import { conferirMensagemQueChegou, FiltroDeConversas, PessoaNaConversa } from "./conversas.ts";
 
 const ID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 
@@ -32,5 +32,13 @@ describe("conversas com contatos", () => {
   it("o filtro aceita dono 'sem' e recusa campo desconhecido", () => {
     expect(conferir(FiltroDeConversas, { donoId: "sem", situacoes: ["esperando_equipe"] }).ok).toBe(true);
     expect(conferir(FiltroDeConversas, { qualquer: 1 }).ok).toBe(false);
+  });
+
+  it("a pessoa na conversa leva só o id, o primeiro nome e a posição da cor (sem e-mail)", () => {
+    expect(conferir(PessoaNaConversa, { id: ID, primeiroNome: "Sandro", posicao: 0 }).ok).toBe(true);
+    expect(conferir(PessoaNaConversa, { id: ID, primeiroNome: "Sandro", posicao: -1 }).ok).toBe(false);
+    expect(
+      conferir(PessoaNaConversa, { id: ID, primeiroNome: "Sandro", posicao: 0, email: "a@b.c" }).ok,
+    ).toBe(false);
   });
 });
