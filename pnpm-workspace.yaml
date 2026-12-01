@@ -66,6 +66,13 @@ minimumReleaseAge: 1440
 allowBuilds:
   protobufjs: false
 
+# Versões forçadas em dependências de outras bibliotecas, sempre com motivo e quando tirar.
+overrides:
+  # cross-spawn < 7.1.0: injeção de comando no Windows (alerta crítico GHSA-ghv9-86vm-4v8m, 01/12/2026). Chega pelo
+  # @modelcontextprotocol/sdk e pelo glob do vite-plugin-pwa, que ainda aceitam a 7.0.x. Tirar quando os dois pedirem
+  # a 7.1.0 ou maior (conferir com `pnpm why cross-spawn`).
+  "cross-spawn@<7.1.0": ^7.1.2
+
 # Alertas de segurança ignorados pelo `pnpm audit`, sempre com motivo, aprovação do Sandro e data para rever.
 auditConfig:
   ignoreGhsas:
