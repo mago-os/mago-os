@@ -61,3 +61,11 @@ Os prints de antes e depois (1920 e 1366 px e celular, claro e escuro) estão no
 
 - Guardar quem assumiu, passou e devolveu a conversa, com a hora, para mostrar esses acontecimentos na linha da conversa (mexe no núcleo e no contrato).
 - Usar a tela inteira também em outras telas que tenham lista e detalhe (Tarefas, Contatos), se o Sandro gostar do resultado.
+
+## Ajuste de 01/12/2026: a situação da conversa com rótulo e a correção do "devolver"
+
+O Sandro perguntou, olhando a tela no teste, como saber a situação atual da conversa. A linha embaixo do nome ("Esperando a equipe · Equipe · com o agente") não se explicava sozinha: eram três palavras soltas, e o canal chamado "Equipe" se confundia com a situação. O print mostrava também um erro: a conversa estava "com o agente" e, ao mesmo tempo, "Esperando a equipe", e contava no número do menu. Ele escolheu "Etiquetas claras e corrigir".
+
+1. **Etiquetas com rótulo** no cabeçalho da conversa: "Situação", "Com quem" e "Canal", cada uma com o seu valor. Na lista, a versão compacta: a etiqueta da situação, com quem está e o canal com o ícone dele. A ficha do contato mostra também a situação e com quem está.
+2. **Uma cor por situação**, numa etiqueta redonda (não é botão): laranja quando a equipe precisa responder, cinza quando o cliente é quem responde, verde resolvida e neutra aberta. O texto laranja e o verde usam uma mistura da cor com a tinta (`text-alerta-texto`, `text-ok-texto`) para ter contraste AA nos dois temas. O âmbar continua só para o agente ("Com quem: Agente", com o ícone de brilho).
+3. **A correção:** a situação diz quem responde a seguir (a mensagem que chega põe "esperando a equipe" e a que sai põe "esperando o cliente"). A mensagem automática da passagem entra sem mudar a situação, e "devolver ao agente" também não mudava. Quando a conversa era devolvida logo depois da passagem, ela ficava presa em "esperando a equipe". Agora, ao devolver, se a última mensagem (sem as notas internas) é da empresa, a situação passa a "esperando o cliente". Se é do contato, nada muda: o agente é chamado e a resposta dele atualiza a situação. As conversas que já ficaram presas se corrigem quando alguém responde, resolve ou devolve de novo.

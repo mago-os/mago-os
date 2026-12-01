@@ -95,6 +95,9 @@
   --color-agente-texto: var(--agent-fg);
   --color-ok: var(--ok);
   --color-alerta: var(--warn);
+  /* O texto em laranja e em verde sobre o fundo claro dessas cores, com contraste AA nos dois temas. */
+  --color-alerta-texto: color-mix(in srgb, var(--warn) 70%, var(--ink));
+  --color-ok-texto: color-mix(in srgb, var(--ok) 70%, var(--ink));
   --color-perigo: var(--danger);
   --font-sans: "Geist Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;

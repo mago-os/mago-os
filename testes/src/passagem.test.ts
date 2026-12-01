@@ -519,6 +519,36 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
     expect(filaDoAgente).toHaveLength(0);
   });
 
+  it("devolver depois da mensagem automática da passagem: a conversa espera o cliente e sai do número do menu", async () => {
+    // O caso do teste do Sandro (01/12/2026): o cliente pede uma pessoa, sai a mensagem automática da passagem e a
+    // conversa é devolvida ao agente sem ninguém responder. A última mensagem é da empresa: quem responde é o cliente.
+    const contar = async () =>
+      (
+        (await pedir("GET", "/conversas-com-contatos-contador", "rita@teste.invalid")).json() as {
+          esperandoEquipe: number;
+        }
+      ).esperandoEquipe;
+    const p = await clienteEscreve("Quero falar com uma pessoa", "5511900000010", "Gabi");
+    expect(p.pedido).toBe("passou");
+    expect((await conversa(p.conversaId)).conversa.situacao).toBe("esperando_equipe");
+    expect(await saidas(p.conversaId)).toEqual([expect.stringMatching(/pessoa da nossa equipe/)]);
+    const antes = await contar();
+    filaDoAgente.length = 0;
+    const d = await pedir("POST", `/conversas-com-contatos/${p.conversaId}/devolver`, "rita@teste.invalid");
+    expect(d.statusCode, d.body).toBe(200);
+    expect(filaDoAgente).toHaveLength(0);
+    expect((await conversa(p.conversaId)).conversa).toMatchObject({
+      comAgente: true,
+      situacao: "esperando_cliente",
+      passagem: null,
+    });
+    expect(await contar()).toBe(antes - 1);
+    // O cliente escreve de novo: volta a esperar a resposta (do agente, que é chamado).
+    expect((await clienteEscreve("Oi?", "5511900000010", "Gabi")).pedido).toBe("na_fila");
+    expect((await conversa(p.conversaId)).conversa.situacao).toBe("esperando_equipe");
+    filaDoAgente.length = 0;
+  });
+
   it("assunto do canal e pergunta repetida passam sem chamar a IA", async () => {
     const a = await clienteEscreve("Vocês dão DESCONTO no pix?", "5511900000004", "Duda");
     expect(a.pedido).toBe("passou");
