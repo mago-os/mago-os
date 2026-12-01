@@ -17,6 +17,7 @@ Em cada número de WhatsApp, a tela Canais ganha o bloco "Assinatura nas mensage
 3. **Assinatura da equipe:** sem assinatura (padrão), primeiro nome (`*Sandro:*`), primeiro nome e empresa (`*Sandro, da 4xpert:*`) ou um nome fixo.
 4. **Mensagens automáticas** (fora do horário, passagem para uma pessoa): vazio, sem assinatura; com um nome, `*4xpert:*`.
 
+- **Emoji opcional por origem** (ajuste de 01/12/2026, escolhido pelo Sandro): agente, equipe e automáticas podem ter um emoji antes do nome em negrito, por exemplo `🤖 *Mago (IA):* Boa noite!`. O WhatsApp não aceita cor no texto, e o emoji funciona em qualquer celular. Vazio, sem emoji. Aceita só emoji ou poucos símbolos (sem letras, números nem espaços, até 8 caracteres); sem assinatura, o emoji sozinho não entra. A etiqueta cinza (fonte de código) foi descartada porque aparece diferente em celulares mais antigos.
 - O padrão não assina nada: os números que já existem continuam exatamente como antes.
 - A assinatura entra só no envio (`enviarPendente`). O texto guardado e a caixa da equipe ficam como foram escritos, mostrando quem escreveu de verdade.
 - Vale só para as conversas com clientes. Os avisos, as aprovações e o coordenador pelo número da equipe (M8-13) não levam assinatura.

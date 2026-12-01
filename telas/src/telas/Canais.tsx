@@ -627,6 +627,9 @@ function AssinaturaDoWhatsapp({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
   const [equipe, setEquipe] = useState<AssinaturaNoWhatsapp["equipe"]>(inicial.equipe);
   const [equipeFixo, setEquipeFixo] = useState(inicial.equipeFixo ?? "");
   const [automaticas, setAutomaticas] = useState(inicial.automaticas ?? "");
+  const [emojiDoAgente, setEmojiDoAgente] = useState(inicial.emojiDoAgente ?? "");
+  const [emojiDaEquipe, setEmojiDaEquipe] = useState(inicial.emojiDaEquipe ?? "");
+  const [emojiDasAutomaticas, setEmojiDasAutomaticas] = useState(inicial.emojiDasAutomaticas ?? "");
 
   async function salvar() {
     const r = await pedir("POST", `/canais/${canal.id}`, {
@@ -638,6 +641,9 @@ function AssinaturaDoWhatsapp({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
         equipe,
         equipeFixo: equipe === "fixo" ? equipeFixo.trim() || null : null,
         automaticas: automaticas.trim() || null,
+        emojiDoAgente: emojiDoAgente.trim() || null,
+        emojiDaEquipe: emojiDaEquipe.trim() || null,
+        emojiDasAutomaticas: emojiDasAutomaticas.trim() || null,
       },
     });
     aoMudar(r.ok ? { tipo: "ok", texto: "Assinatura salva." } : { tipo: "erro", texto: r.mensagem ?? "" });
@@ -729,6 +735,42 @@ function AssinaturaDoWhatsapp({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
             value={automaticas}
             onChange={(e) => setAutomaticas(e.target.value)}
           />
+          <div className="grid gap-2">
+            <span className="font-medium">Emoji antes do nome (opcional)</span>
+            <span className="text-xs text-texto-2">
+              O WhatsApp não aceita cor no texto. Um emoji antes do nome ajuda a ver quem escreveu, por
+              exemplo 🤖 para o agente e 👤 para a equipe. Vazio: sem emoji.
+            </span>
+            <div className="flex flex-wrap gap-3">
+              <Campo
+                rotulo="Agente"
+                id={`emoji-agente-${canal.id}`}
+                className="w-20"
+                maxLength={8}
+                placeholder="🤖"
+                value={emojiDoAgente}
+                onChange={(e) => setEmojiDoAgente(e.target.value)}
+              />
+              <Campo
+                rotulo="Equipe"
+                id={`emoji-equipe-${canal.id}`}
+                className="w-20"
+                maxLength={8}
+                placeholder="👤"
+                value={emojiDaEquipe}
+                onChange={(e) => setEmojiDaEquipe(e.target.value)}
+              />
+              <Campo
+                rotulo="Automáticas"
+                id={`emoji-automaticas-${canal.id}`}
+                className="w-20"
+                maxLength={8}
+                placeholder="🔔"
+                value={emojiDasAutomaticas}
+                onChange={(e) => setEmojiDasAutomaticas(e.target.value)}
+              />
+            </div>
+          </div>
           <div>
             <Button type="submit" size="pequeno">
               Salvar a assinatura

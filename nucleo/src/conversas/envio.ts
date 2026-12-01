@@ -142,21 +142,23 @@ export function assinaturaDaMensagem(l: {
   assinatura: AssinaturaNoWhatsapp;
 }): string | null {
   const a = l.assinatura;
-  const negrito = (nome: string | null) => (nome?.trim() ? `*${nome.trim()}:*` : null);
+  // O emoji (opcional, decisão 0065) vem antes do nome em negrito, só quando há assinatura.
+  const negrito = (nome: string | null, emoji?: string | null) =>
+    nome?.trim() ? `${emoji?.trim() ? `${emoji.trim()} ` : ""}*${nome.trim()}:*` : null;
   if (l.autor === "agente") {
     if (!a.assinarAgente) return null;
     const nome = a.nomeDoAgente ?? l.agente;
     if (!nome) return null;
-    return negrito(a.marcaDeIa ? `${nome} (${a.textoDaMarca})` : nome);
+    return negrito(a.marcaDeIa ? `${nome} (${a.textoDaMarca})` : nome, a.emojiDoAgente);
   }
   if (l.autor === "pessoa") {
-    if (a.equipe === "fixo") return negrito(a.equipeFixo);
+    if (a.equipe === "fixo") return negrito(a.equipeFixo, a.emojiDaEquipe);
     if (a.equipe === "primeiro_nome_e_empresa")
-      return negrito(l.pessoa ? `${l.pessoa}, da ${l.empresa}` : l.empresa);
-    if (a.equipe === "primeiro_nome") return negrito(l.pessoa);
+      return negrito(l.pessoa ? `${l.pessoa}, da ${l.empresa}` : l.empresa, a.emojiDaEquipe);
+    if (a.equipe === "primeiro_nome") return negrito(l.pessoa, a.emojiDaEquipe);
     return null;
   }
-  if (l.autor === "sistema") return negrito(a.automaticas);
+  if (l.autor === "sistema") return negrito(a.automaticas, a.emojiDasAutomaticas);
   return null;
 }
 

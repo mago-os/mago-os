@@ -114,6 +114,13 @@ export type NomesNoBalao = Static<typeof NomesNoBalao>;
  * do número da empresa), então a empresa pode pôr o nome em negrito no começo do texto. O padrão é sem assinatura
  * nenhuma, como antes. Só vale para as conversas com clientes; o texto guardado na caixa fica sem a assinatura.
  */
+/** Só emoji ou poucos símbolos: sem letras, números nem espaços, até 8 caracteres. */
+export const EmojiDaAssinatura = Type.String({
+  minLength: 1,
+  maxLength: 8,
+  pattern: "^[^\\sA-Za-z0-9]+$",
+  description: "O emoji antes do nome na assinatura, por exemplo 🤖 ou 👤.",
+});
 export const EQUIPE_NO_WHATSAPP = ["nenhuma", "primeiro_nome", "primeiro_nome_e_empresa", "fixo"] as const;
 export const AssinaturaNoWhatsapp = Type.Object(
   {
@@ -126,6 +133,10 @@ export const AssinaturaNoWhatsapp = Type.Object(
     equipe: Type.Enum(EQUIPE_NO_WHATSAPP),
     equipeFixo: OuNulo(Texto(60, "O nome fixo na assinatura da equipe (quando equipe = fixo).")),
     automaticas: OuNulo(Texto(60, "O nome na assinatura das mensagens automáticas; nulo: sem assinatura.")),
+    /** Um emoji antes do nome em negrito (o WhatsApp não aceita cor); nulo ou ausente: sem emoji. */
+    emojiDoAgente: Type.Optional(OuNulo(EmojiDaAssinatura)),
+    emojiDaEquipe: Type.Optional(OuNulo(EmojiDaAssinatura)),
+    emojiDasAutomaticas: Type.Optional(OuNulo(EmojiDaAssinatura)),
   },
   { additionalProperties: false },
 );
@@ -138,6 +149,9 @@ export const ASSINATURA_NO_WHATSAPP_PADRAO: AssinaturaNoWhatsapp = {
   equipe: "nenhuma",
   equipeFixo: null,
   automaticas: null,
+  emojiDoAgente: null,
+  emojiDaEquipe: null,
+  emojiDasAutomaticas: null,
 };
 
 export const NOMES_NO_BALAO_PADRAO: NomesNoBalao = {

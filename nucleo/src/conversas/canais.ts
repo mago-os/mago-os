@@ -238,6 +238,9 @@ function assinaturaLimpa(a: AssinaturaNoWhatsapp): AssinaturaNoWhatsapp {
     equipe: a.equipe,
     equipeFixo: a.equipe === "fixo" ? limpo(a.equipeFixo) : null,
     automaticas: limpo(a.automaticas),
+    emojiDoAgente: limpo(a.emojiDoAgente ?? null),
+    emojiDaEquipe: limpo(a.emojiDaEquipe ?? null),
+    emojiDasAutomaticas: limpo(a.emojiDasAutomaticas ?? null),
   };
 }
 
