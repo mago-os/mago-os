@@ -1,7 +1,18 @@
 # Spec da Fase 2: M8 Conversas
 
 Segundo marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: **aprovada pelo Sandro em 27/11/2026**, com as
-recomendações das 11 decisões. Faltam os números das decisões 5 e 6.
+recomendações das 11 decisões. **Concluído em 01/12/2026**: o Sandro fez o teste do marco em teste.osmago.com nos dias
+29 e 30/11 (a parte da equipe pelo WhatsApp da 4xpert e os 6 passos da parte dos clientes: mensagem na caixa, resposta
+da equipe, agente sugerindo e respondendo sozinho, passagem para uma pessoa e devolver, chat no site e áudio) e deu o M8
+por testado. A **M8-10 passa para o M9**: só começa quando a Meta aprovar o app (análise enviada em 29/11/2026), como a
+spec já previa. A M8-12 não foi feita (decisão 0062).
+
+Ajustes que saíram do teste do marco (todos na main e no teste): aprovação pela Evolution só por texto (#248); aviso dos
+colchetes e sugestão que não empurra a tela (#250); devolver ao agente responde na hora (#252); página de teste do chat
+no site (#255); nomes que o visitante vê no balão e marca de IA opcional (#257, decisão 0063); cache dos arquivos do balão
+(#259); título do balão e agente com o nome exibido (#261); erro intermitente dos testes (#263); download de áudio, foto e
+documento da Evolution sem o banco de mensagens dela (#265); leituras do Backblaze, com o WAL do teste a cada hora e aviso
+de falha (#267, decisão 0064); assinatura das mensagens no WhatsApp e emoji opcional (#269 e #271, decisão 0065).
 
 O M8 traz para dentro do Mago OS as conversas com quem é de fora da empresa: o WhatsApp (primeiro pela Evolution API,
 a oficial da Meta quando o app for aprovado) e o chat no site, todos numa caixa única, atendidos por um agente com
@@ -33,7 +44,8 @@ pelo WhatsApp oficial do Mago OS (com o número de teste da Meta, se o app ainda
 | M8-13 | WhatsApp da equipe pelo número da própria empresa (finalidade de cada número, vínculo pelo número da empresa) | M8-09, M8-02 | M |
 
 A ordem da tabela é a de construção. A M8-10 só começa quando a Meta aprovar o app (M7-06). Se a aprovação não chegar
-até o fim das outras tarefas, ela passa para o M9 e não segura o marco. A M8-09 começa com o número de teste da Meta,
+até o fim das outras tarefas, ela passa para o M9 e não segura o marco (foi o que aconteceu: em 01/12/2026, o Sandro
+decidiu fechar o M8 e fazer a M8-10 quando a Meta aprovar). A M8-09 começa com o número de teste da Meta,
 que já funciona hoje para até 5 números cadastrados.
 
 **O que não entra no M8:** CRM, funil, cadências do SDR, disparos em massa e fluxos multicanal (M9); chamados e
@@ -203,7 +215,8 @@ Precisa da aprovação do Sandro (o que os agentes fazem por um canal de fora).
 
 ### M8-10 WhatsApp oficial para os números das empresas (conexão pela Meta, janela de 24 horas e modelos)
 
-Só começa quando a Meta aprovar o app. Precisa da aprovação do Sandro (contas e segurança).
+Só começa quando a Meta aprovar o app. Precisa da aprovação do Sandro (contas e segurança). **Movida para o M9 em
+01/12/2026**, no fechamento do M8: espera a análise do app Mago OS na Meta (enviada em 29/11/2026).
 
 - [ ] "Conectar WhatsApp oficial" na tela de canais, pelo cadastro guiado da Meta, com a conta e o pagamento no nome
   do cliente (regra do plano: integração sempre no nome do cliente)
