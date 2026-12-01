@@ -478,3 +478,7 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 ## 67. Nomes que o visitante vê no balão (30/11/2026, ajuste do teste do marco M8)
 
 - `canais_de_contato.nomes_no_balao` (jsonb, [decisão 0063](../decisoes/0063-nomes-no-balao.md)): o nome do agente, como saem as mensagens da equipe (`primeiro_nome`, `primeiro_nome_e_empresa` ou `fixo`, com `equipeFixo`), o nome das mensagens automáticas e a marca de IA (`marcaDeIa`, ligada por padrão, e `textoDaMarca`, padrão "assistente virtual"), além do `titulo` do topo do balão (opcional, vazio usa o nome do canal). Um `CHECK` confere a forma (o contrato `NomesNoBalao` confere o resto). Nulo mantém o nome de sempre. Só o balão usa; a caixa da equipe continua mostrando quem escreveu.
+
+## 68. Assinatura das mensagens no WhatsApp (01/12/2026, ajuste do M8)
+
+- `canais_de_contato.assinatura_no_whatsapp` (jsonb, [decisão 0065](../decisoes/0065-assinatura-no-whatsapp.md)): o nome do agente (também o nome com que ele se apresenta no número), se assina o agente, a marca de IA (`marcaDeIa`, `textoDaMarca`, padrão "IA"), a assinatura da equipe (`nenhuma`, `primeiro_nome`, `primeiro_nome_e_empresa` ou `fixo`, com `equipeFixo`) e o nome das automáticas (nulo: sem assinatura). O padrão não assina nada. Um `CHECK` confere a forma; o contrato `AssinaturaNoWhatsapp` confere o resto. Só o envio pelo WhatsApp usa: o texto guardado não muda.

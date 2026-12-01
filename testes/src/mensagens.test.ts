@@ -8,7 +8,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { MensagemDaConversa } from "@mago-os/contratos";
+import { ASSINATURA_NO_WHATSAPP_PADRAO, type MensagemDaConversa } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { antivirusDeTeste } from "@mago-os/nucleo/anexos/antivirus";
 import { criarDepositoEmDisco } from "@mago-os/nucleo/anexos/deposito";
@@ -19,12 +19,14 @@ import {
   type EvolutionFalsa,
   enviarPendente,
   evolutionFalsa,
+  instrucoesDoAtendimento,
   nomeDaInstancia,
   registrarRotasDasConversas,
   registrarRotasDoEnvio,
   registrarRotasDosCanais,
   tratarAvisoDaEvolution,
 } from "@mago-os/nucleo/conversas";
+import { comEmpresa } from "@mago-os/nucleo/empresa";
 import { catalogoDeModulos, criarVerificador } from "@mago-os/nucleo/permissoes";
 import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
@@ -318,6 +320,39 @@ describe.skipIf(!bancoDisponivel)("mensagens pela Evolution", () => {
     expect(conversa.rows[0]).toEqual({ situacao: "esperando_cliente", ultimo_a_responder: "pessoa" });
     const evento = await dono.query("select detalhes from auditoria.eventos where acao = 'conversa.enviou'");
     expect(JSON.stringify(evento.rows)).not.toContain("Mando já");
+  });
+
+  it("assinatura no WhatsApp: entra só no envio, com o nome escolhido; o texto guardado não muda", async () => {
+    const config = await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", {
+      assinaturaNoWhatsapp: { ...ASSINATURA_NO_WHATSAPP_PADRAO, equipe: "primeiro_nome_e_empresa" },
+    });
+    expect(config.statusCode, config.body).toBe(200);
+    expect(config.json().canal.assinaturaNoWhatsapp).toMatchObject({ equipe: "primeiro_nome_e_empresa" });
+    const semFixo = await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", {
+      assinaturaNoWhatsapp: { ...ASSINATURA_NO_WHATSAPP_PADRAO, equipe: "fixo" },
+    });
+    expect(semFixo.statusCode).toBe(400);
+    await new Promise((ok) => setTimeout(ok, 3100));
+    const r = await pedir("POST", `/conversas-com-contatos/${ids.conversa}/mensagens`, "ana@teste.invalid", {
+      texto: "Tudo certo por aqui.",
+    });
+    const { mensagemId } = r.json() as { mensagemId: string };
+    expect(await enviarPendente(opcoes(), ids.empresa, mensagemId)).toBeNull();
+    expect(falsa.enviadas.at(-1)).toMatchObject({ texto: "*Ana, da 4xpert:* Tudo certo por aqui." });
+    expect((await mensagens()).find((x) => x.id === mensagemId)).toMatchObject({
+      texto: "Tudo certo por aqui.",
+    });
+    // O agente se apresenta com o nome da assinatura do número; sem ele, com o nome dele.
+    await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", {
+      assinaturaNoWhatsapp: { ...ASSINATURA_NO_WHATSAPP_PADRAO, nomeDoAgente: "Mago" },
+    });
+    expect(
+      await comEmpresa(poolApp, ids.empresa, (c) => instrucoesDoAtendimento(c, ids.conversa, "Atendimento")),
+    ).toMatch(/^Você é Mago,/);
+    // Sem assinatura (o padrão), sai como foi escrito.
+    await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", {
+      assinaturaNoWhatsapp: ASSINATURA_NO_WHATSAPP_PADRAO,
+    });
   });
 
   it("o que o número manda pelo celular entra marcado, e não repete o que a caixa acabou de mandar", async () => {

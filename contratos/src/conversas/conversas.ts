@@ -109,6 +109,37 @@ export const NomesNoBalao = Type.Object(
   { additionalProperties: false },
 );
 export type NomesNoBalao = Static<typeof NomesNoBalao>;
+/**
+ * A assinatura das mensagens no WhatsApp (decisão 0065): o WhatsApp não mostra quem escreveu cada mensagem (todas saem
+ * do número da empresa), então a empresa pode pôr o nome em negrito no começo do texto. O padrão é sem assinatura
+ * nenhuma, como antes. Só vale para as conversas com clientes; o texto guardado na caixa fica sem a assinatura.
+ */
+export const EQUIPE_NO_WHATSAPP = ["nenhuma", "primeiro_nome", "primeiro_nome_e_empresa", "fixo"] as const;
+export const AssinaturaNoWhatsapp = Type.Object(
+  {
+    nomeDoAgente: OuNulo(
+      Texto(60, "O nome com que o agente se apresenta e assina; nulo usa o nome do agente."),
+    ),
+    assinarAgente: Type.Boolean(),
+    marcaDeIa: Type.Boolean(),
+    textoDaMarca: Texto(40, "O texto da marca de IA na assinatura do agente."),
+    equipe: Type.Enum(EQUIPE_NO_WHATSAPP),
+    equipeFixo: OuNulo(Texto(60, "O nome fixo na assinatura da equipe (quando equipe = fixo).")),
+    automaticas: OuNulo(Texto(60, "O nome na assinatura das mensagens automáticas; nulo: sem assinatura.")),
+  },
+  { additionalProperties: false },
+);
+export type AssinaturaNoWhatsapp = Static<typeof AssinaturaNoWhatsapp>;
+export const ASSINATURA_NO_WHATSAPP_PADRAO: AssinaturaNoWhatsapp = {
+  nomeDoAgente: null,
+  assinarAgente: false,
+  marcaDeIa: true,
+  textoDaMarca: "IA",
+  equipe: "nenhuma",
+  equipeFixo: null,
+  automaticas: null,
+};
+
 export const NOMES_NO_BALAO_PADRAO: NomesNoBalao = {
   agente: null,
   equipe: "primeiro_nome",
@@ -169,6 +200,7 @@ export const Canal = Type.Object(
     politicaUrl: Type.Optional(OuNulo(LinkDaPolitica)),
     whatsappCanalId: Type.Optional(OuNulo(Id)),
     nomesNoBalao: Type.Optional(NomesNoBalao),
+    assinaturaNoWhatsapp: Type.Optional(AssinaturaNoWhatsapp),
     criadoEm: DataHora,
   },
   {
@@ -632,6 +664,7 @@ export const PedidoDeEditarCanal = Type.Object(
     politicaUrl: Type.Optional(OuNulo(LinkDaPolitica)),
     whatsappCanalId: Type.Optional(OuNulo(Id)),
     nomesNoBalao: Type.Optional(NomesNoBalao),
+    assinaturaNoWhatsapp: Type.Optional(AssinaturaNoWhatsapp),
   },
   { additionalProperties: false, minProperties: 1 },
 );
