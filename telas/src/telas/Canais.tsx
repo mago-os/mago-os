@@ -4,6 +4,8 @@
  * apaga o canal sem conversas. O aviso de risco e o de uso da Evolution (condição da licença) ficam no topo.
  */
 import {
+  ASSINATURA_NO_WHATSAPP_PADRAO,
+  type AssinaturaNoWhatsapp,
   AVISO_DE_RISCO_DA_EVOLUTION,
   AVISO_DE_USO_DA_EVOLUTION,
   type Canal,
@@ -611,6 +613,133 @@ function BalaoDoSite({
   );
 }
 
+/**
+ * A assinatura das mensagens no WhatsApp (decisão 0065): o WhatsApp não mostra quem escreveu cada mensagem, então a
+ * empresa pode pôr o nome em negrito no começo do texto. Sem nada escolhido, as mensagens saem como antes.
+ */
+function AssinaturaDoWhatsapp({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensagem) => void }) {
+  const inicial = canal.assinaturaNoWhatsapp ?? ASSINATURA_NO_WHATSAPP_PADRAO;
+  const [aberto, setAberto] = useState(false);
+  const [nomeDoAgente, setNomeDoAgente] = useState(inicial.nomeDoAgente ?? "");
+  const [assinarAgente, setAssinarAgente] = useState(inicial.assinarAgente);
+  const [marcaDeIa, setMarcaDeIa] = useState(inicial.marcaDeIa);
+  const [textoDaMarca, setTextoDaMarca] = useState(inicial.textoDaMarca);
+  const [equipe, setEquipe] = useState<AssinaturaNoWhatsapp["equipe"]>(inicial.equipe);
+  const [equipeFixo, setEquipeFixo] = useState(inicial.equipeFixo ?? "");
+  const [automaticas, setAutomaticas] = useState(inicial.automaticas ?? "");
+
+  async function salvar() {
+    const r = await pedir("POST", `/canais/${canal.id}`, {
+      assinaturaNoWhatsapp: {
+        nomeDoAgente: nomeDoAgente.trim() || null,
+        assinarAgente,
+        marcaDeIa,
+        textoDaMarca: textoDaMarca.trim() || ASSINATURA_NO_WHATSAPP_PADRAO.textoDaMarca,
+        equipe,
+        equipeFixo: equipe === "fixo" ? equipeFixo.trim() || null : null,
+        automaticas: automaticas.trim() || null,
+      },
+    });
+    aoMudar(r.ok ? { tipo: "ok", texto: "Assinatura salva." } : { tipo: "erro", texto: r.mensagem ?? "" });
+  }
+
+  return (
+    <div className="grid gap-3 border-t border-linha pt-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">Assinatura nas mensagens</span>
+        <Button size="pequeno" variant="fantasma" onClick={() => setAberto(!aberto)}>
+          {aberto ? "Fechar" : "Configurar a assinatura"}
+        </Button>
+      </div>
+      {aberto && (
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void salvar();
+          }}
+        >
+          <span className="text-xs text-texto-2">
+            O WhatsApp não mostra quem escreveu cada mensagem: todas saem deste número. A assinatura põe o
+            nome em negrito no começo do texto, só nas conversas com clientes. Sem assinatura, as mensagens
+            saem como foram escritas.
+          </span>
+          <Campo
+            rotulo="Nome do agente (vazio: o nome do agente)"
+            id={`assinatura-agente-${canal.id}`}
+            maxLength={60}
+            value={nomeDoAgente}
+            onChange={(e) => setNomeDoAgente(e.target.value)}
+          />
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={assinarAgente}
+              onChange={(e) => setAssinarAgente(e.target.checked)}
+            />
+            <span className="font-medium">Assinar as mensagens do agente</span>
+          </label>
+          {assinarAgente && (
+            <>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={marcaDeIa} onChange={(e) => setMarcaDeIa(e.target.checked)} />
+                <span className="font-medium">Mostrar marca de IA na assinatura do agente</span>
+              </label>
+              {marcaDeIa && (
+                <Campo
+                  rotulo="Texto da marca de IA"
+                  id={`assinatura-marca-${canal.id}`}
+                  maxLength={40}
+                  value={textoDaMarca}
+                  onChange={(e) => setTextoDaMarca(e.target.value)}
+                />
+              )}
+              <span className="text-xs text-texto-2">
+                Em alguns países, a lei exige avisar o cliente de que ele fala com uma IA. Desligar a marca é
+                responsabilidade do administrador.
+              </span>
+            </>
+          )}
+          <label className="grid gap-1.5">
+            <span className="font-medium">Assinatura da equipe</span>
+            <select
+              className="h-10 rounded-md border border-linha bg-cartao px-3"
+              value={equipe}
+              onChange={(e) => setEquipe(e.target.value as AssinaturaNoWhatsapp["equipe"])}
+            >
+              <option value="nenhuma">Sem assinatura</option>
+              <option value="primeiro_nome">Primeiro nome de quem respondeu</option>
+              <option value="primeiro_nome_e_empresa">Primeiro nome e a empresa</option>
+              <option value="fixo">Um nome fixo</option>
+            </select>
+          </label>
+          {equipe === "fixo" && (
+            <Campo
+              rotulo="Nome fixo da equipe"
+              id={`assinatura-fixo-${canal.id}`}
+              maxLength={60}
+              value={equipeFixo}
+              onChange={(e) => setEquipeFixo(e.target.value)}
+            />
+          )}
+          <Campo
+            rotulo="Nome nas mensagens automáticas (vazio: sem assinatura)"
+            id={`assinatura-automaticas-${canal.id}`}
+            maxLength={60}
+            value={automaticas}
+            onChange={(e) => setAutomaticas(e.target.value)}
+          />
+          <div>
+            <Button type="submit" size="pequeno">
+              Salvar a assinatura
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function CartaoDoCanal({
   canal,
   equipes,
@@ -759,6 +888,7 @@ function CartaoDoCanal({
       )}
       {lendo && canal.provedor === "evolution" && <LerQr canal={canal} aoConectar={conectou} />}
       {canal.provedor === "site" && <BalaoDoSite canal={canal} whatsapps={whatsapps} aoMudar={aoMudar} />}
+      {canal.provedor === "evolution" && <AssinaturaDoWhatsapp canal={canal} aoMudar={aoMudar} />}
       <AgenteDoCanal canal={canal} aoMudar={aoMudar} />
     </Card>
   );

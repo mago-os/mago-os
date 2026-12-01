@@ -229,6 +229,7 @@ erDiagram
     uuid whatsapp_canal_id
     text finalidade
     jsonb nomes_no_balao
+    jsonb assinatura_no_whatsapp
   }
   chaves_de_agente {
     uuid id PK
@@ -1637,6 +1638,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | whatsapp_canal_id | uuid | não |  | empresa | No balão do site: o canal de WhatsApp de "continuar no WhatsApp" (nulo: sem o botão). |
 | finalidade | text | sim | `'clientes'::text` | empresa | Para que serve o número (M8-13): clientes (a caixa), equipe (avisos e coordenador) ou os dois. Só um de equipe por empresa. |
 | nomes_no_balao | jsonb | sim | `'{"agente": null, "equipe": "primeiro_nome", "marcaDeIa": true, "equipeFixo": null, "automaticas": null, "textoDaMarca": "assistente virtual"}'::jsonb` | empresa | Os nomes que o visitante vê no balão do site (decisão 0063): agente, equipe (primeiro_nome, primeiro_nome_e_empresa ou fixo, com equipeFixo), automaticas, marcaDeIa e textoDaMarca. Nulo em agente, equipeFixo e automaticas mantém o nome de sempre. Só vale para o balão. |
+| assinatura_no_whatsapp | jsonb | sim | `'{"equipe": "nenhuma", "marcaDeIa": true, "equipeFixo": null, "automaticas": null, "nomeDoAgente": null, "textoDaMarca": "IA", "assinarAgente": false}'::jsonb` | empresa | A assinatura das mensagens no WhatsApp (decisão 0065): nomeDoAgente (também o nome com que o agente se apresenta), assinarAgente, marcaDeIa, textoDaMarca, equipe (nenhuma, primeiro_nome, primeiro_nome_e_empresa ou fixo, com equipeFixo) e automaticas (nulo: sem assinatura). O padrão não assina nada. Só vale para os números de WhatsApp, nas conversas com clientes. |
 
 ### chaves_de_agente
 

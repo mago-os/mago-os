@@ -4,6 +4,7 @@
  * arquivo e o prazo de 180 dias dos arquivos.
  */
 import {
+  type AssinaturaNoWhatsapp,
   type ConversaComContato,
   conferir,
   LIMITES_DA_API,
@@ -126,6 +127,37 @@ async function gravarArquivo(
     await o.arquivos.deposito.apagar(caminho).catch(() => {});
     throw erro;
   }
+}
+
+/**
+ * A assinatura em negrito de uma mensagem que sai pelo WhatsApp (decisão 0065), ou nula. Agente: o nome (o do canal ou
+ * o dele) com a marca de IA opcional, se o canal assina o agente. Pessoa: conforme a escolha da equipe. Sistema
+ * (fora do horário, passagem): o nome das automáticas, se houver. O padrão não assina nada.
+ */
+export function assinaturaDaMensagem(l: {
+  autor: string;
+  agente: string | null;
+  pessoa: string | null;
+  empresa: string;
+  assinatura: AssinaturaNoWhatsapp;
+}): string | null {
+  const a = l.assinatura;
+  const negrito = (nome: string | null) => (nome?.trim() ? `*${nome.trim()}:*` : null);
+  if (l.autor === "agente") {
+    if (!a.assinarAgente) return null;
+    const nome = a.nomeDoAgente ?? l.agente;
+    if (!nome) return null;
+    return negrito(a.marcaDeIa ? `${nome} (${a.textoDaMarca})` : nome);
+  }
+  if (l.autor === "pessoa") {
+    if (a.equipe === "fixo") return negrito(a.equipeFixo);
+    if (a.equipe === "primeiro_nome_e_empresa")
+      return negrito(l.pessoa ? `${l.pessoa}, da ${l.empresa}` : l.empresa);
+    if (a.equipe === "primeiro_nome") return negrito(l.pessoa);
+    return null;
+  }
+  if (l.autor === "sistema") return negrito(a.automaticas);
+  return null;
 }
 
 /**
@@ -382,6 +414,11 @@ export async function enviarPendente(
     mais_antiga_do_minuto: Date | null;
     mais_antiga_da_hora: Date | null;
     ultima_ao_contato: Date | null;
+    autor: string;
+    agente: string | null;
+    pessoa: string | null;
+    empresa: string;
+    assinatura: AssinaturaNoWhatsapp;
   };
   const falhar = (motivo: string) =>
     comEmpresa(o.poolApp, empresaId, (c) =>
@@ -394,7 +431,8 @@ export async function enviarPendente(
   const preparado = await comEmpresa(o.poolApp, empresaId, async (c) => {
     const r = await c.query<Linha>(
       `select m.canal_id, cn.nome as canal_nome, cn.situacao as canal_situacao, cn.limite_por_minuto, cn.limite_por_hora,
-              cn.provedor,
+              cn.provedor, cn.assinatura_no_whatsapp as assinatura, m.autor, ag.nome as agente,
+              split_part(p.nome, ' ', 1) as pessoa, e.nome as empresa,
               cv.identificador, m.tipo, m.texto, m.tentativas,
               a.nome as arquivo_nome, a.tipo as arquivo_tipo, a.caminho as arquivo_caminho,
               (select count(*)::int from mensagens_com_contatos x where x.canal_id = m.canal_id and x.empresa_id = m.empresa_id
@@ -411,6 +449,9 @@ export async function enviarPendente(
          join canais_de_contato cn on cn.id = m.canal_id and cn.empresa_id = m.empresa_id
          join conversas_com_contatos cv on cv.id = m.conversa_id and cv.empresa_id = m.empresa_id
          left join arquivos_de_conversa a on a.mensagem_id = m.id and a.empresa_id = m.empresa_id
+         left join agentes ag on ag.id = m.autor_agente_id and ag.empresa_id = m.empresa_id
+         left join pessoas p on p.id = m.autor_pessoa_id
+         join empresas e on e.id = m.empresa_id
         where m.id = $1 and m.empresa_id = empresa_ativa() and m.entrega = 'pendente' and m.direcao = 'saiu'
         for update of m`,
       [mensagemId],
@@ -452,6 +493,9 @@ export async function enviarPendente(
   if ("esperar" in preparado) return preparado.esperar as number;
   const { linha: l, destino } = preparado;
   const instancia = nomeDaInstancia(empresaId, l.canal_id);
+  // A assinatura (decisão 0065) entra só aqui, no envio: o texto guardado na caixa fica como foi escrito.
+  const assinatura = assinaturaDaMensagem(l);
+  const assinado = (texto: string | null) => (texto && assinatura ? `${assinatura} ${texto}` : texto);
   try {
     let id: string;
     if (l.tipo === "audio" && l.arquivo_caminho && o.arquivos) {
@@ -466,11 +510,11 @@ export async function enviarPendente(
           mime: l.arquivo_tipo,
           nomeDoArquivo: l.arquivo_nome ?? "arquivo",
           base64: dados.toString("base64"),
-          ...(l.texto ? { legenda: l.texto } : {}),
+          ...(l.texto ? { legenda: assinado(l.texto) as string } : {}),
         })
       ).id;
     } else if (l.texto) {
-      id = (await o.evolution.enviarTexto(instancia, destino, l.texto)).id;
+      id = (await o.evolution.enviarTexto(instancia, destino, assinado(l.texto) as string)).id;
     } else {
       await falhar("A mensagem não tem texto nem arquivo.");
       return null;

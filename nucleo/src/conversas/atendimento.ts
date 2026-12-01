@@ -246,14 +246,17 @@ export async function instrucoesDoAtendimento(
     nome_no_balao: string | null;
   }>(
     `select cn.nome as canal, cn.instrucoes, cn.horario, cn.assuntos_para_pessoas as assuntos,
-            case when cn.provedor = 'site' then nullif(trim(cn.nomes_no_balao->>'agente'), '') end as nome_no_balao
+            case when cn.provedor = 'site' then nullif(trim(cn.nomes_no_balao->>'agente'), '')
+                 when cn.provedor = 'evolution' then nullif(trim(cn.assinatura_no_whatsapp->>'nomeDoAgente'), '')
+            end as nome_no_balao
        from conversas_com_contatos cv
        join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
       where cv.id = $1 and cv.empresa_id = empresa_ativa()`,
     [conversaId],
   );
   const l = r.rows[0];
-  // No balão do site, o agente se apresenta com o nome que o visitante vê (decisão 0063). No WhatsApp, o dele.
+  // O agente se apresenta com o nome que o cliente vê: o do balão no site (decisão 0063) e o da assinatura no
+  // WhatsApp (decisão 0065). Sem nome configurado, o dele.
   nomeDoAgente = l?.nome_no_balao ?? nomeDoAgente;
   const dias = ["", "segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
   const instrucoesDoCanal = l?.instrucoes?.trim()
