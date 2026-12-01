@@ -1,4 +1,4 @@
-import { ASSINATURA_NO_WHATSAPP_PADRAO } from "@mago-os/contratos";
+import { ASSINATURA_NO_WHATSAPP_PADRAO, AssinaturaNoWhatsapp, conferir } from "@mago-os/contratos";
 import { describe, expect, it } from "vitest";
 import { assinaturaDaMensagem } from "./envio.ts";
 
@@ -43,5 +43,37 @@ describe("assinatura das mensagens no WhatsApp (decisão 0065)", () => {
         assinatura: { ...ASSINATURA_NO_WHATSAPP_PADRAO, automaticas: "4xpert" },
       }),
     ).toBe("*4xpert:*");
+  });
+
+  it("emoji opcional antes do nome em negrito; sem assinatura, o emoji sozinho não entra", () => {
+    const a = {
+      ...ASSINATURA_NO_WHATSAPP_PADRAO,
+      assinarAgente: true,
+      nomeDoAgente: "Mago",
+      equipe: "primeiro_nome" as const,
+      automaticas: "4xpert",
+      emojiDoAgente: "🤖",
+      emojiDaEquipe: "👤",
+      emojiDasAutomaticas: "🔔",
+    };
+    expect(assinaturaDaMensagem({ ...base, autor: "agente", assinatura: a })).toBe("🤖 *Mago (IA):*");
+    expect(assinaturaDaMensagem({ ...base, autor: "pessoa", assinatura: a })).toBe("👤 *Sandro:*");
+    expect(assinaturaDaMensagem({ ...base, autor: "sistema", assinatura: a })).toBe("🔔 *4xpert:*");
+    expect(
+      assinaturaDaMensagem({ ...base, autor: "pessoa", assinatura: { ...a, equipe: "nenhuma" } }),
+    ).toBeNull();
+    // Canal guardado antes dos emojis (sem os campos): como antes.
+    const { emojiDoAgente: _e, ...antigo } = a;
+    expect(assinaturaDaMensagem({ ...base, autor: "agente", assinatura: antigo })).toBe("*Mago (IA):*");
+  });
+
+  it("o emoji aceita só emoji ou poucos símbolos, sem texto", () => {
+    const ok = (v: string) =>
+      conferir(AssinaturaNoWhatsapp, { ...ASSINATURA_NO_WHATSAPP_PADRAO, emojiDoAgente: v }).ok;
+    expect(ok("🤖")).toBe(true);
+    expect(ok("👩‍💻")).toBe(true);
+    expect(ok("IA")).toBe(false);
+    expect(ok("🤖".repeat(9))).toBe(false);
+    expect(ok(" ")).toBe(false);
   });
 });
