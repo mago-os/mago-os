@@ -92,3 +92,8 @@ Logado como uma pessoa que só vê a própria área na lista de pessoas ("pessoa
 4. **A tela** usa esses dados para o nome, o "(você)" e a cor (mensagens, notas, "Com quem", "Resolvida por") e deixou de depender de `/empresa/pessoas` para isso. A lista "Passar para..." continua com as pessoas que cada um pode ver. Sem a posição (pessoa sem vínculo na empresa), a cor continua saindo do id.
 5. **Sem migração:** só uma consulta nova sobre as tabelas que já existiam.
 
+Limites conhecidos (da revisão automática, ficam como estão):
+
+- **Convites contam na ordem.** O vínculo nasce no convite, então um convite ainda não aceito também ocupa uma posição de cor. Tirar os convidados da conta faria a cor de todos mudar quando um convite antigo fosse aceito; contar todos mantém a cor fixa. O código não apaga vínculos (desligar só muda a situação), por isso ninguém muda de cor quando alguém sai.
+- **"Está respondendo..."** ainda usa a lista de pessoas de quem olha para o nome de quem digita, quando essa pessoa ainda não escreveu, não está com a conversa e não a resolveu. Nesse caso, quem só vê a própria área lê "Alguém". Corrigir pede que o aviso em tempo real traga o primeiro nome, e fica para quando o Sandro pedir.
+
