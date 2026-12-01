@@ -44,10 +44,12 @@ import {
 } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { listarPessoas } from "@/acesso";
 import { listarAgentes } from "@/agentes";
 import { Button } from "@/componentes/ui/button";
 import { cn } from "@/lib/utils";
 import { type Acontecimento, type Lado, MOTIVOS_DA_PASSAGEM, montarLinha } from "@/linha-da-conversa";
+import { corDaPessoa, nomeNaConversa, ordemDasPessoas } from "@/pessoas-na-conversa";
 import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
@@ -293,11 +295,11 @@ function EtiquetaDaSituacao({ situacao, pequena }: { situacao: SituacaoDeConvers
   );
 }
 
-/** Com quem a conversa está, como a equipe lê: o agente, você, o nome da pessoa ou ninguém. */
+/** Com quem a conversa está, como a equipe lê: o agente, o primeiro nome da pessoa ("Sandro (você)") ou ninguém. */
 function comQuem(c: ConversaComContato, euId: string, nomes: Record<string, string>): string {
   if (c.comAgente) return "Agente";
   if (!c.donoId) return "Sem dono";
-  return c.donoId === euId ? "Você" : (nomes[c.donoId] ?? "Alguém da equipe");
+  return nomeNaConversa(c.donoId, euId, nomes);
 }
 
 /**
@@ -687,13 +689,14 @@ const hora = (iso: string) =>
   new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 /**
- * O tom de cada lado (decisão 0066): o contato à esquerda num cinza neutro; a equipe à direita na tinta; o agente à
- * direita num cartão com a borda âmbar (âmbar = agentes); a mensagem automática à direita, só com o contorno
- * tracejado; a nota interna no meio, amarela e tracejada.
+ * O tom de cada lado (decisão 0066): o contato à esquerda num cinza neutro; a equipe à direita num cartão com a borda
+ * na cor da pessoa (a cor entra pela Bolha; sem pessoa, como "pelo celular", a borda é neutra); o agente à direita no
+ * mesmo cartão, com a borda âmbar (âmbar = agentes); a mensagem automática à direita, só com o contorno tracejado; a
+ * nota interna no meio, amarela e tracejada.
  */
 const TOM: Record<Lado, string> = {
   contato: "bg-suave text-tinta border border-transparent",
-  equipe: "bg-tinta text-sobre-tinta border border-tinta",
+  equipe: "bg-cartao text-tinta border",
   agente: "bg-cartao text-tinta border border-agente/60",
   automatica: "bg-transparent text-texto-2 border border-dashed border-linha",
   nota: "border border-dashed border-amber-400 bg-amber-50 text-amber-950 dark:bg-amber-950/30 dark:text-amber-100",
@@ -711,12 +714,15 @@ const ALINHAMENTO: Record<Lado, string> = {
 function Bolha({
   m,
   lado,
+  borda,
   conversaId,
   aoTentar,
   aoTranscrever,
 }: {
   m: MensagemDaConversa;
   lado: Lado;
+  /** A borda na cor da pessoa da equipe que escreveu. */
+  borda?: string;
   conversaId: string;
   aoTentar: (id: string) => void;
   aoTranscrever: (id: string) => void;
@@ -729,13 +735,13 @@ function Bolha({
       (r) => setLink(r.dados?.url ?? null),
     );
   }, [disponivel, m.arquivo, conversaId]);
-  const naTinta = lado === "equipe";
   return (
     <li
       className={cn(
         "grid w-fit max-w-[min(85%,42rem)] gap-1 rounded-lg px-3 py-2 text-sm",
         lado === "nota" && "max-w-[min(92%,46rem)]",
         TOM[lado],
+        lado === "equipe" && (borda ?? "border-tinta/40"),
       )}
       title={new Date(m.enviadaEm).toLocaleString("pt-BR")}
       data-lado={lado}
@@ -751,9 +757,7 @@ function Bolha({
         </a>
       )}
       {m.transcricao && (
-        <span
-          className={cn("grid gap-0.5 border-l-2 pl-2", naTinta ? "border-sobre-tinta/40" : "border-linha")}
-        >
+        <span className="grid gap-0.5 border-l-2 border-linha pl-2">
           <span className="inline-flex items-center gap-1 text-xs opacity-75">
             <Mic className="size-3" aria-hidden="true" /> Transcrição automática
           </span>
@@ -784,7 +788,7 @@ function Bolha({
           className={cn(
             "flex flex-wrap items-center justify-end gap-x-1.5 text-[11px] opacity-70",
             m.entrega === "falhou" && "font-medium opacity-100",
-            m.entrega === "falhou" && !naTinta && "text-perigo",
+            m.entrega === "falhou" && "text-perigo",
           )}
         >
           {m.pelaApi && <span>pela API</span>}
@@ -816,6 +820,7 @@ function Linha({
   dados,
   euId,
   nomes,
+  ordem,
   agentes,
   aoTentar,
   aoTranscrever,
@@ -823,20 +828,17 @@ function Linha({
   dados: ConversaCompleta;
   euId: string;
   nomes: Record<string, string>;
+  /** As pessoas na ordem de entrada na empresa, para a cor de cada uma. */
+  ordem: string[];
   agentes: Record<string, string>;
   aoTentar: (id: string) => void;
   aoTranscrever: (id: string) => void;
 }) {
   const c = dados.conversa;
-  const nomeDe = (id: string) => (id === euId ? "você" : (nomes[id] ?? "alguém da equipe"));
+  const nomeDe = (id: string) => nomeNaConversa(id, euId, nomes);
   const linha = montarLinha(c, dados.mensagens, nomeDe);
   function quem(lado: Lado, m: MensagemDaConversa): React.ReactNode {
     const agente = (m.autorAgenteId && agentes[m.autorAgenteId]) || "Agente";
-    const pessoa = m.autorPessoaId
-      ? m.autorPessoaId === euId
-        ? "Você"
-        : (nomes[m.autorPessoaId] ?? "Equipe")
-      : "Equipe";
     if (lado === "contato") return c.contatoNome;
     if (lado === "automatica")
       return (
@@ -860,13 +862,13 @@ function Linha({
           <StickyNote className="size-3" aria-hidden="true" />
           {m.autor === "agente"
             ? `Nota de ${agente}`
-            : m.autorPessoaId === euId
-              ? "Sua nota"
-              : `Nota de ${m.autorPessoaId ? nomeDe(m.autorPessoaId) : "alguém da equipe"}`}
+            : `Nota de ${m.autorPessoaId ? nomeDe(m.autorPessoaId) : "alguém da equipe"}`}
           <span>· Só a equipe vê</span>
         </>
       );
-    return m.peloCelular ? "Pelo celular" : pessoa;
+    if (m.peloCelular) return "Pelo celular";
+    if (!m.autorPessoaId) return "Equipe";
+    return <span className={corDaPessoa(m.autorPessoaId, ordem).texto}>{nomeDe(m.autorPessoaId)}</span>;
   }
   return (
     <ol className="grid gap-3" aria-label="Mensagens">
@@ -895,6 +897,11 @@ function Linha({
           );
         }
         const primeira = item.mensagens[0] as MensagemDaConversa;
+        // A cor da pessoa da equipe vai no nome e na borda do quadro (pedido do Sandro, 01/12/2026).
+        const cor =
+          item.lado === "equipe" && primeira.autorPessoaId && !primeira.peloCelular
+            ? corDaPessoa(primeira.autorPessoaId, ordem)
+            : null;
         return (
           <li key={item.chave} className={cn("grid gap-1", ALINHAMENTO[item.lado])}>
             <span
@@ -904,7 +911,13 @@ function Linha({
                 item.lado === "nota" && "flex-row text-amber-800 dark:text-amber-200",
               )}
             >
-              <span className="inline-flex items-center gap-1 font-medium text-tinta">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 font-medium",
+                  // A mensagem automática fica em cinza neutro, para não se confundir com nenhuma pessoa.
+                  item.lado === "automatica" ? "text-texto-2" : "text-tinta",
+                )}
+              >
                 {quem(item.lado, primeira)}
               </span>
               <span aria-hidden="true">·</span>
@@ -916,6 +929,7 @@ function Linha({
                   key={m.id}
                   m={m}
                   lado={item.lado}
+                  {...(cor ? { borda: cor.borda } : {})}
                   conversaId={c.id}
                   aoTentar={aoTentar}
                   aoTranscrever={aoTranscrever}
@@ -1363,7 +1377,13 @@ function ConversaAberta({
   const [resumoInteiro, setResumoInteiro] = useState(false);
   const [agentes, setAgentes] = useState<Record<string, string>>({});
   const pessoas = usePessoas();
-  const nomes = Object.fromEntries(pessoas.map((p) => [p.id, p.nome]));
+  // Todas as pessoas da empresa, inclusive as desligadas: o nome de quem já escreveu e a ordem que dá a cor de cada um.
+  const [todas, setTodas] = useState<{ id: string; nome: string; vinculoId: string }[]>([]);
+  useEffect(() => {
+    void listarPessoas().then((l) => setTodas(l ?? []));
+  }, []);
+  const nomes = Object.fromEntries((todas.length > 0 ? todas : pessoas).map((p) => [p.id, p.nome]));
+  const ordem = useMemo(() => ordemDasPessoas(todas), [todas]);
 
   const carregar = useCallback(async () => {
     const r = await pedir<ConversaCompleta>("GET", `/conversas-com-contatos/${id}`);
@@ -1645,6 +1665,7 @@ function ConversaAberta({
                 dados={dados}
                 euId={euId}
                 nomes={nomes}
+                ordem={ordem}
                 agentes={agentes}
                 aoTentar={(mid) => void agir(`mensagens/${mid}/tentar`, undefined, "Mandando de novo.")}
                 aoTranscrever={(mid) =>

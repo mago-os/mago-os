@@ -25,6 +25,15 @@
   --danger: #e5383b;
   --sec: var(--sec-base);
   --shadow: 0 10px 30px rgba(10, 10, 11, 0.1), 0 1px 3px rgba(10, 10, 11, 0.08);
+  /* A cor de cada pessoa da equipe nas conversas (decisão 0066). */
+  --pessoa-1: #1d4ed8;
+  --pessoa-2: #a21caf;
+  --pessoa-3: #0e7490;
+  --pessoa-4: #6d28d9;
+  --pessoa-5: #be185d;
+  --pessoa-6: #4338ca;
+  --pessoa-7: #0369a1;
+  --pessoa-8: #7e22ce;
   color-scheme: light;
 }
 
@@ -44,6 +53,14 @@
     --warn: #ff8a4c;
     --danger: #ff6166;
     --shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.6);
+    --pessoa-1: #93c5fd;
+    --pessoa-2: #f0abfc;
+    --pessoa-3: #67e8f9;
+    --pessoa-4: #c4b5fd;
+    --pessoa-5: #f9a8d4;
+    --pessoa-6: #a5b4fc;
+    --pessoa-7: #7dd3fc;
+    --pessoa-8: #d8b4fe;
     color-scheme: dark;
   }
 }
@@ -63,6 +80,14 @@
   --warn: #ff8a4c;
   --danger: #ff6166;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.6);
+  --pessoa-1: #93c5fd;
+  --pessoa-2: #f0abfc;
+  --pessoa-3: #67e8f9;
+  --pessoa-4: #c4b5fd;
+  --pessoa-5: #f9a8d4;
+  --pessoa-6: #a5b4fc;
+  --pessoa-7: #7dd3fc;
+  --pessoa-8: #d8b4fe;
   color-scheme: dark;
 }
 
@@ -98,6 +123,14 @@
   /* O texto em laranja e em verde sobre o fundo claro dessas cores, com contraste AA nos dois temas. */
   --color-alerta-texto: color-mix(in srgb, var(--warn) 70%, var(--ink));
   --color-ok-texto: color-mix(in srgb, var(--ok) 70%, var(--ink));
+  --color-pessoa-1: var(--pessoa-1);
+  --color-pessoa-2: var(--pessoa-2);
+  --color-pessoa-3: var(--pessoa-3);
+  --color-pessoa-4: var(--pessoa-4);
+  --color-pessoa-5: var(--pessoa-5);
+  --color-pessoa-6: var(--pessoa-6);
+  --color-pessoa-7: var(--pessoa-7);
+  --color-pessoa-8: var(--pessoa-8);
   --color-perigo: var(--danger);
   --font-sans: "Geist Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
