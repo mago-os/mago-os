@@ -22,6 +22,7 @@ import {
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
+import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
@@ -487,7 +488,6 @@ function ChavesDoAgente({ agenteId, desligado }: { agenteId: string; desligado: 
   const [chaves, setChaves] = useState<ChaveDeAgente[]>([]);
   const [criando, setCriando] = useState(false);
   const [nova, setNova] = useState<string | null>(null);
-  const [copiada, setCopiada] = useState(false);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const carregar = useCallback(async () => {
     const r = await listarChaves(agenteId);
@@ -507,7 +507,6 @@ function ChavesDoAgente({ agenteId, desligado }: { agenteId: string; desligado: 
     });
     if (!r.ok || !r.dados) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
     setCriando(false);
-    setCopiada(false);
     setNova(r.dados.segredo);
     setMensagem(null);
     void carregar();
@@ -523,16 +522,6 @@ function ChavesDoAgente({ agenteId, desligado }: { agenteId: string; desligado: 
     const r = await revogarChave(agenteId, chave.id);
     setMensagem(r.ok ? { tipo: "ok", texto: "Chave revogada." } : { tipo: "erro", texto: r.mensagem ?? "" });
     void carregar();
-  }
-
-  async function copiar() {
-    if (!nova) return;
-    try {
-      await navigator.clipboard.writeText(nova);
-      setCopiada(true);
-    } catch {
-      setMensagem({ tipo: "erro", texto: "Não deu para copiar sozinho. Selecione a chave e copie." });
-    }
   }
 
   return (
@@ -558,9 +547,17 @@ function ChavesDoAgente({ agenteId, desligado }: { agenteId: string; desligado: 
             {nova}
           </code>
           <div className="flex gap-2">
-            <Button size="pequeno" onClick={() => void copiar()}>
-              {copiada ? "Copiada" : "Copiar"}
-            </Button>
+            <BotaoDeCopiar
+              texto={nova}
+              variant="principal"
+              aoCopiar={(copiou) =>
+                !copiou &&
+                setMensagem({
+                  tipo: "erro",
+                  texto: "Não deu para copiar sozinho. Selecione a chave e copie.",
+                })
+              }
+            />
             <Button size="pequeno" variant="fantasma" onClick={() => setNova(null)}>
               Já guardei
             </Button>

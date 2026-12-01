@@ -22,6 +22,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
+import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
@@ -441,17 +442,7 @@ function BalaoDoSite({
             : "Este balão ainda não tem chave: toque em Trocar a chave para gerar a linha."}
         </code>
         <div className="flex flex-wrap gap-2">
-          <Button
-            size="pequeno"
-            variant="contorno"
-            onClick={() =>
-              void navigator.clipboard
-                ?.writeText(linha)
-                .then(() => aoMudar({ tipo: "ok", texto: "Linha de código copiada." }))
-            }
-          >
-            Copiar
-          </Button>
+          <BotaoDeCopiar texto={linha} disabled={!canal.chavePublica} />
           <Button size="pequeno" variant="fantasma" onClick={() => void trocarChave()}>
             Trocar a chave
           </Button>

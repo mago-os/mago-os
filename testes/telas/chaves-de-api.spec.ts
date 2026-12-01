@@ -80,7 +80,7 @@ test.describe("chaves de API", () => {
 
     // Copiar mostra que copiou.
     await page.getByRole("button", { name: "Copiar" }).click();
-    await expect(page.getByRole("button", { name: "Copiada!" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copiado" })).toBeVisible();
     await expect(page.getByText("Chave copiada para a área de transferência.")).toBeVisible();
 
     page.on("dialog", (d) => void d.accept());
@@ -106,7 +106,7 @@ test.describe("chaves de API", () => {
     await expect(page.getByText("Copie agora o segredo do webhook “n8n de teste”")).toBeVisible();
     await expect(page.locator("code").filter({ hasText: /^whsec_/ })).toBeVisible();
     await page.getByRole("button", { name: "Copiar" }).click();
-    await expect(page.getByRole("button", { name: "Copiado!" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copiado" })).toBeVisible();
     await page.getByRole("button", { name: "Já guardei" }).click();
     await page.getByRole("button", { name: "Mandar teste" }).click();
     await expect(page.getByText(/Teste enviado/)).toBeVisible();

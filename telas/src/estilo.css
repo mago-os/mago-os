@@ -98,8 +98,9 @@
   --color-perigo: var(--danger);
   --font-sans: "Geist Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
-  --radius-md: 10px;
-  --radius-cartao: 14px;
+  /* Bordas menos arredondadas (ajuste de 01/12/2026, decisão 0066): 6 px em botões e campos, 8 px em cartões. */
+  --radius-md: 6px;
+  --radius-cartao: 8px;
   --shadow-cartao: var(--shadow);
 }
 
@@ -116,6 +117,34 @@ body {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+/*
+ * O clique aparece em todo botão (decisão 0066). O componente Button tem as cores próprias de "apertado"; os demais
+ * botões (filtros, itens de lista, abas) afundam 1 px e mudam o tom enquanto estão apertados.
+ */
+@layer base {
+  button:not([data-slot="button"]):not(:disabled) {
+    transition-property: background-color, color, filter, translate;
+    transition-duration: 100ms;
+  }
+  button:not([data-slot="button"]):not(:disabled):active {
+    translate: 0 1px;
+    filter: brightness(0.93);
+  }
+  [data-theme="dark"] button:not([data-slot="button"]):not(:disabled):active {
+    filter: brightness(1.3);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) button:not([data-slot="button"]):not(:disabled):active {
+      filter: brightness(1.3);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button:not(:disabled):active {
+      translate: none;
+    }
+  }
 }
 
 /* Painéis (M3-10): o dockview com as cores do Mago OS, no claro e no escuro. */

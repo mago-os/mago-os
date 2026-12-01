@@ -9,6 +9,10 @@ import { criarPessoaDeTeste, entrar, type PessoaDeTeste } from "./ajuda.ts";
  * WhatsApp ligado no teste de tela) e resolve. A conversa que o agente passou para a equipe (M8-06) mostra no alto o
  * motivo e o resumo. A sugestão do agente recém-chegada espera um instante antes de aceitar o clique, e a que tem um trecho
  * entre colchetes pergunta antes de enviar.
+ *
+ * O jeito da tela (decisão 0066): a página não rola, só as mensagens; o cabeçalho com Assumir e Resolver fica à vista
+ * em conversa longa; cada lado tem o seu tom (contato, equipe, agente) e a mensagem que chega enquanto a pessoa lê mais
+ * acima não a tira do lugar e mostra o aviso "Nova mensagem".
  */
 test.describe("caixa de conversas", () => {
   let pessoa: PessoaDeTeste;
@@ -71,7 +75,7 @@ test.describe("caixa de conversas", () => {
         [pessoa.empresaId, canal.rows[0]?.id, outro.rows[0]?.id],
       )
     ).rows[0]?.id as string;
-    for (let i = 1; i <= 12; i++) {
+    for (let i = 1; i <= 40; i++) {
       await c.query(
         `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto)
          values ($1, $2, $3, 'chegou', 'contato', 'texto', $4)`,
@@ -156,6 +160,13 @@ test.describe("caixa de conversas", () => {
     await expect(aberta.getByLabel("Mensagem para o contato")).toHaveValue("Atendemos das 9h às 18h.");
     await aberta.getByRole("button", { name: "Enviar" }).click();
     await expect(aberta.getByText("Atendemos das 9h às 18h.", { exact: true })).toBeVisible();
+    // Quem falou: a resposta da equipe fica do lado da equipe, e a pergunta do cliente do lado do contato.
+    await expect(
+      aberta.locator('[data-lado="equipe"]').filter({ hasText: "Atendemos das 9h às 18h." }),
+    ).toBeVisible();
+    await expect(
+      aberta.locator('[data-lado="contato"]').filter({ hasText: "Vocês têm a peça 42?" }),
+    ).toBeVisible();
     await expect(aberta.getByText(/Enviando|Não enviada/).first()).toBeVisible();
 
     await aberta.getByRole("button", { name: "Resolver" }).click();
@@ -166,7 +177,7 @@ test.describe("caixa de conversas", () => {
     await entrar(page, pessoa.email);
     await page.goto(`/conversas/${outraId}`);
     const aberta = page.getByRole("region", { name: "Conversa aberta" });
-    await expect(aberta.getByText("Mensagem 12 do Davi")).toBeVisible();
+    await expect(aberta.getByText("Mensagem 40 do Davi")).toBeVisible();
     const campo = aberta.getByLabel("Mensagem para o contato");
     await campo.scrollIntoViewIfNeeded();
     const antes = await campo.boundingBox();
@@ -185,5 +196,63 @@ test.describe("caixa de conversas", () => {
     await expect(aberta.getByRole("region", { name: "Sugestão do agente" })).toBeVisible();
     const depois = await campo.boundingBox();
     expect(Math.abs((depois?.y ?? 0) - (antes?.y ?? 0))).toBeLessThan(2);
+  });
+
+  test("em conversa longa, só as mensagens rolam: Assumir fica à vista e a mensagem nova não tira do lugar", async ({
+    page,
+  }) => {
+    await entrar(page, pessoa.email);
+    await page.goto(`/conversas/${outraId}`);
+    const aberta = page.getByRole("region", { name: "Conversa aberta" });
+    // Abre no fim da conversa.
+    await expect(aberta.getByText("Mensagem 40 do Davi")).toBeInViewport();
+    // A página não rola, nem para baixo nem para o lado.
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollHeight <= window.innerHeight + 1 &&
+          document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    const rolagem = page.locator("[data-rolagem-da-conversa]");
+    await rolagem.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await expect(aberta.getByText("Mensagem 1 do Davi", { exact: true })).toBeInViewport();
+    await expect(aberta.getByRole("button", { name: "Assumir" })).toBeInViewport();
+    await expect(aberta.getByRole("button", { name: "Resolver" })).toBeInViewport();
+    await expect(aberta.getByLabel("Mensagem para o contato")).toBeInViewport();
+
+    // Chega uma mensagem com a pessoa lendo lá em cima: a tela fica onde está e avisa.
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    await c.query(
+      `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto)
+       select empresa_id, id, canal_id, 'chegou', 'contato', 'texto', 'Mensagem 41 do Davi'
+         from conversas_com_contatos where id = $1`,
+      [outraId],
+    );
+    await c.query("update conversas_com_contatos set ultima_mensagem_em = now() where id = $1", [outraId]);
+    await c.end();
+    const aviso = aberta.getByRole("button", { name: "Nova mensagem" });
+    await expect(aviso).toBeVisible();
+    await expect(aberta.getByText("Mensagem 1 do Davi", { exact: true })).toBeInViewport();
+    await aviso.click();
+    await expect(aberta.getByText("Mensagem 41 do Davi")).toBeInViewport();
+    await expect(aviso).toBeHidden();
+  });
+
+  test("a ficha do contato abre e fecha ao lado da conversa (no celular, numa tela própria)", async ({
+    page,
+  }) => {
+    await entrar(page, pessoa.email);
+    await page.goto(`/conversas/${outraId}`);
+    const aberta = page.getByRole("region", { name: "Conversa aberta" });
+    await expect(aberta.getByText("Mensagem 40 do Davi")).toBeVisible();
+    const ficha = page.getByRole("complementary", { name: "Ficha do contato" });
+    await aberta.getByRole("button", { name: "Ver a ficha do contato" }).click();
+    await expect(ficha.getByRole("link", { name: "Davi Cliente" })).toBeVisible();
+    await ficha.getByRole("button", { name: /Voltar à conversa|Fechar a ficha/ }).click();
+    await expect(ficha).toBeHidden();
   });
 });

@@ -10,11 +10,12 @@ import {
   type Webhook,
   type WebhookCriado,
 } from "@mago-os/contratos";
-import { Check, Copy, Webhook as IconeDoWebhook, Plus } from "lucide-react";
+import { Webhook as IconeDoWebhook, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
+import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
@@ -40,15 +41,6 @@ const NOMES_DAS_SITUACOES: Record<EntregaDeWebhook["situacao"], string> = {
 
 function Segredo({ nome, segredo, aoFechar }: { nome: string; segredo: string; aoFechar: () => void }) {
   const [copiado, setCopiado] = useState(false);
-  async function copiar() {
-    try {
-      await navigator.clipboard.writeText(segredo);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 3000);
-    } catch {
-      setCopiado(false);
-    }
-  }
   return (
     <Card className="gap-2 border-alerta/40">
       <CardTitulo>Copie agora o segredo do webhook “{nome}”</CardTitulo>
@@ -71,10 +63,7 @@ function Segredo({ nome, segredo, aoFechar }: { nome: string; segredo: string; a
         {copiado ? "Segredo copiado para a área de transferência." : ""}
       </p>
       <div className="flex gap-2">
-        <Button size="pequeno" variant="contorno" onClick={() => void copiar()}>
-          {copiado ? <Check /> : <Copy />}
-          {copiado ? "Copiado!" : "Copiar"}
-        </Button>
+        <BotaoDeCopiar texto={segredo} aoCopiar={setCopiado} />
         <Button size="pequeno" variant="fantasma" onClick={aoFechar}>
           Já guardei
         </Button>

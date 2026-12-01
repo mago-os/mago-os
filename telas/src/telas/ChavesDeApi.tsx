@@ -12,11 +12,12 @@ import {
   MODULOS_DA_API,
   type ModuloDaApi,
 } from "@mago-os/contratos";
-import { Check, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
+import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { usePessoas } from "./Tarefas";
@@ -96,16 +97,6 @@ export function ChavesDeApi({ euId }: { euId: string }) {
     void carregar();
   }
 
-  async function copiar(texto: string) {
-    try {
-      await navigator.clipboard.writeText(texto);
-      setCopiada(true);
-      setTimeout(() => setCopiada(false), 3000);
-    } catch {
-      setMensagem({ tipo: "erro", texto: "Não deu para copiar. Selecione a chave e copie à mão." });
-    }
-  }
-
   async function remover(k: ChaveDeApi) {
     if (!confirm(`Apagar a chave "${k.nome}" da lista? O registro dela continua na auditoria.`)) return;
     const r = await pedir("POST", `/empresa/chaves-de-api/${k.id}/remover`, {});
@@ -171,10 +162,17 @@ export function ChavesDeApi({ euId }: { euId: string }) {
             {copiada ? "Chave copiada para a área de transferência." : ""}
           </p>
           <div className="flex gap-2">
-            <Button size="pequeno" variant="contorno" onClick={() => void copiar(segredo)}>
-              {copiada ? <Check /> : <Copy />}
-              {copiada ? "Copiada!" : "Copiar"}
-            </Button>
+            <BotaoDeCopiar
+              texto={segredo}
+              aoCopiar={(copiou) =>
+                copiou
+                  ? setCopiada(true)
+                  : setMensagem({
+                      tipo: "erro",
+                      texto: "Não deu para copiar. Selecione a chave e copie à mão.",
+                    })
+              }
+            />
             <Button
               size="pequeno"
               variant="fantasma"

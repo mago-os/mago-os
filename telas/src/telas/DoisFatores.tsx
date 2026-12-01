@@ -14,6 +14,7 @@ import {
 } from "@/acesso";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
+import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { Aviso, Moldura } from "./Acesso";
 import { usePasskeyPronta } from "./usePasskey";
 
@@ -234,12 +235,7 @@ export function AtivarDoisFatores({
             <li key={c}>{c}</li>
           ))}
         </ul>
-        <Button
-          variant="contorno"
-          onClick={() => void navigator.clipboard?.writeText(etapa.codigos.join("\n"))}
-        >
-          Copiar os códigos
-        </Button>
+        <BotaoDeCopiar texto={etapa.codigos.join("\n")} rotulo="Copiar os códigos" size="padrao" />
         <Button onClick={aoConcluir}>Já guardei os códigos</Button>
       </Moldura>
     );

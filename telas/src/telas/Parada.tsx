@@ -211,7 +211,7 @@ export function AvisoDaParada() {
                     type="button"
                     disabled={enviando}
                     onClick={() => void retomar([a.agenteId])}
-                    className="rounded-full border border-linha px-2.5 py-1 text-xs hover:bg-suave"
+                    className="rounded-md border border-linha px-2.5 py-1 text-xs hover:bg-suave"
                   >
                     Retomar {a.nome}
                   </button>

@@ -175,7 +175,7 @@ export function Filtro({
       aria-pressed={ativo}
       onClick={aoClicar}
       className={cn(
-        "rounded-full border border-linha px-3 py-1.5 text-sm",
+        "rounded-md border border-linha px-3 py-1.5 text-sm",
         ativo ? "bg-tinta text-sobre-tinta" : "text-texto-2",
       )}
     >

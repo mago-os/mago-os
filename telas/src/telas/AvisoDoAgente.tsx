@@ -3,11 +3,11 @@
  * o segredo (uma vez só), Mandar teste, Trocar segredo, Desligar e as últimas entregas.
  */
 import type { AvisoDoAgente as Aviso, EntregaDeWebhook } from "@mago-os/contratos";
-import { Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
+import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso as Mensagem } from "./Acesso";
@@ -76,16 +76,6 @@ export function AvisoDoAgente({ agenteId }: { agenteId: string }) {
     void carregar();
   }
 
-  async function copiar(texto: string) {
-    try {
-      await navigator.clipboard.writeText(texto);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 3000);
-    } catch {
-      setCopiado(false);
-    }
-  }
-
   if (!dados) return null;
   const aviso = dados.aviso;
   return (
@@ -108,10 +98,7 @@ export function AvisoDoAgente({ agenteId }: { agenteId: string }) {
             {segredo}
           </code>
           <div className="flex gap-2">
-            <Button size="pequeno" variant="contorno" onClick={() => void copiar(segredo)}>
-              {copiado ? <Check /> : <Copy />}
-              {copiado ? "Copiado!" : "Copiar"}
-            </Button>
+            <BotaoDeCopiar texto={segredo} aoCopiar={setCopiado} />
             <Button size="pequeno" variant="fantasma" onClick={() => setSegredo(null)}>
               Já guardei
             </Button>
