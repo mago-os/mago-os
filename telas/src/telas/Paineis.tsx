@@ -460,7 +460,7 @@ function AbasDoCelular({
             onClick={() => setAberta(p.id)}
             onKeyDown={(e) => aoTeclar(e, i)}
             className={cn(
-              "shrink-0 rounded-full border border-linha px-3 py-1.5 text-sm",
+              "shrink-0 rounded-md border border-linha px-3 py-1.5 text-sm",
               p.id === painel?.id && "bg-tinta text-sobre-tinta",
             )}
           >

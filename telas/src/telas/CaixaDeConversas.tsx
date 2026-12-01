@@ -2,14 +2,14 @@
  * Caixa única das conversas (M8-04, decisão 0054): a lista com filtros, busca e visões salvas; a conversa aberta com o
  * histórico, a ficha resumida do contato e as tarefas dele; responder (texto, foto, documento, emojis e respostas
  * prontas com "/"), nota interna com @, assumir, passar, devolver ao agente, resolver, reabrir e criar tarefa; tempo
- * real com "fulano está respondendo". No computador, a lista e a conversa lado a lado; no celular, uma de cada vez.
+ * real com "fulano está respondendo". No computador, a lista, a conversa e a ficha do contato em três colunas na
+ * largura e na altura da janela, cada uma rolando sozinha (decisão 0066); no celular, uma de cada vez.
  */
 import type {
   Canal,
   ConversaComContato,
   FiltroDeConversas,
   MensagemDaConversa,
-  MotivoDaPassagem,
   RespostaPronta,
   ResumoDaConversa,
   SituacaoDeConversa,
@@ -18,38 +18,42 @@ import type {
   VisaoDeConversas,
 } from "@mago-os/contratos";
 import {
+  ArrowDown,
   ArrowLeft,
+  BellRing,
+  CircleCheck,
   Globe,
+  Hand,
+  ListPlus,
   MessageCircle,
+  MessagesSquare,
   Mic,
+  PanelRightClose,
+  PanelRightOpen,
   Paperclip,
+  Plus,
+  RotateCcw,
   Search,
   Send,
   Smile,
+  Sparkles,
   Square,
   StickyNote,
-  UserRound,
+  X,
+  Zap,
 } from "lucide-react";
+import type * as React from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { listarAgentes } from "@/agentes";
 import { Button } from "@/componentes/ui/button";
-import { Card, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
+import { type Acontecimento, type Lado, MOTIVOS_DA_PASSAGEM, montarLinha } from "@/linha-da-conversa";
 import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
 import { usePessoas } from "./Tarefas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
-
-/** Por que o agente passou a conversa (M8-06), como a equipe lê na faixa do alto. */
-const MOTIVOS_DA_PASSAGEM: Record<MotivoDaPassagem, string> = {
-  pediu_pessoa: "o cliente pediu uma pessoa",
-  irritado: "o cliente parece irritado",
-  repetiu: "o cliente repetiu a pergunta",
-  em_circulos: "a conversa não andava",
-  nao_soube: "o agente não soube responder",
-  assunto_do_canal: "o assunto vai sempre para uma pessoa",
-};
 
 const NOMES_DAS_SITUACOES: Record<SituacaoDeConversa, string> = {
   aberta: "Aberta",
@@ -255,6 +259,32 @@ const IconeDoCanal = ({ provedor }: { provedor: ConversaComContato["canal"]["pro
     <MessageCircle className="size-4 shrink-0 text-texto-2" aria-label="WhatsApp" />
   );
 
+/** As iniciais do nome, para o círculo da lista e da ficha. */
+const iniciais = (nome: string) =>
+  nome
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("") || "?";
+
+/** O começo da última mensagem, com quem escreveu quando não foi o contato. */
+const QUEM_NA_LISTA: Record<NonNullable<ResumoDaConversa["ultimaMensagem"]>["autor"], string> = {
+  contato: "",
+  agente: "Agente: ",
+  pessoa: "Equipe: ",
+  sistema: "Automática: ",
+};
+
+/** Os filtros e as visões salvas: botões com borda pouco arredondada, que quebram a linha em vez de cortar. */
+const classeDoFiltro = (ativo: boolean) =>
+  cn(
+    "shrink-0 rounded-md border px-2.5 py-1 text-[13px] font-medium",
+    ativo
+      ? "border-tinta bg-tinta text-sobre-tinta"
+      : "border-linha text-texto-2 hover:bg-suave hover:text-tinta",
+  );
+
 // A lista ------------------------------------------------------------------------------------------------------------
 
 function Lista({
@@ -262,11 +292,13 @@ function Lista({
   aberta,
   aoAbrir,
   versao,
+  rodape,
 }: {
   euId: string;
   aberta: string | null;
   aoAbrir: (id: string) => void;
   versao: number;
+  rodape: React.ReactNode;
 }) {
   const [aba, setAba] = useState("esperando");
   const [canalId, setCanalId] = useState("");
@@ -318,136 +350,167 @@ function Lista({
   }
 
   return (
-    <section className="grid content-start gap-3" aria-label="Lista de conversas">
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setVisao(null);
-          setBusca(texto.trim());
-        }}
-      >
-        <label className="sr-only" htmlFor="busca-conversas">
-          Buscar conversas
-        </label>
-        <input
-          id="busca-conversas"
-          className="h-10 min-w-0 flex-1 rounded-md border border-linha bg-cartao px-3 text-sm"
-          placeholder="Nome, telefone ou texto"
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-        />
-        <Button type="submit" variant="contorno" size="icone" aria-label="Buscar">
-          <Search />
-        </Button>
-      </form>
-      <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Filtros">
-        {ABAS.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            role="tab"
-            aria-selected={!visao && aba === a.id}
-            onClick={() => {
-              setVisao(null);
-              setAba(a.id);
-            }}
-            className={cn(
-              "shrink-0 rounded-full border border-linha px-3 py-1 text-sm",
-              !visao && aba === a.id ? "bg-tinta text-sobre-tinta" : "text-texto-2",
-            )}
-          >
-            {a.nome}
-          </button>
-        ))}
+    <section className="flex h-full min-h-0 flex-col" aria-label="Lista de conversas">
+      <div className="grid shrink-0 gap-3 border-b border-linha p-3 md:p-4">
+        <div className="flex items-baseline gap-2">
+          <h1 className="text-xl font-bold tracking-tight">Conversas</h1>
+          {conversas && conversas.length > 0 && (
+            <span className="text-sm text-texto-2" title="Conversas neste filtro">
+              {conversas.length}
+            </span>
+          )}
+        </div>
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setVisao(null);
+            setBusca(texto.trim());
+          }}
+        >
+          <label className="sr-only" htmlFor="busca-conversas">
+            Buscar conversas
+          </label>
+          <input
+            id="busca-conversas"
+            className="h-10 min-w-0 flex-1 rounded-md border border-linha bg-cartao px-3 text-sm"
+            placeholder="Nome, telefone ou texto"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+          />
+          <Button type="submit" variant="contorno" size="icone" aria-label="Buscar">
+            <Search />
+          </Button>
+        </form>
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filtros">
+          {ABAS.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              role="tab"
+              aria-selected={!visao && aba === a.id}
+              onClick={() => {
+                setVisao(null);
+                setAba(a.id);
+              }}
+              className={classeDoFiltro(!visao && aba === a.id)}
+            >
+              {a.nome}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {canais.length > 0 && (
+            <select
+              aria-label="Canal"
+              className="h-8 min-w-0 max-w-full rounded-md border border-linha bg-cartao px-2 text-[13px]"
+              value={canalId}
+              onChange={(e) => {
+                setVisao(null);
+                setCanalId(e.target.value);
+              }}
+            >
+              <option value="">Todos os canais</option>
+              {canais.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          )}
+          {visoes.map((v) => (
+            <span key={v.id} className="inline-flex items-center">
+              <button
+                type="button"
+                onClick={() => setVisao(v)}
+                className={classeDoFiltro(visao?.id === v.id)}
+              >
+                {v.nome}
+              </button>
+              <button
+                type="button"
+                className="grid size-7 place-items-center rounded-md text-texto-2 hover:bg-suave hover:text-tinta"
+                aria-label={`Apagar a visão ${v.nome}`}
+                onClick={() => void apagarVisao(v)}
+              >
+                <X className="size-3.5" />
+              </button>
+            </span>
+          ))}
+          <Button size="pequeno" variant="fantasma" className="h-8 px-2" onClick={() => void salvarVisao()}>
+            <Plus /> Salvar visão
+          </Button>
+        </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {canais.length > 0 && (
-          <select
-            aria-label="Canal"
-            className="h-9 rounded-md border border-linha bg-cartao px-2 text-sm"
-            value={canalId}
-            onChange={(e) => {
-              setVisao(null);
-              setCanalId(e.target.value);
-            }}
-          >
-            <option value="">Todos os canais</option>
-            {canais.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
-          </select>
-        )}
-        <Button size="pequeno" variant="fantasma" onClick={() => void salvarVisao()}>
-          Salvar visão
-        </Button>
-        {visoes.map((v) => (
-          <span key={v.id} className="inline-flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setVisao(v)}
-              className={cn(
-                "rounded-full border border-linha px-3 py-1 text-sm",
-                visao?.id === v.id && "bg-tinta text-sobre-tinta",
-              )}
-            >
-              {v.nome}
-            </button>
-            <button
-              type="button"
-              className="text-xs text-texto-2"
-              aria-label={`Apagar a visão ${v.nome}`}
-              onClick={() => void apagarVisao(v)}
-            >
-              ×
-            </button>
-          </span>
-        ))}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {conversas === null && <p className="p-4 text-sm text-texto-2">Carregando...</p>}
+        {conversas?.length === 0 && <p className="p-4 text-sm text-texto-2">Nenhuma conversa aqui.</p>}
+        <ul className="divide-y divide-linha">
+          {conversas?.map(({ conversa: c, ultimaMensagem: u }) => {
+            const esta = aberta === c.id;
+            return (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => aoAbrir(c.id)}
+                  aria-current={esta ? "true" : undefined}
+                  className={cn(
+                    "relative flex w-full items-start gap-3 px-3 py-3 text-left text-sm hover:bg-suave md:px-4",
+                    esta &&
+                      "bg-suave before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-tinta",
+                    c.canal.situacao === "desconectado" && "bg-perigo/5",
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="grid size-9 shrink-0 place-items-center rounded-full bg-linha text-xs font-semibold"
+                  >
+                    {iniciais(c.contatoNome)}
+                  </span>
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate font-semibold">{c.contatoNome}</span>
+                        <IconeDoCanal provedor={c.canal.provedor} />
+                      </span>
+                      <span className="shrink-0 text-xs text-texto-2">
+                        {quando(c.ultimaMensagemEm ?? c.abertaEm)}
+                      </span>
+                    </span>
+                    <span className="truncate text-texto-2">
+                      {u ? `${QUEM_NA_LISTA[u.autor]}${u.trecho ?? SEM_TEXTO[u.tipo]}` : "Sem mensagens"}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-x-2 text-xs text-texto-2">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1",
+                          c.situacao === "esperando_equipe" && "font-medium text-alerta",
+                        )}
+                      >
+                        {c.situacao === "esperando_equipe" && (
+                          <span aria-hidden="true" className="size-1.5 rounded-full bg-alerta" />
+                        )}
+                        {NOMES_DAS_SITUACOES[c.situacao]}
+                      </span>
+                      <span className={cn(c.comAgente && "text-agente-texto")}>
+                        {c.comAgente
+                          ? "com o agente"
+                          : c.donoId
+                            ? c.donoId === euId
+                              ? "com você"
+                              : (nomes[c.donoId] ?? "com alguém")
+                            : "sem dono"}
+                      </span>
+                      <span className="truncate">{c.canal.nome}</span>
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </div>
-      {conversas === null && <p className="text-sm text-texto-2">Carregando...</p>}
-      {conversas?.length === 0 && <p className="text-sm text-texto-2">Nenhuma conversa aqui.</p>}
-      <ul className="grid gap-2">
-        {conversas?.map(({ conversa: c, ultimaMensagem: u }) => (
-          <li key={c.id}>
-            <button
-              type="button"
-              onClick={() => aoAbrir(c.id)}
-              aria-current={aberta === c.id ? "true" : undefined}
-              className={cn(
-                "flex w-full items-start gap-2 rounded-lg border border-linha bg-cartao p-3 text-left text-sm hover:bg-suave",
-                aberta === c.id && "ring-2 ring-tinta",
-                c.canal.situacao === "desconectado" && "border-perigo/50",
-              )}
-            >
-              <IconeDoCanal provedor={c.canal.provedor} />
-              <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium">{c.contatoNome}</span>
-                  <span className="shrink-0 text-xs text-texto-2">
-                    {quando(c.ultimaMensagemEm ?? c.abertaEm)}
-                  </span>
-                </span>
-                <span className="truncate text-texto-2">
-                  {u
-                    ? `${u.autor === "contato" ? "" : "Você: "}${u.trecho ?? SEM_TEXTO[u.tipo]}`
-                    : "Sem mensagens"}
-                </span>
-                <span className="flex flex-wrap gap-2 text-xs text-texto-2">
-                  <span className={cn(c.situacao === "esperando_equipe" && "font-medium text-alerta")}>
-                    {NOMES_DAS_SITUACOES[c.situacao]}
-                  </span>
-                  <span>
-                    {c.comAgente ? "com o agente" : c.donoId ? (nomes[c.donoId] ?? "com alguém") : "sem dono"}
-                  </span>
-                  <span>{c.canal.nome}</span>
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {rodape}
     </section>
   );
 }
@@ -543,16 +606,41 @@ function Sugestao({
   );
 }
 
+const hora = (iso: string) =>
+  new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+/**
+ * O tom de cada lado (decisão 0066): o contato à esquerda num cinza neutro; a equipe à direita na tinta; o agente à
+ * direita num cartão com a borda âmbar (âmbar = agentes); a mensagem automática à direita, só com o contorno
+ * tracejado; a nota interna no meio, amarela e tracejada.
+ */
+const TOM: Record<Lado, string> = {
+  contato: "bg-suave text-tinta border border-transparent",
+  equipe: "bg-tinta text-sobre-tinta border border-tinta",
+  agente: "bg-cartao text-tinta border border-agente/60",
+  automatica: "bg-transparent text-texto-2 border border-dashed border-linha",
+  nota: "border border-dashed border-amber-400 bg-amber-50 text-amber-950 dark:bg-amber-950/30 dark:text-amber-100",
+};
+
+const ALINHAMENTO: Record<Lado, string> = {
+  contato: "justify-items-start",
+  equipe: "justify-items-end",
+  agente: "justify-items-end",
+  automatica: "justify-items-end",
+  nota: "justify-items-center",
+};
+
+/** O conteúdo de uma mensagem: arquivo, transcrição, texto e a entrega. */
 function Bolha({
   m,
+  lado,
   conversaId,
-  nomes,
   aoTentar,
   aoTranscrever,
 }: {
   m: MensagemDaConversa;
+  lado: Lado;
   conversaId: string;
-  nomes: Record<string, string>;
   aoTentar: (id: string) => void;
   aoTranscrever: (id: string) => void;
 }) {
@@ -564,35 +652,17 @@ function Bolha({
       (r) => setLink(r.dados?.url ?? null),
     );
   }, [disponivel, m.arquivo, conversaId]);
-  const quem =
-    m.direcao === "interna"
-      ? m.autor === "agente"
-        ? "Nota do agente"
-        : `Nota de ${m.autorPessoaId ? (nomes[m.autorPessoaId] ?? "alguém da equipe") : "alguém da equipe"}`
-      : m.autor === "contato"
-        ? "Contato"
-        : m.autor === "agente"
-          ? "Agente"
-          : m.peloCelular
-            ? "Pelo celular"
-            : m.autorPessoaId
-              ? (nomes[m.autorPessoaId] ?? "Equipe")
-              : "Equipe";
+  const naTinta = lado === "equipe";
   return (
     <li
       className={cn(
-        "grid max-w-[85%] gap-1 rounded-lg p-2 text-sm",
-        m.direcao === "chegou" && "justify-self-start bg-suave",
-        m.direcao === "saiu" && "justify-self-end border border-linha bg-cartao",
-        m.direcao === "interna" &&
-          "justify-self-stretch max-w-full border border-dashed border-amber-400 bg-amber-50 text-amber-950 dark:bg-amber-950/30 dark:text-amber-100",
+        "grid w-fit max-w-[min(85%,42rem)] gap-1 rounded-lg px-3 py-2 text-sm",
+        lado === "nota" && "max-w-[min(92%,46rem)]",
+        TOM[lado],
       )}
+      title={new Date(m.enviadaEm).toLocaleString("pt-BR")}
+      data-lado={lado}
     >
-      <span className="text-xs opacity-75">
-        {quem} · {quando(m.enviadaEm)}
-        {m.pelaApi ? " · pela API" : ""}
-        {m.direcao === "interna" ? " · Só a equipe vê" : ""}
-      </span>
       {m.tipo === "foto" && link && <img src={link} alt="Foto da mensagem" className="max-h-64 rounded" />}
       {m.tipo === "audio" && disponivel && link && (
         // biome-ignore lint/a11y/useMediaCaption: o áudio do WhatsApp não tem legenda; a transcrição vem logo abaixo.
@@ -604,8 +674,12 @@ function Bolha({
         </a>
       )}
       {m.transcricao && (
-        <span className="grid gap-0.5 border-l-2 border-linha pl-2 text-sm">
-          <span className="text-xs opacity-75">Transcrição automática</span>
+        <span
+          className={cn("grid gap-0.5 border-l-2 pl-2", naTinta ? "border-sobre-tinta/40" : "border-linha")}
+        >
+          <span className="inline-flex items-center gap-1 text-xs opacity-75">
+            <Mic className="size-3" aria-hidden="true" /> Transcrição automática
+          </span>
           {m.transcricao.texto && (
             <span className="whitespace-pre-wrap break-words">{m.transcricao.texto}</span>
           )}
@@ -628,17 +702,23 @@ function Bolha({
       {(m.texto || (!m.arquivo && !m.transcricao)) && (
         <span className="whitespace-pre-wrap break-words">{m.texto ?? SEM_TEXTO[m.tipo]}</span>
       )}
-      {m.entrega && (
+      {(m.entrega || m.pelaApi) && (
         <span
           className={cn(
-            "text-xs opacity-75",
-            m.entrega === "falhou" && "font-medium text-perigo opacity-100",
+            "flex flex-wrap items-center justify-end gap-x-1.5 text-[11px] opacity-70",
+            m.entrega === "falhou" && "font-medium opacity-100",
+            m.entrega === "falhou" && !naTinta && "text-perigo",
           )}
         >
-          {ENTREGAS[m.entrega]}
-          {m.motivoDaFalha ? `: ${m.motivoDaFalha}` : ""}
+          {m.pelaApi && <span>pela API</span>}
+          {m.entrega && (
+            <span>
+              {ENTREGAS[m.entrega]}
+              {m.motivoDaFalha ? `: ${m.motivoDaFalha}` : ""}
+            </span>
+          )}
           {m.entrega === "falhou" && !m.peloCelular && (
-            <button type="button" className="ml-2 underline" onClick={() => aoTentar(m.id)}>
+            <button type="button" className="underline" onClick={() => aoTentar(m.id)}>
               Tentar de novo
             </button>
           )}
@@ -648,43 +728,253 @@ function Bolha({
   );
 }
 
-/** A ficha resumida do contato e as tarefas dele (quem não vê os contatos vê só o nome). */
-function Ficha({ contatoId, nome }: { contatoId: string; nome: string }) {
+const ICONE_DO_ACONTECIMENTO: Record<Acontecimento, typeof Hand> = {
+  passagem: Hand,
+  gestor: BellRing,
+  resolvida: CircleCheck,
+};
+
+/** A linha da conversa: o dia, os grupos de mensagens com quem falou e a hora, e os acontecimentos discretos. */
+function Linha({
+  dados,
+  euId,
+  nomes,
+  agentes,
+  aoTentar,
+  aoTranscrever,
+}: {
+  dados: ConversaCompleta;
+  euId: string;
+  nomes: Record<string, string>;
+  agentes: Record<string, string>;
+  aoTentar: (id: string) => void;
+  aoTranscrever: (id: string) => void;
+}) {
+  const c = dados.conversa;
+  const nomeDe = (id: string) => (id === euId ? "você" : (nomes[id] ?? "alguém da equipe"));
+  const linha = montarLinha(c, dados.mensagens, nomeDe);
+  function quem(lado: Lado, m: MensagemDaConversa): React.ReactNode {
+    const agente = (m.autorAgenteId && agentes[m.autorAgenteId]) || "Agente";
+    const pessoa = m.autorPessoaId
+      ? m.autorPessoaId === euId
+        ? "Você"
+        : (nomes[m.autorPessoaId] ?? "Equipe")
+      : "Equipe";
+    if (lado === "contato") return c.contatoNome;
+    if (lado === "automatica")
+      return (
+        <>
+          <Zap className="size-3" aria-hidden="true" /> Mensagem automática
+        </>
+      );
+    if (lado === "agente")
+      return (
+        <>
+          <Sparkles className="size-3 text-agente" aria-hidden="true" />
+          <span className="text-agente-texto">{agente}</span>
+          <span className="rounded-sm bg-agente/15 px-1 text-[10px] font-semibold tracking-wide text-agente-texto">
+            IA
+          </span>
+        </>
+      );
+    if (lado === "nota")
+      return (
+        <>
+          <StickyNote className="size-3" aria-hidden="true" />
+          {m.autor === "agente"
+            ? `Nota de ${agente}`
+            : m.autorPessoaId === euId
+              ? "Sua nota"
+              : `Nota de ${m.autorPessoaId ? nomeDe(m.autorPessoaId) : "alguém da equipe"}`}
+          <span>· Só a equipe vê</span>
+        </>
+      );
+    return m.peloCelular ? "Pelo celular" : pessoa;
+  }
+  return (
+    <ol className="grid gap-3" aria-label="Mensagens">
+      {linha.map((item) => {
+        if (item.tipo === "dia")
+          return (
+            <li key={item.chave} className="flex items-center gap-3 py-1 text-xs font-medium text-texto-2">
+              <span className="h-px flex-1 bg-linha" aria-hidden="true" />
+              {item.rotulo}
+              <span className="h-px flex-1 bg-linha" aria-hidden="true" />
+            </li>
+          );
+        if (item.tipo === "acontecimento") {
+          const Icone = ICONE_DO_ACONTECIMENTO[item.qual];
+          return (
+            <li
+              key={item.chave}
+              className="flex items-center justify-center gap-1.5 text-center text-xs text-texto-2"
+              data-acontecimento={item.qual}
+            >
+              <Icone className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {item.texto} · {hora(item.em)}
+              </span>
+            </li>
+          );
+        }
+        const primeira = item.mensagens[0] as MensagemDaConversa;
+        return (
+          <li key={item.chave} className={cn("grid gap-1", ALINHAMENTO[item.lado])}>
+            <span
+              className={cn(
+                "flex items-center gap-1 px-1 text-xs text-texto-2",
+                item.lado === "contato" ? "" : "flex-row-reverse",
+                item.lado === "nota" && "flex-row text-amber-800 dark:text-amber-200",
+              )}
+            >
+              <span className="inline-flex items-center gap-1 font-medium text-tinta">
+                {quem(item.lado, primeira)}
+              </span>
+              <span aria-hidden="true">·</span>
+              <time dateTime={item.em}>{hora(item.em)}</time>
+            </span>
+            <ol className={cn("grid w-full gap-1", ALINHAMENTO[item.lado])}>
+              {item.mensagens.map((m) => (
+                <Bolha
+                  key={m.id}
+                  m={m}
+                  lado={item.lado}
+                  conversaId={c.id}
+                  aoTentar={aoTentar}
+                  aoTranscrever={aoTranscrever}
+                />
+              ))}
+            </ol>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** A ficha do contato e da conversa (quem não vê os contatos vê só o nome), na terceira coluna. */
+function Ficha({ dados, aoFechar }: { dados: ConversaCompleta; aoFechar: () => void }) {
+  const c = dados.conversa;
   const [ficha, setFicha] = useState<{
     contato?: { identificadores: { tipo: string; valor: string }[]; observacoes: string | null };
     tarefas: Tarefa[];
   } | null>(null);
   useEffect(() => {
-    void pedir<NonNullable<typeof ficha>>("GET", `/contatos/${contatoId}`).then((r) =>
+    void pedir<NonNullable<typeof ficha>>("GET", `/contatos/${c.contatoId}`).then((r) =>
       setFicha(r.ok ? (r.dados ?? null) : null),
     );
-  }, [contatoId]);
+  }, [c.contatoId]);
+  // No balão do site (M8-07): a página de onde o visitante veio e a última em que escreveu.
+  const paginas = dados.mensagens.flatMap((m) => (m.autor === "contato" && m.pagina ? [m.pagina] : []));
+  const primeira = paginas[0];
+  const ultima = paginas.at(-1);
   return (
-    <Card className="gap-2">
-      <CardTitulo className="text-base">
-        <a className="underline" href={`/contatos/${contatoId}`}>
-          {nome}
-        </a>
-      </CardTitulo>
-      {ficha?.contato?.identificadores.slice(0, 4).map((i) => (
-        <span key={`${i.tipo}-${i.valor}`} className="text-sm text-texto-2">
-          {i.valor}
-        </span>
-      ))}
-      {ficha?.contato?.observacoes && (
-        <p className="whitespace-pre-wrap text-sm">{ficha.contato.observacoes.slice(0, 400)}</p>
-      )}
-      {ficha && ficha.tarefas.length > 0 && (
-        <div className="grid gap-1">
-          <span className="text-xs font-medium text-texto-2">Tarefas</span>
-          {ficha.tarefas.slice(0, 5).map((t) => (
-            <a key={t.id} href={`/tarefas/${t.id}`} className="truncate text-sm underline">
-              {t.titulo}
+    <aside className="flex h-full min-h-0 flex-col bg-cartao" aria-label="Ficha do contato">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-linha px-4 py-2">
+        {/* No celular, a ficha é uma tela própria, com "voltar" para a conversa. */}
+        <Button
+          variant="fantasma"
+          size="pequeno"
+          className="-ml-2 h-11 md:hidden"
+          aria-label="Voltar à conversa"
+          onClick={aoFechar}
+        >
+          <ArrowLeft /> Conversa
+        </Button>
+        <span className="text-sm font-semibold max-md:hidden">Ficha do contato</span>
+        <Button
+          variant="fantasma"
+          size="icone"
+          className="size-9 max-md:hidden"
+          aria-label="Fechar a ficha"
+          onClick={aoFechar}
+        >
+          <PanelRightClose className="hidden xl:block" />
+          <X className="xl:hidden" />
+        </Button>
+      </div>
+      <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto p-4 text-sm">
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-linha text-sm font-semibold"
+          >
+            {iniciais(c.contatoNome)}
+          </span>
+          <div className="grid min-w-0">
+            <a
+              className="truncate font-semibold underline-offset-2 hover:underline"
+              href={`/contatos/${c.contatoId}`}
+            >
+              {c.contatoNome}
             </a>
-          ))}
+            <span className="truncate text-texto-2">{c.identificador}</span>
+          </div>
         </div>
-      )}
-    </Card>
+        {ficha?.contato && ficha.contato.identificadores.length > 0 && (
+          <dl className="grid gap-1">
+            <dt className="text-xs font-medium text-texto-2">Contatos</dt>
+            {ficha.contato.identificadores.slice(0, 4).map((i) => (
+              <dd key={`${i.tipo}-${i.valor}`} className="break-all">
+                {i.valor}
+              </dd>
+            ))}
+          </dl>
+        )}
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          <dt className="text-texto-2">Canal</dt>
+          <dd className="min-w-0 truncate">{c.canal.nome}</dd>
+          <dt className="text-texto-2">Aberta em</dt>
+          <dd>{quando(c.abertaEm)}</dd>
+          {c.resolvidaEm && (
+            <>
+              <dt className="text-texto-2">Resolvida em</dt>
+              <dd>{quando(c.resolvidaEm)}</dd>
+            </>
+          )}
+        </dl>
+        {c.canal.provedor === "site" && primeira && (
+          <div className="grid gap-1">
+            <span className="text-xs font-medium text-texto-2">No site</span>
+            <span>
+              Veio de{" "}
+              <a className="underline" href={primeira.url} target="_blank" rel="noopener noreferrer">
+                {primeira.titulo || primeira.url}
+              </a>
+            </span>
+            {ultima && ultima.url !== primeira.url && (
+              <span>
+                Agora em{" "}
+                <a className="underline" href={ultima.url} target="_blank" rel="noopener noreferrer">
+                  {ultima.titulo || ultima.url}
+                </a>
+              </span>
+            )}
+          </div>
+        )}
+        {ficha?.contato?.observacoes && (
+          <div className="grid gap-1">
+            <span className="text-xs font-medium text-texto-2">Observações</span>
+            <p className="whitespace-pre-wrap">{ficha.contato.observacoes.slice(0, 400)}</p>
+          </div>
+        )}
+        {ficha && ficha.tarefas.length > 0 && (
+          <div className="grid gap-1">
+            <span className="text-xs font-medium text-texto-2">Tarefas</span>
+            {ficha.tarefas.slice(0, 5).map((t) => (
+              <a key={t.id} href={`/tarefas/${t.id}`} className="truncate underline-offset-2 hover:underline">
+                {t.titulo}
+              </a>
+            ))}
+          </div>
+        )}
+        {dados.anterior && (
+          <a className="text-texto-2 underline" href={`/conversas/${dados.anterior.id}`}>
+            Conversa anterior ({quando(dados.anterior.abertaEm)}, resolvida)
+          </a>
+        )}
+      </div>
+    </aside>
   );
 }
 
@@ -707,7 +997,6 @@ function Escrever({
   const [emojis, setEmojis] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const ultimoAvisoDeDigitando = useRef(0);
-  const resolvida = dados.conversa.situacao === "resolvida";
   const sugestoes =
     modo === "responder" && texto.startsWith("/")
       ? respostas.filter((r) => r.nome.startsWith(texto.slice(1).toLowerCase())).slice(0, 6)
@@ -755,35 +1044,24 @@ function Escrever({
     aoMandar();
   }
 
-  if (resolvida) return <p className="text-sm text-texto-2">Conversa resolvida. Reabra para responder.</p>;
+  if (dados.conversa.situacao === "resolvida")
+    return (
+      <p className="shrink-0 border-t border-linha px-4 py-3 text-sm text-texto-2">
+        Conversa resolvida. Reabra para responder.
+      </p>
+    );
+  const aba = (ativo: boolean) =>
+    cn(
+      "inline-flex h-8 items-center gap-1 rounded-[5px] px-2.5 text-[13px] font-medium",
+      ativo ? "bg-cartao text-tinta shadow-sm" : "text-texto-2 hover:text-tinta",
+    );
   return (
-    <div className="grid gap-2 border-t border-linha pt-3">
-      <div className="flex gap-2" role="tablist" aria-label="Responder ou nota">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={modo === "responder"}
-          className={cn(
-            "rounded-full border border-linha px-3 py-1 text-sm",
-            modo === "responder" && "bg-tinta text-sobre-tinta",
-          )}
-          onClick={() => setModo("responder")}
-        >
-          Responder
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={modo === "nota"}
-          className={cn(
-            "inline-flex items-center gap-1 rounded-full border border-dashed border-amber-400 px-3 py-1 text-sm",
-            modo === "nota" && "bg-amber-100 text-amber-950",
-          )}
-          onClick={() => setModo("nota")}
-        >
-          <StickyNote className="size-3.5" /> Nota interna
-        </button>
-      </div>
+    <div
+      className={cn(
+        "grid shrink-0 gap-2 border-t border-linha p-3 md:px-4",
+        modo === "nota" && "bg-amber-50/60 dark:bg-amber-950/20",
+      )}
+    >
       {sugestoes.length > 0 && (
         <ul
           className="grid gap-1 rounded-md border border-linha bg-cartao p-1"
@@ -793,7 +1071,7 @@ function Escrever({
             <li key={s.id}>
               <button
                 type="button"
-                className="w-full rounded px-2 py-1 text-left text-sm hover:bg-suave"
+                className="w-full rounded-sm px-2 py-1 text-left text-sm hover:bg-suave"
                 onClick={() => setTexto(s.texto)}
               >
                 <span className="font-medium">/{s.nome}</span>{" "}
@@ -808,25 +1086,30 @@ function Escrever({
       </label>
       <textarea
         id={`texto-${id}`}
-        rows={3}
+        rows={1}
         className={cn(
-          "w-full rounded-md border bg-cartao p-2 text-sm",
-          modo === "nota"
-            ? "border-dashed border-amber-400 bg-amber-50 dark:bg-amber-950/30"
-            : "border-linha",
+          "field-sizing-content max-h-40 min-h-11 w-full resize-none md:min-h-16 rounded-md border bg-cartao px-3 py-2 text-sm",
+          modo === "nota" ? "border-dashed border-amber-400" : "border-linha",
         )}
         placeholder={
           modo === "nota" ? "Só a equipe vê esta nota" : 'Escreva a resposta ("/" para as respostas prontas)'
         }
         value={texto}
         onChange={(e) => digitar(e.target.value)}
+        onKeyDown={(e) => {
+          // Ctrl+Enter (ou Cmd+Enter no Mac) envia; Enter sozinho pula a linha.
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            void mandar();
+          }
+        }}
         maxLength={4096}
       />
       {modo === "nota" && (
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Chamar alguém na nota"
-            className="h-9 rounded-md border border-linha bg-cartao px-2 text-sm"
+            className="h-8 rounded-md border border-linha bg-cartao px-2 text-sm"
             value=""
             onChange={(e) => e.target.value && setMencoes((m) => [...new Set([...m, e.target.value])])}
           >
@@ -841,10 +1124,10 @@ function Escrever({
             <button
               key={m}
               type="button"
-              className="rounded-full bg-suave px-2 py-0.5 text-xs"
+              className="inline-flex items-center gap-1 rounded-md bg-suave px-2 py-0.5 text-xs"
               onClick={() => setMencoes((l) => l.filter((x) => x !== m))}
             >
-              @{pessoas.find((p) => p.id === m)?.nome ?? "pessoa"} ×
+              @{pessoas.find((p) => p.id === m)?.nome ?? "pessoa"} <X className="size-3" aria-hidden="true" />
             </button>
           ))}
         </div>
@@ -855,7 +1138,7 @@ function Escrever({
             <button
               key={e}
               type="button"
-              className="rounded px-1 text-lg hover:bg-suave"
+              className="rounded-md px-1 text-lg hover:bg-suave"
               onClick={() => setTexto((t) => `${t}${e}`)}
             >
               {e}
@@ -863,14 +1146,36 @@ function Escrever({
           ))}
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex rounded-md bg-suave p-0.5" role="tablist" aria-label="Responder ou nota">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={modo === "responder"}
+            className={aba(modo === "responder")}
+            onClick={() => setModo("responder")}
+          >
+            Responder
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={modo === "nota"}
+            className={cn(aba(modo === "nota"), modo === "nota" && "bg-amber-100 text-amber-950")}
+            onClick={() => setModo("nota")}
+          >
+            <StickyNote className="size-3.5" /> Nota interna
+          </button>
+        </div>
         {modo === "responder" && (
           <>
             <Button
               type="button"
               variant="fantasma"
               size="icone"
+              className="size-9"
               aria-label="Emojis"
+              aria-pressed={emojis}
               onClick={() => setEmojis(!emojis)}
             >
               <Smile />
@@ -893,9 +1198,14 @@ function Escrever({
                 }}
               />
             )}
-            <label className="inline-flex cursor-pointer items-center gap-1 text-sm text-texto-2">
-              <Paperclip className="size-4" />
-              <span>{arquivo ? arquivo.name : "Foto ou documento"}</span>
+            <label
+              className="inline-flex h-9 min-w-0 cursor-pointer items-center gap-1 rounded-md px-2 text-sm text-texto-2 hover:bg-suave hover:text-tinta"
+              title="Foto ou documento"
+            >
+              <Paperclip className="size-4 shrink-0" />
+              <span className={cn("truncate", !arquivo && "sr-only sm:not-sr-only")}>
+                {arquivo ? arquivo.name : "Anexar"}
+              </span>
               <input
                 type="file"
                 className="sr-only"
@@ -906,16 +1216,37 @@ function Escrever({
           </>
         )}
         <Button
-          className="ml-auto"
+          className="ml-auto max-sm:size-11 max-sm:px-0"
           disabled={enviando || (!texto.trim() && !arquivo)}
           onClick={() => void mandar()}
+          title="Ctrl+Enter"
         >
-          <Send /> {modo === "nota" ? "Salvar nota" : "Enviar"}
+          <Send />
+          <span className="max-sm:sr-only">{modo === "nota" ? "Salvar nota" : "Enviar"}</span>
         </Button>
       </div>
     </div>
   );
 }
+
+/**
+ * A ficha como terceira coluna: aberta por padrão nas telas bem largas (a partir de 1536 px); entre 1280 e 1536 px,
+ * fechada para a conversa ter espaço. A escolha da pessoa no computador fica guardada só neste navegador.
+ */
+const CHAVE_DA_FICHA = "mago.conversas.ficha";
+function fichaAbertaNoComeco(): boolean {
+  const largura = (px: number) =>
+    typeof window !== "undefined" && !!window.matchMedia?.(`(min-width: ${px}px)`).matches;
+  if (!largura(1280)) return false;
+  let escolha: string | null = null;
+  try {
+    escolha = localStorage.getItem(CHAVE_DA_FICHA);
+  } catch {}
+  return escolha === "aberta" ? true : escolha === "recolhida" ? false : largura(1536);
+}
+
+/** Perto do fim da conversa (em pixels): quem está aqui acompanha as mensagens novas sem precisar rolar. */
+const PERTO_DO_FIM = 120;
 
 function ConversaAberta({
   id,
@@ -934,12 +1265,13 @@ function ConversaAberta({
 }) {
   const [dados, setDados] = useState<ConversaCompleta | null | undefined>(undefined);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
-  const [verFicha, setVerFicha] = useState(false);
+  const [verFicha, setVerFicha] = useState(fichaAbertaNoComeco);
   const [passarPara, setPassarPara] = useState("");
   const [tarefa, setTarefa] = useState<string | null>(null);
+  const [resumoInteiro, setResumoInteiro] = useState(false);
+  const [agentes, setAgentes] = useState<Record<string, string>>({});
   const pessoas = usePessoas();
   const nomes = Object.fromEntries(pessoas.map((p) => [p.id, p.nome]));
-  const fim = useRef<HTMLLIElement | null>(null);
 
   const carregar = useCallback(async () => {
     const r = await pedir<ConversaCompleta>("GET", `/conversas-com-contatos/${id}`);
@@ -948,50 +1280,52 @@ function ConversaAberta({
   useEffect(() => {
     void carregar();
   }, [carregar, versao]);
-  // A tela não empurra o que está sob o cursor (ajuste do teste do marco, 29/11/2026): quando chega uma mensagem ou
-  // uma sugestão do agente em tempo real e o campo de resposta está à vista, ele fica no mesmo lugar da tela (a página
-  // rola o que entrou acima dele). Sem o campo à vista (a conversa acabou de abrir), desce até a última mensagem.
-  const ancora = useRef<HTMLDivElement | null>(null);
-  const ondeEstava = useRef<number | null>(null);
-  const [folga, setFolga] = useState(0);
+  // Os nomes dos agentes, para mostrar quem respondeu (quem não vê os agentes lê "Agente").
+  useEffect(() => {
+    void listarAgentes().then((r) =>
+      setAgentes(r.ok && r.dados ? Object.fromEntries(r.dados.map((a) => [a.id, a.nome])) : {}),
+    );
+  }, []);
+
+  // Só as mensagens rolam (decisão 0066): o cabeçalho com as ações fica no alto e o campo de resposta embaixo. A
+  // conversa abre no fim; o que chega em tempo real desce sozinho só para quem já está no fim. Quem está lendo mais
+  // acima fica onde está e vê o aviso "Novas mensagens".
+  const rolagem = useRef<HTMLDivElement | null>(null);
+  const noFim = useRef(true);
+  const [novas, setNovas] = useState(0);
   const marca = dados
     ? `${dados.mensagens.length}|${dados.sugestoes.map((s) => `${s.id}:${s.texto.length}`).join(",")}`
     : "";
   const marcaAnterior = useRef("");
+  const irParaOFim = useCallback(() => {
+    const el = rolagem.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    noFim.current = true;
+    setNovas(0);
+  }, []);
   useLayoutEffect(() => {
-    const el = ancora.current;
-    const antes = ondeEstava.current;
-    const mudou = marca !== marcaAnterior.current;
+    if (!marca || marca === marcaAnterior.current) return;
+    const primeiraVez = marcaAnterior.current === "";
+    const chegou = !primeiraVez && Number(marca.split("|")[0]) > Number(marcaAnterior.current.split("|")[0]);
     marcaAnterior.current = marca;
-    if (!el || !mudou) return;
-    const agora = el.getBoundingClientRect().top;
-    if (antes !== null && antes >= 0 && antes < window.innerHeight && agora !== antes) {
-      const falta = agora - antes;
-      const cabe = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
-      if (falta > cabe) setFolga((f) => f + (falta - cabe));
-      window.scrollBy(0, falta);
-    } else if (antes === null || antes >= window.innerHeight) {
-      fim.current?.scrollIntoView({ block: "end" });
-    }
-    ondeEstava.current = el.getBoundingClientRect().top;
-  }, [marca]);
-  useEffect(() => {
-    const guardar = () => {
-      if (ancora.current) ondeEstava.current = ancora.current.getBoundingClientRect().top;
-    };
-    guardar();
-    window.addEventListener("scroll", guardar, { passive: true });
-    window.addEventListener("resize", guardar);
-    return () => {
-      window.removeEventListener("scroll", guardar);
-      window.removeEventListener("resize", guardar);
-    };
-  });
-  // A folga (o espaço para a página poder rolar) só vale enquanto a conversa está aberta.
-  useEffect(() => {
-    setFolga(0);
-    ondeEstava.current = null;
-  }, [id]);
+    if (primeiraVez || noFim.current) irParaOFim();
+    else if (chegou) setNovas((n) => n + 1);
+  }, [marca, irParaOFim]);
+  function aoRolar() {
+    const el = rolagem.current;
+    if (!el) return;
+    noFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < PERTO_DO_FIM;
+    if (noFim.current && novas > 0) setNovas(0);
+  }
+
+  function trocarFicha() {
+    const abrir = !verFicha;
+    setVerFicha(abrir);
+    if (window.matchMedia?.("(min-width: 1280px)").matches)
+      try {
+        localStorage.setItem(CHAVE_DA_FICHA, abrir ? "aberta" : "recolhida");
+      } catch {}
+  }
 
   async function agir(caminho: string, corpo?: unknown, ok?: string) {
     const r = await pedir("POST", `/conversas-com-contatos/${id}/${caminho}`, corpo);
@@ -1011,66 +1345,200 @@ function ConversaAberta({
     setMensagem({ tipo: "ok", texto: "Tarefa criada e ligada ao contato." });
   }
 
-  if (dados === undefined) return <p className="text-sm text-texto-2">Carregando...</p>;
-  if (!dados) return <p className="text-sm text-texto-2">Conversa não encontrada.</p>;
+  if (dados === undefined) return <p className="p-4 text-sm text-texto-2">Carregando...</p>;
+  if (!dados) return <p className="p-4 text-sm text-texto-2">Conversa não encontrada.</p>;
   const c = dados.conversa;
-  // No balão do site (M8-07): a página de onde o visitante veio e a última em que escreveu.
-  const paginas = dados.mensagens.flatMap((m) => (m.autor === "contato" && m.pagina ? [m.pagina] : []));
   const quemDigita = Object.entries(digitando)
     .filter(([chave, ate]) => chave.startsWith(`${id}:`) && ate > Date.now())
     .map(([chave]) => nomes[chave.split(":")[1] ?? ""] ?? "Alguém");
   const resolvida = c.situacao === "resolvida";
+  const dono = c.comAgente
+    ? "com o agente"
+    : c.donoId
+      ? c.donoId === euId
+        ? "com você"
+        : (nomes[c.donoId] ?? "com alguém")
+      : "sem dono";
 
   return (
-    <section className="grid content-start gap-3" aria-label="Conversa aberta">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="grid gap-1">
-          <button
-            type="button"
-            className="flex items-center gap-1 text-sm text-texto-2 md:hidden"
-            onClick={aoVoltar}
-          >
-            <ArrowLeft className="size-4" /> Conversas
-          </button>
-          <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight">
-            <IconeDoCanal provedor={c.canal.provedor} />
-            {c.contatoNome}
-          </h1>
-          <p className="text-sm text-texto-2">
-            {NOMES_DAS_SITUACOES[c.situacao]} · {c.canal.nome} ·{" "}
-            {c.comAgente
-              ? "com o agente"
-              : c.donoId
-                ? c.donoId === euId
-                  ? "com você"
-                  : (nomes[c.donoId] ?? "com alguém")
-                : "sem dono"}
-            {!c.contatoIdentificado ? " · contato não identificado" : ""}
-          </p>
+    <div className="relative flex h-full min-h-0">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Conversa aberta">
+        {/* O cabeçalho fica sempre à vista: quem é, onde, com quem e as ações. */}
+        <header className="grid shrink-0 grid-cols-1 gap-2 border-b border-linha bg-cartao px-3 py-3 md:px-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="fantasma"
+              size="icone"
+              className="-ml-1 size-11 shrink-0 md:hidden"
+              aria-label="Voltar às conversas"
+              onClick={aoVoltar}
+            >
+              <ArrowLeft />
+            </Button>
+            <div className="grid min-w-0 flex-1 basis-72 gap-0.5">
+              <h2 className="flex min-w-0 items-center gap-2 text-lg font-bold tracking-tight">
+                <span className="truncate">{c.contatoNome}</span>
+                <IconeDoCanal provedor={c.canal.provedor} />
+              </h2>
+              <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-texto-2">
+                <span className={cn(c.situacao === "esperando_equipe" && "font-medium text-alerta")}>
+                  {NOMES_DAS_SITUACOES[c.situacao]}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">{c.canal.nome}</span>
+                <span aria-hidden="true">·</span>
+                <span className={cn(c.comAgente && "text-agente-texto")}>{dono}</span>
+                {!c.contatoIdentificado && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>contato não identificado</span>
+                  </>
+                )}
+              </p>
+            </div>
+            <Button
+              variant={verFicha ? "contorno" : "fantasma"}
+              size="pequeno"
+              className="order-2 h-9 shrink-0 max-md:size-11 max-md:px-0 lg:order-3"
+              aria-pressed={verFicha}
+              aria-label={verFicha ? "Esconder a ficha do contato" : "Ver a ficha do contato"}
+              onClick={trocarFicha}
+            >
+              {verFicha ? <PanelRightClose /> : <PanelRightOpen />}
+              <span className="hidden md:inline">Ficha</span>
+            </Button>
+            {dados.pode.editar && (
+              <div className="order-3 -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 overflow-x-auto px-3 pb-0.5 max-md:[&_button]:h-11 max-md:[&_select]:h-11 md:mx-0 md:w-full md:flex-wrap md:overflow-visible md:p-0 lg:order-2 lg:w-auto [&>*]:shrink-0">
+                {!resolvida && c.donoId !== euId && (
+                  <Button
+                    size="pequeno"
+                    onClick={() => void agir("assumir", undefined, "Conversa com você.")}
+                  >
+                    <Hand /> Assumir
+                  </Button>
+                )}
+                {!resolvida && (
+                  <span className="inline-flex items-center gap-1">
+                    <select
+                      aria-label="Passar para"
+                      className="h-8 max-w-44 rounded-md border border-linha bg-cartao px-2 text-[13px]"
+                      value={passarPara}
+                      onChange={(e) => setPassarPara(e.target.value)}
+                    >
+                      <option value="">Passar para...</option>
+                      {pessoas
+                        .filter((p) => p.id !== c.donoId)
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.nome}
+                          </option>
+                        ))}
+                    </select>
+                    {passarPara && (
+                      <Button
+                        size="pequeno"
+                        variant="contorno"
+                        onClick={() =>
+                          void agir("passar", { pessoaId: passarPara }, "Conversa passada.").then(() =>
+                            setPassarPara(""),
+                          )
+                        }
+                      >
+                        Passar
+                      </Button>
+                    )}
+                  </span>
+                )}
+                {!resolvida && dados.canalTemAgente && !c.comAgente && (
+                  <Button
+                    size="pequeno"
+                    variant="contorno"
+                    onClick={() => void agir("devolver", undefined, "Conversa com o agente.")}
+                  >
+                    <Sparkles /> Devolver ao agente
+                  </Button>
+                )}
+                {resolvida ? (
+                  <Button
+                    size="pequeno"
+                    variant="contorno"
+                    onClick={() => void agir("reabrir", undefined, "Conversa reaberta.")}
+                  >
+                    <RotateCcw /> Reabrir
+                  </Button>
+                ) : (
+                  <Button
+                    size="pequeno"
+                    variant="contorno"
+                    onClick={() => void agir("resolver", undefined, "Conversa resolvida.")}
+                  >
+                    <CircleCheck /> Resolver
+                  </Button>
+                )}
+                <Button
+                  size="pequeno"
+                  variant="fantasma"
+                  aria-expanded={tarefa !== null}
+                  onClick={() => setTarefa(tarefa === null ? "" : null)}
+                >
+                  <ListPlus /> Criar tarefa
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {tarefa !== null && (
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void criarTarefa();
+              }}
+            >
+              <label className="sr-only" htmlFor={`tarefa-${id}`}>
+                Título da tarefa
+              </label>
+              <input
+                id={`tarefa-${id}`}
+                className="h-9 min-w-0 flex-1 rounded-md border border-linha bg-cartao px-2 text-sm"
+                placeholder="O que precisa ser feito"
+                value={tarefa}
+                onChange={(e) => setTarefa(e.target.value)}
+                maxLength={200}
+              />
+              <Button size="pequeno" className="h-9" type="submit" disabled={!tarefa.trim()}>
+                Criar
+              </Button>
+            </form>
+          )}
+          {mensagem && <Aviso tipo={mensagem.tipo} texto={mensagem.texto} />}
+          {c.passagem && !resolvida && (
+            <div
+              className="grid gap-0.5 rounded-md border border-alerta/40 bg-alerta/10 px-3 py-2 text-sm"
+              role="status"
+            >
+              <p className="font-medium">
+                O agente passou para a equipe: {MOTIVOS_DA_PASSAGEM[c.passagem.motivo]}.
+                {c.passagem.escaladaEm ? " O gestor já foi avisado." : ""}
+              </p>
+              {c.passagem.resumo && (
+                <button
+                  type="button"
+                  className={cn(
+                    "text-left whitespace-pre-wrap",
+                    !resumoInteiro && "line-clamp-1 md:line-clamp-2",
+                  )}
+                  aria-expanded={resumoInteiro}
+                  title={resumoInteiro ? "Mostrar menos" : "Mostrar o resumo inteiro"}
+                  onClick={() => setResumoInteiro(!resumoInteiro)}
+                >
+                  {c.passagem.resumo}
+                </button>
+              )}
+            </div>
+          )}
           {c.maisDeUmContato && (
             <p className="text-sm text-alerta">Este número está em mais de um contato.</p>
-          )}
-          {c.canal.provedor === "site" && paginas.length > 0 && (
-            <p className="text-sm text-texto-2">
-              Veio de{" "}
-              <a className="underline" href={paginas[0]?.url} target="_blank" rel="noopener noreferrer">
-                {paginas[0]?.titulo || paginas[0]?.url}
-              </a>
-              {paginas.length > 1 && paginas.at(-1)?.url !== paginas[0]?.url && (
-                <>
-                  {" "}
-                  · agora em{" "}
-                  <a
-                    className="underline"
-                    href={paginas.at(-1)?.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {paginas.at(-1)?.titulo || paginas.at(-1)?.url}
-                  </a>
-                </>
-              )}
-            </p>
           )}
           {c.podeSerContatoId && c.podeSerContatoId !== c.contatoId && (
             <p className="flex flex-wrap items-center gap-2 text-sm text-alerta">
@@ -1094,184 +1562,78 @@ function ConversaAberta({
           {c.canal.situacao === "desconectado" && (
             <p className="text-sm text-perigo">O número deste canal está desconectado.</p>
           )}
-          {c.passagem && (
-            <div
-              className="grid gap-1 rounded-md border border-alerta/40 bg-alerta/10 p-3 text-sm"
-              role="status"
-            >
-              <p className="font-medium">
-                O agente passou para a equipe: {MOTIVOS_DA_PASSAGEM[c.passagem.motivo]}.
-                {c.passagem.escaladaEm ? " O gestor já foi avisado." : ""}
-              </p>
-              {c.passagem.resumo && <p className="whitespace-pre-wrap">{c.passagem.resumo}</p>}
-            </div>
-          )}
-        </div>
-        <Button
-          variant="contorno"
-          size="pequeno"
-          className="lg:hidden"
-          onClick={() => setVerFicha(!verFicha)}
-        >
-          <UserRound /> Ficha
-        </Button>
-      </div>
+        </header>
 
-      {dados.pode.editar && (
-        <div className="flex flex-wrap gap-2">
-          {!resolvida && c.donoId !== euId && (
-            <Button size="pequeno" onClick={() => void agir("assumir", undefined, "Conversa com você.")}>
-              Assumir
-            </Button>
-          )}
-          {!resolvida && (
-            <span className="inline-flex items-center gap-1">
-              <select
-                aria-label="Passar para"
-                className="h-8 rounded-md border border-linha bg-cartao px-2 text-sm"
-                value={passarPara}
-                onChange={(e) => setPassarPara(e.target.value)}
-              >
-                <option value="">Passar para...</option>
-                {pessoas
-                  .filter((p) => p.id !== c.donoId)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nome}
-                    </option>
-                  ))}
-              </select>
-              {passarPara && (
-                <Button
-                  size="pequeno"
-                  variant="contorno"
-                  onClick={() =>
-                    void agir("passar", { pessoaId: passarPara }, "Conversa passada.").then(() =>
-                      setPassarPara(""),
-                    )
-                  }
-                >
-                  Passar
-                </Button>
-              )}
-            </span>
-          )}
-          {!resolvida && dados.canalTemAgente && !c.comAgente && (
-            <Button
-              size="pequeno"
-              variant="contorno"
-              onClick={() => void agir("devolver", undefined, "Conversa com o agente.")}
-            >
-              Devolver ao agente
-            </Button>
-          )}
-          {resolvida ? (
-            <Button
-              size="pequeno"
-              variant="contorno"
-              onClick={() => void agir("reabrir", undefined, "Conversa reaberta.")}
-            >
-              Reabrir
-            </Button>
-          ) : (
-            <Button
-              size="pequeno"
-              variant="contorno"
-              onClick={() => void agir("resolver", undefined, "Conversa resolvida.")}
-            >
-              Resolver
-            </Button>
-          )}
-          <Button size="pequeno" variant="fantasma" onClick={() => setTarefa(tarefa === null ? "" : null)}>
-            Criar tarefa
-          </Button>
-        </div>
-      )}
-      {tarefa !== null && (
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void criarTarefa();
-          }}
-        >
-          <label className="sr-only" htmlFor={`tarefa-${id}`}>
-            Título da tarefa
-          </label>
-          <input
-            id={`tarefa-${id}`}
-            className="h-9 min-w-0 flex-1 rounded-md border border-linha bg-cartao px-2 text-sm"
-            placeholder="O que precisa ser feito"
-            value={tarefa}
-            onChange={(e) => setTarefa(e.target.value)}
-            maxLength={200}
-          />
-          <Button size="pequeno" type="submit" disabled={!tarefa.trim()}>
-            Criar
-          </Button>
-        </form>
-      )}
-      {mensagem && <Aviso tipo={mensagem.tipo} texto={mensagem.texto} />}
-
-      <div className="grid gap-3 lg:grid-cols-[1fr_16rem]">
-        <div className="grid content-start gap-3">
-          {dados.anterior && (
-            <a className="text-sm text-texto-2 underline" href={`/conversas/${dados.anterior.id}`}>
-              Conversa anterior ({quando(dados.anterior.abertaEm)}, resolvida)
-            </a>
-          )}
-          <ol className="grid gap-2" aria-label="Mensagens">
-            {dados.mensagens.map((m) => (
-              <Bolha
-                key={m.id}
-                m={m}
-                conversaId={id}
+        {/* Só as mensagens rolam. */}
+        <div className="relative min-h-0 flex-1">
+          <div
+            ref={rolagem}
+            onScroll={aoRolar}
+            className="h-full overflow-y-auto overscroll-contain bg-fundo px-3 py-4 md:px-6"
+            data-rolagem-da-conversa=""
+          >
+            <div className="mx-auto grid max-w-4xl gap-3">
+              <Linha
+                dados={dados}
+                euId={euId}
                 nomes={nomes}
+                agentes={agentes}
                 aoTentar={(mid) => void agir(`mensagens/${mid}/tentar`, undefined, "Mandando de novo.")}
                 aoTranscrever={(mid) =>
                   void agir(`mensagens/${mid}/transcrever`, undefined, "Transcrevendo de novo.")
                 }
               />
-            ))}
-            <li ref={fim} aria-hidden="true" />
-          </ol>
-          {quemDigita.length > 0 && (
-            <p className="text-sm italic text-texto-2" role="status">
-              {quemDigita.join(", ")} {quemDigita.length > 1 ? "estão" : "está"} respondendo...
-            </p>
-          )}
-          {dados.pode.responder &&
-            dados.sugestoes.map((s) => (
-              <Sugestao
-                key={s.id}
-                s={s}
-                conversaId={id}
-                aoMudar={(m) => {
-                  setMensagem(m ?? null);
-                  void carregar();
-                }}
-              />
-            ))}
-          <div ref={ancora}>
-            {dados.pode.responder && (
-              <Escrever
-                dados={dados}
-                respostas={respostas}
-                pessoas={pessoas}
-                aoMandar={(m) => {
-                  setMensagem(m ?? null);
-                  void carregar();
-                }}
-              />
-            )}
+              {quemDigita.length > 0 && (
+                <p className="text-sm italic text-texto-2" role="status">
+                  {quemDigita.join(", ")} {quemDigita.length > 1 ? "estão" : "está"} respondendo...
+                </p>
+              )}
+              {dados.pode.responder &&
+                dados.sugestoes.map((s) => (
+                  <Sugestao
+                    key={s.id}
+                    s={s}
+                    conversaId={id}
+                    aoMudar={(m) => {
+                      setMensagem(m ?? null);
+                      void carregar();
+                    }}
+                  />
+                ))}
+            </div>
           </div>
-          {folga > 0 && <div aria-hidden="true" style={{ height: folga }} />}
+          {novas > 0 && (
+            <Button
+              size="pequeno"
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-cartao active:-translate-x-1/2"
+              onClick={irParaOFim}
+            >
+              <ArrowDown /> {novas > 1 ? `${novas} novas mensagens` : "Nova mensagem"}
+            </Button>
+          )}
         </div>
-        <div className={cn("lg:block", verFicha ? "block" : "hidden")}>
-          <Ficha contatoId={c.contatoId} nome={c.contatoNome} />
+
+        {dados.pode.responder && (
+          <Escrever
+            dados={dados}
+            respostas={respostas}
+            pessoas={pessoas}
+            aoMandar={(m) => {
+              setMensagem(m ?? null);
+              noFim.current = true;
+              void carregar();
+            }}
+          />
+        )}
+      </section>
+
+      {/* A ficha: terceira coluna no computador grande (recolhível); por cima da conversa nas telas menores. */}
+      {verFicha && (
+        <div className="absolute inset-0 z-20 border-linha md:left-auto md:w-80 md:border-l md:shadow-cartao xl:static xl:z-auto xl:w-[19rem] xl:shrink-0 xl:shadow-none 2xl:w-[21rem]">
+          <Ficha dados={dados} aoFechar={trocarFicha} />
         </div>
-      </div>
-    </section>
+      )}
+    </div>
   );
 }
 
@@ -1298,7 +1660,7 @@ function CuidarDasRespostas({ respostas, aoMudar }: { respostas: RespostaPronta[
     aoMudar();
   }
   return (
-    <details className="rounded-lg border border-linha bg-cartao p-3 text-sm">
+    <details className="max-h-[50%] shrink-0 overflow-y-auto border-t border-linha bg-cartao px-3 py-2.5 text-sm md:px-4">
       <summary className="cursor-pointer font-medium">Respostas prontas</summary>
       <ul className="mt-2 grid gap-1">
         {respostas.map((r) => (
@@ -1390,14 +1752,24 @@ export function CaixaDeConversas({
     history.pushState(null, "", id ? `/conversas/${id}` : "/conversas");
   }
 
+  // A tela inteira na largura e na altura da janela (decisão 0066): a lista à esquerda e a conversa (com a ficha) à
+  // direita, cada uma rolando sozinha. No celular, uma de cada vez, com "voltar".
   return (
-    <main className="mx-auto grid w-full max-w-7xl gap-4 px-4 py-5 md:grid-cols-[22rem_1fr] md:py-8">
-      <div className={cn("grid content-start gap-3", aberta && "hidden md:grid")}>
-        <h1 className="text-2xl font-bold tracking-tight">Conversas</h1>
-        <Lista euId={euId} aberta={aberta} aoAbrir={(id) => abrir(id)} versao={versao} />
-        {podeCuidar && <CuidarDasRespostas respostas={respostas} aoMudar={() => void carregarRespostas()} />}
+    <main className="grid h-full min-h-0 md:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)]">
+      <div className={cn("min-h-0 border-linha bg-cartao md:border-r", aberta && "hidden md:block")}>
+        <Lista
+          euId={euId}
+          aberta={aberta}
+          aoAbrir={(id) => abrir(id)}
+          versao={versao}
+          rodape={
+            podeCuidar && (
+              <CuidarDasRespostas respostas={respostas} aoMudar={() => void carregarRespostas()} />
+            )
+          }
+        />
       </div>
-      <div className={cn(!aberta && "hidden md:block")}>
+      <div className={cn("min-h-0 min-w-0", !aberta && "hidden md:block")}>
         {aberta ? (
           <ConversaAberta
             key={aberta}
@@ -1409,7 +1781,12 @@ export function CaixaDeConversas({
             aoVoltar={() => abrir(null)}
           />
         ) : (
-          <p className="text-sm text-texto-2">Escolha uma conversa na lista.</p>
+          <div className="grid h-full place-items-center p-6 text-center text-sm text-texto-2">
+            <span className="grid justify-items-center gap-2">
+              <MessagesSquare className="size-8 opacity-60" aria-hidden="true" />
+              Escolha uma conversa na lista.
+            </span>
+          </div>
         )}
       </div>
     </main>

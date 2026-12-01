@@ -13,7 +13,7 @@ import {
   Shield,
   Users,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { isValidElement, useCallback, useEffect, useState } from "react";
 import {
   type AvisoDeAcesso,
   destinoDepoisDeEntrar,
@@ -443,6 +443,7 @@ export function App() {
       empresas={empresas}
       caminho={caminho}
       menuExtra={menuExtra}
+      telaCheia={isValidElement(conteudo) && conteudo.type === CaixaDeConversas}
       tema={tema}
       aoTrocarTema={setTema}
       aoTrocarEmpresa={(id) => void aoTrocarEmpresa(id)}

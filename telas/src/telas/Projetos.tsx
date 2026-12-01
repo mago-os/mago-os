@@ -436,7 +436,7 @@ function FormularioDoProjeto({
                   aria-pressed={ehMembro(x.valor)}
                   onClick={() => alternarMembro(x.valor)}
                   className={cn(
-                    "rounded-full border border-linha px-3 py-1.5 text-sm",
+                    "rounded-md border border-linha px-3 py-1.5 text-sm",
                     ehMembro(x.valor) ? "bg-tinta text-sobre-tinta" : "text-texto-2",
                   )}
                 >

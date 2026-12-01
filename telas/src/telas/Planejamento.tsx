@@ -250,10 +250,7 @@ export function PlanejamentoDaTarefa({
                 type="button"
                 aria-pressed={marcada}
                 onClick={() => setMarcadas((l) => (marcada ? l.filter((x) => x !== e.id) : [...l, e.id]))}
-                className={cn(
-                  "rounded-full border px-3 py-1 text-sm",
-                  marcada ? "text-white" : "text-texto-2",
-                )}
+                className={cn("rounded-md border px-3 py-1 text-sm", marcada ? "text-white" : "text-texto-2")}
                 style={marcada ? { backgroundColor: e.cor, borderColor: e.cor } : { borderColor: e.cor }}
               >
                 {e.nome}
@@ -315,7 +312,7 @@ export function PlanejamentoDaTarefa({
                     setRegra(novos.length > 0 ? { ...resto, diasDaSemana: novos } : resto);
                   }}
                   className={cn(
-                    "rounded-full border border-linha px-3 py-1 text-sm",
+                    "rounded-md border border-linha px-3 py-1 text-sm",
                     marcado ? "bg-tinta text-sobre-tinta" : "text-texto-2",
                   )}
                 >

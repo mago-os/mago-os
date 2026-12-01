@@ -107,6 +107,11 @@ interface PropsDaCasca {
   aoTrocarEmpresa: (empresaId: string) => void;
   aoSair: () => void;
   instalar: (() => void) | null;
+  /**
+   * A tela ocupa exatamente a altura da janela, sem rolar a página: cada parte dela rola sozinha (a caixa de
+   * conversas, decisão 0066).
+   */
+  telaCheia?: boolean;
   children: React.ReactNode;
 }
 
@@ -127,7 +132,12 @@ export function Casca(props: PropsDaCasca) {
   const ativa = empresas.find((e) => e.ativa);
 
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[232px_1fr]">
+    <div
+      className={cn(
+        "md:grid md:grid-cols-[232px_1fr]",
+        props.telaCheia ? "h-dvh overflow-hidden" : "min-h-dvh",
+      )}
+    >
       {/* Menu lateral (computador) */}
       <aside className="sticky top-0 hidden h-dvh flex-col gap-6 border-r border-linha bg-cartao p-4 md:flex">
         <Logo />
@@ -165,7 +175,12 @@ export function Casca(props: PropsDaCasca) {
         </nav>
       </aside>
 
-      <div className="flex min-h-dvh min-w-0 flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+      <div
+        className={cn(
+          "flex min-w-0 flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0",
+          props.telaCheia ? "h-dvh" : "min-h-dvh",
+        )}
+      >
         {/* Topo */}
         <header className="sticky top-0 z-10 border-b border-linha bg-cartao/90 pt-[env(safe-area-inset-top)] backdrop-blur">
           <div className="flex h-14 items-center justify-between gap-2 px-4">
@@ -238,7 +253,7 @@ export function Casca(props: PropsDaCasca) {
                 href={item.caminho}
                 aria-current={item.caminho === caminho ? "page" : undefined}
                 className={cn(
-                  "shrink-0 rounded-full border border-linha px-3 py-1.5 text-sm",
+                  "shrink-0 rounded-md border border-linha px-3 py-1.5 text-sm",
                   item.caminho === caminho ? "bg-tinta text-sobre-tinta" : "text-texto-2",
                 )}
               >
@@ -248,7 +263,7 @@ export function Casca(props: PropsDaCasca) {
             ))}
           </nav>
         )}
-        <div className="flex-1">{props.children}</div>
+        <div className={cn("flex-1", props.telaCheia && "min-h-0")}>{props.children}</div>
       </div>
 
       {/* Menu de baixo (celular), ao alcance do polegar, com o mago no centro */}

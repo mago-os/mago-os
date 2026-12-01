@@ -1,0 +1,63 @@
+# 0066 Tela Conversas em três colunas e botões que mostram o clique
+
+- **Data:** 01/12/2026
+- **Situação:** aceita (pedido do Sandro em 01/12/2026: "Analise tudo com cuidado e melhore tudo que você achar necessário"; os pontos de gosto ficam listados no PR para ele opinar)
+- **Tarefa:** ajuste da M8-04 (caixa única), cartão #273
+
+## Contexto
+
+O Sandro usou a tela Conversas num computador de ~1900 px e apontou cinco problemas:
+
+1. A organização estava confusa: a lista de conversas ficava colada na conversa (~15 px).
+2. Em conversa longa, para clicar em "Assumir" era preciso rolar a página toda para cima: os botões ficavam no alto e sumiam com a rolagem.
+3. Sobrava espaço nas laterais (~220 px à esquerda e ~200 px à direita): a tela estava num contêiner centralizado com largura máxima (`max-w-7xl`).
+4. Não dava para saber de relance quem falou cada mensagem: todas as caixas no mesmo cinza, só com "Contato · data", "Equipe · data", "Agente · data" em letra pequena.
+5. No sistema todo: o clique nos botões não aparecia, o botão de copiar nem sempre avisava que copiou e as bordas eram arredondadas demais.
+
+Ele mandou também um modelo para a área da conversa (linha do tempo vertical, cliente à esquerda em bege, agente à direita em cartões brancos com o nome no alto, eventos do sistema como linhas discretas com ícone). A ideia era aproveitar o que servisse, não copiar.
+
+Os prints de antes e depois (1920 e 1366 px e celular, claro e escuro) estão no PR e em `Gestao/Docs & Guias/Docs/telas/` do cliente.
+
+## Decisão
+
+### Organização da tela
+
+1. **A tela ocupa a largura e a altura da janela**, sem contêiner centralizado. A casca ganhou a opção `telaCheia`: a página não rola, e cada coluna rola sozinha. Só a tela Conversas usa (as outras continuam como estavam).
+2. **Três colunas separadas por borda**: a lista (304 px; 336 px a partir de 1280 px), a conversa (o resto) e a ficha do contato (304 px; 336 px a partir de 1536 px).
+3. **A ficha** é a terceira coluna, recolhível pelo botão "Ficha" no cabeçalho da conversa. Abre sozinha só nas telas a partir de 1536 px; entre 1280 e 1536 px começa fechada, para a conversa ter espaço (com a lista e o menu, sobrariam ~520 px). A escolha da pessoa fica guardada no navegador. Abaixo de 1280 px, a ficha abre por cima da conversa, encostada à direita; no celular, numa tela própria com "Conversa" para voltar.
+4. **No celular**, lista, conversa e ficha são telas separadas, com "voltar".
+
+### A conversa
+
+5. **O cabeçalho fica sempre à vista**: nome do contato, canal, situação, com quem está e as ações (Assumir, Passar para, Devolver ao agente, Resolver ou Reabrir, Criar tarefa). Quando cabe, as ações ficam na mesma linha do nome; quando não, na linha de baixo. No celular, as ações ficam numa faixa que rola para o lado, com 44 px de altura. O aviso da passagem para a equipe continua no cabeçalho, com o resumo em uma linha no celular e duas no computador (toque para ver inteiro).
+6. **Só as mensagens rolam**, e o campo de resposta fica fixo embaixo. A conversa abre no fim. Quem está no fim acompanha o que chega; quem está lendo mais acima fica onde está e vê o botão "Nova mensagem" (ou "N novas mensagens"), que leva ao fim. Isso substitui o ajuste de 29/11/2026 que rolava a página para o campo de resposta não sair do lugar: agora o campo nunca sai do lugar.
+7. **Quem falou, de relance** (cada lado com posição e tom próprios):
+   - **contato:** à esquerda, num cinza neutro, com o nome do contato;
+   - **equipe:** à direita, na tinta (preto no claro, branco no escuro), com o nome de quem respondeu ou "Você";
+   - **agente:** à direita, num cartão com a borda âmbar, o nome do agente, um ícone de brilho e a marca "IA" (âmbar = agentes, como no design aprovado);
+   - **mensagem automática** (fora do horário, passagem): à direita, só com o contorno tracejado e o texto mais claro, com "Mensagem automática";
+   - **nota interna:** no meio, amarela e tracejada, como antes, com "Só a equipe vê".
+8. **Nome e hora por grupo**: mensagens seguidas do mesmo autor com até 5 minutos entre elas ficam num grupo, com o nome e a hora uma vez só (a hora exata de cada uma aparece ao parar o mouse em cima). Um separador marca cada dia ("Hoje", "Ontem", "29 de novembro").
+9. **Os acontecimentos da conversa** viram linhas pequenas e centralizadas, com ícone e hora, sem caixa (a ideia que mais valia do modelo): passada para a equipe (com o motivo), gestor avisado e resolvida (com quem resolveu). Vêm dos dados que a conversa já tinha (`passagem`, `resolvidaEm`, `resolvidaPor`); assumir e passar ainda não ficam guardados com a hora e por isso não aparecem (ver "Fica para depois").
+10. **O campo de resposta** ficou mais baixo: começa com uma linha e cresce com o texto. Responder e Nota interna viraram um seletor ao lado dos botões de emoji, voz e anexo. Ctrl+Enter (Cmd+Enter no Mac) envia.
+11. **A lista** virou uma lista contínua com separadores (no lugar de um cartão por conversa), com as iniciais do contato, a conversa aberta marcada por uma barra à esquerda e um ponto laranja em "Esperando a equipe". Os filtros quebram a linha em vez de cortar. A prévia da última mensagem diz de quem é ("Agente:", "Equipe:", "Automática:").
+
+### Botões no sistema todo
+
+12. **O clique aparece**: o componente `Button` escurece (ou clareia, nos botões escuros) e afunda 1 px enquanto está apertado. Os outros botões (filtros, itens de lista, abas) ganharam o mesmo efeito por uma regra geral no `estilo.css`. Quem pediu menos movimento no aparelho não vê o afundar, só a mudança de tom. No iPhone, a página escuta o toque para o Safari mostrar o estado apertado.
+13. **Um único botão de copiar** (`BotaoDeCopiar`, em `componentes/ui/copiar.tsx`): troca para "Copiado", com um ícone de confirmação, por 2 segundos, e avisa leitores de tela. Quando o navegador não deixa copiar, mostra "Não copiou". Substitui as cinco variações que existiam ("Copiada!", "Copiado!", "Copiada", "Copiado" e os botões que copiavam sem avisar nada, em Dois fatores e na linha de código do balão).
+14. **Bordas menores**: o raio dos botões e campos (`--radius-md`) passou de 10 para 6 px, e o dos cartões (`--radius-cartao`) de 14 para 8 px. Os botões de filtro em formato de pílula (Conversas, Tarefas, Projetos, Painéis, Planejamento, Parada e a faixa do administrador no celular) passaram a usar o mesmo raio de 6 px. As etiquetas de situação (que não são botões) continuam arredondadas, para não parecerem clicáveis.
+15. **Foco para teclado**: continua o contorno de 2 px na cor da tinta em tudo o que recebe foco.
+
+## O que foi descartado
+
+- **A linha do tempo vertical no centro, do modelo:** fica bonita para ler uma conversa, mas tira largura das mensagens e não combina com a lista ao lado; os separadores de dia e os acontecimentos centralizados dão a mesma orientação.
+- **Fundo bege para o cliente:** a base do design aprovado é monocromática; o cinza neutro faz o mesmo papel sem trazer outra cor.
+- **Todas as mensagens da empresa na tinta:** misturaria agente e pessoa; o Sandro quer as origens separadas (decisão 0063).
+- **Botões de ação embaixo, junto do campo de resposta:** ficariam longe do nome e da situação, que decidem se a pessoa assume.
+- **Cartão com altura fixa dentro da página que rola:** resolveria o "Assumir", mas a página ainda rolaria em duas camadas; a tela inteira na altura da janela é mais simples de usar.
+
+## Fica para depois
+
+- Guardar quem assumiu, passou e devolveu a conversa, com a hora, para mostrar esses acontecimentos na linha da conversa (mexe no núcleo e no contrato).
+- Usar a tela inteira também em outras telas que tenham lista e detalhe (Tarefas, Contatos), se o Sandro gostar do resultado.

@@ -1,17 +1,18 @@
-import { Check, Copy, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
+import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { ouvirErrosDoSistema } from "@/erros";
 
 /** O aviso do erro do sistema, com o número de rastreio e o botão de copiar (M6-02). Fica no canto da tela. */
 export function AvisoDeErroDoSistema() {
   const [erro, setErro] = useState<{ rastreio: string | null; vez: number } | null>(null);
-  const [copiado, setCopiado] = useState<boolean | "erro">(false);
+  const [naoCopiou, setNaoCopiou] = useState(false);
 
   useEffect(
     () =>
       ouvirErrosDoSistema((rastreio) => {
-        setCopiado(false);
+        setNaoCopiou(false);
         setErro((atual) => ({ rastreio, vez: (atual?.vez ?? 0) + 1 }));
       }),
     [],
@@ -49,20 +50,9 @@ export function AvisoDeErroDoSistema() {
             <code className="min-w-0 flex-1 truncate rounded bg-suave px-2 py-1 font-mono text-xs select-all">
               {erro.rastreio}
             </code>
-            <Button
-              variant="contorno"
-              size="pequeno"
-              onClick={() => {
-                const copiar = navigator.clipboard?.writeText(erro.rastreio ?? "");
-                if (!copiar) setCopiado("erro");
-                else void copiar.then(() => setCopiado(true)).catch(() => setCopiado("erro"));
-              }}
-            >
-              {copiado === true ? <Check /> : <Copy />}
-              {copiado === true ? "Copiado" : "Copiar"}
-            </Button>
+            <BotaoDeCopiar texto={erro.rastreio} aoCopiar={(copiou) => setNaoCopiou(!copiou)} />
           </div>
-          {copiado === "erro" && (
+          {naoCopiou && (
             <p className="text-texto-2 text-xs">
               Não deu para copiar aqui. Selecione o número e copie à mão.
             </p>
