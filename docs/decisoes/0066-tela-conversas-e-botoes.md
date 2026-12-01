@@ -80,4 +80,15 @@ Olhando a conversa no teste, o Sandro achou que o nome em cima das mensagens das
 4. **Sem repetir e sem mudar:** a cor segue a ordem em que as pessoas entraram na empresa (o id do vínculo nasce em ordem de tempo), contando também as desligadas. Assim as 8 primeiras nunca repetem, e a cor de ninguém muda quando alguém entra ou sai. Não precisou mexer no banco nem no contrato. Quem não pode ver a lista da equipe vê a cor calculada pelo id da pessoa, que também é sempre a mesma.
 5. **Mensagem automática:** o nome "Mensagem automática" fica em cinza neutro, para não se confundir com nenhuma pessoa. O contato (cinza, à esquerda) e a nota interna (amarela) não mudam.
 
-Limite: a ordem vem da lista de pessoas que cada um pode ver. Um gestor que só vê a própria área pode ver cores diferentes das que o administrador vê para as mesmas pessoas.
+Limite: a ordem vem da lista de pessoas que cada um pode ver. Um gestor que só vê a própria área pode ver cores diferentes das que o administrador vê para as mesmas pessoas. Esse limite foi corrigido no ajuste seguinte.
+
+## Ajuste de 01/12/2026: o nome e a cor de quem escreveu vêm com a conversa
+
+Logado como uma pessoa que só vê a própria área na lista de pessoas ("pessoas.ver" com alcance "meus"), o Sandro abriu uma conversa e viu "Alguém da equipe" nas mensagens que ele mesmo enviou como administrador, e as cores mudavam de um perfil para outro. A causa: a tela tirava os nomes e a ordem das cores de `GET /empresa/pessoas`, que filtra pelo alcance de "pessoas.ver". Perguntado se o nome de quem escreveu aparece para todos que veem a conversa, ele escolheu "Sim, nome e cor vêm com a conversa". Isso mudou o contrato (cartão #283).
+
+1. **A conversa traz as pessoas dela** (`PessoaNaConversa`, em `contratos/src/conversas/conversas.ts`): em `GET /conversas-com-contatos/:id`, quem escreveu mensagens ou notas, quem está com a conversa e quem a resolveu; em `GET /conversas-com-contatos`, quem está com cada conversa da lista (o "Com quem").
+2. **Só o id, o primeiro nome e a posição da cor.** Nada de e-mail, perfil ou área: quem não vê a lista de pessoas passa a ver só o nome e a cor de quem aparece nas conversas que já pode ver.
+3. **A posição é calculada no servidor** sobre todas as pessoas da empresa (a ordem do id do vínculo, inclusive as desligadas), a mesma regra do ajuste anterior. Assim a cor de cada pessoa é igual para todos que olham. A consulta corre dentro de `comPessoa`, com o RLS e o filtro da empresa ativa: pessoas de outra empresa nunca entram, nem na conta da posição.
+4. **A tela** usa esses dados para o nome, o "(você)" e a cor (mensagens, notas, "Com quem", "Resolvida por") e deixou de depender de `/empresa/pessoas` para isso. A lista "Passar para..." continua com as pessoas que cada um pode ver. Sem a posição (pessoa sem vínculo na empresa), a cor continua saindo do id.
+5. **Sem migração:** só uma consulta nova sobre as tabelas que já existiam.
+

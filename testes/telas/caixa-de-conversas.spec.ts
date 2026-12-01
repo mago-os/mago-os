@@ -12,12 +12,15 @@ import { criarPessoaDeTeste, entrar, type PessoaDeTeste } from "./ajuda.ts";
  *
  * O jeito da tela (decisão 0066): a página não rola, só as mensagens; o cabeçalho com Assumir e Resolver fica à vista
  * em conversa longa; cada lado tem o seu tom (contato, equipe, agente) e a mensagem que chega enquanto a pessoa lê mais
- * acima não a tira do lugar e mostra o aviso "Nova mensagem".
+ * acima não a tira do lugar e mostra o aviso "Nova mensagem". O primeiro nome e a cor de quem escreveu vêm com a
+ * conversa: o gestor, que só vê a própria área na lista de pessoas, vê o nome e a cor do administrador.
  */
 test.describe("caixa de conversas", () => {
   let pessoa: PessoaDeTeste;
   let conversaId: string;
   let outraId: string;
+  let comAdminId: string;
+  let admin: PessoaDeTeste;
 
   test.beforeAll(async () => {
     pessoa = await criarPessoaDeTeste(`caixa-${test.info().project.name}`, {
@@ -92,6 +95,33 @@ test.describe("caixa de conversas", () => {
       "insert into respostas_prontas (empresa_id, nome, texto, criada_por) values ($1, 'horario', 'Atendemos das 9h às 18h.', $2)",
       [pessoa.empresaId, quem],
     );
+    // O administrador, sem área (fora da lista de pessoas do gestor), respondeu numa terceira conversa. Ele entrou
+    // depois do gestor: é a segunda pessoa da empresa (posição 1, a segunda cor).
+    admin = await criarPessoaDeTeste(`caixa-admin-${test.info().project.name}`, {
+      nome: "Sandro Nolasco",
+      perfil: "administrador",
+      empresaId: pessoa.empresaId as string,
+    });
+    const adminId = (await c.query<{ id: string }>("select id from pessoas where email = $1", [admin.email]))
+      .rows[0]?.id;
+    const terceiro = await c.query<{ id: string }>(
+      "insert into contatos (empresa_id, tipo, nome, criado_por) values ($1, 'pessoa', 'Elisa Cliente', $2) returning id",
+      [pessoa.empresaId, quem],
+    );
+    comAdminId = (
+      await c.query<{ id: string }>(
+        `insert into conversas_com_contatos (empresa_id, canal_id, contato_id, identificador, situacao, ultimo_a_responder,
+                                             ultima_mensagem_em, dono_id)
+         values ($1, $2, $3, '+5511955552222', 'esperando_cliente', 'pessoa', now() - interval '2 minutes', $4)
+         returning id`,
+        [pessoa.empresaId, canal.rows[0]?.id, terceiro.rows[0]?.id, adminId],
+      )
+    ).rows[0]?.id as string;
+    await c.query(
+      `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_pessoa_id, tipo, texto, entrega)
+       values ($1, $2, $3, 'saiu', 'pessoa', $4, 'texto', 'Oi Elisa, já separei o seu pedido.', 'enviada')`,
+      [pessoa.empresaId, comAdminId, canal.rows[0]?.id, adminId],
+    );
     await c.end();
   });
 
@@ -102,6 +132,7 @@ test.describe("caixa de conversas", () => {
     await c.query("delete from canais_de_contato where empresa_id = $1", [pessoa.empresaId]);
     await c.query("delete from respostas_prontas where empresa_id = $1", [pessoa.empresaId]);
     await c.end();
+    await admin?.limpar();
     await pessoa.limpar();
   });
 
@@ -254,5 +285,24 @@ test.describe("caixa de conversas", () => {
     await expect(ficha.getByRole("link", { name: "Davi Cliente" })).toBeVisible();
     await ficha.getByRole("button", { name: /Voltar à conversa|Fechar a ficha/ }).click();
     await expect(ficha).toBeHidden();
+  });
+
+  test("quem só vê a própria área vê o primeiro nome e a cor do administrador que escreveu", async ({
+    page,
+  }) => {
+    await entrar(page, pessoa.email);
+    await page.goto(`/conversas/${comAdminId}`);
+    const aberta = page.getByRole("region", { name: "Conversa aberta" });
+    const daEquipe = aberta
+      .locator('[data-lado="equipe"]')
+      .filter({ hasText: "Oi Elisa, já separei o seu pedido." });
+    await expect(daEquipe).toBeVisible();
+    // Antes vinha "Alguém da equipe", com uma cor que mudava de um perfil para outro.
+    await expect(aberta.getByText("Alguém da equipe")).toHaveCount(0);
+    const nome = aberta.locator(".text-pessoa-2", { hasText: /^Sandro$/ });
+    await expect(nome).toBeVisible();
+    await expect(aberta.getByText("Com quem").locator("..")).toContainText("Sandro");
+    // O e-mail do administrador não chega à tela.
+    expect(await page.content()).not.toContain(admin.email);
   });
 });

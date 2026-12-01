@@ -24,6 +24,7 @@ import {
   conversaAnterior,
   listarConversas,
   mensagensDaConversa,
+  pessoasDasConversas,
   quemOlhaConversas,
   RecusaDasConversas,
   trocarContatoDaConversa,
@@ -114,9 +115,18 @@ export function registrarRotasDasConversas(
         filtroDeConversasDaQuery(pedido.query as Record<string, unknown>),
       );
       if (!r.ok) return invalido(resposta, r.problemas);
-      return naEmpresa(pedido, async (c) => ({
-        conversas: await listarConversas(c, [olha(pedido, "ver")], r.valor),
-      }));
+      return naEmpresa(pedido, async (c) => {
+        const conversas = await listarConversas(c, [olha(pedido, "ver")], r.valor);
+        return {
+          conversas,
+          // O nome e a cor de quem está com cada conversa, para todos que a veem (decisão 0066).
+          pessoas: await pessoasDasConversas(
+            c,
+            conversas.map((x) => x.conversa.id),
+            false,
+          ),
+        };
+      });
     },
   );
 
@@ -135,6 +145,8 @@ export function registrarRotasDasConversas(
         return {
           conversa,
           mensagens: await mensagensDaConversa(c, id),
+          // Quem escreveu, está com ela ou a resolveu: o primeiro nome e a cor, para todos que a veem (decisão 0066).
+          pessoas: await pessoasDasConversas(c, [id], true),
           anterior: await conversaAnterior(c, [olha(pedido, "ver")], conversa),
           pode: { responder: await alcanca("criar"), editar: await alcanca("editar") },
           // As sugestões do agente esperando uma pessoa (M8-05, modo "sugere").

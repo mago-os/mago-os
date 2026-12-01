@@ -399,6 +399,25 @@ export const MensagemDaConversa = Type.Object(
 );
 export type MensagemDaConversa = Static<typeof MensagemDaConversa>;
 
+/**
+ * Uma pessoa da equipe que escreveu na conversa (mensagem ou nota), está com ela ou a resolveu (decisão 0066, ajuste
+ * de 01/12/2026). Vem com a conversa para todos que a veem, mesmo quem não vê a lista de pessoas: só o id, o primeiro
+ * nome e a posição da cor, nunca o e-mail, o perfil ou a área.
+ */
+export const PessoaNaConversa = Type.Object(
+  {
+    id: Id,
+    primeiroNome: Texto(200, "O primeiro nome da pessoa."),
+    /**
+     * A posição da pessoa na ordem de entrada na empresa (0 = a primeira), contando todas as pessoas, inclusive as
+     * desligadas. A tela tira a cor dela; é a mesma para todos que olham.
+     */
+    posicao: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type PessoaNaConversa = Static<typeof PessoaNaConversa>;
+
 /** A conversa na lista e na linha do tempo do contato: com o começo da última mensagem (sem as notas internas). */
 export const ResumoDaConversa = Type.Object(
   {
