@@ -110,5 +110,10 @@ test.describe("telas do administrador", () => {
     await page.goto("/auditoria");
     await expect(page.getByRole("heading", { name: "Auditoria" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: /, Felipe!$/ })).toBeVisible();
+    // M9-01: a Mago Plataforma é só do Dono; o endereço dela não abre nada para os outros.
+    await page.goto("/plataforma/empresas");
+    await expect(page.getByRole("heading", { name: /, Felipe!$/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Empresas" })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Mago Plataforma" })).toHaveCount(0);
   });
 });

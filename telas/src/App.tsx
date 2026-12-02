@@ -1,6 +1,5 @@
 import {
   Bot,
-  Building2,
   CalendarClock,
   CalendarDays,
   Contact,
@@ -37,7 +36,7 @@ import { Sino } from "./componentes/Sino";
 import { Button } from "./componentes/ui/button";
 import { Card } from "./componentes/ui/card";
 import { Entrar, RecuperarSenha, RedefinirSenha } from "./telas/Acesso";
-import { Auditoria, Pessoas, Seguranca } from "./telas/Administrador";
+import { Auditoria, Pessoas, RegrasDaPlataforma, Seguranca } from "./telas/Administrador";
 import { Agenda, PaginaDoEvento } from "./telas/Agenda";
 import { Agentes, PaginaDoAgente } from "./telas/Agentes";
 import { AvisosDeAcesso, MeusAparelhos } from "./telas/Aparelhos";
@@ -140,6 +139,8 @@ export function App() {
   const [avisos, setAvisos] = useState<AvisoDeAcesso[]>([]);
   const [permissoes, setPermissoes] = useState<MinhasPermissoes | null>(null);
   const [dono, setDono] = useState(false);
+  /** O perfil já chegou (antes disso, não dá para saber se a pessoa é o Dono e pode abrir a Mago Plataforma). */
+  const [donoPronto, setDonoPronto] = useState(false);
   const [nomes, setNomes] = useState<Map<string, string>>(new Map());
   // M8-04: o número de conversas esperando a equipe, no menu (atualiza com o tempo real).
   const [esperandoAEquipe, setEsperandoAEquipe] = useState(0);
@@ -162,7 +163,10 @@ export function App() {
     if (!completa) return;
     void carregarEmpresas();
     void carregarAvisos();
-    void lerPerfil().then((p) => setDono(p?.donoDaPlataforma ?? false));
+    void lerPerfil().then((p) => {
+      setDono(p?.donoDaPlataforma ?? false);
+      setDonoPronto(true);
+    });
   }, [completa, carregarEmpresas, carregarAvisos]);
   // Os números do seletor (M7-05): a cada minuto, para as outras empresas (a aberta se atualiza pelo sino).
   useEffect(() => {
@@ -197,9 +201,24 @@ export function App() {
     window.location.assign("/entrar");
   }
 
+  // M9-01: a área "Mago Plataforma" (só do Dono) não é uma empresa: é a parte da tela em /plataforma/*.
+  const naPlataforma = caminho === "/plataforma" || caminho.startsWith("/plataforma/");
+
   async function aoTrocarEmpresa(empresaId: string) {
+    if (empresaId === "plataforma") {
+      window.location.assign("/plataforma/empresas");
+      return;
+    }
+    // Saindo da Mago Plataforma, a empresa escolhida abre no Início (mesmo que já fosse a ativa).
+    if (naPlataforma && empresas.find((e) => e.ativa)?.id === empresaId) {
+      window.location.assign("/");
+      return;
+    }
     const r = await trocarEmpresa(empresaId);
-    if (r.ok) window.location.reload();
+    if (r.ok) {
+      if (naPlataforma) window.location.assign("/");
+      else window.location.reload();
+    }
   }
 
   // Páginas públicas (Sobre e Política de Privacidade): abertas sem login, sem a casca.
@@ -277,11 +296,8 @@ export function App() {
         ]
       : []),
     ...(pode("canais", "ver") ? [{ caminho: "/canais", nome: "Canais", icone: MessageCircle }] : []),
-    ...(pode("seguranca", "ver") || dono
-      ? [{ caminho: "/seguranca", nome: "Segurança", icone: Shield }]
-      : []),
+    ...(pode("seguranca", "ver") ? [{ caminho: "/seguranca", nome: "Segurança", icone: Shield }] : []),
     ...(pode("auditoria", "ver") ? [{ caminho: "/auditoria", nome: "Auditoria", icone: ScrollText }] : []),
-    ...(dono ? [{ caminho: "/empresas", nome: "Empresas", icone: Building2 }] : []),
   ];
 
   let conteudo: React.ReactNode;
@@ -293,7 +309,14 @@ export function App() {
   const rotinaAberta = /^\/rotinas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const eventoAberto = /^\/agenda\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const contatoAberto = /^\/contatos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
-  if (caminho === "/perfil") conteudo = <MeuPerfil />;
+  if (naPlataforma && !donoPronto) conteudo = null;
+  else if (naPlataforma && dono)
+    conteudo = caminho === "/plataforma/regras" ? <RegrasDaPlataforma /> : <Empresas />;
+  else if (caminho === "/empresas" && dono) {
+    // Endereço antigo da tela Empresas: agora ela fica na Mago Plataforma.
+    window.location.replace("/plataforma/empresas");
+    conteudo = null;
+  } else if (caminho === "/perfil") conteudo = <MeuPerfil />;
   else if (caminho === "/conversa" && temEmpresaAtiva) conteudo = <Conversa euId={sessao.pessoa.id} />;
   else if (caminho === "/agentes" && pode("agentes", "ver"))
     conteudo = (
@@ -390,10 +413,9 @@ export function App() {
       />
     );
   else if (caminho === "/seguranca" && menuExtra.some((m) => m.caminho === "/seguranca"))
-    conteudo = <Seguranca podeEditar={pode("seguranca", "editar")} donoDaPlataforma={dono} />;
+    conteudo = <Seguranca podeEditar={pode("seguranca", "editar")} />;
   else if (caminho === "/auditoria" && menuExtra.some((m) => m.caminho === "/auditoria"))
     conteudo = <Auditoria nomes={nomes} />;
-  else if (caminho === "/empresas" && dono) conteudo = <Empresas />;
   else if (caminho === "/aparelhos") conteudo = <MeusAparelhos />;
   else if (caminho === "/chaves-de-api" && menuExtra.some((m) => m.caminho === "/chaves-de-api"))
     conteudo = <ChavesDeApi euId={sessao.pessoa.id} />;
@@ -443,7 +465,9 @@ export function App() {
       sessao={sessao}
       empresas={empresas}
       caminho={caminho}
-      menuExtra={menuExtra}
+      menuExtra={naPlataforma && dono ? [] : menuExtra}
+      plataforma={naPlataforma && dono}
+      dono={dono}
       telaCheia={isValidElement(conteudo) && conteudo.type === CaixaDeConversas}
       tema={tema}
       aoTrocarTema={setTema}
@@ -451,7 +475,7 @@ export function App() {
       aoSair={() => void aoSair()}
       instalar={instalar ? () => void instalar.prompt() : null}
       sino={
-        temEmpresaAtiva ? (
+        temEmpresaAtiva && !naPlataforma ? (
           <Sino
             variasEmpresas={empresas.length > 1}
             aoMudar={() => void carregarEmpresas()}
@@ -462,7 +486,7 @@ export function App() {
         ) : null
       }
       busca={
-        temEmpresaAtiva ? (
+        temEmpresaAtiva && !naPlataforma ? (
           <Busca
             podeAgentes={pode("agentes", "ver")}
             podeCriarTarefa={pode("tarefas", "criar")}
@@ -472,9 +496,9 @@ export function App() {
       }
     >
       <AvisosDeAcesso avisos={avisos} aoResponder={() => void carregarAvisos()} />
-      {temEmpresaAtiva && <AvisosDoMago />}
+      {temEmpresaAtiva && !naPlataforma && <AvisosDoMago />}
       {temEmpresaAtiva && veConversas && <ContarConversas aoContar={setEsperandoAEquipe} />}
-      {temEmpresaAtiva && pode("agentes", "excluir") && <AvisoDaParada />}
+      {temEmpresaAtiva && !naPlataforma && pode("agentes", "excluir") && <AvisoDaParada />}
       {conteudo}
     </Casca>
   );

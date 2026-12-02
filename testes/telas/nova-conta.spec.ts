@@ -77,7 +77,20 @@ test.describe("convite para criar empresa", () => {
     await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
     await expect(page.getByRole("heading", { name: /, Dora!$/ })).toBeVisible();
 
+    // M9-01: a tela Empresas fica na área "Mago Plataforma", escolhida no seletor, com o menu só da plataforma.
+    await page.getByLabel("Empresa").selectOption("plataforma");
+    await expect(page).toHaveURL(/\/plataforma\/empresas$/);
+    await expect(page.getByRole("heading", { name: "Empresas" })).toBeVisible();
+    // No computador, no menu do lado; no celular, na faixa de cima.
+    const regras = page.locator("a:visible", { hasText: "Regras da plataforma" });
+    await expect(regras).toBeVisible();
+    await expect(page.getByRole("link", { name: "Tarefas" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Falar com o mago/ })).toHaveCount(0);
+    await regras.click();
+    await expect(page.getByRole("switch", { name: /Administradores e Dono só com passkey/ })).toBeVisible();
+    // O endereço antigo leva para a Mago Plataforma.
     await page.goto("/empresas");
+    await expect(page).toHaveURL(/\/plataforma\/empresas$/);
     await expect(page.getByRole("heading", { name: "Empresas" })).toBeVisible();
     await page.getByRole("button", { name: "Convidar nova conta" }).click();
     await page.getByLabel("Nome do responsável").fill("Clara Cliente");

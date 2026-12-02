@@ -892,21 +892,11 @@ function Desligar({
   );
 }
 
-export function Seguranca({
-  podeEditar,
-  donoDaPlataforma,
-}: {
-  podeEditar: boolean;
-  donoDaPlataforma: boolean;
-}) {
+export function Seguranca({ podeEditar }: { podeEditar: boolean }) {
   const [empresa, setEmpresa] = useState<{ exigirDoisFatores: boolean; exigirPasskey: boolean } | null>(null);
-  const [plataforma, setPlataforma] = useState<{ exigirPasskeyAdministradores: boolean } | null>(null);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
 
-  const carregar = useCallback(async () => {
-    setEmpresa(await lerSeguranca());
-    if (donoDaPlataforma) setPlataforma(await lerRegrasDaPlataforma());
-  }, [donoDaPlataforma]);
+  const carregar = useCallback(async () => setEmpresa(await lerSeguranca()), []);
   useEffect(() => {
     void carregar();
   }, [carregar]);
@@ -916,15 +906,6 @@ export function Seguranca({
     const r = await salvarSeguranca(dados);
     setMensagem(
       r.ok ? { tipo: "ok", texto: "Regras da empresa salvas." } : { tipo: "erro", texto: r.mensagem ?? "" },
-    );
-    void carregar();
-  }
-
-  async function mudarPlataforma(valor: boolean) {
-    setPlataforma({ exigirPasskeyAdministradores: valor });
-    const r = await salvarRegrasDaPlataforma(valor);
-    setMensagem(
-      r.ok ? { tipo: "ok", texto: "Regra da plataforma salva." } : { tipo: "erro", texto: r.mensagem ?? "" },
     );
     void carregar();
   }
@@ -954,13 +935,40 @@ export function Seguranca({
           />
         </Card>
       )}
+    </Pagina>
+  );
+}
+
+/** Mago Plataforma > Regras (M9-01): as regras que valem para todas as empresas, só do Dono da plataforma. */
+export function RegrasDaPlataforma() {
+  const [plataforma, setPlataforma] = useState<{ exigirPasskeyAdministradores: boolean } | null>(null);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+
+  const carregar = useCallback(async () => setPlataforma(await lerRegrasDaPlataforma()), []);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  async function mudarPlataforma(valor: boolean) {
+    setPlataforma({ exigirPasskeyAdministradores: valor });
+    const r = await salvarRegrasDaPlataforma(valor);
+    setMensagem(
+      r.ok ? { tipo: "ok", texto: "Regra da plataforma salva." } : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    void carregar();
+  }
+
+  return (
+    <Pagina
+      titulo="Regras da plataforma"
+      descricao="Valem para todas as empresas. Só o Dono da plataforma vê isto."
+    >
+      {mensagem && <Aviso {...mensagem} />}
       {plataforma && (
         <Card className="gap-3">
           <div className="grid gap-1">
             <CardTitulo>Plataforma inteira</CardTitulo>
-            <CardDescricao>
-              Só você, como Dono da plataforma, vê isto. Vale para todas as empresas.
-            </CardDescricao>
+            <CardDescricao>Vale para todas as empresas.</CardDescricao>
           </div>
           <Interruptor
             rotulo="Administradores e Dono só com passkey"
