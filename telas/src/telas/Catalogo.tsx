@@ -39,7 +39,12 @@ const seletor = "h-11 rounded-md border border-linha bg-cartao px-3 text-base";
 export function centavosDoTexto(texto: string): number | null {
   const limpo = texto.trim().replace(/[R$\s]/g, "");
   if (!limpo) return null;
-  const normal = limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo;
+  // "1.500" e "10.000" (ponto de milhar, sem centavos) também valem.
+  const normal = limpo.includes(",")
+    ? limpo.replace(/\./g, "").replace(",", ".")
+    : /^\d{1,3}(\.\d{3})+$/.test(limpo)
+      ? limpo.replace(/\./g, "")
+      : limpo;
   if (!/^\d+(\.\d{1,2})?$/.test(normal)) return null;
   return Math.round(Number(normal) * 100);
 }
@@ -240,7 +245,26 @@ function FichaDoPacote({
   const [quantidades, setQuantidades] = useState<Record<string, string>>(
     Object.fromEntries((pacote?.itens ?? []).map((i) => [i.itemId, String(i.quantidade).replace(".", ",")])),
   );
-  const daMoeda = itens.filter((i) => i.tipo !== "pacote" && i.moeda === moeda);
+  // Os itens ativos da moeda, mais os que já estão no pacote e não vieram na lista (para salvar não tirar nenhum).
+  const ativosDaMoeda = itens.filter((i) => i.tipo !== "pacote" && i.moeda === moeda);
+  const daMoeda: Pick<
+    ResumoDoCatalogo,
+    "id" | "nome" | "precoCentavos" | "moeda" | "recorrencia" | "unidade"
+  >[] = [
+    ...ativosDaMoeda,
+    ...(pacote && moeda === pacote.moeda
+      ? pacote.itens
+          .filter((i) => !ativosDaMoeda.some((a) => a.id === i.itemId))
+          .map((i) => ({
+            id: i.itemId,
+            nome: i.nome,
+            precoCentavos: i.precoCentavos,
+            moeda: pacote.moeda,
+            recorrencia: "avulso" as const,
+            unidade: null,
+          }))
+      : []),
+  ];
   const soma = daMoeda.reduce((s, i) => {
     const q = Number((quantidades[i.id] ?? "").replace(",", "."));
     return s + (q > 0 ? i.precoCentavos * q : 0);
@@ -420,6 +444,13 @@ export function Catalogo({ podeEditar }: { podeEditar: boolean }) {
     const t = setTimeout(() => void carregar(), 200);
     return () => clearTimeout(t);
   }, [carregar]);
+
+  // Vindo da busca (/catalogo#item-<id> ou #pacote-<id>), abre aquele.
+  useEffect(() => {
+    const m = /^#(item|pacote)-([0-9a-f-]{36})$/i.exec(window.location.hash);
+    if (m)
+      void abrir({ id: m[2] as string, tipo: m[1] === "pacote" ? "pacote" : "servico" } as ResumoDoCatalogo);
+  }, []);
 
   async function abrir(r: ResumoDoCatalogo) {
     if (r.tipo === "pacote") {

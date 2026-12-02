@@ -29,7 +29,7 @@ test.describe("catálogo", () => {
     func = await criarPessoaDeTeste(`catalogo-func-${test.info().project.name}`, {
       nome: "Fred Func",
       perfil: "funcionario",
-      empresaId: admin.empresaId ?? undefined,
+      ...(admin.empresaId ? { empresaId: admin.empresaId } : {}),
     });
   });
 

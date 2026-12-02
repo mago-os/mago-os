@@ -118,6 +118,8 @@ CREATE FUNCTION public.codigo_do_catalogo_livre() RETURNS trigger
   AS $$
   BEGIN
     IF NEW.codigo IS NULL THEN RETURN NEW; END IF;
+    -- Dois cadastros ao mesmo tempo com o mesmo código (um item e um pacote) esperam um pelo outro.
+    PERFORM pg_advisory_xact_lock(hashtext('catalogo:' || NEW.empresa_id::text || ':' || lower(NEW.codigo)));
     IF TG_TABLE_NAME = 'itens_do_catalogo' THEN
       IF EXISTS (SELECT 1 FROM public.pacotes_do_catalogo p WHERE p.empresa_id = NEW.empresa_id AND lower(p.codigo) = lower(NEW.codigo)) THEN
         RAISE EXCEPTION 'código já usado no catálogo' USING ERRCODE = '23505';

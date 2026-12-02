@@ -305,7 +305,10 @@ export async function mudarItem(
 /** Os itens do pacote existem, estão ativos e são da moeda do pacote. */
 async function conferirItensDoPacote(c: pg.PoolClient, itens: { itemId: string }[], moeda: string) {
   const r = await c.query<{ id: string; nome: string; moeda: string; situacao: string }>(
-    "select id, nome, moeda, situacao from itens_do_catalogo where empresa_id = empresa_ativa() and id = any($1::uuid[])",
+    // FOR SHARE: arquivar ou trocar a moeda de um destes itens ao mesmo tempo espera este pacote ser gravado (e aí vê
+    // o pacote), ou este pacote espera a mudança e vê o item já arquivado.
+    `select id, nome, moeda, situacao from itens_do_catalogo
+      where empresa_id = empresa_ativa() and id = any($1::uuid[]) for share`,
     [itens.map((i) => i.itemId)],
   );
   if (r.rows.length !== itens.length)

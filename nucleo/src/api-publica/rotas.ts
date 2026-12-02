@@ -280,7 +280,7 @@ function paraMcp(
       return { ferramenta: "procurar_no_catalogo", args: filtro, saida: (r) => ({ itens: r.itens }) };
     }
     case "verItemDoCatalogo":
-      return { ferramenta: "ver_item_do_catalogo", args: { id }, saida: (r) => r.item ?? r.pacote };
+      return { ferramenta: "ver_item_do_catalogo", args: { id }, saida: (r) => r.item };
     case "criarItemDoCatalogo":
       return { ferramenta: "criar_item_do_catalogo", args: corpo, saida: (r) => r.item ?? r };
     case "mudarItemDoCatalogo":
@@ -407,7 +407,11 @@ export function registrarApiPublica(app: FastifyInstance, o: OpcoesDaApiPublica)
               .code(400)
               .send({ code: "RECUSADO", message: corpoMcp.result.content?.[0]?.text ?? "Pedido recusado." });
           const resultado = corpoMcp.result?.structuredContent ?? {};
-          return mcp.saida ? mcp.saida(resultado) : resultado;
+          const saida = mcp.saida ? mcp.saida(resultado) : resultado;
+          // Ex.: "ver item do catálogo" com o id de um pacote (a ferramenta vê os dois; a API, só o item).
+          if (saida === undefined || saida === null)
+            return resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Não encontrado." });
+          return saida;
         }
 
         // Chave de API da empresa: a rota da tela, em nome da pessoa da chave.
