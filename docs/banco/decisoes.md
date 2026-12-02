@@ -519,3 +519,14 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `itens_da_midia` e `etiquetas_da_midia`: os itens do catálogo e as etiquetas ligados.
 - `sugestoes_de_resposta.midia_id`: a sugestão do agente pode levar uma mídia; com ela, o texto (a legenda) pode ficar vazio.
 - `midias_vencendo()` (dono, só ids) alimenta o aviso `midia_vencendo` aos administradores, uma vez por validade (mudar a validade zera o aviso).
+
+## 75. Agente SDR (02/12/2026, M9-06)
+
+- `perfis_de_cliente_ideal` ([decisão 0074](../decisoes/0074-agente-sdr.md)): um por empresa (a chave é a própria
+  `empresa_id`), com o texto, os critérios, o vendedor padrão (vínculo da empresa; sai sozinho se a pessoa sair) e a
+  duração da reunião.
+- `negocios.nota`, `motivo_da_nota` e `nota_em`: os três juntos ou nenhum. A linha do tempo ganhou `avaliou` (só o
+  número da nota nos detalhes) e `marcou_reuniao` (o id do evento, o dia e a hora).
+- `agentes.modelo_pronto`: o agente que nasceu do modelo pronto "SDR", só com papel `atendimento`, um por empresa
+  (fora os desligados).
+- `conversas_com_contatos.motivo_da_passagem` aceita `lead_qualificado`, e `avisos.tipo` aceita `lead_quente`.

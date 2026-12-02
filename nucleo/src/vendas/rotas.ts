@@ -5,9 +5,11 @@
  */
 import {
   conferir,
+  conferirNotaDoLead,
   conferirPedidoDeFunil,
   conferirPedidoDeMudarNegocio,
   conferirPedidoDeNegocio,
+  conferirPerfilDeClienteIdeal,
   FiltroDeNegocios,
   Id,
   NegocioNoCanal,
@@ -24,6 +26,7 @@ import { quemOlhaContatos } from "../contatos/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { acaoDoMovimento } from "./ferramentas.ts";
+import { buscarPerfil, darNota, salvarPerfil, usarAgenteSdr } from "./sdr.ts";
 import {
   type AcaoEmVendas,
   acontecimentosDoNegocio,
@@ -264,6 +267,68 @@ export function registrarRotasDeVendas(
           );
         return { negocio: feito.negocio };
       });
+    },
+  );
+
+  // A nota do lead (M9-06): uma pessoa também dá ou corrige, na ficha do negócio.
+  app.post(
+    "/vendas/negocios/:id/nota",
+    { preHandler: verificador.exigir("vendas", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      if (!UUID.test(id)) return naoEncontrado(resposta);
+      const r = conferirNotaDoLead(pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return comRecusa(resposta, async () => {
+        const feito = await naEmpresa(pedido, (c) =>
+          darNota(c, [olha(pedido, "editar"), olha(pedido, "ver")], autor(pedido), id, r.valor),
+        );
+        if (!feito) return naoEncontrado(resposta);
+        await registrar(
+          pedido,
+          "negocio.avaliou",
+          { tipo: "negocio", id },
+          { nota: r.valor.valor, quente: feito.ficouQuente },
+        );
+        return { negocio: feito.negocio };
+      });
+    },
+  );
+
+  // O perfil de cliente ideal (M9-06): ver, quem vê vendas; mudar, quem tem "aprovar" (o administrador).
+  app.get("/vendas/perfil", { preHandler: verificador.exigir("vendas", "ver") }, async (pedido) => ({
+    perfil: await naEmpresa(pedido, buscarPerfil),
+  }));
+  app.post(
+    "/vendas/perfil",
+    { preHandler: verificador.exigir("vendas", "aprovar") },
+    async (pedido, resposta) => {
+      const r = conferirPerfilDeClienteIdeal(pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return comRecusa(resposta, async () => {
+        const perfil = await naEmpresa(pedido, (c) =>
+          salvarPerfil(c, acessoDo(pedido).sessao.pessoa.id, r.valor),
+        );
+        await registrar(pedido, "vendas.salvou_perfil", {
+          tipo: "empresa",
+          id: acessoDo(pedido).sessao.empresaId,
+        });
+        return { perfil };
+      });
+    },
+  );
+
+  // "Usar o agente SDR" num canal (M9-06): quem configura canais, como "Usar o agente Atendimento".
+  app.post(
+    "/canais/:id/sdr",
+    { preHandler: verificador.exigir("canais", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      if (!UUID.test(id)) return resposta.code(404).send({ code: "NAO_ENCONTRADO" });
+      const feito = await naEmpresa(pedido, (c) => usarAgenteSdr(c, acessoDo(pedido).sessao.pessoa.id, id));
+      if (!feito) return resposta.code(404).send({ code: "NAO_ENCONTRADO" });
+      await registrar(pedido, "canal.usou_sdr", { tipo: "canal", id }, feito);
+      return resposta.code(feito.criou ? 201 : 200).send(feito);
     },
   );
 

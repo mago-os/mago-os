@@ -935,6 +935,22 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, func, "GET", `/vendas/negocios?texto=${M}`);
     await usar(x, admin, "GET", `/vendas/negocios/${ids.negocio}`);
     await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}`, { valorCentavos: 99000 });
+    // Agente SDR (M9-06): a nota na ficha, o perfil de cliente ideal e "Usar o agente SDR" no canal.
+    await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}/nota`, {
+      valor: 80,
+      motivo: `Bom perfil ${M}`,
+    });
+    await usar(x, func, "GET", "/vendas/perfil");
+    await usar(x, admin, "POST", "/vendas/perfil", {
+      texto: `Clínicas pequenas ${M}`,
+      segmentos: [`Saúde ${M}`],
+      portes: ["pequena"],
+      regioes: ["São Paulo"],
+      orcamentoMinimoCentavos: 100000,
+      vendedorPadraoId: admin.id,
+      duracaoDaReuniao: 30,
+    });
+    await usar(x, admin, "POST", `/canais/${ids.canal}/sdr`);
     await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}/mover`, {
       etapaId: etapas[1]?.id,
     });

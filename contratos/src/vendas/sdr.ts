@@ -40,7 +40,9 @@ export const PerfilDeClienteIdeal = Type.Object(
     regioes: Type.Array(Texto(60, "Cidade ou estado, ex.: São Paulo."), { maxItems: 30, uniqueItems: true }),
     orcamentoMinimoCentavos: OuNulo(PrecoEmCentavos),
     vendedorPadraoId: OuNulo(Id),
-    duracaoDaReuniao: Type.Union(DURACOES_DE_REUNIAO.map((d) => Type.Literal(d))),
+    duracaoDaReuniao: Type.Union([Type.Literal(30), Type.Literal(45), Type.Literal(60)], {
+      description: "Duração da reunião, em minutos.",
+    }),
   },
   { additionalProperties: false },
 );

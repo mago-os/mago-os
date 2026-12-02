@@ -1,7 +1,7 @@
 # 0074 Agente SDR
 
 - **Data:** 02/12/2026
-- **Situação:** proposta (spec do M9 aprovada pelo Sandro em 02/12/2026; contratos e esta nota esperam o "aprovado" dele)
+- **Situação:** aceita (contratos e esta nota aprovados pelo Sandro em 02/12/2026)
 - **Tarefa:** M9-06, cartão #293
 
 ## Contexto
@@ -43,6 +43,23 @@ negócio, marca a reunião e passa ao vendedor.
 `NOTA_DE_LEAD_QUENTE` e as entradas das ferramentas); `Negocio.nota` e `ResumoDoNegocio.nota`; o motivo
 `lead_qualificado`; as sete ferramentas em `agentes/internos.ts` com as regras; as três skills em
 `agentes/instrucoes.ts`.
+
+## Ajustes ao construir
+
+- **O SDR é marcado no banco** (`agentes.modelo_pronto = 'sdr'`, um por empresa): assim "Usar o agente Atendimento"
+  não pega o SDR, e "Usar o agente SDR" não pega o Atendimento. Em Canais, o canal mostra o nome do agente e o botão
+  "Trocar para o SDR" (ou para o Atendimento).
+- **Lead quente vira aviso** (tipo novo `lead_quente`, no contrato dos avisos): vai à pessoa responsável pelo negócio
+  ou, sem ela (inclusive quando o responsável é um agente), ao vendedor padrão, e entra na central de prioridades.
+  Sai uma vez cada vez que a nota passa de abaixo de 70 para 70 ou mais.
+- **Reunião:** em horários de 30 em 30 minutos, pelo menos uma hora depois de agora, até 60 dias à frente; os eventos
+  em que o vendedor respondeu "não vou" não ocupam. Uma reunião futura já marcada para o negócio impede outra (mudar
+  fica com uma pessoa). O vendedor é quem "cria" o evento na agenda dele, então o aviso sai como um convite.
+- **Modo do canal:** com uma pessoa na conversa, o agente só lê o negócio e os horários. No modo "sugere", marcar a
+  reunião é recusado (a resposta só sai depois de uma pessoa ver; a reunião também fica com ela).
+- **Instruções:** o perfil de cliente ideal (quando preenchido) e o dia de hoje no fuso da empresa entram nas
+  instruções dos agentes de atendimento.
+- O botão "Configurar funis" em Vendas virou "Configurações" (a página agora tem o perfil também).
 
 ## O que fica de fora
 

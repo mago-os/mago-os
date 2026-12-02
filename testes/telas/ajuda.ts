@@ -69,6 +69,8 @@ export async function criarPessoaDeTeste(
       const pessoaId = pessoa.rows[0]?.id;
       if (pessoaId) {
         await c.query("delete from conversas where pessoa_id = $1", [pessoaId]);
+        // Os avisos da pessoa (M9-06: o lead quente) prendem o vínculo.
+        await c.query("delete from avisos where pessoa_id = $1", [pessoaId]);
         await c.query("delete from execucoes_de_agente where pedido_por = $1", [pessoaId]);
         await c.query(
           "delete from agentes where responsavel_id = $1 and tipo = 'interno' and papel = 'especialista'",

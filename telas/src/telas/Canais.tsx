@@ -152,13 +152,29 @@ function AgenteDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensage
   const [passagem, setPassagem] = useState(canal.mensagemDePassagem ?? "");
   const [sugerir, setSugerir] = useState(canal.sugerirComPessoa ?? true);
 
-  async function usarAtendente() {
-    const r = await pedir("POST", `/canais/${canal.id}/atendente`);
+  // O nome do agente do canal (Atendimento, SDR ou outro de atendimento).
+  const [nomeDoAgente, setNomeDoAgente] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    setNomeDoAgente(null);
+    if (canal.agenteId)
+      void pedir<{ nome: string }>("GET", `/agentes/${canal.agenteId}`).then((r) => {
+        if (vivo && r.ok && r.dados) setNomeDoAgente(r.dados.nome);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [canal.agenteId]);
+
+  // "Atendimento" (M8-05) ou "SDR" (M9-06): reaproveita o da empresa ou cria um, pausado.
+  async function usarAgente(qual: "atendente" | "sdr") {
+    const r = await pedir("POST", `/canais/${canal.id}/${qual}`);
+    const nome = qual === "sdr" ? "SDR" : "Atendimento";
     aoMudar(
       r.ok
         ? {
             tipo: "ok",
-            texto: "Agente Atendimento ligado ao canal. Escolha o modelo de IA e ligue o agente em Agentes.",
+            texto: `Agente ${nome} ligado ao canal. Escolha o modelo de IA e ligue o agente em Agentes.`,
           }
         : { tipo: "erro", texto: r.mensagem ?? "" },
     );
@@ -191,8 +207,11 @@ function AgenteDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensage
     return (
       <div className="flex flex-wrap items-center gap-2 border-t border-linha pt-3 text-sm">
         <span className="text-texto-2">Sem agente: só pessoas respondem.</span>
-        <Button size="pequeno" variant="contorno" onClick={() => void usarAtendente()}>
+        <Button size="pequeno" variant="contorno" onClick={() => void usarAgente("atendente")}>
           Usar o agente Atendimento
+        </Button>
+        <Button size="pequeno" variant="contorno" onClick={() => void usarAgente("sdr")}>
+          Usar o agente SDR
         </Button>
       </div>
     );
@@ -202,16 +221,27 @@ function AgenteDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensage
         <span>
           Agente:{" "}
           <a className="underline" href={`/agentes/${canal.agenteId}`}>
-            Atendimento
+            {nomeDoAgente ?? "Atendimento"}
           </a>{" "}
           · {NOMES_DOS_MODOS[canal.modo ?? "sugere"]}
           {canal.modo === "sugere"
             ? ` · ${canal.sugestoesSemEdicao ?? 0} de ${canal.limiteDeAutonomia ?? 20} enviadas sem mudar`
             : ""}
         </span>
-        <Button size="pequeno" variant="fantasma" onClick={() => setAberto(!aberto)}>
-          {aberto ? "Fechar" : "Configurar o agente"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {nomeDoAgente !== null && (
+            <Button
+              size="pequeno"
+              variant="fantasma"
+              onClick={() => void usarAgente(nomeDoAgente === "SDR" ? "atendente" : "sdr")}
+            >
+              {nomeDoAgente === "SDR" ? "Trocar para o Atendimento" : "Trocar para o SDR"}
+            </Button>
+          )}
+          <Button size="pequeno" variant="fantasma" onClick={() => setAberto(!aberto)}>
+            {aberto ? "Fechar" : "Configurar o agente"}
+          </Button>
+        </div>
       </div>
       {aberto && (
         <form

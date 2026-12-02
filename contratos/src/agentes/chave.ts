@@ -169,6 +169,9 @@ export const TIPOS_DE_AVISO = [
   "whatsapp_desvinculado",
   // M9-05: uma mídia comercial vence em até 7 dias (vai para os administradores, uma vez).
   "midia_vencendo",
+  // M9-06: a nota do lead chegou a 70 (vai ao responsável pelo negócio ou ao vendedor padrão, na central de
+  // prioridades).
+  "lead_quente",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

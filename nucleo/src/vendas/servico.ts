@@ -257,6 +257,9 @@ interface LinhaDoNegocio {
   motivo_id: string | null;
   motivo_nome: string | null;
   observacao_da_perda: string | null;
+  nota: number | null;
+  motivo_da_nota: string | null;
+  nota_em: Date | null;
   criado_em: Date;
   atualizado_em: Date;
   fechado_em: Date | null;
@@ -269,7 +272,8 @@ const COLUNAS = `n.id, n.titulo, n.contato_id, k.nome as contato_nome,
     where co.pessoa_id = n.contato_id and co.empresa_id = n.empresa_id order by co.organizacao_id limit 1) as organizacao_nome,
   n.funil_id, n.etapa_id, n.situacao, n.valor_centavos, n.moeda, n.responsavel_pessoa_id, n.responsavel_agente_id,
   n.origem, n.canal_id, to_char(n.previsao_de_fechamento, 'YYYY-MM-DD') as previsao, n.motivo_da_perda_id as motivo_id,
-  m.nome as motivo_nome, n.observacao_da_perda, n.criado_em, n.atualizado_em, n.fechado_em`;
+  m.nome as motivo_nome, n.observacao_da_perda, n.nota, n.motivo_da_nota, n.nota_em, n.criado_em, n.atualizado_em,
+  n.fechado_em`;
 
 const DE = `from negocios n
   join contatos k on k.id = n.contato_id and k.empresa_id = n.empresa_id
@@ -294,6 +298,7 @@ function paraResumo(l: LinhaDoNegocio): ResumoDoNegocio {
     moeda: l.moeda,
     responsavel: responsavelDe(l),
     previsaoDeFechamento: l.previsao,
+    nota: l.nota,
     atualizadoEm: l.atualizado_em.toISOString(),
   };
 }
@@ -337,6 +342,10 @@ async function paraNegocio(c: pg.PoolClient, l: LinhaDoNegocio): Promise<Negocio
     previsaoDeFechamento: l.previsao,
     motivoDaPerda: l.motivo_id ? { id: l.motivo_id, nome: l.motivo_nome ?? "" } : null,
     observacaoDaPerda: l.observacao_da_perda,
+    nota:
+      l.nota !== null && l.motivo_da_nota !== null && l.nota_em !== null
+        ? { valor: l.nota, motivo: l.motivo_da_nota, em: l.nota_em.toISOString() }
+        : null,
     criadoEm: l.criado_em.toISOString(),
     atualizadoEm: l.atualizado_em.toISOString(),
     fechadoEm: l.fechado_em ? l.fechado_em.toISOString() : null,
@@ -460,10 +469,10 @@ export interface AutorDoNegocio {
   agenteId: string | null;
 }
 
-async function registrarAcontecimento(
+export async function registrarAcontecimento(
   c: pg.PoolClient,
   negocioId: string,
-  tipo: "criou" | "mudou" | "moveu" | "ganhou" | "perdeu" | "reabriu",
+  tipo: "criou" | "mudou" | "moveu" | "ganhou" | "perdeu" | "reabriu" | "avaliou" | "marcou_reuniao",
   autor: AutorDoNegocio,
   extra: { de?: string; para?: string; detalhes?: Record<string, unknown> } = {},
 ) {

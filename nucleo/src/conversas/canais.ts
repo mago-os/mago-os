@@ -565,7 +565,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
   );
 
   // O agente "Atendimento" do canal (M8-05): reaproveita o da empresa ou cria um, pausado (o administrador escolhe o
-  // modelo de IA e liga em Agentes, como os outros agentes internos).
+  // modelo de IA e liga em Agentes, como os outros agentes internos). O SDR (M9-06) não conta: ele tem rota própria.
   app.post(
     "/canais/:id/atendente",
     { preHandler: verificador.exigir("canais", "editar") },
@@ -577,6 +577,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
         if (!canal) return null;
         const existente = await c.query<{ id: string }>(
           `select id from agentes where empresa_id = empresa_ativa() and papel = 'atendimento' and situacao <> 'desligado'
+              and modelo_pronto is null
             order by criado_em limit 1`,
         );
         let agenteId = existente.rows[0]?.id ?? null;
