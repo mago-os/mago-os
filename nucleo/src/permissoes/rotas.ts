@@ -142,6 +142,10 @@ interface FiltrosDaAuditoria {
   limite?: string;
 }
 
+const PERFIS: readonly Perfil[] = ["administrador", "gestor_area", "funcionario"];
+/** Igual à regra da coluna vinculos.area. */
+const AREA = /^[a-z][a-z0-9_]{1,39}$/;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function registrarRotaDaAuditoria(
@@ -235,6 +239,80 @@ export function registrarRotasDoAdministrador(
           ),
         })),
       };
+    },
+  );
+
+  // Trocar o perfil e a área de quem já está na empresa (decisão 0067). Além de "permissoes.editar", só o
+  // administrador: o banco confere de novo (ninguém o próprio, nunca sem administrador). Os ajustes continuam.
+  app.put(
+    "/empresa/pessoas/:vinculoId/perfil",
+    { preHandler: verificador.exigir("permissoes", "editar") },
+    async (pedido, resposta) => {
+      const { sessao, permissoes } = acessoDo(pedido);
+      const { vinculoId } = pedido.params as { vinculoId: string };
+      const corpo = (pedido.body ?? {}) as { perfil?: unknown; area?: unknown };
+      const perfil = corpo.perfil;
+      const area = corpo.area === undefined || corpo.area === "" ? null : corpo.area;
+      if (
+        !/^[0-9a-f-]{36}$/i.test(vinculoId) ||
+        !PERFIS.includes(perfil as Perfil) ||
+        (area !== null && (typeof area !== "string" || !AREA.test(area)))
+      ) {
+        return resposta.code(400).send({ code: "PEDIDO_INVALIDO", message: "Perfil ou área inválidos." });
+      }
+      if (perfil === "gestor_area" && area === null) {
+        return resposta
+          .code(400)
+          .send({ code: "PEDIDO_INVALIDO", message: "O gestor de área precisa de uma área." });
+      }
+      if (permissoes.perfil !== "administrador") {
+        return resposta.code(403).send({
+          code: "SEM_PERMISSAO",
+          message: "Só o administrador troca o perfil e a área de uma pessoa.",
+        });
+      }
+      let antes: { perfil_antes: string; area_antes: string | null } | undefined;
+      try {
+        antes = await comPessoa(poolApp, sessao.pessoa.id, sessao.empresaId, async (c) => {
+          const r = await c.query<{ perfil_antes: string; area_antes: string | null }>(
+            "select * from trocar_perfil_e_area($1, $2, $3, $4)",
+            [vinculoId, perfil, area, sessao.pessoa.id],
+          );
+          return r.rows[0];
+        });
+      } catch (erro) {
+        const texto = String(erro);
+        if (/não está nesta empresa/.test(texto))
+          return resposta
+            .code(404)
+            .send({ code: "VINCULO_NAO_ENCONTRADO", message: "Pessoa não encontrada nesta empresa." });
+        const message = /o próprio perfil/.test(texto)
+          ? "Você não pode trocar o seu próprio perfil."
+          : /sem administrador/.test(texto)
+            ? "A empresa não pode ficar sem administrador. Promova outra pessoa antes."
+            : "Não foi possível trocar o perfil.";
+        return resposta.code(400).send({ code: "NAO_PODE_TROCAR", message });
+      }
+      const novaArea = perfil === "administrador" ? null : area;
+      await auditar(
+        poolApp,
+        {
+          empresaId: sessao.empresaId,
+          ator: { tipo: "pessoa", pessoaId: sessao.pessoa.id },
+          acao: "vinculo.mudou_perfil",
+          alvo: { tipo: "vinculo", id: vinculoId },
+          origem: origemDoPedido(pedido),
+          rastreio: pedido.id,
+          detalhes: {
+            perfilAntes: antes?.perfil_antes ?? null,
+            perfil: perfil as string,
+            areaAntes: antes?.area_antes ?? null,
+            area: novaArea,
+          },
+        },
+        pedido.log,
+      );
+      return { ok: true };
     },
   );
 
