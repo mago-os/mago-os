@@ -875,6 +875,24 @@ async function executarSemMarca(
               ),
             );
             if (feito.tipo === "pedir_aprovacao") {
+              // Um pedido de desconto por vez na conversa: enquanto a equipe não decide, não sai outro.
+              const pendente = await naEmpresa(async (c) => {
+                const r = await c.query(
+                  `select 1 from aprovacoes a join execucoes_de_agente x on x.id = a.execucao_id and x.empresa_id = a.empresa_id
+                    where a.empresa_id = empresa_ativa() and a.acao = 'oferecer_desconto' and a.situacao = 'pendente'
+                      and a.vence_em > now() and x.conversa_com_contato_id = $1 limit 1`,
+                  [conversaId],
+                );
+                return (r.rowCount ?? 0) > 0;
+              });
+              if (pendente)
+                return {
+                  conteudo: {
+                    situacao: "pendente",
+                    mensagem:
+                      "Já há um pedido de desconto esperando a equipe nesta conversa. Diga ao cliente que vai confirmar, sem prometer o valor.",
+                  },
+                };
               // Acima dos limites: vira pedido de aprovação a uma pessoa (M4-03); quando ela decidir, o agente é
               // acordado para avisar o cliente.
               const pedido = await naEmpresa((c) =>

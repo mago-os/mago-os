@@ -31,6 +31,7 @@ export async function listarEspecialistas(c: pg.PoolClient, canalId: string): Pr
             coalesce((select array_agg(t.etapa_id::text order by t.etapa_id) from etapas_do_especialista t
                        where t.especialista_id = e.id and t.empresa_id = e.empresa_id), '{}') as etapas
        from especialistas_do_canal e
+      join agentes a on a.id = e.agente_id and a.empresa_id = e.empresa_id and a.situacao <> 'desligado'
       where e.canal_id = $1 and e.empresa_id = empresa_ativa()
       order by e.ordem, e.criado_em`,
     [canalId],
@@ -289,6 +290,8 @@ export async function passarEntreAgentes(
   let nomeDoDestino: string;
   if (paraAgenteId === null) {
     if (q.atual === null) throw new RecusaDasConversas("Você já é o agente geral deste canal.");
+    if (!q.geral)
+      throw new RecusaDasConversas("O canal está sem agente geral: passe a conversa para uma pessoa.");
     const g = await c.query<{ nome: string }>(
       "select nome from agentes where id = $1 and empresa_id = empresa_ativa()",
       [q.geral],
@@ -385,6 +388,7 @@ export async function especialistasNasInstrucoes(
     situacao: string;
     assuntos: string[];
     etapas: string[];
+    ids_das_etapas: string[];
     desconto: string | null;
     minimo: string | null;
     atual: string | null;
@@ -393,7 +397,9 @@ export async function especialistasNasInstrucoes(
             e.valor_minimo_centavos as minimo, cv.agente_atual_id as atual,
             coalesce((select array_agg(f.nome order by f.ordem) from etapas_do_especialista t
                         join etapas_de_funil f on f.id = t.etapa_id and f.empresa_id = t.empresa_id
-                       where t.especialista_id = e.id and t.empresa_id = e.empresa_id), '{}') as etapas
+                       where t.especialista_id = e.id and t.empresa_id = e.empresa_id), '{}') as etapas,
+            coalesce((select array_agg(t.etapa_id::text) from etapas_do_especialista t
+                       where t.especialista_id = e.id and t.empresa_id = e.empresa_id), '{}') as ids_das_etapas
        from conversas_com_contatos cv
        join especialistas_do_canal e on e.canal_id = cv.canal_id and e.empresa_id = cv.empresa_id
        join agentes a on a.id = e.agente_id and a.empresa_id = e.empresa_id
@@ -417,8 +423,8 @@ Se o assunto do cliente não for mais um dos seus, devolva com devolver_ao_agent
   // O agente geral: a lista e o aviso da etapa.
   const ativos = r.rows.filter((l) => l.situacao === "ativo");
   if (ativos.length === 0) return "";
-  const etapa = await c.query<{ etapa: string }>(
-    `select f.nome as etapa from negocios n
+  const etapa = await c.query<{ etapa: string; etapa_id: string }>(
+    `select f.nome as etapa, n.etapa_id from negocios n
        join conversas_com_contatos cv on cv.contato_id = n.contato_id and cv.empresa_id = n.empresa_id
        join etapas_de_funil f on f.id = n.etapa_id and f.empresa_id = n.empresa_id
       where cv.id = $1 and n.empresa_id = empresa_ativa() and n.situacao = 'aberto'
@@ -426,7 +432,8 @@ Se o assunto do cliente não for mais um dos seus, devolva com devolver_ao_agent
     [conversaId],
   );
   const etapaDoNegocio = etapa.rows[0]?.etapa ?? null;
-  const dono = etapaDoNegocio ? ativos.find((l) => l.etapas.includes(etapaDoNegocio)) : undefined;
+  const idDaEtapa = etapa.rows[0]?.etapa_id ?? null;
+  const dono = idDaEtapa ? ativos.find((l) => l.ids_das_etapas.includes(idDaEtapa)) : undefined;
   const lista = ativos
     .map(
       (l) =>

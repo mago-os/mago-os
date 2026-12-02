@@ -506,6 +506,7 @@ describe.skipIf(!bancoDisponivel)("agentes especialistas no canal", () => {
       chama("itens_do_negocio_do_cliente", { itens: [{ itemId: ids.item, quantidade: 1 }] }),
       chama("oferecer_desconto", { descontoPorcento: 5, motivo: "Pagamento à vista." }),
       chama("oferecer_desconto", { descontoPorcento: 12, motivo: "Quer fechar hoje." }),
+      chama("oferecer_desconto", { descontoPorcento: 15, motivo: "Insistiu." }),
       responde("Dei 5% à vista. Para 12%, vou confirmar com a equipe."),
     ];
     const e = await rodarFila();
@@ -515,9 +516,12 @@ describe.skipIf(!bancoDisponivel)("agentes especialistas no canal", () => {
       ["itens_do_negocio_do_cliente", false],
       ["oferecer_desconto", false],
       ["oferecer_desconto", false],
+      ["oferecer_desconto", false],
       ["responder_ao_cliente", false],
     ]);
     expect(JSON.stringify(p[2]?.resultado)).toContain("o seu limite é 10%");
+    // Um pedido de desconto por vez: o segundo, com o primeiro esperando, não vira outro pedido.
+    expect(JSON.stringify(p[3]?.resultado)).toContain("Já há um pedido de desconto esperando a equipe");
     const negocio = await dono.query<{ valor_centavos: string }>(
       "select valor_centavos from negocios where id = $1",
       [ids.negocio],
@@ -591,6 +595,31 @@ describe.skipIf(!bancoDisponivel)("agentes especialistas no canal", () => {
     );
     expect(reclamacao.pedido).toBe("passou");
     filaDoAgente.length = 0;
+  });
+
+  it("especialista pausado: a conversa volta ao agente geral, e o assunto dele volta a ir para uma pessoa", async () => {
+    expect((await pedir("POST", `/agentes/${ids.negociacao}/pausar`, "ana@esp.invalid", {})).statusCode).toBe(
+      200,
+    );
+    await clienteEscreve("Ainda estão aí?");
+    const e = await rodarFila().catch(() => null);
+    const cv = await dono.query("select agente_atual_id from conversas_com_contatos where id = $1", [
+      ids.conversa,
+    ]);
+    expect(cv.rows[0].agente_atual_id).toBeNull();
+    expect(e?.agenteId).toBe(ids.sdr);
+    // Com o Negociação pausado, "desconto" volta a ir sozinho para uma pessoa (a lista do canal).
+    const outra = await clienteEscreve("Quero um desconto", "5511922221111", "Bruno");
+    expect(outra.pedido).toBe("passou");
+    filaDoAgente.length = 0;
+    expect(
+      (await pedir("POST", `/agentes/${ids.negociacao}/retomar`, "ana@esp.invalid", {})).statusCode,
+    ).toBe(200);
+    // Volta ao especialista para o próximo teste (como depois de uma passagem).
+    await dono.query("update conversas_com_contatos set agente_atual_id = $2 where id = $1", [
+      ids.conversa,
+      ids.negociacao,
+    ]);
   });
 
   it("o especialista devolve ao agente geral, que volta a atender", async () => {

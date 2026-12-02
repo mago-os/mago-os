@@ -50,7 +50,7 @@ import {
 } from "../conversas/atendimento.ts";
 import { criarMensagemQueSai } from "../conversas/envio.ts";
 import { passarEntreAgentes } from "../conversas/especialistas.ts";
-import { buscarConversa as buscarConversaComContato } from "../conversas/servico.ts";
+import { buscarConversa as buscarConversaComContato, RecusaDasConversas } from "../conversas/servico.ts";
 import { conferirTetos, registrarConsumo } from "../custos/servico.ts";
 import { comEmpresa, comoRotina } from "../empresa.ts";
 import { montarInstrucoes, skillsDoAgente } from "../instrucoes/servico.ts";
@@ -1255,9 +1255,19 @@ async function finalizar(
     // responde à última mensagem do cliente; a quarta passagem seguida vai para uma pessoa.
     const entreAgentes = fim.entreAgentes;
     if (entreAgentes) {
+      // A passagem foi conferida pela ferramenta; se algo mudou até aqui (uma pessoa assumiu, o especialista foi
+      // pausado), a execução termina sem passar, em vez de falhar.
       const feito = await comEmpresa(o.poolApp, empresaId, (c) =>
         passarEntreAgentes(c, conversaDoCliente, ctx.agente.id, entreAgentes.para, entreAgentes.resumo, e.id),
-      );
+      ).catch((erro) => {
+        if (!(erro instanceof RecusaDasConversas)) throw erro;
+        o.log.warn(
+          { execucaoId: e.id, motivo: erro.message },
+          "Atendimento: a passagem entre agentes não aconteceu",
+        );
+        return null;
+      });
+      if (!feito) return;
       if (feito.tipo === "para_uma_pessoa" && feito.mensagemId)
         await o.enviarAoContato?.(empresaId, feito.mensagemId);
       if (feito.tipo === "passou")
@@ -1271,6 +1281,11 @@ async function finalizar(
           },
           empresaId,
           conversaDoCliente,
+        ).catch((erro) =>
+          o.log.error(
+            { erro, execucaoId: e.id },
+            "Atendimento: o agente novo não foi acordado depois da passagem",
+          ),
         );
       await auditar(
         ctx.poolApp,

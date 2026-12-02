@@ -160,8 +160,12 @@ export async function pedirAoAtendente(
       agente_situacao: string | null;
       responsavel_id: string | null;
       sugerir: boolean;
+      especialista_parado: boolean;
     }>(
-      `select cv.com_agente, cv.situacao, cn.id as canal_id, coalesce(cv.agente_atual_id, cn.agente_id) as agente_id,
+      `select cv.com_agente, cv.situacao, cn.id as canal_id,
+              -- O especialista que atende (M9-07), se ainda ligado; senão, o agente geral do canal.
+              case when ea.situacao = 'ativo' then cv.agente_atual_id else cn.agente_id end as agente_id,
+              (cv.agente_atual_id is not null and ea.situacao is distinct from 'ativo') as especialista_parado,
               cn.modo, cn.horario,
               cn.sugerir_com_pessoa as sugerir,
               cn.mensagem_fora_do_horario as mensagem, a.situacao as agente_situacao, a.responsavel_id,
@@ -169,12 +173,21 @@ export async function pedirAoAtendente(
                  and cv.fora_do_horario_avisado_em > now() - make_interval(hours => $2)) as avisado
          from conversas_com_contatos cv
          join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
-         left join agentes a on a.id = coalesce(cv.agente_atual_id, cn.agente_id) and a.empresa_id = cn.empresa_id
+         left join agentes ea on ea.id = cv.agente_atual_id and ea.empresa_id = cv.empresa_id
+         left join agentes a on a.id = case when ea.situacao = 'ativo' then cv.agente_atual_id else cn.agente_id end
+                            and a.empresa_id = cn.empresa_id
         where cv.id = $1 and cv.empresa_id = empresa_ativa() for update of cv`,
       [conversaId, HORAS_ENTRE_AVISOS_DE_FORA_DO_HORARIO],
     );
     const l = r.rows[0];
-    if (!l || !l.agente_id || l.modo === "so_pessoas" || l.situacao === "resolvida") return null;
+    if (!l) return null;
+    // O especialista foi pausado ou desligado com a conversa (M9-07): ela volta ao agente geral.
+    if (l.especialista_parado)
+      await c.query(
+        "update conversas_com_contatos set agente_atual_id = null where id = $1 and empresa_id = empresa_ativa()",
+        [conversaId],
+      );
+    if (!l.agente_id || l.modo === "so_pessoas" || l.situacao === "resolvida") return null;
     // Uma execução do tipo pedido na fila (a que já esperava vira esta). Para atender, a que já esperava para atender
     // fica como está; a que esperava só para sugerir (a conversa acabou de voltar ao agente) passa a atender.
     const enfileirar = async (tipo: TipoDeAtendimento) =>

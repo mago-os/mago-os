@@ -50,10 +50,12 @@ export function falaDeAssunto(texto: string, assuntos: string[]): boolean {
  * canal, a pergunta repetida e as respostas seguidas do agente.
  */
 export async function sinalDoSistema(c: pg.PoolClient, conversaId: string): Promise<MotivoDaPassagem | null> {
-  // Um assunto que um especialista do canal atende (M9-07) vai a ele, não sozinho para uma pessoa.
+  // Um assunto que um especialista ligado do canal atende (M9-07) vai a ele, não sozinho para uma pessoa.
   const r = await c.query<{ assuntos: string[]; dos_especialistas: string[]; desde: Date }>(
     `select cn.assuntos_para_pessoas as assuntos, cv.com_agente_desde as desde,
-            coalesce((select array_agg(x) from especialistas_do_canal e, unnest(e.assuntos) x
+            coalesce((select array_agg(x) from especialistas_do_canal e
+                        join agentes a on a.id = e.agente_id and a.empresa_id = e.empresa_id and a.situacao = 'ativo',
+                        unnest(e.assuntos) x
                        where e.canal_id = cn.id and e.empresa_id = cn.empresa_id), '{}') as dos_especialistas
        from conversas_com_contatos cv join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
       where cv.id = $1 and cv.empresa_id = empresa_ativa()`,

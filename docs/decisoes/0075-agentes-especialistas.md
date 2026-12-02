@@ -62,6 +62,13 @@ a conversa um para o outro sem parar.
 - **O desconto** vale para negócio com itens do catálogo (o agente põe os itens antes). O pedido de aprovação mostra o
   cliente, o negócio e os valores de antes e de depois; aprovado, vale mesmo acima dos limites.
 - **Trocar o agente geral do canal** tira esse agente da lista de especialistas do canal.
+- **Especialista pausado ou desligado com a conversa:** a próxima mensagem do cliente vai ao agente geral, e os
+  assuntos dele voltam a seguir a lista "sempre vão para uma pessoa". Desligado, sai da lista do canal.
+- **A passagem que deixou de valer no fim da execução** (uma pessoa assumiu, o especialista foi pausado) só não
+  acontece; a execução termina sem erro. Devolver num canal sem agente geral é recusado.
+- **Um pedido de desconto por vez** na conversa: enquanto a equipe não decide, o agente não abre outro.
+- O aviso da etapa compara a etapa pelo id (dois funis podem ter etapas com o mesmo nome).
+- Na caixa, a nota do sistema aparece como "Nota automática".
 - Os valores em reais nas notas e nos pedidos usam espaço comum (o Telegram e o WhatsApp mostram igual).
 
 ## O que fica de fora

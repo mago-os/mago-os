@@ -419,6 +419,8 @@ function EspecialistasDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
   const [agentes, setAgentes] = useState<AgenteNaLista[]>([]);
   const [funis, setFunis] = useState<Funil[]>([]);
   const [nomeNovo, setNomeNovo] = useState("");
+  // Mudanças na lista que ainda não foram salvas: criar um agente recarrega a lista do servidor.
+  const [mudou, setMudou] = useState(false);
   const carregar = useCallback(async () => {
     const [e, a, f] = await Promise.all([
       pedir<{ especialistas: EspecialistaDoCanal[] }>("GET", `/canais/${canal.id}/especialistas`),
@@ -428,6 +430,7 @@ function EspecialistasDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
     setLista((e.dados?.especialistas ?? []).map(paraEdicao));
     setAgentes((a.dados ?? []).filter((x) => x.papel === "atendimento" && x.situacao !== "desligado"));
     setFunis(f.dados?.funis ?? []);
+    setMudou(false);
   }, [canal.id]);
   useEffect(() => {
     void carregar();
@@ -436,8 +439,10 @@ function EspecialistasDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
 
   const nomeDo = (id: string) => agentes.find((a) => a.id === id)?.nome ?? "Agente";
   const livres = agentes.filter((a) => a.id !== canal.agenteId && !lista.some((e) => e.agenteId === a.id));
-  const mudar = (i: number, m: Partial<EspecialistaEmEdicao>) =>
+  const mudar = (i: number, m: Partial<EspecialistaEmEdicao>) => {
+    setMudou(true);
     setLista((l) => (l ? l.map((e, j) => (j === i ? { ...e, ...m } : e)) : l));
+  };
 
   async function salvar() {
     if (!lista) return;
@@ -477,6 +482,7 @@ function EspecialistasDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
   }
 
   async function criar(modelo: "negociacao" | "em_branco") {
+    if (mudou) return aoMudar({ tipo: "erro", texto: "Salve antes as mudanças dos especialistas." });
     const r = await pedir("POST", `/canais/${canal.id}/especialistas/novo`, {
       modelo,
       ...(modelo === "em_branco" ? { nome: nomeNovo.trim() } : {}),
@@ -576,7 +582,10 @@ function EspecialistasDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
             size="pequeno"
             variant="fantasma"
             className="justify-self-start"
-            onClick={() => setLista((l) => (l ? l.filter((_, j) => j !== i) : l))}
+            onClick={() => {
+              setMudou(true);
+              setLista((l) => (l ? l.filter((_, j) => j !== i) : l));
+            }}
           >
             <Trash2 />
             Tirar do canal
@@ -594,17 +603,14 @@ function EspecialistasDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
                 aria-label="Adicionar um agente que já existe"
                 className="h-9 rounded-md border border-linha bg-cartao px-2"
                 value=""
-                onChange={(ev) =>
-                  ev.target.value &&
+                onChange={(ev) => {
+                  const agenteId = ev.target.value;
+                  if (!agenteId) return;
+                  setMudou(true);
                   setLista((l) =>
-                    l
-                      ? [
-                          ...l,
-                          { agenteId: ev.target.value, assuntos: "", etapas: [], desconto: "", minimo: "" },
-                        ]
-                      : l,
-                  )
-                }
+                    l ? [...l, { agenteId, assuntos: "", etapas: [], desconto: "", minimo: "" }] : l,
+                  );
+                }}
               >
                 <option value="">Adicionar um agente que já existe...</option>
                 {livres.map((a) => (
@@ -637,6 +643,7 @@ function EspecialistasDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
           </div>
         </div>
       )}
+      {mudou && <p className="text-alerta-texto">Há mudanças não salvas nos especialistas.</p>}
       <Button type="button" className="justify-self-start" onClick={() => void salvar()}>
         Salvar especialistas
       </Button>
