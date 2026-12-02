@@ -20,6 +20,7 @@ import type pg from "pg";
 import { Type } from "typebox";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
+import { quemOlhaContatos } from "../contatos/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { acaoDoMovimento } from "./ferramentas.ts";
@@ -193,7 +194,9 @@ export function registrarRotasDeVendas(
       if (!r.ok) return invalido(resposta, r.problemas);
       return comRecusa(resposta, async () => {
         const negocio = await naEmpresa(pedido, (c) =>
-          criarNegocio(c, [olha(pedido, "criar")], autor(pedido), r.valor, "manual"),
+          criarNegocio(c, [olha(pedido, "criar")], autor(pedido), r.valor, "manual", null, [
+            quemOlhaContatos(acessoDo(pedido).permissoes, acessoDo(pedido).sessao.pessoa.id, "ver"),
+          ]),
         );
         await registrar(pedido, "negocio.criou", { tipo: "negocio", id: negocio.id }, { origem: "manual" });
         return resposta.code(201).send({ negocio });

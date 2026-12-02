@@ -567,6 +567,10 @@ async function executarSemMarca(
               quemOlhaNegocios(ctx.permissoes, pessoaId, acao),
               ...(responsavel ? [quemOlhaNegocios(responsavel.permissoes, responsavel.pessoaId, acao)] : []),
             ],
+            olhamContatos: [
+              quemOlhaContatos(ctx.permissoes, pessoaId, "ver"),
+              ...(responsavel ? [quemOlhaContatos(responsavel.permissoes, responsavel.pessoaId, "ver")] : []),
+            ],
             limiteDaLista: 100,
             origem: ctx.opcoesMcp.origem,
             rastreio: null,

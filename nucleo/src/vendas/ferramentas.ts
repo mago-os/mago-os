@@ -12,6 +12,7 @@ import {
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
+import type { QuemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
 import {
   type AcaoEmVendas,
@@ -48,6 +49,8 @@ export interface ContextoDeVendas {
   /** Em nome de quem o agente age (quem pediu; no MCP, o responsável pelo agente). */
   autorId: string | null;
   olham: (acao: AcaoEmVendas) => QuemOlhaNegocios[];
+  /** Quem olha os contatos (o negócio só nasce para um contato que todos veem). */
+  olhamContatos?: QuemOlhaContatos[];
   limiteDaLista: number;
   origem: DadosDoEvento["origem"];
   rastreio: string | null;
@@ -113,7 +116,9 @@ export async function executarFerramentaDeVendas(
       if (naoAlcanca(criar)) throw new RecusaDeVendas("Quem você atende não pode cadastrar negócios.");
       const r = conferirPedidoDeNegocio(entrada);
       if (!r.ok) throw new RecusaDeVendas(`Confira: ${r.problemas[0]?.mensagem ?? "os campos"}.`);
-      const negocio = await naEmpresa((c) => criarNegocio(c, criar, autor, r.valor, "agente"));
+      const negocio = await naEmpresa((c) =>
+        criarNegocio(c, criar, autor, r.valor, "agente", null, ctx.olhamContatos ?? null),
+      );
       await registrar("negocio.criou", negocio.id, { origem: "agente" });
       return { negocio };
     }

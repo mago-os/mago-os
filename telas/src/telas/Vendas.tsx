@@ -22,6 +22,7 @@ import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { centavosDoTexto } from "./Catalogo";
 import { usePessoas } from "./Tarefas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -537,16 +538,16 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
     const f = new FormData(e.currentTarget);
     const resp = String(f.get("responsavel"));
     const valorTexto = String(f.get("valor")).trim();
-    const centavos = valorTexto
-      ? Math.round(Number(valorTexto.replace(/\./g, "").replace(",", ".")) * 100)
-      : null;
-    if (centavos !== null && !Number.isFinite(centavos))
+    const centavos = valorTexto ? centavosDoTexto(valorTexto) : null;
+    if (valorTexto && centavos === null)
       return setMensagem({ tipo: "erro", texto: "Escreva o valor, por exemplo 1.500,00." });
+    const atual = n.responsavel?.tipo === "pessoa" ? n.responsavel.pessoaId : "";
+    // O responsável só vai se mudou (assim um agente responsável não some ao salvar outro campo).
     const r = await pedir("POST", `/vendas/negocios/${id}`, {
       titulo: String(f.get("titulo")).trim(),
       valorCentavos: centavos,
       previsaoDeFechamento: String(f.get("previsao")) || null,
-      responsavel: resp ? { tipo: "pessoa", pessoaId: resp } : null,
+      ...(resp !== atual ? { responsavel: resp ? { tipo: "pessoa", pessoaId: resp } : null } : {}),
     });
     setMensagem(r.ok ? { tipo: "ok", texto: "Negócio salvo." } : { tipo: "erro", texto: r.mensagem ?? "" });
     void carregar();
@@ -990,8 +991,15 @@ function EditorDeFunil({
         onChange={(e) => setNome(e.target.value)}
       />
       <label className="flex min-h-11 items-center gap-2 text-sm">
-        <input type="checkbox" checked={padrao} onChange={(e) => setPadrao(e.target.checked)} />
-        Funil padrão (usado quando ninguém escolhe outro)
+        <input
+          type="checkbox"
+          checked={padrao}
+          disabled={funil?.padrao === true}
+          onChange={(e) => setPadrao(e.target.checked)}
+        />
+        {funil?.padrao
+          ? "Funil padrão (para trocar, marque outro funil como padrão)"
+          : "Funil padrão (usado quando ninguém escolhe outro)"}
       </label>
       <ol className="grid gap-2">
         {etapas.map((e, i) => (

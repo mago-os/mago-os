@@ -21,6 +21,7 @@ import {
   type ResumoDoNegocio,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { condicaoDosContatos, type QuemOlhaContatos } from "../contatos/servico.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 
 /** Recusa com uma mensagem que a tela e o agente mostram. */
@@ -511,11 +512,15 @@ export async function criarNegocio(
   p: PedidoDeNegocio,
   origem: OrigemDeNegocio,
   canalId: string | null = null,
+  /** Quem olha os contatos (a pessoa e o responsável pelo agente): o negócio só nasce para um contato que todos veem. */
+  olhamContatos: QuemOlhaContatos[] | null = null,
 ): Promise<Negocio> {
   if (naoAlcanca(olham)) throw new RecusaDeVendas("Sem permissão para cadastrar negócios.");
+  const valoresK: unknown[] = [p.contatoId];
   const contato = await c.query(
-    "select 1 from contatos where id = $1 and empresa_id = empresa_ativa() and situacao <> 'juntado'",
-    [p.contatoId],
+    `select 1 from contatos k where k.id = $1 and k.empresa_id = empresa_ativa() and k.situacao <> 'juntado'
+       and ${olhamContatos ? condicaoDosContatos(olhamContatos, valoresK) : "true"}`,
+    valoresK,
   );
   if (!contato.rowCount) throw new RecusaDeVendas("Contato não encontrado.");
   const { funilId, etapaId } = await funilEEtapa(c, p.funilId, p.etapaId);
@@ -643,6 +648,9 @@ export async function moverNegocio(
   if (!etapa) throw new RecusaDeVendas("Essa etapa não é do funil do negócio.");
   if (soEtapasAbertas && etapa.tipo !== "aberta")
     throw new RecusaDeVendas("Para ganho ou perdido, use fechar_negocio.");
+  // Reabrir um negócio ganho ou perdido apaga a data e o motivo: pelo agente, não (só uma pessoa, pela tela).
+  if (soEtapasAbertas && antes.situacao !== "aberto")
+    throw new RecusaDeVendas("Esse negócio já foi fechado; só uma pessoa reabre, pela tela de Vendas.");
   if (etapa.id === antes.etapaId)
     return { negocio: antes, deEtapaId: antes.etapaId, paraEtapaId: etapa.id, tipo: "moveu" };
   let motivo: string | null = null;
@@ -691,7 +699,9 @@ export async function etapaDeFechamento(
     "select id from etapas_de_funil where funil_id = $1 and empresa_id = empresa_ativa() and tipo = $2",
     [funilId, tipo],
   );
-  return r.rows[0]?.id as string;
+  const id = r.rows[0]?.id;
+  if (!id) throw new RecusaDeVendas(`O funil não tem etapa de ${tipo}.`);
+  return id;
 }
 
 export interface AcontecimentoDoNegocio {

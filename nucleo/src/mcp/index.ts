@@ -678,6 +678,7 @@ export async function executar(
             agenteId: agente.agenteId,
             autorId: responsavelId,
             olham: (acao) => [quemOlhaNegocios(permissoes, responsavelId, acao)],
+            olhamContatos: [quemOlhaContatos(permissoes, responsavelId, "ver")],
             limiteDaLista: 100,
             origem: o.origem,
             rastreio: o.rastreio ?? null,
