@@ -344,6 +344,14 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
         "ver_item_do_catalogo",
         "listar_midias",
         "enviar_midia_ao_cliente",
+        // M9-06: o negócio do cliente, a nota, os horários do vendedor e a reunião.
+        "ver_negocio_do_cliente",
+        "abrir_negocio_do_cliente",
+        "avaliar_lead",
+        "mover_negocio_do_cliente",
+        "atualizar_negocio_do_cliente",
+        "horarios_livres",
+        "marcar_reuniao",
       ].sort(),
     );
     const parte = ultimo.partes[0];

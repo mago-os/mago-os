@@ -107,6 +107,8 @@ export const AVISOS_URGENTES_NO_TELEGRAM = [
   // M8-06: o agente passou o cliente para uma pessoa, e ninguém assumiu no prazo (decisão 0056).
   "conversa_precisa_de_pessoa",
   "conversa_passou_do_prazo",
+  // M9-06: o lead quente é o cliente pronto para o vendedor (decisão 0074).
+  "lead_quente",
 ] as const satisfies readonly TipoDeAviso[];
 
 /**

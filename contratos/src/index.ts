@@ -51,3 +51,4 @@ export * from "./tarefas/visoes.ts";
 export * from "./telas/layouts.ts";
 export * from "./vendas/midias.ts";
 export * from "./vendas/negocios.ts";
+export * from "./vendas/sdr.ts";

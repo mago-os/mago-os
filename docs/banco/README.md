@@ -53,6 +53,7 @@ erDiagram
     integer limite_de_rodadas
     integer limite_de_minutos
     text canais
+    text modelo_pronto
   }
   agentes_da_parada {
     uuid empresa_id PK
@@ -848,6 +849,9 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
     timestamp_with_time_zone fechado_em
+    smallint nota
+    text motivo_da_nota
+    timestamp_with_time_zone nota_em
   }
   pacotes_do_catalogo {
     uuid id PK
@@ -928,6 +932,18 @@ erDiagram
     uuid canal_id
     text ip_hash
     timestamp_with_time_zone criado_em
+  }
+  perfis_de_cliente_ideal {
+    uuid empresa_id PK
+    text texto
+    text[] segmentos
+    text[] portes
+    text[] regioes
+    bigint orcamento_minimo_centavos
+    uuid vendedor_padrao_id
+    smallint duracao_da_reuniao
+    uuid atualizado_por
+    timestamp_with_time_zone atualizado_em
   }
   pessoas {
     uuid id PK
@@ -1427,6 +1443,7 @@ erDiagram
   empresas ||--o{ pedidos_de_codigo_no_telegram : "empresa_id"
   empresas ||--o{ pedidos_de_codigo_no_whatsapp : "empresa_id"
   empresas ||--o{ pedidos_do_balao : "empresa_id"
+  empresas ||--o{ perfis_de_cliente_ideal : "empresa_id"
   empresas ||--o{ pessoas : "ultima_empresa_id"
   empresas ||--o{ preferencias_de_notificacao : "empresa_id"
   empresas ||--o{ projetos : "empresa_id"
@@ -1484,7 +1501,7 @@ erDiagram
 
 ### acontecimentos_de_negocio
 
-A linha do tempo de cada negócio: criou, mudou, moveu, ganhou, perdeu, reabriu.
+A linha do tempo de cada negócio: criou, mudou, moveu, ganhou, perdeu, reabriu, avaliou (nota) e marcou reunião.
 
 Isolamento por empresa (Row Level Security): ligado e forçado.
 
@@ -1549,6 +1566,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | limite_de_rodadas | integer | não |  | empresa | Agente interno: rodadas por execução (vazio: o padrão, 30). |
 | limite_de_minutos | integer | não |  | empresa | Agente interno: minutos por execução (vazio: o padrão, 10). |
 | canais | text | sim | `'os_dois'::text` | empresa | Por onde a chave do agente externo entra: mcp, api ou os_dois. |
+| modelo_pronto | text | não |  | sistema | De que modelo pronto o agente nasceu (sdr, M9-06); vazio nos outros, inclusive no Atendimento. |
 
 ### agentes_da_parada
 
@@ -2792,6 +2810,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi cadastrado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 | fechado_em | timestamp with time zone | não |  | sistema | Quando foi ganho ou perdido. |
+| nota | smallint | não |  | empresa | Nota do lead, de 0 a 100 (70 para cima: lead quente). |
+| motivo_da_nota | text | não |  | empresa | Por que essa nota, em uma ou duas frases. |
+| nota_em | timestamp with time zone | não |  | sistema | Quando a nota foi dada. |
 
 ### pacotes_do_catalogo
 
@@ -2928,6 +2949,25 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | canal_id | uuid | sim |  | sistema | O balão. |
 | ip_hash | text | sim |  | sensivel | Resumo (SHA-256, com sal) do endereço de internet. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando. |
+
+### perfis_de_cliente_ideal
+
+O perfil de cliente ideal de cada empresa (um por empresa): o que o agente SDR lê para dar a nota do lead.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Chave primária. |
+| texto | text | sim | `''::text` | empresa | Quem é o cliente ideal, em palavras. |
+| segmentos | text[] | sim | `'{}'::text[]` | empresa | Segmentos do cliente ideal (ex.: clínicas). |
+| portes | text[] | sim | `'{}'::text[]` | empresa | Portes do cliente ideal (pessoa física, MEI, pequena, média, grande). |
+| regioes | text[] | sim | `'{}'::text[]` | empresa | Cidades ou estados do cliente ideal. |
+| orcamento_minimo_centavos | bigint | não |  | empresa | Orçamento mínimo, em centavos. |
+| vendedor_padrao_id | uuid | não |  | empresa | Quem recebe as reuniões e os leads quentes quando o negócio ainda não tem responsável. |
+| duracao_da_reuniao | smallint | sim | `30` | empresa | Duração da reunião, em minutos (30, 45 ou 60). |
+| atualizado_por | uuid | não |  | sistema | Quem salvou por último. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi salvo por último. |
 
 ### pessoas
 

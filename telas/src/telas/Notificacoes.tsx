@@ -55,6 +55,7 @@ const NOMES: Record<TipoDeAviso, string> = {
   conversa_precisa_de_pessoa: "O agente passou um cliente para a equipe",
   conversa_passou_do_prazo: "Cliente esperando além do prazo para assumir",
   midia_vencendo: "Mídia comercial perto de vencer",
+  lead_quente: "Lead quente num negócio meu",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

@@ -46,7 +46,8 @@ const ASSINATURAS: Record<string, string> = {
   completar_cliente: "0209be05422281d1",
   criar_tarefa_para_a_equipe: "d9fc43003ddd69f5",
   responder_ao_cliente: "f2e572ed02376369",
-  passar_para_uma_pessoa: "287101a075b9c870",
+  // M9-06: o motivo lead_qualificado.
+  passar_para_uma_pessoa: "a1963a3308db8dd8",
   ver_conversa: "e048f9e87ff61f76",
   // M8-11 (decisão 0060): as ações nas conversas.
   mandar_mensagem_ao_contato: "bf631a48cc293055",
@@ -80,6 +81,14 @@ const ASSINATURAS: Record<string, string> = {
   ver_item_do_catalogo: "68356ac221dc32ed",
   criar_item_do_catalogo: "fb1996ee2e837f24",
   atualizar_item_do_catalogo: "b58bbdf4b5f8906b",
+  // M9-06: o agente SDR (decisão 0074).
+  abrir_negocio_do_cliente: "eddd7865c3e88e98",
+  atualizar_negocio_do_cliente: "d57fe0a7ec5506db",
+  avaliar_lead: "39b2cb14e8a26486",
+  horarios_livres: "8d40d2b323793311",
+  marcar_reuniao: "93d9be24854636a3",
+  mover_negocio_do_cliente: "e356ae14ec3fef2c",
+  ver_negocio_do_cliente: "15978a577a75062b",
 };
 
 function assinatura(f: (typeof FERRAMENTAS_INTERNAS)[number]): string {

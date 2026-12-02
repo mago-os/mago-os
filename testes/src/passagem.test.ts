@@ -417,6 +417,9 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
         "ver_item_do_catalogo",
         "listar_midias",
         "enviar_midia_ao_cliente",
+        // M9-06: com uma pessoa na conversa, o agente só lê o negócio e os horários.
+        "ver_negocio_do_cliente",
+        "horarios_livres",
       ].sort(),
     );
     expect(pedidos.at(-1)?.sistema).toMatch(/Uma pessoa da equipe está atendendo/);

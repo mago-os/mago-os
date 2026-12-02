@@ -113,6 +113,63 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: null,
   },
+  // Agente SDR (M9-06, decisão 0074): só o cliente da conversa e o negócio aberto dele; executam.
+  {
+    acao: "ver_negocio_do_cliente",
+    nome: "Ver o negócio do cliente da conversa",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
+  {
+    acao: "abrir_negocio_do_cliente",
+    nome: "Abrir um negócio para o cliente da conversa",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
+  {
+    acao: "avaliar_lead",
+    nome: "Dar a nota do lead",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
+  {
+    acao: "mover_negocio_do_cliente",
+    nome: "Mover o negócio do cliente entre etapas abertas",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
+  {
+    acao: "atualizar_negocio_do_cliente",
+    nome: "Atualizar o valor e a previsão do negócio do cliente",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
+  {
+    acao: "horarios_livres",
+    nome: "Ver os horários livres do vendedor",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
+  {
+    acao: "marcar_reuniao",
+    nome: "Marcar a reunião do cliente com o vendedor",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
   // Mídias comerciais (M9-05, decisão 0073): listar executa; mandar numa conversa sai da empresa e pede aprovação por
   // padrão (como mandar mensagem ao contato); o agente de atendimento manda na própria conversa, conforme o modo do
   // canal (sugere ou responde sozinho).

@@ -125,4 +125,52 @@ test.describe("vendas", () => {
     await page.getByLabel("Mostrar também as arquivadas e as vencidas").check();
     await expect(page.getByText(/arquivada/).first()).toBeVisible();
   });
+
+  test("agente SDR (M9-06): o perfil de cliente ideal, a nota do lead na ficha e o lead quente no funil", async ({
+    page,
+  }) => {
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Vera!$/ })).toBeVisible();
+
+    await page.goto("/vendas");
+    await page.getByRole("button", { name: "Configurações" }).click();
+    await expect(page.getByRole("heading", { name: "Perfil de cliente ideal" })).toBeVisible();
+    await page.getByLabel("Quem é o seu cliente ideal").fill("Clínicas pequenas que querem um site novo.");
+    await page.getByLabel("Segmentos (separados por vírgula)").fill("clínicas, consultórios");
+    await page.getByLabel("Pequena empresa").check();
+    await page.getByLabel("Cidades ou estados (separados por vírgula)").fill("São Paulo");
+    await page.getByLabel("Orçamento mínimo (BRL)").fill("3.000,00");
+    await page.getByLabel("Vendedor padrão").selectOption({ label: "Vera Vendas" });
+    await page.getByRole("button", { name: "Salvar o perfil" }).click();
+    await expect(page.getByText("Perfil de cliente ideal salvo.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("Segmentos (separados por vírgula)")).toHaveValue("clínicas, consultórios");
+
+    await page.goto("/vendas");
+    await page.getByRole("button", { name: "Novo negócio" }).click();
+    await page.getByLabel("O que está sendo vendido").fill("Site da clínica");
+    await page.getByLabel("Contato").fill("Lucas");
+    await page.getByRole("button", { name: "Lucas Lead" }).click();
+    await page.getByRole("button", { name: "Criar negócio" }).click();
+    await page.getByRole("link", { name: "Site da clínica" }).click();
+    await expect(page.getByText("Sem nota ainda.")).toBeVisible();
+    await page.getByRole("button", { name: "Dar a nota" }).click();
+    await page.getByLabel("Nota (de 0 a 100)").fill("85");
+    await page.getByLabel("Motivo").fill("Clínica pequena em São Paulo, orçamento bom.");
+    await page.getByRole("button", { name: "Salvar a nota" }).click();
+    await expect(page.getByText("Nota salva.")).toBeVisible();
+    await expect(page.getByText("Clínica pequena em São Paulo, orçamento bom.")).toBeVisible();
+    await expect(page.getByText("Deu a nota 85")).toBeVisible();
+
+    await page.goto("/vendas");
+    await expect(page.getByRole("region", { name: "Novo lead" }).getByTitle("Lead quente")).toHaveText(
+      "Nota 85",
+    );
+  });
 });

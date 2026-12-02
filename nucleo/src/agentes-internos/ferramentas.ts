@@ -90,7 +90,16 @@ import {
 } from "../tarefas/servico.ts";
 import { eFerramentaDeVendas, executarFerramentaDeVendas } from "../vendas/ferramentas.ts";
 import { listarMidias } from "../vendas/midias.ts";
-import { quemOlhaNegocios, RecusaDeVendas } from "../vendas/servico.ts";
+import {
+  abrirNegocioDoCliente,
+  atualizarNegocioDoCliente,
+  avaliarLeadDoCliente,
+  horariosLivres,
+  marcarReuniao,
+  moverNegocioDoCliente,
+  verNegocioDoCliente,
+} from "../vendas/sdr.ts";
+import { type AcaoEmVendas, naoAlcanca, quemOlhaNegocios, RecusaDeVendas } from "../vendas/servico.ts";
 import { criarExecucao, type ExecucaoComInstrucoes } from "./dados.ts";
 import { entregarAoAgenteInterno } from "./tarefa-atribuida.ts";
 import {
@@ -252,7 +261,14 @@ function fontesDaFerramenta(
     case "atribuir_conversa":
     case "resolver_conversa":
       return null;
-    // Atendimento (M8-05): a execução já começa marcada (o texto do cliente é de fora).
+    // Atendimento (M8-05): a execução já começa marcada (o texto do cliente é de fora). O SDR (M9-06) também.
+    case "ver_negocio_do_cliente":
+    case "abrir_negocio_do_cliente":
+    case "avaliar_lead":
+    case "mover_negocio_do_cliente":
+    case "atualizar_negocio_do_cliente":
+    case "horarios_livres":
+    case "marcar_reuniao":
     case "ver_ficha_do_cliente":
     case "completar_cliente":
     case "criar_tarefa_para_a_equipe":
@@ -671,6 +687,170 @@ async function executarSemMarca(
         if (erro instanceof RecusaDosContatos) throw new RecusaDaFerramenta(erro.message);
         throw erro;
       }
+    }
+    // Agente SDR (M9-06, decisão 0074): só o cliente da conversa e o negócio aberto dele, com o alcance de vendas de
+    // quem responde pelo agente (o menor entre ele e o responsável). Executam sem aprovação, como responder.
+    case "ver_negocio_do_cliente":
+    case "abrir_negocio_do_cliente":
+    case "avaliar_lead":
+    case "mover_negocio_do_cliente":
+    case "atualizar_negocio_do_cliente":
+    case "horarios_livres":
+    case "marcar_reuniao": {
+      const conversaId = ctx.execucao.conversaComContatoId;
+      if (!conversaId || ctx.agente.papel !== "atendimento")
+        throw new RecusaDaFerramenta("Esta ferramenta é só do atendimento, numa conversa com cliente.");
+      const tipo = await naEmpresa((c) => tipoDoAtendimento(c, ctx.execucao.id));
+      if (!FERRAMENTAS_DO_ATENDIMENTO[tipo].includes(nome))
+        throw new RecusaDaFerramenta(
+          "Esta ferramenta não vale agora: uma pessoa da equipe cuida da conversa.",
+        );
+      const acao: AcaoEmVendas =
+        nome === "ver_negocio_do_cliente" || nome === "horarios_livres"
+          ? "ver"
+          : nome === "abrir_negocio_do_cliente"
+            ? "criar"
+            : "editar";
+      const olhamPara = (a: AcaoEmVendas) => [
+        quemOlhaNegocios(ctx.permissoes, pessoaId, a),
+        ...(responsavel ? [quemOlhaNegocios(responsavel.permissoes, responsavel.pessoaId, a)] : []),
+      ];
+      const olham = acao === "ver" ? olhamPara("ver") : [...olhamPara(acao), ...olhamPara("ver")];
+      if (naoAlcanca(olham))
+        throw new RecusaDaFerramenta(
+          `Quem responde por este agente não pode ${acao === "ver" ? "ver" : acao === "criar" ? "cadastrar" : "mudar"} negócios.`,
+        );
+      const autor = { pessoaId, agenteId: ctx.agente.id };
+      const registrar = (acaoDeAuditoria: string, alvo: { tipo: string; id: string }, detalhes = {}) =>
+        auditar(
+          ctx.poolApp,
+          {
+            empresaId: ctx.empresaId,
+            ator: { tipo: "agente", agenteId: ctx.agente.id },
+            acao: acaoDeAuditoria,
+            alvo,
+            origem: ctx.opcoesMcp.origem,
+            rastreio: null,
+            detalhes: { execucaoId, pedidoPor: pessoaId, conversaId, ...detalhes },
+          },
+          ctx.log,
+        );
+      try {
+        switch (nome) {
+          case "ver_negocio_do_cliente":
+            return { conteudo: await naEmpresa((c) => verNegocioDoCliente(c, olham, conversaId)) };
+          case "horarios_livres":
+            return {
+              conteudo: await naEmpresa((c) => horariosLivres(c, olham, conversaId, entrada.dia as string)),
+            };
+          case "abrir_negocio_do_cliente": {
+            const negocio = await naEmpresa((c) =>
+              abrirNegocioDoCliente(c, olham, autor, conversaId, (entrada.titulo as string).trim()),
+            );
+            await registrar("negocio.criou", { tipo: "negocio", id: negocio.id }, { origem: "agente" });
+            return {
+              conteudo: { negocioId: negocio.id, etapaId: negocio.etapaId, mensagem: "Negócio aberto." },
+            };
+          }
+          case "avaliar_lead": {
+            const feito = await naEmpresa((c) =>
+              avaliarLeadDoCliente(c, olham, autor, conversaId, entrada as { valor: number; motivo: string }),
+            );
+            if (!feito) throw new RecusaDaFerramenta("O negócio do cliente não está mais ao seu alcance.");
+            await registrar(
+              "negocio.avaliou",
+              { tipo: "negocio", id: feito.negocio.id },
+              { nota: entrada.valor, quente: feito.ficouQuente },
+            );
+            return {
+              conteudo: {
+                nota: entrada.valor,
+                mensagem: feito.ficouQuente
+                  ? "Nota guardada. Lead quente: o vendedor foi avisado."
+                  : "Nota guardada.",
+              },
+            };
+          }
+          case "mover_negocio_do_cliente": {
+            const feito = await naEmpresa((c) =>
+              moverNegocioDoCliente(c, olham, autor, conversaId, entrada.etapaId as string),
+            );
+            if (!feito) throw new RecusaDaFerramenta("O negócio do cliente não está mais ao seu alcance.");
+            if (feito.deEtapaId !== feito.paraEtapaId)
+              await registrar(
+                "negocio.moveu",
+                { tipo: "negocio", id: feito.negocio.id },
+                { deEtapaId: feito.deEtapaId, paraEtapaId: feito.paraEtapaId },
+              );
+            return { conteudo: { etapaId: feito.paraEtapaId, mensagem: "Negócio movido." } };
+          }
+          case "atualizar_negocio_do_cliente": {
+            const feito = await naEmpresa((c) =>
+              atualizarNegocioDoCliente(
+                c,
+                olham,
+                autor,
+                conversaId,
+                entrada as { valorCentavos?: number | null; previsaoDeFechamento?: string | null },
+              ),
+            );
+            if (!feito) throw new RecusaDaFerramenta("O negócio do cliente não está mais ao seu alcance.");
+            if (feito.campos.length > 0)
+              await registrar(
+                "negocio.mudou",
+                { tipo: "negocio", id: feito.negocio.id },
+                { campos: feito.campos },
+              );
+            return {
+              conteudo: {
+                campos: feito.campos,
+                mensagem: feito.campos.length > 0 ? "Negócio atualizado." : "Nada mudou.",
+              },
+            };
+          }
+          case "marcar_reuniao": {
+            // No modo "sugere", a resposta só sai depois de uma pessoa ver: a reunião também fica com ela.
+            const modo = await naEmpresa(async (c) => {
+              const r = await c.query<{ modo: string }>(
+                `select cn.modo from conversas_com_contatos cv
+                   join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
+                  where cv.id = $1 and cv.empresa_id = empresa_ativa()`,
+                [conversaId],
+              );
+              return r.rows[0]?.modo ?? null;
+            });
+            if (modo !== "sozinho")
+              throw new RecusaDaFerramenta(
+                "Neste canal uma pessoa confere as respostas antes de sair: sugira o horário na resposta e deixe a reunião para ela marcar.",
+              );
+            const feito = await naEmpresa((c) =>
+              marcarReuniao(
+                c,
+                olham,
+                autor,
+                conversaId,
+                entrada as { dia: string; hora: string; titulo?: string },
+              ),
+            );
+            await registrar(
+              "negocio.marcou_reuniao",
+              { tipo: "negocio", id: feito.negocioId },
+              { eventoId: feito.eventoId },
+            );
+            return {
+              conteudo: {
+                ...feito,
+                mensagem: `Reunião marcada com ${feito.vendedor}. Confirme ao cliente o dia, a hora e quem vai falar com ele.`,
+              },
+            };
+          }
+        }
+      } catch (erro) {
+        if (erro instanceof RecusaDeVendas || erro instanceof RecusaDaAgenda)
+          throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
+      throw new RecusaDaFerramenta("Ferramenta desconhecida.");
     }
     // Atendimento (M8-05, decisão 0055): só a conversa da execução e o contato dela.
     case "ver_ficha_do_cliente":

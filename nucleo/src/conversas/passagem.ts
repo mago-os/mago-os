@@ -96,6 +96,7 @@ const MOTIVOS: Record<MotivoDaPassagem, string> = {
   em_circulos: "a conversa não anda",
   nao_soube: "o agente não soube responder",
   assunto_do_canal: "o assunto vai sempre para uma pessoa",
+  lead_qualificado: "o lead está pronto para o vendedor",
 };
 
 /** Quem vê as conversas do canal pela regra das conversas (M8-01): o gestor e o administrador veem todas. */
@@ -172,9 +173,29 @@ export async function passarParaUmaPessoa(
   );
   if (p.sugestao?.trim())
     await guardarSugestaoComPessoa(c, conversaId, p.sugestao, p.agenteId ?? null, p.execucaoId ?? null);
-  // O responsável pelo contato, se ele vê o canal; senão, a equipe do canal.
+  // Lead qualificado (M9-06): o vendedor (a pessoa responsável pelo negócio aberto do cliente, ou o vendedor padrão),
+  // se ele vê o canal. Senão, como nos outros motivos: o responsável pelo contato, se ele vê o canal; senão, a equipe.
   let quem: string[] = [];
-  if (cv.responsavel_id) {
+  if (p.motivo === "lead_qualificado") {
+    const candidatos = await c.query<{ responsavel: string | null; padrao: string | null }>(
+      `select (select n.responsavel_pessoa_id from negocios n
+                where n.empresa_id = cv.empresa_id and n.contato_id = cv.contato_id and n.situacao = 'aberto'
+                order by (n.canal_id = cv.canal_id) desc nulls last, n.atualizado_em desc limit 1) as responsavel,
+              (select p.vendedor_padrao_id from perfis_de_cliente_ideal p where p.empresa_id = cv.empresa_id) as padrao
+         from conversas_com_contatos cv where cv.id = $1 and cv.empresa_id = empresa_ativa()`,
+      [conversaId],
+    );
+    // O responsável pelo negócio e, se ele não puder (saiu ou não vê o canal), o vendedor padrão.
+    for (const candidato of [candidatos.rows[0]?.responsavel, candidatos.rows[0]?.padrao]) {
+      if (!candidato || quem.length > 0) continue;
+      const v = await c.query<{ pessoa_id: string }>(
+        `select v.pessoa_id from vinculos v where v.empresa_id = empresa_ativa() and v.pessoa_id = $2 and ${VE_O_CANAL}`,
+        [cv.area, candidato],
+      );
+      quem = v.rows.map((x) => x.pessoa_id);
+    }
+  }
+  if (quem.length === 0 && cv.responsavel_id) {
     const v = await c.query<{ pessoa_id: string }>(
       `select v.pessoa_id from vinculos v where v.empresa_id = empresa_ativa() and v.pessoa_id = $2 and ${VE_O_CANAL}`,
       [cv.area, cv.responsavel_id],

@@ -2,12 +2,18 @@
  * Vendas (M9-04, decisão 0072): o funil em Kanban (arrastar muda a etapa; soltar em Perdido pergunta o motivo) e em
  * lista, com o total por etapa; a ficha do negócio (dados, itens do catálogo, etapa, ganho ou perdido e a linha do
  * tempo); os negócios na ficha do contato e na caixa de conversas; e as configurações (funis e motivos de perda).
+ * M9-06: a nota do lead (no cartão, na lista e na ficha, onde uma pessoa também dá a nota) e o perfil de cliente ideal.
  */
 import {
   type Funil,
   type Midia,
   type MotivoDePerda,
   type Negocio,
+  NOMES_DOS_PORTES,
+  NOTA_DE_LEAD_QUENTE,
+  type PerfilDeClienteIdeal,
+  PORTES_DE_EMPRESA,
+  type PorteDeEmpresa,
   precoParaMostrar,
   type ResumoDoCatalogo,
   type ResumoDoContato,
@@ -16,7 +22,18 @@ import {
   TIPOS_DE_MIDIA,
   type TipoDeEtapa,
 } from "@mago-os/contratos";
-import { ArrowDown, ArrowLeft, ArrowUp, Images, Plus, Settings, Trash2, Trophy, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Flame,
+  Images,
+  Plus,
+  Settings,
+  Trash2,
+  Trophy,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PessoaDaEmpresa } from "@/acesso";
 import { Button } from "@/componentes/ui/button";
@@ -64,6 +81,24 @@ const nomeDoResponsavel = (r: Negocio["responsavel"], pessoas: PessoaDaEmpresa[]
     : r.tipo === "pessoa"
       ? (pessoas.find((p) => p.id === r.pessoaId)?.nome ?? "Pessoa")
       : "Agente";
+
+/** A nota do lead (M9-06): de 70 para cima, lead quente. */
+function SeloDaNota({ nota }: { nota: number | null }) {
+  if (nota === null) return null;
+  const quente = nota >= NOTA_DE_LEAD_QUENTE;
+  return (
+    <span
+      title={quente ? "Lead quente" : "Nota do lead"}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+        quente ? "bg-perigo/10 text-perigo" : "bg-suave text-texto-2",
+      )}
+    >
+      {quente && <Flame className="size-3" aria-hidden />}
+      Nota {nota}
+    </span>
+  );
+}
 
 /** Pergunta o motivo da perda antes de mover para a etapa de perdido. */
 function MotivoDaPerda({
@@ -230,9 +265,12 @@ function Cartao({
       onDragStart={(e) => e.dataTransfer.setData("text/negocio", n.id)}
       className="grid gap-1 rounded-md border border-linha bg-cartao p-3 text-sm shadow-xs"
     >
-      <a href={`/vendas/${n.id}`} className="font-medium hover:underline">
-        {n.titulo}
-      </a>
+      <div className="flex items-start justify-between gap-2">
+        <a href={`/vendas/${n.id}`} className="font-medium hover:underline">
+          {n.titulo}
+        </a>
+        <SeloDaNota nota={n.nota} />
+      </div>
       <span className="text-texto-2">{n.contato.nome}</span>
       <span>{valor(n)}</span>
       <span className="text-xs text-texto-2">
@@ -344,7 +382,7 @@ export function Vendas({
           {podeConfigurar && (
             <Button variant="contorno" onClick={() => window.location.assign("/vendas/configuracoes")}>
               <Settings />
-              Configurar funis
+              Configurações
             </Button>
           )}
         </div>
@@ -465,6 +503,7 @@ export function Vendas({
                       {n.contato.nome} · {funil.etapas.find((e) => e.id === n.etapaId)?.nome}
                     </span>
                   </a>
+                  <SeloDaNota nota={n.nota} />
                   <span className="text-sm">{valor(n)}</span>
                   <span className="text-xs text-texto-2">{nomeDoResponsavel(n.responsavel, pessoas)}</span>
                 </li>
@@ -485,6 +524,7 @@ interface FichaDoNegocio {
     agenteId: string | null;
     deEtapaId: string | null;
     paraEtapaId: string | null;
+    detalhes?: { nota?: number; eventoId?: string; dia?: string; hora?: string };
     criadoEm: string;
   }[];
 }
@@ -496,7 +536,99 @@ const NOMES_DOS_ACONTECIMENTOS: Record<string, string> = {
   ganhou: "Marcou como ganho",
   perdeu: "Marcou como perdido",
   reabriu: "Reabriu",
+  avaliou: "Deu a nota",
+  marcou_reuniao: "Marcou a reunião",
 };
+
+/** O complemento de cada acontecimento na linha do tempo (a etapa, a nota, o dia da reunião). */
+function detalheDoAcontecimento(
+  a: FichaDoNegocio["acontecimentos"][number],
+  funil: Funil | undefined,
+): string {
+  if (a.tipo === "moveu" && a.paraEtapaId)
+    return ` para ${funil?.etapas.find((e) => e.id === a.paraEtapaId)?.nome ?? "outra etapa"}`;
+  if (a.tipo === "avaliou" && a.detalhes?.nota !== undefined) return ` ${a.detalhes.nota}`;
+  if (a.tipo === "marcou_reuniao" && a.detalhes?.dia)
+    return ` para ${dia(a.detalhes.dia)} às ${a.detalhes.hora ?? ""}`;
+  return "";
+}
+
+/** Dar ou corrigir a nota do lead na ficha (M9-06). */
+function NotaNaFicha({
+  n,
+  podeEditar,
+  aoSalvar,
+}: {
+  n: Negocio;
+  podeEditar: boolean;
+  aoSalvar: (m: Mensagem) => void;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [nota, setNota] = useState(String(n.nota?.valor ?? ""));
+  const [motivo, setMotivo] = useState(n.nota?.motivo ?? "");
+  async function salvar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const valor = Number(nota);
+    if (!Number.isInteger(valor) || valor < 0 || valor > 100)
+      return aoSalvar({ tipo: "erro", texto: "A nota vai de 0 a 100." });
+    const r = await pedir("POST", `/vendas/negocios/${n.id}/nota`, { valor, motivo: motivo.trim() });
+    if (r.ok) setEditando(false);
+    aoSalvar(r.ok ? { tipo: "ok", texto: "Nota salva." } : { tipo: "erro", texto: r.mensagem ?? "" });
+  }
+  return (
+    <Card className="gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitulo>Nota do lead</CardTitulo>
+        {podeEditar && n.situacao === "aberto" && !editando && (
+          <Button size="pequeno" variant="contorno" onClick={() => setEditando(true)}>
+            {n.nota ? "Corrigir a nota" : "Dar a nota"}
+          </Button>
+        )}
+      </div>
+      {n.nota ? (
+        <div className="grid gap-1 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <SeloDaNota nota={n.nota.valor} />
+            <span className="text-texto-2">em {new Date(n.nota.em).toLocaleString("pt-BR")}</span>
+          </div>
+          <p>{n.nota.motivo}</p>
+        </div>
+      ) : (
+        <p className="text-sm text-texto-2">
+          Sem nota ainda. O agente SDR dá a nota pelo perfil de cliente ideal, ou você dá aqui.
+        </p>
+      )}
+      {editando && (
+        <form className="grid gap-3" onSubmit={(e) => void salvar(e)}>
+          <Campo
+            id="nota-do-lead"
+            rotulo="Nota (de 0 a 100)"
+            type="number"
+            min={0}
+            max={100}
+            required
+            value={nota}
+            onChange={(e) => setNota(e.target.value)}
+          />
+          <Campo
+            id="motivo-da-nota"
+            rotulo="Motivo"
+            required
+            maxLength={500}
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+          />
+          <div className="flex gap-2">
+            <Button type="submit">Salvar a nota</Button>
+            <Button type="button" variant="fantasma" onClick={() => setEditando(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
 
 export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: boolean }) {
   const [ficha, setFicha] = useState<FichaDoNegocio | null | undefined>(undefined);
@@ -694,6 +826,15 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
           )}
         </form>
       </Card>
+      <NotaNaFicha
+        key={n.nota?.em ?? "sem-nota"}
+        n={n}
+        podeEditar={podeEditar}
+        aoSalvar={(m) => {
+          setMensagem(m);
+          void carregar();
+        }}
+      />
       <ItensDoNegocio n={n} catalogo={catalogo} podeEditar={podeEditar} aoMudar={(l) => void mudarItens(l)} />
       <Card className="gap-2">
         <CardTitulo>Linha do tempo</CardTitulo>
@@ -706,9 +847,7 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
               <span className="text-texto-2">{new Date(a.criadoEm).toLocaleString("pt-BR")}</span>
               <span>
                 {NOMES_DOS_ACONTECIMENTOS[a.tipo] ?? a.tipo}
-                {a.paraEtapaId && a.tipo === "moveu"
-                  ? ` para ${funil?.etapas.find((e) => e.id === a.paraEtapaId)?.nome ?? "outra etapa"}`
-                  : ""}
+                {detalheDoAcontecimento(a, funil)}
               </span>
               <span className="text-texto-2">
                 {a.agenteId
@@ -948,7 +1087,156 @@ export function ConfigDeVendas() {
         </ul>
       </Card>
       <EditorDeMotivos />
+      <PerfilDoClienteIdeal />
     </main>
+  );
+}
+
+const listaDoTexto = (t: string) => [
+  ...new Set(
+    t
+      .split(",")
+      .map((x) => x.trim().slice(0, 60))
+      .filter((x) => x.length > 0),
+  ),
+];
+
+/** O perfil de cliente ideal (M9-06): o que o agente SDR lê para dar a nota, o vendedor padrão e a reunião. */
+function PerfilDoClienteIdeal() {
+  const pessoas = usePessoas();
+  const [perfil, setPerfil] = useState<PerfilDeClienteIdeal | null>(null);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  useEffect(() => {
+    void pedir<{ perfil: PerfilDeClienteIdeal }>("GET", "/vendas/perfil").then((r) =>
+      setPerfil(r.dados?.perfil ?? null),
+    );
+  }, []);
+  if (!perfil) return null;
+
+  async function salvar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const orcamento = String(f.get("orcamento")).trim();
+    const centavos = orcamento ? centavosDoTexto(orcamento) : null;
+    if (orcamento && centavos === null)
+      return setMensagem({ tipo: "erro", texto: "Escreva o orçamento, por exemplo 3.000,00." });
+    const novo: PerfilDeClienteIdeal = {
+      texto: String(f.get("texto")).trim(),
+      segmentos: listaDoTexto(String(f.get("segmentos"))).slice(0, 20),
+      portes: PORTES_DE_EMPRESA.filter((p) => f.get(`porte-${p}`) === "on"),
+      regioes: listaDoTexto(String(f.get("regioes"))).slice(0, 30),
+      orcamentoMinimoCentavos: centavos,
+      vendedorPadraoId: String(f.get("vendedor")) || null,
+      duracaoDaReuniao: Number(f.get("duracao")) as PerfilDeClienteIdeal["duracaoDaReuniao"],
+    };
+    const r = await pedir<{ perfil: PerfilDeClienteIdeal }>("POST", "/vendas/perfil", novo);
+    if (r.ok && r.dados) setPerfil(r.dados.perfil);
+    setMensagem(
+      r.ok
+        ? { tipo: "ok", texto: "Perfil de cliente ideal salvo." }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+  }
+
+  return (
+    <Card className="gap-3">
+      <CardTitulo>Perfil de cliente ideal</CardTitulo>
+      <CardDescricao>
+        O agente SDR lê este perfil para dar a nota de cada lead (de {NOTA_DE_LEAD_QUENTE} para cima é lead
+        quente). O vendedor padrão recebe os leads quentes e as reuniões quando o negócio ainda não tem
+        responsável.
+      </CardDescricao>
+      {mensagem && <Aviso {...mensagem} />}
+      <form className="grid gap-3" onSubmit={(e) => void salvar(e)}>
+        <label className="grid gap-1.5 text-sm">
+          <span className="font-medium">Quem é o seu cliente ideal</span>
+          <textarea
+            name="texto"
+            className="rounded-md border border-linha bg-cartao p-2 text-base"
+            rows={4}
+            maxLength={4000}
+            placeholder="Ex.: clínicas odontológicas pequenas que querem mais pacientes pela internet."
+            defaultValue={perfil.texto}
+          />
+        </label>
+        <Campo
+          id="perfil-segmentos"
+          name="segmentos"
+          rotulo="Segmentos (separados por vírgula)"
+          placeholder="clínicas, consultórios"
+          defaultValue={perfil.segmentos.join(", ")}
+        />
+        <fieldset className="grid gap-1.5 text-sm">
+          <legend className="font-medium">Porte</legend>
+          <div className="flex flex-wrap gap-3">
+            {PORTES_DE_EMPRESA.map((p: PorteDeEmpresa) => (
+              <label key={p} className="inline-flex items-center gap-1.5">
+                <input type="checkbox" name={`porte-${p}`} defaultChecked={perfil.portes.includes(p)} />
+                {NOMES_DOS_PORTES[p]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <Campo
+          id="perfil-regioes"
+          name="regioes"
+          rotulo="Cidades ou estados (separados por vírgula)"
+          placeholder="São Paulo, Campinas"
+          defaultValue={perfil.regioes.join(", ")}
+        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Campo
+            id="perfil-orcamento"
+            name="orcamento"
+            rotulo="Orçamento mínimo (BRL)"
+            inputMode="decimal"
+            defaultValue={
+              perfil.orcamentoMinimoCentavos === null
+                ? ""
+                : (perfil.orcamentoMinimoCentavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })
+            }
+          />
+          <div className="grid gap-1.5">
+            <label htmlFor="perfil-duracao" className="text-sm font-medium">
+              Duração da reunião
+            </label>
+            <select
+              id="perfil-duracao"
+              name="duracao"
+              className={seletor}
+              defaultValue={perfil.duracaoDaReuniao}
+            >
+              {[30, 45, 60].map((d) => (
+                <option key={d} value={d}>
+                  {d} minutos
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="grid gap-1.5">
+          <label htmlFor="perfil-vendedor" className="text-sm font-medium">
+            Vendedor padrão
+          </label>
+          <select
+            id="perfil-vendedor"
+            name="vendedor"
+            className={seletor}
+            defaultValue={perfil.vendedorPadraoId ?? ""}
+          >
+            <option value="">Ninguém (o SDR não marca reunião)</option>
+            {pessoas.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nome}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Button type="submit" className="justify-self-start">
+          Salvar o perfil
+        </Button>
+      </form>
+    </Card>
   );
 }
 

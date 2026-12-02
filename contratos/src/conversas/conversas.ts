@@ -61,10 +61,12 @@ export const MOTIVOS_DA_PASSAGEM = [
   "em_circulos",
   "nao_soube",
   "assunto_do_canal",
+  // M9-06: o SDR qualificou o lead e passa a conversa ao vendedor.
+  "lead_qualificado",
 ] as const;
 export const MotivoDaPassagem = Type.Enum(MOTIVOS_DA_PASSAGEM, {
   description:
-    "pediu_pessoa, irritado, repetiu (a mesma pergunta de novo), em_circulos, nao_soube ou assunto_do_canal.",
+    "pediu_pessoa, irritado, repetiu (a mesma pergunta de novo), em_circulos, nao_soube, assunto_do_canal ou lead_qualificado (o lead está pronto para o vendedor).",
 });
 export type MotivoDaPassagem = Static<typeof MotivoDaPassagem>;
 
