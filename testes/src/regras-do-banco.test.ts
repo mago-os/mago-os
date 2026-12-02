@@ -93,6 +93,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.cancelar_convite": "cancela o convite na empresa ativa",
   "public.convidar": "convida para a empresa ativa",
   "public.desligar_vinculo": "desliga um vínculo da empresa ativa",
+  "public.trocar_perfil_e_area":
+    "troca o perfil e a área (uma só) de um vínculo da empresa ativa; fica para a versão anterior da API (decisão 0068)",
   "public.trocar_perfil_e_areas":
     "troca o perfil e as áreas de um vínculo da empresa ativa (só o administrador, decisões 0067 e 0068)",
   "public.areas_do_vinculo_pelo_vinculo":

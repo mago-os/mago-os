@@ -59,8 +59,9 @@ COMMENT ON FUNCTION public.areas_do_vinculo_pelo_vinculo() IS
 CREATE TRIGGER areas_do_vinculo_pelo_vinculo AFTER INSERT OR UPDATE OF perfil, area ON public.vinculos
   FOR EACH ROW EXECUTE FUNCTION public.areas_do_vinculo_pelo_vinculo();
 
--- A troca (decisão 0067) passa a receber a lista: administrador, ou as áreas com o papel em cada uma.
-DROP FUNCTION public.trocar_perfil_e_area(uuid, text, text, uuid);
+-- A troca (decisão 0067) passa a receber a lista: administrador, ou as áreas com o papel em cada uma. A função antiga,
+-- de uma área só, fica enquanto a versão anterior da API pode rodar sobre este banco (publicação e volta); ela grava
+-- direto no vínculo, e o gatilho acima refaz a lista com aquela área. Sai numa migração futura.
 CREATE FUNCTION public.trocar_perfil_e_areas(vinculo uuid, administrador boolean, novas_areas jsonb, quem uuid)
   RETURNS TABLE (perfil_antes text, areas_antes jsonb)
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
@@ -122,37 +123,3 @@ DROP FUNCTION public.trocar_perfil_e_areas(uuid, boolean, jsonb, uuid);
 DROP TRIGGER areas_do_vinculo_pelo_vinculo ON public.vinculos;
 DROP FUNCTION public.areas_do_vinculo_pelo_vinculo();
 DROP TABLE public.areas_do_vinculo;
-
-CREATE FUNCTION public.trocar_perfil_e_area(vinculo uuid, novo_perfil text, nova_area text, quem uuid)
-  RETURNS TABLE (perfil_antes text, area_antes text)
-  LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
-  AS $$
-  DECLARE
-    alvo public.vinculos;
-  BEGIN
-    IF public.empresa_ativa() IS NULL THEN RAISE EXCEPTION 'Trocar perfil: sem empresa ativa'; END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.vinculos v WHERE v.empresa_id = public.empresa_ativa()
-                    AND v.pessoa_id = quem AND v.perfil = 'administrador' AND v.situacao = 'ativo') THEN
-      RAISE EXCEPTION 'Trocar perfil: só o administrador troca o perfil e a área';
-    END IF;
-    SELECT * INTO alvo FROM public.vinculos
-     WHERE id = vinculo AND empresa_id = public.empresa_ativa() FOR UPDATE;
-    IF alvo.id IS NULL OR alvo.situacao = 'desligado' THEN
-      RAISE EXCEPTION 'Trocar perfil: essa pessoa não está nesta empresa';
-    END IF;
-    IF alvo.pessoa_id = quem THEN RAISE EXCEPTION 'Trocar perfil: ninguém troca o próprio perfil'; END IF;
-    IF alvo.perfil = 'administrador' AND novo_perfil <> 'administrador' AND NOT EXISTS (
-         SELECT 1 FROM public.vinculos v WHERE v.empresa_id = alvo.empresa_id AND v.id <> alvo.id
-            AND v.perfil = 'administrador' AND v.situacao = 'ativo') THEN
-      RAISE EXCEPTION 'Trocar perfil: a empresa não pode ficar sem administrador';
-    END IF;
-    UPDATE public.vinculos
-       SET perfil = novo_perfil, area = CASE WHEN novo_perfil = 'administrador' THEN NULL ELSE nova_area END
-     WHERE id = alvo.id;
-    RETURN QUERY SELECT alvo.perfil, alvo.area;
-  END
-  $$;
-COMMENT ON FUNCTION public.trocar_perfil_e_area(uuid, text, text, uuid) IS
-  'Troca o perfil e a área de uma pessoa da empresa ativa (só o administrador; ninguém o próprio; a empresa nunca fica sem administrador). Devolve como era antes.';
-REVOKE EXECUTE ON FUNCTION public.trocar_perfil_e_area(uuid, text, text, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.trocar_perfil_e_area(uuid, text, text, uuid) TO mago_app;
