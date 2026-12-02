@@ -231,8 +231,6 @@ export function Casca(props: PropsDaCasca) {
                   })}
                   {props.dono && <option value={VALOR_DA_PLATAFORMA}>Mago Plataforma</option>}
                 </select>
-              ) : plataforma ? (
-                <span className="hidden truncate text-sm text-texto-2 sm:inline">Mago Plataforma</span>
               ) : (
                 ativa && <span className="hidden truncate text-sm text-texto-2 sm:inline">{ativa.nome}</span>
               )}

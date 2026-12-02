@@ -203,6 +203,13 @@ export function App() {
 
   // M9-01: a área "Mago Plataforma" (só do Dono) não é uma empresa: é a parte da tela em /plataforma/*.
   const naPlataforma = caminho === "/plataforma" || caminho.startsWith("/plataforma/");
+  /** A área está aberta de verdade (só para o Dono; para os outros, o endereço cai no Início normal). */
+  const plataformaAberta = naPlataforma && dono;
+  // O endereço solto e o antigo (/empresas) levam à tela Empresas da área, depois de saber se a pessoa é o Dono.
+  useEffect(() => {
+    if (dono && (caminho === "/plataforma" || caminho === "/empresas"))
+      window.location.replace("/plataforma/empresas");
+  }, [dono, caminho]);
 
   async function aoTrocarEmpresa(empresaId: string) {
     if (empresaId === "plataforma") {
@@ -309,14 +316,11 @@ export function App() {
   const rotinaAberta = /^\/rotinas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const eventoAberto = /^\/agenda\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const contatoAberto = /^\/contatos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
-  if (naPlataforma && !donoPronto) conteudo = null;
-  else if (naPlataforma && dono)
+  if ((naPlataforma || caminho === "/empresas") && !donoPronto) conteudo = null;
+  else if (plataformaAberta)
     conteudo = caminho === "/plataforma/regras" ? <RegrasDaPlataforma /> : <Empresas />;
-  else if (caminho === "/empresas" && dono) {
-    // Endereço antigo da tela Empresas: agora ela fica na Mago Plataforma.
-    window.location.replace("/plataforma/empresas");
-    conteudo = null;
-  } else if (caminho === "/perfil") conteudo = <MeuPerfil />;
+  else if (caminho === "/empresas" && dono) conteudo = null;
+  else if (caminho === "/perfil") conteudo = <MeuPerfil />;
   else if (caminho === "/conversa" && temEmpresaAtiva) conteudo = <Conversa euId={sessao.pessoa.id} />;
   else if (caminho === "/agentes" && pode("agentes", "ver"))
     conteudo = (
@@ -465,8 +469,8 @@ export function App() {
       sessao={sessao}
       empresas={empresas}
       caminho={caminho}
-      menuExtra={naPlataforma && dono ? [] : menuExtra}
-      plataforma={naPlataforma && dono}
+      menuExtra={plataformaAberta ? [] : menuExtra}
+      plataforma={plataformaAberta}
       dono={dono}
       telaCheia={isValidElement(conteudo) && conteudo.type === CaixaDeConversas}
       tema={tema}
@@ -475,7 +479,7 @@ export function App() {
       aoSair={() => void aoSair()}
       instalar={instalar ? () => void instalar.prompt() : null}
       sino={
-        temEmpresaAtiva && !naPlataforma ? (
+        temEmpresaAtiva && !plataformaAberta ? (
           <Sino
             variasEmpresas={empresas.length > 1}
             aoMudar={() => void carregarEmpresas()}
@@ -486,7 +490,7 @@ export function App() {
         ) : null
       }
       busca={
-        temEmpresaAtiva && !naPlataforma ? (
+        temEmpresaAtiva && !plataformaAberta ? (
           <Busca
             podeAgentes={pode("agentes", "ver")}
             podeCriarTarefa={pode("tarefas", "criar")}
@@ -496,9 +500,11 @@ export function App() {
       }
     >
       <AvisosDeAcesso avisos={avisos} aoResponder={() => void carregarAvisos()} />
-      {temEmpresaAtiva && !naPlataforma && <AvisosDoMago />}
-      {temEmpresaAtiva && veConversas && <ContarConversas aoContar={setEsperandoAEquipe} />}
-      {temEmpresaAtiva && !naPlataforma && pode("agentes", "excluir") && <AvisoDaParada />}
+      {temEmpresaAtiva && !plataformaAberta && <AvisosDoMago />}
+      {temEmpresaAtiva && !plataformaAberta && veConversas && (
+        <ContarConversas aoContar={setEsperandoAEquipe} />
+      )}
+      {temEmpresaAtiva && !plataformaAberta && pode("agentes", "excluir") && <AvisoDaParada />}
       {conteudo}
     </Casca>
   );
