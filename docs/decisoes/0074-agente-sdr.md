@@ -47,14 +47,23 @@ negócio, marca a reunião e passa ao vendedor.
 ## Ajustes ao construir
 
 - **O SDR é marcado no banco** (`agentes.modelo_pronto = 'sdr'`, um por empresa): assim "Usar o agente Atendimento"
-  não pega o SDR, e "Usar o agente SDR" não pega o Atendimento. Em Canais, o canal mostra o nome do agente e o botão
-  "Trocar para o SDR" (ou para o Atendimento).
+  não pega o SDR, e "Usar o agente SDR" não pega o Atendimento. Se a empresa já tiver um agente chamado "SDR", o novo
+  nasce "SDR 2". Em Canais, o canal mostra o nome do agente e os botões "Usar o Atendimento" e "Usar o SDR".
 - **Lead quente vira aviso** (tipo novo `lead_quente`, no contrato dos avisos): vai à pessoa responsável pelo negócio
-  ou, sem ela (inclusive quando o responsável é um agente), ao vendedor padrão, e entra na central de prioridades.
+  ou, sem ela (inclusive quando o responsável é um agente ou saiu da empresa), ao vendedor padrão ativo, e entra na
+  central de prioridades.
   Sai uma vez cada vez que a nota passa de abaixo de 70 para 70 ou mais.
 - **Reunião:** em horários de 30 em 30 minutos, pelo menos uma hora depois de agora, até 60 dias à frente; os eventos
   em que o vendedor respondeu "não vou" não ocupam. Uma reunião futura já marcada para o negócio impede outra (mudar
-  fica com uma pessoa). O vendedor é quem "cria" o evento na agenda dele, então o aviso sai como um convite.
+  fica com uma pessoa). Duas conversas ao mesmo tempo não marcam o mesmo vendedor no mesmo horário (trava por
+  vendedor). O vendedor é quem "cria" o evento na agenda dele, então o aviso sai como um convite. Quando o vendedor
+  padrão vira o responsável, a mudança passa pelas permissões de quem responde pelo agente.
+- **O negócio do cliente** é sempre o mesmo para todas as ferramentas (o aberto deste canal primeiro, depois o mexido
+  por último). Se quem responde pelo agente não o alcança, as ferramentas recusam e mandam passar para uma pessoa (o
+  agente não abre um segundo negócio). O negócio que o SDR abre segue a regra normal do responsável (quem só alcança
+  "os meus" fica como responsável).
+- **Passagem lead qualificado:** o responsável pelo negócio e, se ele não puder (saiu ou não vê o canal), o vendedor
+  padrão; sem nenhum dos dois, como nos outros motivos.
 - **Modo do canal:** com uma pessoa na conversa, o agente só lê o negócio e os horários. No modo "sugere", marcar a
   reunião é recusado (a resposta só sai depois de uma pessoa ver; a reunião também fica com ela).
 - **Instruções:** o perfil de cliente ideal (quando preenchido) e o dia de hoje no fuso da empresa entram nas

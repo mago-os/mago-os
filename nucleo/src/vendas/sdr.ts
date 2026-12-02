@@ -22,7 +22,6 @@ import { fusoDaEmpresa } from "../tarefas/planejamento.ts";
 import {
   type AutorDoNegocio,
   buscarNegocio,
-  condicaoDosNegocios,
   criarNegocio,
   moverNegocio,
   mudarNegocio,
@@ -129,10 +128,21 @@ export function perfilComoInstrucao(p: PerfilDeClienteIdeal): string {
 // ---------------------------------------------------------------------------------------------------------------
 // Nota do lead
 
-/** Quem recebe o lead quente: a pessoa responsável pelo negócio ou, sem ela, o vendedor padrão. */
+async function ativa(c: pg.PoolClient, pessoaId: string | null): Promise<boolean> {
+  if (!pessoaId) return false;
+  const r = await c.query(
+    "select 1 from vinculos where empresa_id = empresa_ativa() and pessoa_id = $1 and situacao = 'ativo'",
+    [pessoaId],
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
+/** Quem recebe o lead quente: a pessoa responsável pelo negócio ou, sem ela (ou fora da empresa), o vendedor padrão. */
 async function quemCuidaDoNegocio(c: pg.PoolClient, n: Negocio): Promise<string | null> {
-  if (n.responsavel?.tipo === "pessoa") return n.responsavel.pessoaId;
-  return (await buscarPerfil(c)).vendedorPadraoId;
+  if (n.responsavel?.tipo === "pessoa" && (await ativa(c, n.responsavel.pessoaId)))
+    return n.responsavel.pessoaId;
+  const padrao = (await buscarPerfil(c)).vendedorPadraoId;
+  return (await ativa(c, padrao)) ? padrao : null;
 }
 
 /** A nota de um negócio aberto, na ficha e na linha do tempo. Passou para 70 ou mais: vira aviso de lead quente. */
@@ -212,12 +222,20 @@ export async function usarAgenteSdr(
   let agenteId = existente.rows[0]?.id ?? null;
   let criou = false;
   if (!agenteId) {
+    // O nome é único entre os agentes ativos: se já houver um "SDR" feito à mão, o novo vira "SDR 2" (e assim por diante).
+    const usados = await c.query<{ nome: string }>(
+      `select lower(nome) as nome from agentes
+        where empresa_id = empresa_ativa() and situacao <> 'desligado' and lower(nome) like 'sdr%'`,
+    );
+    const ocupados = new Set(usados.rows.map((l) => l.nome));
+    let nome = "SDR";
+    for (let i = 2; ocupados.has(nome.toLowerCase()); i += 1) nome = `SDR ${i}`;
     const novo = await c.query<{ id: string }>(
       `insert into agentes (empresa_id, nome, descricao, tipo, responsavel_id, situacao, papel, modelo_pronto)
-       values (empresa_ativa(), 'SDR', 'Qualifica os leads nos canais, marca reuniões com o vendedor e passa os prontos.',
+       values (empresa_ativa(), $2, 'Qualifica os leads nos canais, marca reuniões com o vendedor e passa os prontos.',
                'interno', $1, 'pausado', 'atendimento', 'sdr')
        returning id`,
-      [pessoaId],
+      [pessoaId, nome],
     );
     agenteId = novo.rows[0]?.id as string;
     criou = true;
@@ -268,22 +286,29 @@ async function clienteDaConversa(c: pg.PoolClient, conversaId: string): Promise<
   };
 }
 
-/** O negócio aberto do cliente (o deste canal primeiro, depois o mexido por último), que quem olha alcança. */
+/**
+ * O negócio aberto do cliente (o deste canal primeiro, depois o mexido por último). Achado sem filtro, para todas as
+ * ferramentas falarem do mesmo negócio; se quem olha não o alcança, recusa (em vez de dizer que não há negócio).
+ */
 async function negocioAberto(
   c: pg.PoolClient,
   olham: QuemOlhaNegocios[],
   cliente: ClienteDaConversa,
   travar = false,
 ): Promise<Negocio | null> {
-  const valores: unknown[] = [cliente.contatoId, cliente.canalId];
   const r = await c.query<{ id: string }>(
     `select n.id from negocios n where n.empresa_id = empresa_ativa() and n.contato_id = $1 and n.situacao = 'aberto'
-        and ${condicaoDosNegocios(olham, valores)}
       order by (n.canal_id = $2) desc nulls last, n.atualizado_em desc limit 1`,
-    valores,
+    [cliente.contatoId, cliente.canalId],
   );
   const id = r.rows[0]?.id;
-  return id ? buscarNegocio(c, olham, id, travar) : null;
+  if (!id) return null;
+  const n = await buscarNegocio(c, olham, id, travar);
+  if (!n)
+    throw new RecusaDeVendas(
+      "O cliente tem um negócio aberto que quem responde por este agente não alcança: passe a conversa para uma pessoa.",
+    );
+  return n;
 }
 
 const SEM_NEGOCIO =
@@ -341,19 +366,13 @@ export async function abrirNegocioDoCliente(
     "select pg_advisory_xact_lock(hashtextextended(empresa_ativa()::text || ':negocio-do-cliente:' || $1, 0))",
     [cliente.contatoId],
   );
-  const aberto = await negocioAberto(c, TODOS, cliente);
+  const aberto = await negocioAberto(c, olham, cliente);
   if (aberto)
     throw new RecusaDeVendas(
       `O cliente já tem um negócio aberto ("${aberto.titulo}"): veja com ver_negocio_do_cliente.`,
     );
-  return criarNegocio(
-    c,
-    olham,
-    autor,
-    { titulo, contatoId: cliente.contatoId, responsavel: null },
-    "agente",
-    cliente.canalId,
-  );
+  // Sem responsável no pedido: quem só alcança "os meus" fica como responsável (a regra de criarNegocio).
+  return criarNegocio(c, olham, autor, { titulo, contatoId: cliente.contatoId }, "agente", cliente.canalId);
 }
 
 /** O negócio aberto do cliente, ou a recusa que manda abrir antes. */
@@ -405,18 +424,14 @@ async function vendedorDaReuniao(
   c: pg.PoolClient,
   negocio: Negocio | null,
 ): Promise<{ pessoaId: string; nome: string; viraResponsavel: boolean }> {
-  if (negocio?.responsavel?.tipo === "pessoa") {
+  if (negocio?.responsavel?.tipo === "pessoa" && (await ativa(c, negocio.responsavel.pessoaId))) {
     const pessoaId = negocio.responsavel.pessoaId;
-    const ativo = await c.query(
-      "select 1 from vinculos where empresa_id = empresa_ativa() and pessoa_id = $1 and situacao = 'ativo'",
-      [pessoaId],
-    );
-    if (ativo.rowCount) return { pessoaId, nome: await nomeDaPessoa(c, pessoaId), viraResponsavel: false };
+    return { pessoaId, nome: await nomeDaPessoa(c, pessoaId), viraResponsavel: false };
   }
   const padrao = (await buscarPerfil(c)).vendedorPadraoId;
-  if (!padrao)
+  if (!padrao || !(await ativa(c, padrao)))
     throw new RecusaDeVendas(
-      "A empresa ainda não escolheu o vendedor padrão (Vendas > Configurações): passe a conversa para uma pessoa.",
+      "A empresa não tem um vendedor padrão ativo (Vendas > Configurações): passe a conversa para uma pessoa.",
     );
   return { pessoaId: padrao, nome: await nomeDaPessoa(c, padrao), viraResponsavel: true };
 }
@@ -561,6 +576,12 @@ export async function marcarReuniao(
       `Já há reunião marcada para este negócio (${quando}). Para mudar, passe a conversa para uma pessoa.`,
     );
   }
+  // Duas conversas ao mesmo tempo não marcam o mesmo vendedor no mesmo horário.
+  const quem = await vendedorDaReuniao(c, negocio);
+  await c.query(
+    "select pg_advisory_xact_lock(hashtextextended(empresa_ativa()::text || ':agenda-do-vendedor:' || $1, 0))",
+    [quem.pessoaId],
+  );
   const livres = await calcularLivres(c, cliente, negocio, e.dia, agora);
   if (!livres.horarios.includes(e.hora))
     throw new RecusaDeVendas("Esse horário não está livre: veja horarios_livres de novo e ofereça outro.");
@@ -584,14 +605,11 @@ export async function marcarReuniao(
     },
     autor.agenteId,
   );
-  if (vendedor.viraResponsavel) {
-    await c.query(
-      `update negocios set responsavel_pessoa_id = $2, responsavel_agente_id = null, atualizado_em = now()
-        where id = $1 and empresa_id = empresa_ativa()`,
-      [negocio.id, vendedor.pessoaId],
-    );
-    await registrarAcontecimento(c, negocio.id, "mudou", autor, { detalhes: { campos: ["responsavel"] } });
-  }
+  // O vendedor padrão vira o responsável pelo caminho normal (com as permissões de quem responde pelo agente).
+  if (vendedor.viraResponsavel)
+    await mudarNegocio(c, olham, autor, negocio.id, {
+      responsavel: { tipo: "pessoa", pessoaId: vendedor.pessoaId },
+    });
   await registrarAcontecimento(c, negocio.id, "marcou_reuniao", autor, {
     detalhes: { eventoId: evento.id, dia: e.dia, hora: e.hora },
   });

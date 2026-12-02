@@ -177,19 +177,23 @@ export async function passarParaUmaPessoa(
   // se ele vê o canal. Senão, como nos outros motivos: o responsável pelo contato, se ele vê o canal; senão, a equipe.
   let quem: string[] = [];
   if (p.motivo === "lead_qualificado") {
-    const v = await c.query<{ pessoa_id: string }>(
-      `select v.pessoa_id from vinculos v
-        where v.empresa_id = empresa_ativa() and ${VE_O_CANAL}
-          and v.pessoa_id = (
-            select coalesce(
-              (select n.responsavel_pessoa_id from negocios n
+    const candidatos = await c.query<{ responsavel: string | null; padrao: string | null }>(
+      `select (select n.responsavel_pessoa_id from negocios n
                 where n.empresa_id = cv.empresa_id and n.contato_id = cv.contato_id and n.situacao = 'aberto'
-                order by (n.canal_id = cv.canal_id) desc nulls last, n.atualizado_em desc limit 1),
-              (select p.vendedor_padrao_id from perfis_de_cliente_ideal p where p.empresa_id = cv.empresa_id))
-              from conversas_com_contatos cv where cv.id = $2 and cv.empresa_id = empresa_ativa())`,
-      [cv.area, conversaId],
+                order by (n.canal_id = cv.canal_id) desc nulls last, n.atualizado_em desc limit 1) as responsavel,
+              (select p.vendedor_padrao_id from perfis_de_cliente_ideal p where p.empresa_id = cv.empresa_id) as padrao
+         from conversas_com_contatos cv where cv.id = $1 and cv.empresa_id = empresa_ativa()`,
+      [conversaId],
     );
-    quem = v.rows.map((x) => x.pessoa_id);
+    // O responsável pelo negócio e, se ele não puder (saiu ou não vê o canal), o vendedor padrão.
+    for (const candidato of [candidatos.rows[0]?.responsavel, candidatos.rows[0]?.padrao]) {
+      if (!candidato || quem.length > 0) continue;
+      const v = await c.query<{ pessoa_id: string }>(
+        `select v.pessoa_id from vinculos v where v.empresa_id = empresa_ativa() and v.pessoa_id = $2 and ${VE_O_CANAL}`,
+        [cv.area, candidato],
+      );
+      quem = v.rows.map((x) => x.pessoa_id);
+    }
   }
   if (quem.length === 0 && cv.responsavel_id) {
     const v = await c.query<{ pessoa_id: string }>(

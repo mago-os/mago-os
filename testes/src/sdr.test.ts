@@ -319,6 +319,21 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
     // Quem não configura canais não usa; a outra empresa não acha o canal.
     expect((await pedir("POST", `/canais/${ids.canal}/sdr`, "rita@sdr.invalid")).statusCode).toBe(403);
     expect((await pedir("POST", `/canais/${ids.canal}/sdr`, "olga@sdr.invalid")).statusCode).toBe(404);
+    // Na outra empresa já há um agente chamado "SDR" (feito à mão): o modelo pronto nasce "SDR 2".
+    await dono.query(
+      "insert into agentes (empresa_id, nome, responsavel_id, situacao) values ($1, 'SDR', $2, 'pausado')",
+      [ids.outra, ids.olga],
+    );
+    const canalDaOutra = (
+      await comEmpresa(poolApp, ids.outra, (c) =>
+        criarCanal(c, ids.olga, { nome: "WhatsApp da Outra", provedor: "evolution", area: null }),
+      )
+    ).id;
+    const daOutra = await pedir("POST", `/canais/${canalDaOutra}/sdr`, "olga@sdr.invalid");
+    expect(daOutra.statusCode, daOutra.body).toBe(201);
+    expect(
+      (await dono.query("select nome from agentes where id = $1", [daOutra.json().agenteId])).rows[0].nome,
+    ).toBe("SDR 2");
   });
 
   it("perfil de cliente ideal: todos de vendas veem, só o administrador muda; o vendedor é desta empresa", async () => {
@@ -574,6 +589,62 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
     );
     expect(avisos.rows.map((a) => a.pessoa_id)).toEqual([ids.rita]);
     expect(avisos.rows[0]?.texto).toContain("o lead está pronto para o vendedor");
+  });
+
+  it("lead qualificado com o responsável fora da empresa: vai ao vendedor padrão; fora do alcance, o SDR recusa", async () => {
+    // Outro cliente com negócio de um responsável que saiu da empresa (Beto, inativo): a passagem vai à Rita (padrão).
+    // A primeira mensagem põe a execução na fila; a segunda entra nela.
+    filaDoAgente.length = 0;
+    const novo = await clienteEscreve("Oi, sou da clínica Sorriso", "5511944443333", "Clínica Sorriso");
+    const contato = (
+      await dono.query<{ contato_id: string }>(
+        "select contato_id from conversas_com_contatos where id = $1",
+        [novo.conversaId],
+      )
+    ).rows[0]?.contato_id;
+    await dono.query(
+      `insert into negocios (empresa_id, titulo, contato_id, funil_id, etapa_id, origem, criado_por, responsavel_pessoa_id)
+       values ($1, 'Site da Sorriso', $2, $3, $4, 'manual', $5, $5)`,
+      [ids.empresa, contato, funil.id, etapa("Novo lead"), ids.beto],
+    );
+    await dono.query(
+      "update vinculos set situacao = 'desligado', desligado_em = now() where pessoa_id = $1",
+      [ids.beto],
+    );
+    await dono.query("delete from avisos where tipo = 'conversa_precisa_de_pessoa'");
+    await clienteEscreve("Pode me passar para o vendedor?", "5511944443333", "Clínica Sorriso");
+    roteiro = [
+      chama("passar_para_uma_pessoa", { motivo: "lead_qualificado", resumo: "Pronta para fechar." }),
+    ];
+    await rodarFila();
+    const avisos = await dono.query<{ pessoa_id: string }>(
+      "select pessoa_id from avisos where tipo = 'conversa_precisa_de_pessoa'",
+    );
+    expect(avisos.rows.map((a) => a.pessoa_id)).toEqual([ids.rita]);
+    await dono.query("update vinculos set situacao = 'ativo', desligado_em = null where pessoa_id = $1", [
+      ids.beto,
+    ]);
+    // Com a Rita respondendo pelo SDR (vendas da equipe dela), o negócio do Beto fica fora do alcance: o SDR recusa,
+    // em vez de achar que não há negócio e abrir outro.
+    await dono.query("update agentes set responsavel_id = $2 where id = $1", [ids.sdr, ids.rita]);
+    filaDoAgente.length = 0;
+    await pedir("POST", `/conversas-com-contatos/${novo.conversaId}/devolver`, "ana@sdr.invalid");
+    await clienteEscreve("Voltei!", "5511944443333", "Clínica Sorriso");
+    roteiro = [
+      chama("ver_negocio_do_cliente"),
+      chama("abrir_negocio_do_cliente", { titulo: "Outro site" }),
+      responde("Já te respondo."),
+    ];
+    const execucaoId = await rodarFila();
+    const p = await passos(execucaoId);
+    expect(p.slice(0, 2).map((x) => [x.ferramenta, x.erro])).toEqual([
+      ["ver_negocio_do_cliente", true],
+      ["abrir_negocio_do_cliente", true],
+    ]);
+    expect(JSON.stringify(p[0]?.resultado)).toContain("não alcança");
+    expect((await dono.query("select 1 from negocios where contato_id = $1", [contato])).rowCount).toBe(1);
+    await dono.query("update agentes set responsavel_id = $2 where id = $1", [ids.sdr, ids.ana]);
+    filaDoAgente.length = 0;
   });
 
   it("o SDR não passa das permissões de quem responde por ele", async () => {

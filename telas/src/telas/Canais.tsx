@@ -229,15 +229,12 @@ function AgenteDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensage
             : ""}
         </span>
         <div className="flex flex-wrap gap-2">
-          {nomeDoAgente !== null && (
-            <Button
-              size="pequeno"
-              variant="fantasma"
-              onClick={() => void usarAgente(nomeDoAgente === "SDR" ? "atendente" : "sdr")}
-            >
-              {nomeDoAgente === "SDR" ? "Trocar para o Atendimento" : "Trocar para o SDR"}
-            </Button>
-          )}
+          <Button size="pequeno" variant="fantasma" onClick={() => void usarAgente("atendente")}>
+            Usar o Atendimento
+          </Button>
+          <Button size="pequeno" variant="fantasma" onClick={() => void usarAgente("sdr")}>
+            Usar o SDR
+          </Button>
           <Button size="pequeno" variant="fantasma" onClick={() => setAberto(!aberto)}>
             {aberto ? "Fechar" : "Configurar o agente"}
           </Button>
