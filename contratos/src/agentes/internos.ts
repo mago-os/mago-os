@@ -35,6 +35,11 @@ import { Responsavel, StatusTarefa } from "../tarefas/tarefa.ts";
 import { PedidoDeEnviarMidia } from "../vendas/midias.ts";
 import { FiltroDeNegocios, PedidoDeMudarNegocio, PedidoDeNegocio } from "../vendas/negocios.ts";
 import {
+  EntradaDeCriarProposta,
+  EntradaDeEnviarProposta,
+  EntradaDeVerProposta,
+} from "../vendas/propostas.ts";
+import {
   EntradaDeAbrirNegocioDoCliente,
   EntradaDeAtualizarNegocioDoCliente,
   EntradaDeMarcarReuniao,
@@ -585,6 +590,28 @@ export const FERRAMENTAS_INTERNAS = [
       },
       { additionalProperties: false },
     ),
+    papeis: ["coordenador", "especialista"],
+  },
+  // M9-08 (decisão 0076): as propostas do negócio.
+  {
+    nome: "criar_proposta",
+    descricao:
+      "Cria o rascunho de uma proposta para um negócio que quem pediu pode editar: sem itens, vêm os do negócio, com o preço de agora no catálogo; condições e validade opcionais (validade padrão: 15 dias). O rascunho não sai da empresa: o envio é com enviar_proposta.",
+    entrada: EntradaDeCriarProposta,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "ver_proposta",
+    descricao:
+      "Abre uma proposta que quem pediu pode ver: número, versão, situação (rascunho, enviada, vista, aceita, recusada, vencida ou substituída), itens, valor, condições, validade e, se aceita, quem aceitou e quando.",
+    entrada: EntradaDeVerProposta,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "enviar_proposta",
+    descricao:
+      "Manda o link da proposta ao contato pela conversa dele (WhatsApp ou chat do site), com uma mensagem curta opcional. Sai da empresa: por padrão, uma pessoa aprova antes.",
+    entrada: EntradaDeEnviarProposta,
     papeis: ["coordenador", "especialista"],
   },
   {

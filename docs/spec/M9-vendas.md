@@ -160,20 +160,21 @@ Precisa da aprovação do Sandro (o que os agentes fazem com gente de fora). **F
 
 ### M9-07 Passagem da conversa para um agente especialista
 
-Precisa da aprovação do Sandro (o que os agentes fazem com gente de fora).
+Precisa da aprovação do Sandro (o que os agentes fazem com gente de fora). **Feita em 02/12/2026** (PR #304, decisão
+0075; o desconto vale para negócio com itens do catálogo, e o agente Negociação vem pronto).
 
-- [ ] Cada canal pode ter, além do agente geral, **agentes especialistas**, cada um com os assuntos que atende e as
+- [x] Cada canal pode ter, além do agente geral, **agentes especialistas**, cada um com os assuntos que atende e as
   etapas do funil em que entra (por exemplo, o agente de negociação nas etapas Proposta e Negociação)
-- [ ] Quando o negócio chega a uma dessas etapas (ou o agente geral identifica o assunto), o agente geral passa a
+- [x] Quando o negócio chega a uma dessas etapas (ou o agente geral identifica o assunto), o agente geral passa a
   conversa ao especialista com um resumo; a caixa mostra quem está atendendo e a passagem fica na conversa
-- [ ] O especialista pode devolver ao agente geral ou passar para uma pessoa, com a mesma proteção do M4-08 contra
+- [x] O especialista pode devolver ao agente geral ou passar para uma pessoa, com a mesma proteção do M4-08 contra
   agentes passando a conversa um para o outro sem parar (no máximo 3 passagens seguidas entre agentes; depois vai
   para uma pessoa)
-- [ ] **Limites do agente de negociação:** desconto máximo (em %) e valor mínimo por negócio. Acima deles, pede
+- [x] **Limites do agente de negociação:** desconto máximo (em %) e valor mínimo por negócio. Acima deles, pede
   aprovação a uma pessoa (aprovações do M4-03, pelo app, Telegram ou WhatsApp) e responde ao contato "vou confirmar
   com a equipe"
-- [ ] Até esta tarefa, os assuntos de negociação continuam indo para uma pessoa pela lista do canal
-- [ ] Testes: passagem pela etapa, devolver, laço entre agentes, desconto acima do limite
+- [x] Até esta tarefa, os assuntos de negociação continuam indo para uma pessoa pela lista do canal
+- [x] Testes: passagem pela etapa, devolver, laço entre agentes, desconto acima do limite
 
 ### M9-08 Propostas com aceite simples
 

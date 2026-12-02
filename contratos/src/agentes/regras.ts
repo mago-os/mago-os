@@ -274,6 +274,28 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "pede_aprovacao",
     padraoExterno: "pede_aprovacao",
   },
+  // Propostas (M9-08, decisão 0076): criar o rascunho e ver executam; enviar sai da empresa e pede aprovação.
+  {
+    acao: "criar_proposta",
+    nome: "Criar o rascunho de uma proposta",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
+  {
+    acao: "ver_proposta",
+    nome: "Ver uma proposta",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
+  {
+    acao: "enviar_proposta",
+    nome: "Mandar a proposta ao contato",
+    mudaDados: true,
+    padraoInterno: "pede_aprovacao",
+    padraoExterno: null,
+  },
   // Catálogo (M9-03, decisão 0071): ler executa; cadastrar e mudar item pedem aprovação por padrão (preço é
   // sensível). Arquivar é mudar a situação; apagar não existe.
   {

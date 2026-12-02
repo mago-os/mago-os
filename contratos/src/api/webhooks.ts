@@ -29,6 +29,10 @@ export const EVENTOS_DE_WEBHOOK = [
   "negocio.mudou_de_etapa",
   "negocio.ganho",
   "negocio.perdido",
+  // Propostas (M9-08, decisão 0076): só os ids.
+  "proposta.enviada",
+  "proposta.aceita",
+  "proposta.recusada",
 ] as const;
 export const EventoDeWebhook = Type.Enum(EVENTOS_DE_WEBHOOK);
 export type EventoDeWebhook = Static<typeof EventoDeWebhook>;
@@ -63,6 +67,9 @@ export const NOMES_DOS_EVENTOS_DE_WEBHOOK: Record<EventoDeWebhook, string> = {
   "negocio.mudou_de_etapa": "Negócio mudou de etapa no funil",
   "negocio.ganho": "Negócio ganho",
   "negocio.perdido": "Negócio perdido",
+  "proposta.enviada": "Proposta enviada ao contato",
+  "proposta.aceita": "Proposta aceita pelo contato",
+  "proposta.recusada": "Proposta recusada pelo contato",
 };
 
 /** Só https, sem usuário e senha no endereço, até 500 caracteres. O núcleo também recusa IP de rede interna. */

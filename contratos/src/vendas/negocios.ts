@@ -75,6 +75,8 @@ export const Funil = Type.Object(
     padrao: Type.Boolean({ description: "É o funil usado quando ninguém escolhe outro." }),
     arquivado: Type.Boolean(),
     etapas: Type.Array(Etapa, { maxItems: MAXIMO_DE_ETAPAS }),
+    /** M9-08: o espaço onde nasce o projeto quando uma proposta de um negócio deste funil é aceita (nulo: não cria). */
+    espacoParaProjetoId: OuNulo(Id),
   },
   { additionalProperties: false },
 );
@@ -88,6 +90,7 @@ export const PedidoDeFunil = Type.Object(
   {
     nome: Texto(80, "Nome do funil."),
     padrao: Type.Optional(Type.Boolean()),
+    espacoParaProjetoId: Type.Optional(OuNulo(Id)),
     etapas: Type.Array(
       Type.Object(
         { id: Type.Optional(Id), nome: Texto(60, "Nome da etapa."), tipo: TipoDeEtapa },
