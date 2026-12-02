@@ -124,16 +124,19 @@ o evento de rotina "negócio mudou de etapa" ficou para depois).
 
 ### M9-05 Biblioteca de mídias comercial
 
-- [ ] Biblioteca da empresa com fotos de produtos, catálogos e apresentações em PDF, tabelas de preço, vídeos curtos e
+**Feita em 02/12/2026** (PR #302, decisão 0073; a descrição pela IA foi para o M12, e pelo chat do site a mídia
+ainda não sai).
+
+- [x] Biblioteca da empresa com fotos de produtos, catálogos e apresentações em PDF, tabelas de preço, vídeos curtos e
   áudios, no bucket de anexos e passando pelo antivírus. Cada mídia ligada (opcional) a itens do catálogo
-- [ ] Cada mídia tem **descrição para o agente** e etiquetas (por exemplo "enviar quando perguntarem sobre garantia").
+- [x] Cada mídia tem **descrição para o agente** e etiquetas (por exemplo "enviar quando perguntarem sobre garantia").
   Uma descrição sugerida pela IA na hora do envio (pela conta de IA da empresa; sem ela, fica em branco) que a pessoa
   ajusta
-- [ ] **Validade:** mídia vencida não é oferecida ao agente, e o administrador recebe um aviso uma semana antes
-- [ ] Ferramenta dos agentes `enviar_midia` (escolhe pela descrição e manda na conversa), seguindo o modo do canal
+- [x] **Validade:** mídia vencida não é oferecida ao agente, e o administrador recebe um aviso uma semana antes
+- [x] Ferramenta dos agentes `enviar_midia` (escolhe pela descrição e manda na conversa), seguindo o modo do canal
   (sugere ou responde sozinho) e as regras do M4; o envio fica na conversa e na linha do tempo do contato
-- [ ] Tela **Vendas > Mídias** (lista, envio, edição, validade) com permissão no módulo `vendas`
-- [ ] Testes de unidade, de tela e de isolamento
+- [x] Tela **Vendas > Mídias** (lista, envio, edição, validade) com permissão no módulo `vendas`
+- [x] Testes de unidade, de tela e de isolamento
 
 ### M9-06 Agente SDR: nota do lead, funil, reunião e passagem para o vendedor
 

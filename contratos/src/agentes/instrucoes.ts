@@ -163,6 +163,40 @@ export const SKILLS_DA_PLATAFORMA: readonly { nome: string; descricao: string; t
 5. Os prazos das subtarefas terminam antes do prazo da tarefa mãe, com folga para revisão.
 6. Atribua só quando estiver claro quem faz; senão, deixe com você e diga no resumo.`,
   },
+  // M9-06 (decisão 0074): as skills do agente SDR.
+  {
+    nome: "qualificar-lead",
+    descricao:
+      "Use ao conversar com um lead: o que perguntar, como dar a nota pelo perfil de cliente ideal e quando o lead está pronto para o vendedor.",
+    texto: `# Qualificar lead
+
+1. Entenda o que o cliente quer antes de falar de preço: o problema, o prazo e quem decide.
+2. Pergunte uma coisa por vez, de forma natural; nunca faça um questionário.
+3. Compare com o perfil de cliente ideal da empresa (segmento, porte, cidade, orçamento) e dê a nota com avaliar_lead, com o motivo.
+4. Abra o negócio (abrir_negocio_do_cliente) assim que houver interesse de compra; mova para Qualificado quando a nota passar de 70 e o cliente quiser seguir.
+5. Preço só do catálogo (procurar_no_catalogo). Desconto, condição especial e dúvida técnica vão para uma pessoa.
+6. Lead qualificado e com interesse: ofereça a reunião (skill agendar-reuniao) ou passe ao vendedor com passar_para_uma_pessoa (motivo lead_qualificado) e um resumo.`,
+  },
+  {
+    nome: "agendar-reuniao",
+    descricao: "Use ao marcar a reunião do lead com o vendedor: como oferecer horários e confirmar.",
+    texto: `# Agendar reunião
+
+1. Veja os horários livres do dia que o cliente prefere (horarios_livres) e ofereça dois ou três.
+2. Marque só o horário que o cliente aceitou, com marcar_reuniao, e mova o negócio para a etapa Reunião.
+3. Confirme ao cliente o dia, a hora e quem vai falar com ele, numa resposta curta.
+4. Se nenhum horário servir, pergunte o melhor dia e período, ou passe a conversa ao vendedor.`,
+  },
+  {
+    nome: "fazer-follow-up",
+    descricao: "Use quando o lead parou de responder: como retomar a conversa sem incomodar.",
+    texto: `# Fazer follow-up
+
+1. Retome com uma pergunta simples ligada ao que o cliente pediu (ex.: "Conseguiu ver o catálogo?").
+2. Uma mensagem por vez; nunca repita a mesma frase.
+3. Se o cliente disser que não quer mais, agradeça e pare. A equipe marca o negócio como perdido.
+4. Respeite o horário de atendimento do canal.`,
+  },
 ];
 
 /** Ações de auditoria das instruções e das skills (sem o texto nos detalhes). */

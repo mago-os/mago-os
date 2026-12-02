@@ -28,6 +28,12 @@ import { PedidoDePrazo, Prioridade } from "../tarefas/prazos.ts";
 import { Responsavel, StatusTarefa } from "../tarefas/tarefa.ts";
 import { PedidoDeEnviarMidia } from "../vendas/midias.ts";
 import { FiltroDeNegocios, PedidoDeMudarNegocio, PedidoDeNegocio } from "../vendas/negocios.ts";
+import {
+  EntradaDeAbrirNegocioDoCliente,
+  EntradaDeAtualizarNegocioDoCliente,
+  EntradaDeMarcarReuniao,
+  NotaDoLead,
+} from "../vendas/sdr.ts";
 import { ModeloEscolhido } from "./contas-de-ia.ts";
 
 /** Papel do agente interno na hierarquia: o coordenador recebe os pedidos e passa ao especialista. */
@@ -415,6 +421,55 @@ export const FERRAMENTAS_INTERNAS = [
       "Desliga uma rotina que quem pediu pode parar (a dele ou, para o administrador, qualquer uma). Ela para de rodar até alguém ligar de novo.",
     entrada: Type.Object({ rotinaId: Id }, { additionalProperties: false }),
     papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "ver_negocio_do_cliente",
+    descricao:
+      "Mostra o negócio aberto do cliente desta conversa (título, etapa, valor, nota, responsável e a previsão de fechamento) e as etapas do funil dele. Sem negócio aberto, diz que não há.",
+    entrada: Type.Object({}, { additionalProperties: false }),
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "abrir_negocio_do_cliente",
+    descricao:
+      "Abre um negócio para o cliente desta conversa, na primeira etapa do funil padrão, quando ele mostra interesse de compra e ainda não tem negócio aberto. O título diz o que ele quer, em poucas palavras.",
+    entrada: EntradaDeAbrirNegocioDoCliente,
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "avaliar_lead",
+    descricao:
+      "Dá ao negócio aberto do cliente desta conversa uma nota de 0 a 100, pelo perfil de cliente ideal da empresa, com o motivo em uma ou duas frases. Atualize quando aprender algo novo (segmento, porte, cidade, orçamento, urgência).",
+    entrada: NotaDoLead,
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "mover_negocio_do_cliente",
+    descricao:
+      "Move o negócio aberto do cliente desta conversa para outra etapa aberta do funil (por exemplo, Qualificado ou Reunião). Ganho e perdido ficam com uma pessoa.",
+    entrada: Type.Object({ etapaId: Id }, { additionalProperties: false }),
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "atualizar_negocio_do_cliente",
+    descricao:
+      "Atualiza o valor previsto (em centavos) e a previsão de fechamento do negócio aberto do cliente desta conversa, com o que ele disse. Nunca invente valor.",
+    entrada: EntradaDeAtualizarNegocioDoCliente,
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "horarios_livres",
+    descricao:
+      "Mostra os horários livres do vendedor (o responsável pelo negócio ou o vendedor padrão) num dia, dentro do horário de atendimento do canal, com a duração padrão da reunião. Ofereça ao cliente dois ou três horários.",
+    entrada: Type.Object({ dia: Dia }, { additionalProperties: false }),
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "marcar_reuniao",
+    descricao:
+      "Marca a reunião do cliente desta conversa na agenda do vendedor, num horário livre que o cliente aceitou (veja horarios_livres), e liga ao negócio. Depois confirme o dia e a hora ao cliente na resposta.",
+    entrada: EntradaDeMarcarReuniao,
+    papeis: ["atendimento"],
   },
   {
     nome: "listar_midias",

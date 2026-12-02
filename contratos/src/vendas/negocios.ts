@@ -163,6 +163,13 @@ export const Negocio = Type.Object(
     previsaoDeFechamento: OuNulo(Dia),
     motivoDaPerda: OuNulo(Type.Object({ id: Id, nome: Type.String() }, { additionalProperties: false })),
     observacaoDaPerda: OuNulo(Type.String({ maxLength: 1000 })),
+    /** A nota do lead (M9-06): de 0 a 100, com o motivo e quando foi dada. */
+    nota: OuNulo(
+      Type.Object(
+        { valor: Type.Integer({ minimum: 0, maximum: 100 }), motivo: Type.String(), em: DataHora },
+        { additionalProperties: false },
+      ),
+    ),
     criadoEm: DataHora,
     atualizadoEm: DataHora,
     fechadoEm: OuNulo(DataHora),
@@ -268,6 +275,8 @@ export const ResumoDoNegocio = Type.Object(
     moeda: Moeda,
     responsavel: OuNulo(Responsavel),
     previsaoDeFechamento: OuNulo(Dia),
+    /** A nota do lead (M9-06), para ordenar e mostrar os quentes. */
+    nota: OuNulo(Type.Integer({ minimum: 0, maximum: 100 })),
     atualizadoEm: DataHora,
   },
   { additionalProperties: false },
