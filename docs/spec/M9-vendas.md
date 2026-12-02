@@ -97,29 +97,30 @@ Precisa da aprovação do Sandro (estrutura do banco; o catálogo fica no núcle
 
 ### M9-04 Funis e negócios (CRM)
 
-Precisa da aprovação do Sandro (estrutura do banco e permissões).
+Precisa da aprovação do Sandro (estrutura do banco e permissões). **Feita em 02/12/2026** (PR #301, decisão 0072;
+o evento de rotina "negócio mudou de etapa" ficou para depois).
 
-- [ ] Banco: **funis** da empresa, cada um com as **etapas** em ordem (cada etapa com tipo fixo: aberta, ganho ou
+- [x] Banco: **funis** da empresa, cada um com as **etapas** em ordem (cada etapa com tipo fixo: aberta, ganho ou
   perdido, como os status de projeto da M3-02). Um funil padrão nasce com a empresa: Novo lead, Qualificado, Reunião,
   Proposta, Negociação, Ganho e Perdido
-- [ ] **Negócios** ligados a um contato (e à organização dele, se houver), com título, funil, etapa, valor previsto,
+- [x] **Negócios** ligados a um contato (e à organização dele, se houver), com título, funil, etapa, valor previsto,
   itens do catálogo (opcional), responsável (pessoa ou agente), origem (canal, à mão, API), previsão de fechamento e,
   no fim, ganho ou perdido com o **motivo da perda** (lista da empresa). Um contato pode ter vários negócios
-- [ ] **Criar negócio para contato novo** (decisão 2): opção em cada canal (Configurações > Canais), **desligada por
+- [x] **Criar negócio para contato novo** (decisão 2): opção em cada canal (Configurações > Canais), **desligada por
   padrão**. Ligada, o primeiro contato de alguém novo naquele canal já cria o negócio na primeira etapa do funil
   escolhido. Desligada, o negócio nasce com um clique na conversa ou na ficha do contato, ou pelo agente
-- [ ] Tela **Vendas**: o funil em Kanban (arrastar muda a etapa), lista com filtros (responsável, etapa, origem,
+- [x] Tela **Vendas**: o funil em Kanban (arrastar muda a etapa), lista com filtros (responsável, etapa, origem,
   previsão) e visões salvas, como nas tarefas. Total previsto por etapa
-- [ ] Ficha do negócio: dados, itens, conversas e tarefas ligadas, e a linha do tempo (mudanças de etapa, quem mudou,
+- [x] Ficha do negócio: dados, itens, conversas e tarefas ligadas, e a linha do tempo (mudanças de etapa, quem mudou,
   propostas). A ficha do contato e a caixa de conversas mostram os negócios do contato
-- [ ] Permissões (módulo novo `vendas`): o funcionário vê os negócios dos quais é responsável e os dos canais da sua
+- [x] Permissões (módulo novo `vendas`): o funcionário vê os negócios dos quais é responsável e os dos canais da sua
   equipe; gestor e administrador veem todos. Configurar funis e motivos de perda é do administrador
-- [ ] Na API pública, no MCP, nos webhooks (negócio criado, mudou de etapa, ganho, perdido; só com ids) e nas
+- [x] Na API pública, no MCP, nos webhooks (negócio criado, mudou de etapa, ganho, perdido; só com ids) e nas
   ferramentas dos agentes internos (`ver_negocio`, `criar_negocio`, `mover_negocio`). Marcar ganho ou perdido pelo
   agente pede aprovação por padrão
-- [ ] Mudar de etapa grava auditoria e pode disparar as rotinas por eventos do M5-06 (evento novo "negócio mudou de
+- [x] Mudar de etapa grava auditoria e pode disparar as rotinas por eventos do M5-06 (evento novo "negócio mudou de
   etapa")
-- [ ] Testes de banco (isolamento), de permissão, de tela e o teste de vazamento
+- [x] Testes de banco (isolamento), de permissão, de tela e o teste de vazamento
 
 ### M9-05 Biblioteca de mídias comercial
 
