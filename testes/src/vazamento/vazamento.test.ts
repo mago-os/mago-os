@@ -48,6 +48,8 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
  * Rotas fora do roteiro, com o motivo. Cada uma é coberta de outro jeito (nesta mesma suíte ou num teste próprio).
  */
 const FORA: Record<string, string> = {
+  "GET /vendas/midias/:id/arquivo":
+    "redireciona para o link do depósito (não JSON); midias.test.ts confere que a outra empresa recebe 404",
   "GET /conta/empresas/:id/logo":
     "devolve a imagem, não JSON; marca-da-empresa.test.ts confere que quem não tem vínculo recebe 404",
   "GET /saude": "pública, sem dado de empresa (a saúde da API e do banco)",
@@ -879,6 +881,20 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `${cx}/sugestoes/${ids.sugestaoDescartar}/descartar`);
 
     await usar(x, gestor, "POST", "/contatos/juntar", { ficaId: ids.contato, saiId: ids.contato2 });
+
+    // Mídias comerciais (M9-05): enviar (com o antivírus), listar e mudar.
+    ids.midia = (
+      await usar(x, admin, "POST", "/vendas/midias", {
+        nome: `foto-${M}.png`,
+        tipo: "image/png",
+        arquivo:
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        descricao: `Mandar quando pedirem foto ${M}`,
+        itens: [ids.itemDoCatalogo],
+      })
+    ).midia.id;
+    await usar(x, func, "GET", `/vendas/midias?texto=${M}`);
+    await usar(x, admin, "POST", `/vendas/midias/${ids.midia}`, { descricao: `Foto do produto ${M}` });
 
     // Funis e negócios (M9-04): o funil, os motivos, o negócio com item do catálogo, mover, perder e a opção do canal.
     const funis = (await usar(x, func, "GET", "/vendas/funis")).funis;

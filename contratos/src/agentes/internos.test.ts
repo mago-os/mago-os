@@ -64,6 +64,10 @@ const ASSINATURAS: Record<string, string> = {
   responder: "b2bf67d03c8117e2",
   planejar: "0f54a54f9d2b823f",
   atribuir: "51fe08e0dac4ee14",
+  // M9-05: mídias comerciais (decisão 0073).
+  listar_midias: "694dba9afc4d48b7",
+  enviar_midia: "05cccc3fd5dd0d51",
+  enviar_midia_ao_cliente: "525aea06e62ebc0f",
   // M9-04: funis e negócios (decisão 0072).
   listar_negocios: "f12fddc2693ef5be",
   ver_negocio: "a1fcd487b3f3b046",

@@ -26,6 +26,7 @@ import {
 import { PedidoDeRotina } from "../rotinas/rotinas.ts";
 import { PedidoDePrazo, Prioridade } from "../tarefas/prazos.ts";
 import { Responsavel, StatusTarefa } from "../tarefas/tarefa.ts";
+import { PedidoDeEnviarMidia } from "../vendas/midias.ts";
 import { FiltroDeNegocios, PedidoDeMudarNegocio, PedidoDeNegocio } from "../vendas/negocios.ts";
 import { ModeloEscolhido } from "./contas-de-ia.ts";
 
@@ -414,6 +415,37 @@ export const FERRAMENTAS_INTERNAS = [
       "Desliga uma rotina que quem pediu pode parar (a dele ou, para o administrador, qualquer uma). Ela para de rodar até alguém ligar de novo.",
     entrada: Type.Object({ rotinaId: Id }, { additionalProperties: false }),
     papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "listar_midias",
+    descricao:
+      "Lista as mídias comerciais que podem ser mandadas (fotos de produtos, catálogos em PDF, tabelas de preço, vídeos e áudios), cada uma com a descrição de quando mandar. Filtre por texto, item do catálogo ou etiqueta. Mídia vencida ou arquivada não aparece.",
+    entrada: Type.Object(
+      {
+        texto: Type.Optional(Type.String({ maxLength: 200 })),
+        itemId: Type.Optional(Id),
+        etiqueta: Type.Optional(Id),
+      },
+      { additionalProperties: false },
+    ),
+    papeis: ["coordenador", "especialista", "atendimento"],
+  },
+  {
+    nome: "enviar_midia",
+    descricao:
+      "Manda uma mídia comercial numa conversa com um contato que quem pediu alcança, com uma legenda opcional. Sai da empresa: por padrão, uma pessoa aprova antes. Escolha a mídia pela descrição (listar_midias).",
+    entrada: PedidoDeEnviarMidia,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "enviar_midia_ao_cliente",
+    descricao:
+      "Manda ao cliente desta conversa uma mídia comercial (escolha pela descrição, com listar_midias), com uma legenda curta opcional. Só mande o que responde ao que o cliente pediu.",
+    entrada: Type.Object(
+      { midiaId: Id, legenda: Type.Optional(Type.String({ maxLength: 1000 })) },
+      { additionalProperties: false },
+    ),
+    papeis: ["atendimento"],
   },
   {
     nome: "listar_negocios",

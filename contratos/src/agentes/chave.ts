@@ -167,6 +167,8 @@ export const TIPOS_DE_AVISO = [
   "conversa_passou_do_prazo",
   // M8-09: o WhatsApp da pessoa foi vinculado a outra pessoa.
   "whatsapp_desvinculado",
+  // M9-05: uma mídia comercial vence em até 7 dias (vai para os administradores, uma vez).
+  "midia_vencendo",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

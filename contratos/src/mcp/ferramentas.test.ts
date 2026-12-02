@@ -34,6 +34,9 @@ const ASSINATURAS: Record<string, string> = {
   escrever_nota_na_conversa: "86e28a058c9d4a02",
   atribuir_conversa: "758d67699a7bd6bc",
   resolver_conversa: "497bc7c9d7f16164",
+  // M9-05: mídias comerciais (decisão 0073).
+  listar_midias: "f59a8d653884d80d",
+  enviar_midia: "f6689b44e11c9975",
   // M9-04: funis e negócios (decisão 0072).
   listar_negocios: "d1a31c4eadb39f48",
   ver_negocio: "37db1d4caa081b06",
@@ -54,7 +57,7 @@ function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {
 }
 
 describe("ferramentas do MCP", () => {
-  it("são as trinta e cinco da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, duas da M8-01, quatro da M8-11, quatro da M9-03 e seis da M9-04), com nomes únicos e descrição", () => {
+  it("são as trinta e sete da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, duas da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04 e duas da M9-05), com nomes únicos e descrição", () => {
     expect(FERRAMENTAS_MCP.map((f) => f.nome)).toEqual([
       "minhas_tarefas",
       "ver_tarefa",
@@ -70,6 +73,8 @@ describe("ferramentas do MCP", () => {
       "pegar_instrucoes",
       "listar_skills",
       "pegar_skill",
+      "listar_midias",
+      "enviar_midia",
       "listar_negocios",
       "ver_negocio",
       "criar_negocio",

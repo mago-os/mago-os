@@ -43,6 +43,7 @@ import {
 import { Anexo, LinkDoAnexo } from "../tarefas/anexos.ts";
 import { ItemDeChecklist } from "../tarefas/checklist.ts";
 import { ComentarioDeTarefa, Responsavel, StatusTarefa, Tarefa } from "../tarefas/tarefa.ts";
+import { Midia, PedidoDeEnviarMidia } from "../vendas/midias.ts";
 import {
   FiltroDeNegocios,
   Negocio,
@@ -239,6 +240,28 @@ export const FERRAMENTAS_MCP = [
       },
       { additionalProperties: false },
     ),
+  },
+  // Mídias comerciais (M9-05, decisão 0073): listar executa; mandar numa conversa pede aprovação por padrão.
+  {
+    nome: "listar_midias",
+    descricao:
+      "Lista as mídias comerciais que podem ser mandadas (fotos de produtos, catálogos em PDF, tabelas de preço, vídeos e áudios), cada uma com a descrição de quando mandar. Filtre por texto, item do catálogo ou etiqueta. Mídia vencida ou arquivada não aparece.",
+    entrada: Type.Object(
+      {
+        texto: Type.Optional(Type.String({ maxLength: 200 })),
+        itemId: Type.Optional(Id),
+        etiqueta: Type.Optional(Id),
+      },
+      { additionalProperties: false },
+    ),
+    saida: Type.Object({ midias: Type.Array(Midia) }, { additionalProperties: false }),
+  },
+  {
+    nome: "enviar_midia",
+    descricao:
+      "Manda uma mídia comercial numa conversa com um contato que o seu responsável alcança, com uma legenda opcional. Sai da empresa: por padrão, uma pessoa aprova antes.",
+    entrada: PedidoDeEnviarMidia,
+    saida: Type.Object({ mensagemId: Id }, { additionalProperties: false }),
   },
   // Funis e negócios (M9-04, decisão 0072): com a permissão do responsável pelo agente; fechar pede aprovação.
   {

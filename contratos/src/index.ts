@@ -49,4 +49,5 @@ export * from "./tarefas/prioridades.ts";
 export * from "./tarefas/tarefa.ts";
 export * from "./tarefas/visoes.ts";
 export * from "./telas/layouts.ts";
+export * from "./vendas/midias.ts";
 export * from "./vendas/negocios.ts";

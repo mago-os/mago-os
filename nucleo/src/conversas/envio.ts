@@ -25,6 +25,7 @@ import { auditar } from "../auditoria/registrar.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import { arquivoDaMidia, RecusaDasMidias } from "../vendas/midias.ts";
 import { contarSugestaoSemEdicao, type OpcoesDoAtendimento, pedirAoAtendente } from "./atendimento.ts";
 import { usarCodigoDoSite } from "./balao.ts";
 import {
@@ -315,7 +316,9 @@ export async function criarMensagemQueSai(
     dados = Buffer.from(pedido.arquivo.base64, "base64");
     if (dados.length === 0 || dados.length > TAMANHO_MAXIMO_DO_ARQUIVO_DA_CONVERSA)
       throw new RecusaDasConversas("O arquivo precisa ter até 25 MB.");
-    const r = await o.arquivos.antivirus.conferir(dados);
+    const r = await o.arquivos.antivirus.conferir(dados).catch(() => {
+      throw new RecusaDasConversas("O antivírus está fora do ar. Tente de novo em alguns minutos.");
+    });
     if (!r.limpo) throw new RecusaDasConversas("O antivírus bloqueou o arquivo e ele não foi enviado.");
   }
   const tipo = voz
@@ -773,15 +776,31 @@ export function registrarRotasDoEnvio(app: FastifyInstance, o: OpcoesDasRotasDoE
         const feito = await naEmpresa(pedido, async (c) => {
           const conversa = await buscarConversa(c, [olha(pedido, "criar")], id, true);
           if (!conversa) return null;
-          const s = await c.query<{ texto: string; agente_id: string | null; com_pessoa: boolean }>(
-            `select texto, agente_id, com_pessoa from sugestoes_de_resposta
+          const s = await c.query<{
+            texto: string;
+            agente_id: string | null;
+            com_pessoa: boolean;
+            midia_id: string | null;
+          }>(
+            `select texto, agente_id, com_pessoa, midia_id from sugestoes_de_resposta
               where id = $1 and conversa_id = $2 and empresa_id = empresa_ativa() and situacao = 'pendente' for update`,
             [/^[0-9a-f-]{36}$/i.test(sugestaoId) ? sugestaoId : null, id],
           );
           const sugestao = s.rows[0];
           if (!sugestao) throw new RecusaDasConversas("Essa sugestão já foi usada ou descartada.");
-          const texto = r.valor.texto?.trim() || sugestao.texto;
+          // Com mídia, a pessoa pode tirar a legenda (texto vazio); sem mídia, vazio é "como o agente escreveu".
+          const texto =
+            r.valor.texto !== undefined && (r.valor.texto.trim() || sugestao.midia_id)
+              ? r.valor.texto.trim()
+              : sugestao.texto;
           const editada = texto !== sugestao.texto;
+          // A sugestão com mídia comercial (M9-05): o arquivo vai junto, e o texto é a legenda.
+          const arquivo = sugestao.midia_id
+            ? await arquivoDaMidia(c, o.arquivos, sugestao.midia_id).catch((erro) => {
+                if (erro instanceof RecusaDasMidias) throw new RecusaDasConversas(erro.message);
+                throw erro;
+              })
+            : null;
           // Sem edição, vai como o agente escreveu (autor: o agente); editada, a pessoa é a autora. Com uma pessoa
           // na conversa (M8-06), a pessoa é sempre a autora e a sugestão não conta para a autonomia.
           const mensagemId = await criarMensagemQueSai(
@@ -792,7 +811,7 @@ export function registrarRotasDoEnvio(app: FastifyInstance, o: OpcoesDasRotasDoE
             !editada && sugestao.agente_id && !sugestao.com_pessoa
               ? { agenteId: sugestao.agente_id }
               : { pessoaId: sessao.pessoa.id },
-            { texto },
+            { ...(texto.trim() ? { texto } : {}), ...(arquivo ? { arquivo } : {}) },
           );
           await c.query(
             `update sugestoes_de_resposta set situacao = $2, decidida_por = $3, decidida_em = now(), mensagem_id = $4

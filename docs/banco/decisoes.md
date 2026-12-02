@@ -512,3 +512,10 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `itens_do_negocio` guarda o nome e o preço do momento (o catálogo pode mudar depois). `acontecimentos_de_negocio` só acrescenta (a linha do tempo).
 - `canais_de_contato.negocio_para_contato_novo` e `funil_para_contato_novo`: a opção do canal, usada na mesma transação que cria o contato não identificado.
 - O gatilho `avisos_de_webhook_do_negocio()` grava os avisos `negocio.*` com os ids, como os outros webhooks.
+
+## 74. Mídias comerciais (02/12/2026, M9-05)
+
+- `midias_comerciais` ([decisão 0073](../decisoes/0073-midias-comerciais.md)): o registro do arquivo (no depósito dos anexos, caminho `midias/<empresa>/<id>`, já conferido pelo antivírus na hora do envio), a descrição obrigatória para o agente, a validade e o arquivamento. Sem política de `DELETE`.
+- `itens_da_midia` e `etiquetas_da_midia`: os itens do catálogo e as etiquetas ligados.
+- `sugestoes_de_resposta.midia_id`: a sugestão do agente pode levar uma mídia; com ela, o texto (a legenda) pode ficar vazio.
+- `midias_vencendo()` (dono, só ids) alimenta o aviso `midia_vencendo` aos administradores, uma vez por validade (mudar a validade zera o aviso).

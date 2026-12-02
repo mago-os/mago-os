@@ -5,6 +5,7 @@
  * permissões e as ações de alto risco) chega na M4-04; as aprovações, na M4-03.
  */
 
+import type { FiltroDeMidias } from "@mago-os/contratos";
 import {
   type AcaoDeRotina,
   conferir,
@@ -88,6 +89,7 @@ import {
   trocarResponsavel,
 } from "../tarefas/servico.ts";
 import { eFerramentaDeVendas, executarFerramentaDeVendas } from "../vendas/ferramentas.ts";
+import { listarMidias } from "../vendas/midias.ts";
 import { quemOlhaNegocios, RecusaDeVendas } from "../vendas/servico.ts";
 import { criarExecucao, type ExecucaoComInstrucoes } from "./dados.ts";
 import { entregarAoAgenteInterno } from "./tarefa-atribuida.ts";
@@ -141,6 +143,8 @@ export interface ResultadoDaFerramenta {
     resumo?: string | null;
     /** Atendimento (M8-06): o agente passou a conversa para uma pessoa. */
     passagem?: { motivo: MotivoDaPassagem; resumo: string; sugestao: string | null };
+    /** Atendimento (M9-05): a mídia comercial que vai ao cliente (o texto é a legenda). */
+    midiaId?: string;
   };
 }
 
@@ -223,6 +227,11 @@ function fontesDaFerramenta(
     case "atualizar_negocio":
     case "mover_negocio":
     case "fechar_negocio":
+      return null;
+    // Mídias (M9-05): nome e descrição escritos pelo administrador (dado de referência, como o catálogo).
+    case "listar_midias":
+    case "enviar_midia":
+    case "enviar_midia_ao_cliente":
       return null;
     // Catálogo (M9-03): dado de referência da empresa, mantido pelo administrador (como os nomes de projetos).
     case "procurar_no_catalogo":
@@ -548,6 +557,15 @@ async function executarSemMarca(
         },
       };
     }
+    // Mídias (M9-05): a lista para quem vê vendas (quem pediu e o responsável pelo agente).
+    case "listar_midias": {
+      const veem = [ctx.permissoes, ...(responsavel ? [responsavel.permissoes] : [])].every(
+        (p) => (p.modulos.get("vendas")?.acoes.ver ?? "nada") !== "nada",
+      );
+      if (!veem) throw new RecusaDaFerramenta("Quem você atende não pode ver as mídias comerciais.");
+      const { todas: _todas, ...filtro } = entrada as FiltroDeMidias;
+      return { conteudo: { midias: await naEmpresa((c) => listarMidias(c, filtro, 100)) } };
+    }
     // Negócios (M9-04): com o alcance de quem pediu e o do responsável pelo agente (o menor dos dois).
     case "listar_negocios":
     case "ver_negocio":
@@ -659,7 +677,8 @@ async function executarSemMarca(
     case "completar_cliente":
     case "criar_tarefa_para_a_equipe":
     case "responder_ao_cliente":
-    case "passar_para_uma_pessoa": {
+    case "passar_para_uma_pessoa":
+    case "enviar_midia_ao_cliente": {
       const conversaId = ctx.execucao.conversaComContatoId;
       if (!conversaId || ctx.agente.papel !== "atendimento")
         throw new RecusaDaFerramenta("Esta ferramenta é só do atendimento, numa conversa com cliente.");
@@ -684,6 +703,39 @@ async function executarSemMarca(
               },
             },
           };
+        // M9-05: a mídia comercial vai ao cliente (ou vira sugestão) e encerra a execução, como a resposta.
+        if (nome === "enviar_midia_ao_cliente") {
+          const ok = await naEmpresa(async (c) => {
+            const r = await c.query<{ provedor: string; existe: boolean }>(
+              `select cn.provedor,
+                      exists (select 1 from midias_comerciais m where m.id = $2 and m.empresa_id = empresa_ativa()
+                                and not m.arquivada and (m.valida_ate is null or m.valida_ate >= current_date)) as existe
+                 from conversas_com_contatos cv
+                 join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
+                where cv.id = $1 and cv.empresa_id = empresa_ativa()`,
+              [conversaId, entrada.midiaId],
+            );
+            return r.rows[0];
+          });
+          if (!ok) throw new RecusaDaFerramenta("A conversa desta execução não existe mais.");
+          if ((ctx.permissoes.modulos.get("vendas")?.acoes.ver ?? "nada") === "nada")
+            throw new RecusaDaFerramenta("O responsável por este agente não pode ver as mídias comerciais.");
+          if (ok.provedor === "site")
+            throw new RecusaDaFerramenta(
+              "Pelo chat do site, por enquanto, só texto: descreva ou mande o link.",
+            );
+          if (!ok.existe)
+            throw new RecusaDaFerramenta("Mídia não encontrada, arquivada ou vencida (veja listar_midias).");
+          return {
+            conteudo: null,
+            fim: {
+              tipo: "responder",
+              texto: typeof entrada.legenda === "string" ? entrada.legenda : "",
+              tarefas: [],
+              midiaId: entrada.midiaId as string,
+            },
+          };
+        }
         if (nome === "responder_ao_cliente")
           return {
             conteudo: null,
@@ -727,8 +779,17 @@ async function executarSemMarca(
     case "mandar_mensagem_ao_contato":
     case "escrever_nota_na_conversa":
     case "atribuir_conversa":
-    case "resolver_conversa": {
+    case "resolver_conversa":
+    case "enviar_midia": {
       if (!eFerramentaDeConversas(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
+      // Mídia comercial (M9-05): também quem vê vendas (quem pediu e o responsável), como em listar_midias.
+      if (
+        nome === "enviar_midia" &&
+        ![ctx.permissoes, ...(responsavel ? [responsavel.permissoes] : [])].every(
+          (p) => (p.modulos.get("vendas")?.acoes.ver ?? "nada") !== "nada",
+        )
+      )
+        throw new RecusaDaFerramenta("Quem você atende não pode ver as mídias comerciais.");
       try {
         const conteudo = await executarFerramentaDeConversas(
           {
@@ -741,6 +802,7 @@ async function executarSemMarca(
             limiteDaLista: 100,
             agente: { id: ctx.agente.id, nome: ctx.agente.nome },
             enviarAoContato: ctx.opcoesMcp.enviarAoContato,
+            arquivos: ctx.opcoesMcp.anexos ?? null,
             origem: ctx.opcoesMcp.origem,
             rastreio: null,
             log: ctx.log,

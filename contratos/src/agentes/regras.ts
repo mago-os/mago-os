@@ -113,6 +113,31 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: null,
   },
+  // Mídias comerciais (M9-05, decisão 0073): listar executa; mandar numa conversa sai da empresa e pede aprovação por
+  // padrão (como mandar mensagem ao contato); o agente de atendimento manda na própria conversa, conforme o modo do
+  // canal (sugere ou responde sozinho).
+  {
+    acao: "listar_midias",
+    nome: "Listar as mídias comerciais",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "enviar_midia",
+    nome: "Mandar uma mídia comercial numa conversa",
+    mudaDados: true,
+    padraoInterno: "pede_aprovacao",
+    padraoExterno: "pede_aprovacao",
+  },
+  {
+    acao: "enviar_midia_ao_cliente",
+    nome: "Mandar uma mídia comercial ao cliente da conversa",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
   // Funis e negócios (M9-04, decisão 0072): ler, cadastrar, mudar e mover entre etapas abertas executam com a
   // permissão de quem pediu; marcar ganho ou perdido pede aprovação por padrão.
   {
