@@ -248,10 +248,15 @@ function MarcaDaEmpresa() {
     if (f.size > TAMANHO_MAXIMO_DO_LOGO)
       return setMensagem({ tipo: "erro", texto: "O logo pode ter até 1 MB." });
     setEnviando(true);
-    const r = await pedir<{ logo: string }>("POST", "/empresa/logo", { imagem: await emBase64(f) });
-    setEnviando(false);
-    if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
-    window.location.reload();
+    try {
+      const r = await pedir<{ logo: string }>("POST", "/empresa/logo", { imagem: await emBase64(f) });
+      if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+      window.location.reload();
+    } catch {
+      setMensagem({ tipo: "erro", texto: "Não deu para ler o arquivo. Escolha a imagem de novo." });
+    } finally {
+      setEnviando(false);
+    }
   }
 
   async function tirarLogo() {

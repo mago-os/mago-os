@@ -194,12 +194,15 @@ export function registrarRotasDaConta(
   });
 
   // O logo de uma empresa da pessoa (M9-02): só com vínculo ativo nela; o endereço leva a versão, então pode ficar
-  // guardado no navegador por um ano.
+  // guardado no navegador por um ano. Como as outras rotas de /conta, é da pessoa e não da empresa aberta (a lista do
+  // canto mostra o logo de todas as empresas dela): não passa pelo verificador de permissões da empresa ativa, e quem
+  // confere o acesso é o banco (empresa_ativa() só abre a empresa com vínculo ativo). Decisão 0070, item 5.
   app.get("/conta/empresas/:id/logo", async (pedido, resposta) => {
     const sessao = await exigirCompleta(pedido, resposta);
     if (!sessao) return resposta;
     const { id } = pedido.params as { id: string };
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return resposta.code(404).send({ code: "SEM_LOGO" });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+      return resposta.code(404).send({ code: "SEM_LOGO" });
     const logo = await lerLogo(poolApp, sessao.pessoa.id, id);
     if (!logo) return resposta.code(404).send({ code: "SEM_LOGO" });
     const versao = (pedido.query as { v?: string }).v;

@@ -49,9 +49,12 @@ botão "Falar com o mago".
 ## Rotas
 
 - `GET /api/conta/empresas`: cada empresa ganha `logo` (versão ou nulo) e `botaoDoMago`.
-- `GET /api/conta/empresas/:id/logo?v=<versão>`: a imagem, para quem tem vínculo ativo; cache de um ano.
+- `GET /api/conta/empresas/:id/logo?v=<versão>`: a imagem, para quem tem vínculo ativo; cache de um ano. Como as
+  outras rotas de `/conta`, é da pessoa (mostra o logo de todas as empresas dela), então não passa pelo verificador
+  de permissões da empresa aberta: o banco confere o vínculo (`empresa_ativa()`).
 - `POST /api/empresa/logo` (a imagem no corpo) e `POST /api/empresa/logo/remover`: só o administrador.
-- `POST /api/empresa/botao-do-mago`: só o administrador.
+- `GET /api/empresa/botao-do-mago` (quem vê os dados da empresa) e `POST /api/empresa/botao-do-mago` (só o
+  administrador). A tela lê o botão pela lista `/conta/empresas`; o GET fica para a API pública e os agentes.
 
 ## O que fica de fora
 
