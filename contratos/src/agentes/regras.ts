@@ -113,6 +113,36 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: null,
   },
+  // Catálogo (M9-03, decisão 0071): ler executa; cadastrar e mudar item pedem aprovação por padrão (preço é
+  // sensível). Arquivar é mudar a situação; apagar não existe.
+  {
+    acao: "procurar_no_catalogo",
+    nome: "Procurar no catálogo",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "ver_item_do_catalogo",
+    nome: "Ver um item ou pacote do catálogo",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "criar_item_do_catalogo",
+    nome: "Cadastrar item no catálogo",
+    mudaDados: true,
+    padraoInterno: "pede_aprovacao",
+    padraoExterno: "pede_aprovacao",
+  },
+  {
+    acao: "atualizar_item_do_catalogo",
+    nome: "Mudar item do catálogo",
+    mudaDados: true,
+    padraoInterno: "pede_aprovacao",
+    padraoExterno: "pede_aprovacao",
+  },
   // Contatos (M7-01, decisão 0045): ler executa; criar, atualizar e ligar executam com a permissão de quem pediu.
   // Juntar e apagar são de alto risco (só no app). Também pelo MCP, com a permissão do responsável pelo agente.
   {

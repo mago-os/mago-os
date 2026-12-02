@@ -8,6 +8,11 @@
  */
 import { type Static, type TSchema, Type } from "typebox";
 import { PedidoDeEvento } from "../agenda/eventos.ts";
+import {
+  FiltroDoCatalogo,
+  PedidoDeItemDoCatalogo,
+  PedidoDeMudarItemDoCatalogo,
+} from "../catalogo/catalogo.ts";
 import { conferir, DataHora, Dia, Id, OuNulo, type Problema, type Regra, Texto } from "../comum.ts";
 import { FiltroDeContatos, PedidoDeContato, PedidoDeEditarContato } from "../contatos/contatos.ts";
 import {
@@ -407,6 +412,34 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Desliga uma rotina que quem pediu pode parar (a dele ou, para o administrador, qualquer uma). Ela para de rodar até alguém ligar de novo.",
     entrada: Type.Object({ rotinaId: Id }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "procurar_no_catalogo",
+    descricao:
+      "Procura nos produtos, serviços e pacotes do catálogo da empresa (só os ativos, se não pedir outra situação), com o nome, o código, a unidade e o preço. Filtre por texto (nome, código ou descrição), tipo (produto, servico ou pacote) ou etiqueta. Use o preço do catálogo; nunca invente preço.",
+    entrada: FiltroDoCatalogo,
+    papeis: ["coordenador", "especialista", "atendimento"],
+  },
+  {
+    nome: "ver_item_do_catalogo",
+    descricao:
+      "Abre um produto, serviço ou pacote do catálogo, com a descrição, o preço, a recorrência e, no pacote, os itens e a soma deles.",
+    entrada: Type.Object({ id: Id }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista", "atendimento"],
+  },
+  {
+    nome: "criar_item_do_catalogo",
+    descricao:
+      "Cadastra um produto ou serviço no catálogo em nome de quem pediu (precisa da permissão de editar o catálogo), com o preço em centavos que a pessoa informou. Procure antes com procurar_no_catalogo para não repetir. Por padrão, uma pessoa aprova antes.",
+    entrada: PedidoDeItemDoCatalogo,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "atualizar_item_do_catalogo",
+    descricao:
+      "Muda um produto ou serviço do catálogo (preço, nome, descrição, código, unidade, recorrência, etiquetas com a lista completa) ou arquiva e desarquiva pela situação. Só o que vier muda. Por padrão, uma pessoa aprova antes.",
+    entrada: Type.Object({ id: Id, mudancas: PedidoDeMudarItemDoCatalogo }, { additionalProperties: false }),
     papeis: ["coordenador", "especialista"],
   },
   {
