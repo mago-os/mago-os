@@ -15,6 +15,7 @@ const GRUPOS: Record<TipoDeResultado, string> = {
   projeto: "Projetos",
   espaco: "Espaços",
   contato: "Contatos",
+  item_do_catalogo: "Catálogo",
   pessoa: "Pessoas",
   agente: "Agentes",
 };

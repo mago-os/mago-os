@@ -61,21 +61,23 @@ Precisa da aprovação do Sandro (permissões da plataforma). **Feita em 02/12/2
 
 ### M9-02 Marca da empresa no canto do menu, troca de empresa pelo canto e última empresa usada
 
-- [ ] Dados da empresa ganham o **logo** (imagem quadrada, até 1 MB, PNG, JPG ou WebP, sem SVG pela decisão 0070,
+**Feita em 02/12/2026** (PR #299, decisão 0070).
+
+- [x] Dados da empresa ganham o **logo** (imagem quadrada, até 1 MB, PNG, JPG ou WebP, sem SVG pela decisão 0070,
   passando pelo antivírus como os anexos). Só o administrador troca
-- [ ] No alto do menu, no lugar do logo e do texto "Mago OS", aparecem o logo e o nome da empresa aberta, e o nome sai
+- [x] No alto do menu, no lugar do logo e do texto "Mago OS", aparecem o logo e o nome da empresa aberta, e o nome sai
   da barra de cima. Sem logo, um quadrado com as iniciais (por exemplo "4X")
-- [ ] Quem está em mais de uma empresa (ou é Dono) vê uma setinha ao lado do nome: clicar no logo ou no nome abre a
+- [x] Quem está em mais de uma empresa (ou é Dono) vê uma setinha ao lado do nome: clicar no logo ou no nome abre a
   lista das empresas (com os contadores de avisos e aprovações da M7-05) e a Mago Plataforma no fim, para o Dono. Isso
   substitui o seletor separado "Escolha a empresa". Quem está numa empresa só não vê a setinha, e o canto não abre nada
-- [ ] Na Mago Plataforma o canto mostra o logo e o nome do Mago
-- [ ] **Última empresa usada:** depois do login, o sistema abre direto nela (guardada no servidor, por pessoa, para
+- [x] Na Mago Plataforma o canto mostra o logo e o nome do Mago
+- [x] **Última empresa usada:** depois do login, o sistema abre direto nela (guardada no servidor, por pessoa, para
   valer em qualquer aparelho); a tela "Escolha a empresa" deixa de aparecer no login. Se a pessoa saiu daquela empresa,
   abre a primeira que ela tem
-- [ ] **"Falar com o mago" editável:** nas configurações da empresa, o administrador troca o texto (até 30 caracteres)
+- [x] **"Falar com o mago" editável:** nas configurações da empresa, o administrador troca o texto (até 30 caracteres)
   e o ícone (lista de ícones prontos ou o Mago) do botão; sem mudança, fica como hoje
-- [ ] Celular: o canto funciona igual no menu do celular, com toques de no mínimo 44 px
-- [ ] Testes de tela (uma empresa, várias empresas, Dono, sem logo) e o contraste conferido
+- [x] Celular: o canto funciona igual no menu do celular, com toques de no mínimo 44 px
+- [x] Testes de tela (uma empresa, várias empresas, Dono, sem logo) e o contraste conferido
 
 ### M9-03 Catálogo de produtos e serviços
 

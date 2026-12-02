@@ -498,3 +498,9 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `logos_de_empresa` ([decisão 0070](../decisoes/0070-marca-da-empresa-no-canto.md)): uma imagem por empresa (PNG, JPG ou WebP até 1 MB, conferida pelo antivírus antes de entrar), no banco porque é pequena e aparece em toda tela. A política usa `empresa_ativa()`: a lista do canto lê o logo de cada empresa da pessoa abrindo aquela empresa, e `empresa_ativa()` confere o vínculo. `versao` são os 16 primeiros caracteres da impressão digital SHA-256 e vai no endereço da imagem (cache de um ano no navegador).
 - `pessoas.ultima_empresa_id` (marca `[pessoal]`): gravada pela troca de empresa, com `UPDATE` só nessa coluna para o papel do login. A função nova `acesso.empresa_da_sessao_nova()` devolve a última empresa usada (se o vínculo vale) ou a primeira em ordem alfabética: toda sessão nova nasce com empresa. A `acesso.empresa_inicial()` antiga fica como estava, para a versão anterior da API.
 - `empresas.texto_do_botao_do_mago` (até 30 caracteres; nulo = o padrão) e `empresas.icone_do_botao_do_mago` (lista fechada, padrão "mago").
+
+## 72. Catálogo de produtos e serviços (02/12/2026, M9-03)
+
+- `itens_do_catalogo` e `pacotes_do_catalogo` ([decisão 0071](../decisoes/0071-catalogo.md)): preço em centavos (`bigint`), moeda, recorrência e situação. Não há política de `DELETE`: nada se apaga de vez, arquivar é `UPDATE` da situação. O item de um pacote ativo não arquiva (conferido no núcleo), e `itens_do_pacote` aponta para o item com `ON DELETE RESTRICT`.
+- O código (SKU) é único na empresa sem diferença de maiúscula: um índice único em cada tabela e o gatilho `codigo_do_catalogo_livre()` conferindo a outra (erro 23505, como o índice).
+- `etiquetas_de_item_do_catalogo`: as mesmas etiquetas das tarefas e dos contatos.

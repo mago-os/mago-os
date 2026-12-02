@@ -375,6 +375,29 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       fusoHorario: "America/Sao_Paulo",
     });
     await usar(x, admin, "GET", "/conta/empresas");
+    // Catálogo (M9-03): itens e pacotes.
+    ids.itemDoCatalogo = (
+      await usar(x, admin, "POST", "/catalogo/itens", {
+        tipo: "servico",
+        nome: `Serviço ${M}`,
+        descricao: `Descrição ${M}`,
+        codigo: `SRV-${M}`,
+        precoCentavos: 150000,
+        recorrencia: "mensal",
+      })
+    ).item.id;
+    await usar(x, func, "GET", `/catalogo?texto=${M}`);
+    await usar(x, func, "GET", `/catalogo/itens/${ids.itemDoCatalogo}`);
+    await usar(x, admin, "POST", `/catalogo/itens/${ids.itemDoCatalogo}`, { precoCentavos: 180000 });
+    ids.pacoteDoCatalogo = (
+      await usar(x, admin, "POST", "/catalogo/pacotes", {
+        nome: `Pacote ${M}`,
+        precoCentavos: 300000,
+        itens: [{ itemId: ids.itemDoCatalogo, quantidade: 2 }],
+      })
+    ).pacote.id;
+    await usar(x, func, "GET", `/catalogo/pacotes/${ids.pacoteDoCatalogo}`);
+    await usar(x, admin, "POST", `/catalogo/pacotes/${ids.pacoteDoCatalogo}`, { nome: `Pacote ${M} 2` });
     // Marca da empresa (M9-02): o logo e o botão do mago de cada empresa.
     await usar(x, admin, "POST", "/empresa/logo", {
       imagem:
@@ -866,6 +889,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
         contatos: "escrever",
         agentes: "ler",
         conversas: "escrever",
+        catalogo: "escrever",
       },
       pessoaId: admin.id,
     });
@@ -893,6 +917,17 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       organizacoes: [{ organizacaoId: ids.organizacao }],
     });
     await usar(x, k, "GET", "/v1/agentes");
+    // Catálogo pela API (M9-03).
+    await usar(x, k, "GET", `/v1/catalogo?texto=${M}`);
+    await usar(x, k, "GET", `/v1/catalogo/itens/${ids.itemDoCatalogo}`);
+    ids.itemDaApi = (
+      await usar(x, k, "POST", "/v1/catalogo/itens", {
+        tipo: "produto",
+        nome: `Produto pela API ${M}`,
+        precoCentavos: 990,
+      })
+    ).id;
+    await usar(x, k, "POST", `/v1/catalogo/itens/${ids.itemDaApi}`, { precoCentavos: 1990 });
     // Conversas pela API (M8-11): listar, ver, mandar, nota, passar e resolver (e a caixa reabre, para o resto).
     await usar(
       x,

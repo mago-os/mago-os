@@ -41,6 +41,8 @@ import { buscarAnexo, listarAnexos, type ServicosDosAnexos, semCaminho } from ".
 import { identidadeDaPonte } from "../api-publica/ponte.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { avisarDepois } from "../avisos/eventos.ts";
+import { executarFerramentaDoCatalogo } from "../catalogo/ferramentas.ts";
+import { RecusaDoCatalogo } from "../catalogo/servico.ts";
 import { executarFerramentaDeContatos } from "../contatos/ferramentas.ts";
 import { quemOlhaContatos, RecusaDosContatos } from "../contatos/servico.ts";
 import { executarFerramentaDeConversas } from "../conversas/ferramentas.ts";
@@ -646,6 +648,50 @@ export async function executar(
       );
       if (!skill) throw new RecusaDaFerramenta("Essa skill não está atribuída a você.");
       return skill;
+    }
+    // Catálogo (M9-03): com a permissão da pessoa responsável pelo agente; cadastrar e mudar pedem aprovação (a regra
+    // já foi conferida antes de chegar aqui).
+    case "procurar_no_catalogo":
+    case "ver_item_do_catalogo":
+    case "criar_item_do_catalogo":
+    case "atualizar_item_do_catalogo": {
+      const r = await naEmpresa((c) =>
+        c.query<{ responsavel_id: string }>(
+          "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
+          [agente.agenteId],
+        ),
+      );
+      const responsavelId = r.rows[0]?.responsavel_id;
+      const permissoes = responsavelId
+        ? await permissoesNaEmpresa(o.poolApp, responsavelId, agente.empresaId, catalogoDeModulos())
+        : null;
+      if (!responsavelId || !permissoes)
+        throw new RecusaDaFerramenta("A pessoa responsável por você não está mais ativa na empresa.");
+      try {
+        const feito = await executarFerramentaDoCatalogo(
+          {
+            poolApp: o.poolApp,
+            empresaId: agente.empresaId,
+            agenteId: agente.agenteId,
+            autorId: responsavelId,
+            permissoes: [permissoes],
+            limiteDaLista: 100,
+            origem: o.origem,
+            rastreio: o.rastreio ?? null,
+            detalhes: { pedidoPor: responsavelId },
+            log: o.log,
+          },
+          nome,
+          entrada as Record<string, unknown>,
+        );
+        if (nome === "procurar_no_catalogo")
+          await ler(Math.max(1, (feito.itens as unknown[] | undefined)?.length ?? 0));
+        else if (nome === "ver_item_do_catalogo") await ler(1);
+        return feito;
+      } catch (e) {
+        if (e instanceof RecusaDoCatalogo) throw new RecusaDaFerramenta(e.message);
+        throw e;
+      }
     }
     // Contatos (M7-01): com a permissão da pessoa responsável pelo agente; ligar, só nas tarefas dele.
     case "listar_contatos":

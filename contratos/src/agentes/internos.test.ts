@@ -64,6 +64,11 @@ const ASSINATURAS: Record<string, string> = {
   responder: "b2bf67d03c8117e2",
   planejar: "0f54a54f9d2b823f",
   atribuir: "51fe08e0dac4ee14",
+  // M9-03: o catálogo (decisão 0071).
+  procurar_no_catalogo: "59521817c8213a94",
+  ver_item_do_catalogo: "68356ac221dc32ed",
+  criar_item_do_catalogo: "fb1996ee2e837f24",
+  atualizar_item_do_catalogo: "b58bbdf4b5f8906b",
 };
 
 function assinatura(f: (typeof FERRAMENTAS_INTERNAS)[number]): string {

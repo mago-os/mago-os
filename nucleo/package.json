@@ -23,6 +23,7 @@
     "./agenda": "./src/agenda/index.ts",
     "./api-publica": "./src/api-publica/index.ts",
     "./webhooks": "./src/webhooks/index.ts",
+    "./catalogo": "./src/catalogo/index.ts",
     "./contatos": "./src/contatos/index.ts",
     "./conversas": "./src/conversas/index.ts",
     "./agentes": "./src/agentes/index.ts",

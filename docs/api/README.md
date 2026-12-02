@@ -331,6 +331,67 @@ Devolve:
 - `versao` (integer, obrigatório)
 - `texto` (string, obrigatório)
 
+### `procurar_no_catalogo`
+
+Procura nos produtos, serviços e pacotes do catálogo da empresa (só os ativos, se não pedir outra situação), com o nome, o código, a unidade e o preço (até 100). Filtre por texto (nome, código ou descrição), tipo (produto, servico ou pacote) ou etiqueta. Use o preço do catálogo; nunca invente preço.
+
+Recebe:
+
+- `texto` (string): Parte do nome, do código ou da descrição.
+- `tipo` ("produto" | "servico" ou "pacote")
+- `situacao` ("ativo" | "arquivado"): ativo: aparece nas escolhas; arquivado: escondido, mas continua nas propostas antigas.
+- `etiqueta` (id): Identificador (UUID).
+
+Devolve:
+
+- `itens` (lista de objeto, obrigatório)
+
+### `ver_item_do_catalogo`
+
+Abre um produto, serviço ou pacote do catálogo, com a descrição, o preço, a recorrência e, no pacote, os itens e a soma deles.
+
+Recebe:
+
+- `id` (id, obrigatório): Identificador (UUID).
+
+Devolve:
+
+- `item` (objeto): Um produto ou serviço do catálogo da empresa.
+- `pacote` (objeto): Itens do catálogo vendidos juntos, com um preço próprio.
+
+### `criar_item_do_catalogo`
+
+Cadastra um produto ou serviço no catálogo (o seu responsável precisa poder editar o catálogo), com o preço em centavos. Procure antes com procurar_no_catalogo para não repetir. Por padrão, uma pessoa aprova antes.
+
+Recebe:
+
+- `tipo` ("produto" | "servico", obrigatório): produto ou servico.
+- `nome` (string, obrigatório): Nome do produto ou serviço.
+- `descricao` (string ou null)
+- `codigo` (string ou null)
+- `unidade` ("unidade" | "hora" | "dia" | "mes" | "ano" | "projeto"): Como o item é contado: unidade, hora, dia, mês, ano ou projeto.
+- `precoCentavos` (integer, obrigatório)
+- `moeda` ("BRL" | "USD" | "EUR"): Moeda do preço: BRL, USD ou EUR.
+- `recorrencia` ("avulso" | "mensal" | "anual")
+- `etiquetas` (lista de id)
+
+Devolve:
+
+- `item` (objeto, obrigatório): Um produto ou serviço do catálogo da empresa.
+
+### `atualizar_item_do_catalogo`
+
+Muda um produto ou serviço do catálogo (preço, nome, descrição, código, unidade, recorrência, etiquetas com a lista completa) ou arquiva e desarquiva pela situação. Só o que vier muda. Por padrão, uma pessoa aprova antes.
+
+Recebe:
+
+- `id` (id, obrigatório): Identificador (UUID).
+- `mudancas` (objeto, obrigatório)
+
+Devolve:
+
+- `item` (objeto, obrigatório): Um produto ou serviço do catálogo da empresa.
+
 ### `listar_contatos`
 
 Lista os contatos da empresa (pessoas e organizações de fora: clientes, leads, fornecedores, parceiros) que o seu responsável pode ver, com o nome, os papéis, o e-mail e o telefone principais (até 100). Filtre por texto (nome, e-mail, telefone ou rede), tipo, papel, etiqueta, responsável ou organização.

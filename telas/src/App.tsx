@@ -8,6 +8,7 @@ import {
   Landmark,
   MessageCircle,
   MessagesSquare,
+  Package,
   ScrollText,
   Shield,
   Users,
@@ -44,6 +45,7 @@ import { ListaDeAprovacoes, PaginaDaAprovacao } from "./telas/Aprovacoes";
 import { AvisosDoMago } from "./telas/Avisos";
 import { CaixaDeConversas, ContarConversas } from "./telas/CaixaDeConversas";
 import { Canais } from "./telas/Canais";
+import { Catalogo } from "./telas/Catalogo";
 import { ChavesDeApi } from "./telas/ChavesDeApi";
 import { ContasDeIa } from "./telas/ContasDeIa";
 import { ListaDeContatos, PaginaDoContato } from "./telas/Contatos";
@@ -291,6 +293,7 @@ export function App() {
       ? [{ caminho: "/conversas", nome: "Conversas", icone: MessagesSquare, contador: esperandoAEquipe }]
       : []),
     ...(pode("contatos", "ver") ? [{ caminho: "/contatos", nome: "Contatos", icone: Contact }] : []),
+    ...(pode("catalogo", "ver") ? [{ caminho: "/catalogo", nome: "Catálogo", icone: Package }] : []),
     ...(pode("agenda", "ver") ? [{ caminho: "/agenda", nome: "Agenda", icone: CalendarDays }] : []),
     ...(pode("rotinas", "ver") ? [{ caminho: "/rotinas", nome: "Rotinas", icone: CalendarClock }] : []),
     ...(pode("empresa", "ver")
@@ -360,6 +363,8 @@ export function App() {
   else if (caminho === "/rotinas" && temEmpresaAtiva && pode("rotinas", "ver")) conteudo = <ListaDeRotinas />;
   else if (caminho === "/contatos" && temEmpresaAtiva && pode("contatos", "ver"))
     conteudo = <ListaDeContatos podeCriar={pode("contatos", "criar")} />;
+  else if (caminho === "/catalogo" && temEmpresaAtiva && pode("catalogo", "ver"))
+    conteudo = <Catalogo podeEditar={pode("catalogo", "editar")} />;
   else if (contatoAberto && temEmpresaAtiva && pode("contatos", "ver"))
     conteudo = <PaginaDoContato id={contatoAberto} />;
   else if (rotinaAberta && temEmpresaAtiva && pode("rotinas", "ver"))

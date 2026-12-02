@@ -13,6 +13,7 @@ import {
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type pg from "pg";
+import { listarCatalogo } from "../catalogo/servico.ts";
 import { listarContatos, type QuemOlhaContatos, quemOlhaContatos } from "../contatos/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, filtroDaAcao, type Verificador } from "../permissoes/verificar.ts";
@@ -46,6 +47,8 @@ export interface OndeBuscar {
   agentes: boolean;
   /** Quem olha os contatos (M7-01), ou nulo/ausente: não busca contatos. */
   contatos?: QuemOlhaContatos | null;
+  /** Vê o catálogo (M9-03); ausente: não busca no catálogo. */
+  catalogo?: boolean;
 }
 
 /** Busca na empresa ativa. Cada tipo só entra se "onde" deixa. */
@@ -188,6 +191,18 @@ export async function buscar(
       });
   }
 
+  if (onde.catalogo && quer("item_do_catalogo")) {
+    const achados = await listarCatalogo(c, { texto: bruto.slice(0, 200) }, RESULTADOS_POR_TIPO);
+    for (const k of achados)
+      resultados.push({
+        tipo: "item_do_catalogo",
+        id: k.id,
+        titulo: k.nome,
+        trecho: k.codigo,
+        link: `/catalogo#${k.tipo === "pacote" ? "pacote" : "item"}-${k.id}`,
+      });
+  }
+
   if (onde.pessoas && quer("pessoa")) {
     const f = onde.pessoas;
     const condicao =
@@ -247,6 +262,7 @@ export function ondeBuscar(pedido: FastifyRequest): OndeBuscar {
       : null,
     agentes: ver("agentes") !== "nada",
     contatos: ver("contatos") === "nada" ? null : quemOlhaContatos(permissoes, sessao.pessoa.id, "ver"),
+    catalogo: ver("catalogo") !== "nada",
   };
 }
 

@@ -509,6 +509,11 @@ erDiagram
     uuid contato_id PK
     uuid etiqueta_id PK
   }
+  etiquetas_de_item_do_catalogo {
+    uuid empresa_id FK
+    uuid item_id PK
+    uuid etiqueta_id PK
+  }
   etiquetas_de_tarefa {
     uuid empresa_id FK
     uuid tarefa_id PK
@@ -624,6 +629,30 @@ erDiagram
     uuid escrito_por_pessoa_id
     uuid escrito_por_agente_id
   }
+  itens_do_catalogo {
+    uuid id PK
+    uuid empresa_id FK
+    text tipo
+    text nome
+    text descricao
+    text codigo
+    text unidade
+    bigint preco_centavos
+    text moeda
+    text recorrencia
+    text situacao
+    uuid criado_por
+    uuid criado_por_agente_id
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+  }
+  itens_do_pacote {
+    uuid empresa_id FK
+    uuid pacote_id PK
+    uuid item_id PK
+    numeric quantidade
+    smallint ordem
+  }
   layouts_de_tela {
     uuid id PK
     uuid empresa_id FK
@@ -722,6 +751,20 @@ erDiagram
     integer preco_entrada
     integer preco_saida
     integer preco_cache
+  }
+  pacotes_do_catalogo {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    text descricao
+    text codigo
+    bigint preco_centavos
+    text moeda
+    text recorrencia
+    text situacao
+    uuid criado_por
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
   }
   papeis_plataforma {
     uuid pessoa_id PK
@@ -1247,6 +1290,7 @@ erDiagram
   empresas ||--o{ estados_de_prioridade : "empresa_id"
   empresas ||--o{ etiquetas : "empresa_id"
   empresas ||--o{ etiquetas_de_contato : "empresa_id"
+  empresas ||--o{ etiquetas_de_item_do_catalogo : "empresa_id"
   empresas ||--o{ etiquetas_de_tarefa : "empresa_id"
   empresas ||--o{ eventos : "empresa_id"
   empresas ||--o{ eventos_para_rotinas : "empresa_id"
@@ -1254,6 +1298,8 @@ erDiagram
   empresas ||--o{ execucoes_de_rotina : "empresa_id"
   empresas ||--o{ identificadores_de_contato : "empresa_id"
   empresas ||--o{ itens_de_checklist : "empresa_id"
+  empresas ||--o{ itens_do_catalogo : "empresa_id"
+  empresas ||--o{ itens_do_pacote : "empresa_id"
   empresas ||--o{ layouts_de_tela : "empresa_id"
   empresas ||--o{ listas : "empresa_id"
   empresas ||--o{ logos_de_empresa : "empresa_id"
@@ -1264,6 +1310,7 @@ erDiagram
   empresas ||--o{ mensagens_com_contatos : "empresa_id"
   empresas ||--o{ mensagens_de_conversa : "empresa_id"
   empresas ||--o{ modelos_de_conta_de_ia : "empresa_id"
+  empresas ||--o{ pacotes_do_catalogo : "empresa_id"
   pessoas ||--o{ papeis_plataforma : "pessoa_id"
   empresas ||--o{ paradas_de_agentes : "empresa_id"
   empresas ||--o{ participantes_de_evento : "empresa_id"
@@ -2109,6 +2156,18 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | contato_id | uuid | sim |  | sistema | Contato. Chave primária. |
 | etiqueta_id | uuid | sim |  | sistema | Etiqueta. Chave primária. |
 
+### etiquetas_de_item_do_catalogo
+
+Quais etiquetas da empresa cada item do catálogo tem.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma do item e da etiqueta). Aponta para empresas.id. |
+| item_id | uuid | sim |  | sistema | Item do catálogo. Chave primária. |
+| etiqueta_id | uuid | sim |  | sistema | Etiqueta. Chave primária. |
+
 ### etiquetas_de_tarefa
 
 Quais etiquetas cada tarefa tem.
@@ -2273,6 +2332,44 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | escrito_por_pessoa_id | uuid | não |  | sistema | Pessoa que escreveu o texto do item. |
 | escrito_por_agente_id | uuid | não |  | sistema | Agente que escreveu o texto do item. Os dois vazios: o sistema. |
 
+### itens_do_catalogo
+
+Produtos e serviços do catálogo da empresa (M9-03). Nunca apagados: arquivados somem das escolhas.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do item. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do item. Aponta para empresas.id. |
+| tipo | text | sim |  | empresa | produto ou servico. |
+| nome | text | sim |  | empresa | Nome do produto ou serviço. |
+| descricao | text | não |  | empresa | Descrição, para a equipe e os agentes. |
+| codigo | text | não |  | empresa | Código (SKU), opcional e único na empresa. |
+| unidade | text | sim | `'unidade'::text` | empresa | Como é contado: unidade, hora, dia, mês, ano ou projeto. |
+| preco_centavos | bigint | sim |  | empresa | Preço em centavos da moeda. |
+| moeda | text | sim | `'BRL'::text` | empresa | Moeda do preço: BRL, USD ou EUR. |
+| recorrencia | text | sim | `'avulso'::text` | empresa | avulso, mensal ou anual. |
+| situacao | text | sim | `'ativo'::text` | empresa | ativo ou arquivado. |
+| criado_por | uuid | não |  | sistema | Pessoa que cadastrou (ou em nome de quem o agente agiu). |
+| criado_por_agente_id | uuid | não |  | sistema | Agente que cadastrou, se foi um agente. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi cadastrado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### itens_do_pacote
+
+Os itens de cada pacote, com a quantidade.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma do pacote e do item). Aponta para empresas.id. |
+| pacote_id | uuid | sim |  | sistema | Pacote. Chave primária. |
+| item_id | uuid | sim |  | sistema | Item. Chave primária. |
+| quantidade | numeric(10,2) | sim |  | empresa | Quantidade do item no pacote (até 2 casas). |
+| ordem | smallint | sim | `0` | empresa | Ordem do item no pacote. |
+
 ### layouts_de_tela
 
 Layouts de painéis salvos por cada pessoa (computador e celular separados). Só a dona vê.
@@ -2427,6 +2524,27 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | preco_entrada | integer | não |  | empresa | Centavos por milhão de tokens de entrada (do administrador). |
 | preco_saida | integer | não |  | empresa | Centavos por milhão de tokens de saída (do administrador). |
 | preco_cache | integer | não |  | empresa | Centavos por milhão de tokens de cache (do administrador). |
+
+### pacotes_do_catalogo
+
+Itens do catálogo vendidos juntos, com preço próprio (M9-03).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do pacote. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do pacote. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | Nome do pacote. |
+| descricao | text | não |  | empresa | Descrição do pacote. |
+| codigo | text | não |  | empresa | Código (SKU), opcional e único na empresa. |
+| preco_centavos | bigint | sim |  | empresa | Preço do pacote em centavos. |
+| moeda | text | sim | `'BRL'::text` | empresa | Moeda do pacote (a mesma dos itens). |
+| recorrencia | text | sim | `'avulso'::text` | empresa | avulso, mensal ou anual. |
+| situacao | text | sim | `'ativo'::text` | empresa | ativo ou arquivado. |
+| criado_por | uuid | não |  | sistema | Pessoa que cadastrou. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi cadastrado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### papeis_plataforma
 
