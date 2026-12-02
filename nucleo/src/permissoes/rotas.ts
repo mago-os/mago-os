@@ -8,8 +8,8 @@ import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { comPessoa } from "../empresa.ts";
-import { type Ajuste, permissaoNoModulo } from "./calcular.ts";
-import { acessoDo, permissoesNaEmpresa, type Verificador } from "./verificar.ts";
+import { type Ajuste, type AreaDoVinculo, permissaoNoModulo } from "./calcular.ts";
+import { acessoDo, lerAreasDoVinculo, permissoesNaEmpresa, type Verificador } from "./verificar.ts";
 
 export function registrarRotasDePermissoes(
   app: FastifyInstance,
@@ -25,7 +25,10 @@ export function registrarRotasDePermissoes(
         filtro.tipo === "tudo"
           ? { sql: "true", valores: [] as string[] }
           : filtro.tipo === "equipe"
-            ? { sql: "(v.area = $1 or p.id = $2)", valores: [filtro.area, filtro.pessoaId] }
+            ? {
+                sql: "(p.id = $2 or exists (select 1 from areas_do_vinculo av where av.vinculo_id = v.id and av.area = any($1::text[])))",
+                valores: [filtro.areas, filtro.pessoaId],
+              }
             : { sql: "p.id = $1", valores: [filtro.pessoaId] };
       const r = await c.query<{
         vinculo_id: string;
@@ -34,9 +37,13 @@ export function registrarRotasDePermissoes(
         email: string;
         perfil: string;
         area: string | null;
+        areas: AreaDoVinculo[];
         situacao: string;
       }>(
-        `select v.id as vinculo_id, p.id, p.nome, p.email, v.perfil, v.area, v.situacao
+        `select v.id as vinculo_id, p.id, p.nome, p.email, v.perfil, v.area, v.situacao,
+                coalesce((select json_agg(json_build_object('area', av.area, 'papel', av.papel)
+                                          order by av.papel = 'gestor' desc, av.area)
+                            from areas_do_vinculo av where av.vinculo_id = v.id), '[]') as areas
            from vinculos v join pessoas p on p.id = v.pessoa_id
           where v.empresa_id = empresa_ativa() and ${condicao.sql}
           order by p.nome`,
@@ -60,6 +67,7 @@ export function registrarRotasDePermissoes(
       return {
         perfil: permissoes.perfil,
         area: permissoes.area,
+        areas: permissoes.areas,
         modulos: Object.fromEntries(permissoes.modulos),
       };
     },
@@ -142,8 +150,7 @@ interface FiltrosDaAuditoria {
   limite?: string;
 }
 
-const PERFIS: readonly Perfil[] = ["administrador", "gestor_area", "funcionario"];
-/** Igual à regra da coluna vinculos.area. */
+/** Igual à regra da coluna areas_do_vinculo.area. */
 const AREA = /^[a-z][a-z0-9_]{1,39}$/;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -222,18 +229,18 @@ export function registrarRotasDoAdministrador(
           "select modulo, acao, alcance from ajustes_de_permissao where vinculo_id = $1",
           [vinculoId],
         );
-        return { vinculo: v.rows[0], ajustes: a.rows };
+        return { vinculo: v.rows[0], ajustes: a.rows, areas: await lerAreasDoVinculo(c, vinculoId) };
       });
       if (!dados.vinculo) return resposta.code(404).send({ code: "VINCULO_NAO_ENCONTRADO" });
-      const { vinculo, ajustes } = dados;
+      const { vinculo, ajustes, areas } = dados;
       return {
-        pessoa: { nome: vinculo.nome, perfil: vinculo.perfil, area: vinculo.area },
+        pessoa: { nome: vinculo.nome, perfil: vinculo.perfil, area: vinculo.area, areas },
         modulos: [...verificador.catalogo.values()].map((m) => ({
           id: m.id,
           nome: m.nome,
           acoes: m.acoes,
           temDadosSensiveis: m.temDadosSensiveis,
-          permissao: permissaoNoModulo(vinculo, m, ajustes),
+          permissao: permissaoNoModulo({ ...vinculo, areas }, m, ajustes),
           ajustes: Object.fromEntries(
             ajustes.filter((x) => x.modulo === m.id).map((x) => [x.acao, x.alcance]),
           ),
@@ -242,41 +249,50 @@ export function registrarRotasDoAdministrador(
     },
   );
 
-  // Trocar o perfil e a área de quem já está na empresa (decisão 0067). Além de "permissoes.editar", só o
-  // administrador: o banco confere de novo (ninguém o próprio, nunca sem administrador). Os ajustes continuam.
+  // Trocar o perfil e as áreas de quem já está na empresa (decisões 0067 e 0068): administrador, ou as áreas, sem
+  // limite, com o papel em cada uma (gestor ou membro). Além de "permissoes.editar", só o administrador: o banco
+  // confere de novo (ninguém o próprio, nunca sem administrador). Os ajustes continuam.
   app.put(
     "/empresa/pessoas/:vinculoId/perfil",
     { preHandler: verificador.exigir("permissoes", "editar") },
     async (pedido, resposta) => {
       const { sessao, permissoes } = acessoDo(pedido);
       const { vinculoId } = pedido.params as { vinculoId: string };
-      const corpo = (pedido.body ?? {}) as { perfil?: unknown; area?: unknown };
-      const perfil = corpo.perfil;
-      const area = corpo.area === undefined || corpo.area === "" ? null : corpo.area;
-      if (
-        !/^[0-9a-f-]{36}$/i.test(vinculoId) ||
-        !PERFIS.includes(perfil as Perfil) ||
-        (area !== null && (typeof area !== "string" || !AREA.test(area)))
-      ) {
-        return resposta.code(400).send({ code: "PEDIDO_INVALIDO", message: "Perfil ou área inválidos." });
+      const corpo = (pedido.body ?? {}) as { administrador?: unknown; areas?: unknown };
+      const administrador = corpo.administrador;
+      const lista = administrador === true ? [] : corpo.areas;
+      const areasValidas =
+        Array.isArray(lista) &&
+        lista.every(
+          (x) =>
+            typeof x === "object" &&
+            x !== null &&
+            typeof (x as AreaDoVinculo).area === "string" &&
+            AREA.test((x as AreaDoVinculo).area) &&
+            ((x as AreaDoVinculo).papel === "gestor" || (x as AreaDoVinculo).papel === "membro") &&
+            Object.keys(x).length === 2,
+        );
+      if (!/^[0-9a-f-]{36}$/i.test(vinculoId) || typeof administrador !== "boolean" || !areasValidas) {
+        return resposta.code(400).send({ code: "PEDIDO_INVALIDO", message: "Perfil ou áreas inválidos." });
       }
-      if (perfil === "gestor_area" && area === null) {
+      const areas = lista as AreaDoVinculo[];
+      if (new Set(areas.map((a) => a.area)).size !== areas.length) {
         return resposta
           .code(400)
-          .send({ code: "PEDIDO_INVALIDO", message: "O gestor de área precisa de uma área." });
+          .send({ code: "PEDIDO_INVALIDO", message: "A mesma área aparece mais de uma vez." });
       }
       if (permissoes.perfil !== "administrador") {
         return resposta.code(403).send({
           code: "SEM_PERMISSAO",
-          message: "Só o administrador troca o perfil e a área de uma pessoa.",
+          message: "Só o administrador troca o perfil e as áreas de uma pessoa.",
         });
       }
-      let antes: { perfil_antes: string; area_antes: string | null } | undefined;
+      let antes: { perfil_antes: string; areas_antes: AreaDoVinculo[] } | undefined;
       try {
         antes = await comPessoa(poolApp, sessao.pessoa.id, sessao.empresaId, async (c) => {
-          const r = await c.query<{ perfil_antes: string; area_antes: string | null }>(
-            "select * from trocar_perfil_e_area($1, $2, $3, $4)",
-            [vinculoId, perfil, area, sessao.pessoa.id],
+          const r = await c.query<{ perfil_antes: string; areas_antes: AreaDoVinculo[] }>(
+            "select * from trocar_perfil_e_areas($1, $2, $3::jsonb, $4)",
+            [vinculoId, administrador, JSON.stringify(areas), sessao.pessoa.id],
           );
           return r.rows[0];
         });
@@ -293,7 +309,6 @@ export function registrarRotasDoAdministrador(
             : "Não foi possível trocar o perfil.";
         return resposta.code(400).send({ code: "NAO_PODE_TROCAR", message });
       }
-      const novaArea = perfil === "administrador" ? null : area;
       await auditar(
         poolApp,
         {
@@ -305,9 +320,9 @@ export function registrarRotasDoAdministrador(
           rastreio: pedido.id,
           detalhes: {
             perfilAntes: antes?.perfil_antes ?? null,
-            perfil: perfil as string,
-            areaAntes: antes?.area_antes ?? null,
-            area: novaArea,
+            areasAntes: antes?.areas_antes ?? [],
+            administrador,
+            areas: administrador ? [] : areas,
           },
         },
         pedido.log,

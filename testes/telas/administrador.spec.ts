@@ -69,13 +69,22 @@ test.describe("telas do administrador", () => {
     await expect(page.getByRole("button", { name: /^Pessoas da empresa/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Tarefas/ })).toHaveCount(0);
 
-    // Troca a área de quem já está na empresa, sem desligar e convidar de novo.
-    await page.getByRole("button", { name: "Trocar perfil ou área" }).click();
-    await page.getByLabel("Área (equipe, opcional)").selectOption("__nova__");
+    // Põe a pessoa numa segunda área, como gestora dela, sem desligar e convidar de novo (decisões 0067 e 0068).
+    await page.getByRole("button", { name: "Trocar perfil ou áreas" }).click();
+    await page.getByLabel("Adicionar área").selectOption("__nova__");
     await page.getByLabel("Nome da nova área").fill("atendimento");
+    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+    await page.getByRole("group", { name: "Papel em atendimento" }).getByText("Gestor").click();
     await page.getByRole("button", { name: "Salvar" }).click();
-    await expect(page.getByText("Perfil e área salvos.")).toBeVisible();
-    await expect(page.getByText("Funcionário da área atendimento.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Perfil e áreas salvos.")).toBeVisible();
+    await expect(
+      page.getByText("Por área: gestor de atendimento, membro de comercial").first(),
+    ).toBeVisible();
+    // Tira de novo, para o funcionário seguir sem perfil de gestor no teste seguinte.
+    await page.getByRole("button", { name: "Trocar perfil ou áreas" }).click();
+    await page.getByRole("button", { name: "Tirar da área atendimento" }).click();
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByText("Por área: membro de comercial").first()).toBeVisible();
 
     await page.goto("/seguranca");
     const exigir = page.getByRole("switch", { name: /Exigir 2FA de todas as pessoas/ });
@@ -89,7 +98,7 @@ test.describe("telas do administrador", () => {
 
     await page.goto("/auditoria");
     await expect(page.getByText("Mudou uma permissão").first()).toBeVisible();
-    await expect(page.getByText("Trocou o perfil ou a área de uma pessoa").first()).toBeVisible();
+    await expect(page.getByText("Trocou o perfil ou as áreas de uma pessoa").first()).toBeVisible();
     await expect(page.getByText("Mudou os dados ou a segurança da empresa").first()).toBeVisible();
     await expect(page.getByText(/Alice Admin/).first()).toBeVisible();
   });

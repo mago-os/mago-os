@@ -40,7 +40,7 @@ const TEXTOS: Record<string, TextosDoModulo> = {
       excluir: "Desligar pessoas da empresa",
     },
     meus: "só ela mesma",
-    equipe: "as pessoas da mesma área",
+    equipe: "as pessoas da equipe",
   },
   permissoes: {
     acoes: { ver: "Ver as permissões das pessoas", editar: "Ajustar as permissões das pessoas" },
@@ -59,7 +59,7 @@ const TEXTOS: Record<string, TextosDoModulo> = {
       excluir: "Apagar tarefas",
     },
     meus: "as tarefas de que é responsável ou que criou",
-    equipe: "também as tarefas da área",
+    equipe: "também as tarefas da equipe",
   },
   agentes: {
     acoes: {
@@ -95,7 +95,7 @@ const TEXTOS: Record<string, TextosDoModulo> = {
       editar: "Mudar e cancelar eventos dos outros",
     },
     meus: "os eventos em que está",
-    equipe: "também os eventos da área",
+    equipe: "também os eventos da equipe",
   },
   rotinas: {
     acoes: {
@@ -105,7 +105,7 @@ const TEXTOS: Record<string, TextosDoModulo> = {
       excluir: "Apagar rotinas",
     },
     meus: "as rotinas que criou",
-    equipe: "também as rotinas da área",
+    equipe: "também as rotinas da equipe",
   },
   contatos: {
     acoes: {
@@ -116,7 +116,7 @@ const TEXTOS: Record<string, TextosDoModulo> = {
       excluir: "Apagar contatos",
     },
     meus: "os contatos de que é responsável, que cadastrou ou de um projeto de que é membro",
-    equipe: "também os contatos da área",
+    equipe: "também os contatos da equipe",
   },
   conversas: {
     acoes: {
@@ -126,7 +126,7 @@ const TEXTOS: Record<string, TextosDoModulo> = {
       excluir: "Apagar conversas",
     },
     meus: "as conversas de que é dona",
-    equipe: "também as dos números da área e as dos números sem equipe",
+    equipe: "também as dos números da equipe e as dos números sem equipe",
   },
   canais: {
     acoes: {
@@ -151,7 +151,7 @@ const TEXTOS: Record<string, TextosDoModulo> = {
       excluir: "Apagar projetos",
     },
     meus: "ver: os projetos de que é membro; editar: os de que é diretor",
-    equipe: "também os projetos da área",
+    equipe: "também os projetos da equipe",
   },
 };
 
@@ -160,11 +160,21 @@ export function textoDaAcao(modulo: string, acao: AcaoNoModulo): string {
   return TEXTOS[modulo]?.acoes[acao] ?? NOME_DA_ACAO[acao];
 }
 
-/** O que um alcance quer dizer no módulo, para mostrar abaixo dos botões. */
-export function explicacaoDoAlcance(modulo: string, alcance: Alcance): string | null {
+/** O que um alcance quer dizer no módulo; em "Da equipe", com as áreas que ele cobre ali (decisão 0068). */
+export function explicacaoDoAlcance(
+  modulo: string,
+  alcance: Alcance,
+  areas?: readonly string[],
+): string | null {
   if (alcance === "meus") return TEXTOS[modulo]?.meus ?? null;
-  if (alcance === "equipe") return TEXTOS[modulo]?.equipe ?? null;
-  return null;
+  if (alcance !== "equipe") return null;
+  const texto = TEXTOS[modulo]?.equipe ?? null;
+  if (!areas) return texto;
+  const quais =
+    areas.length === 0
+      ? 'sem área, vale como "Só os meus"'
+      : `${areas.length === 1 ? "área" : "áreas"}: ${areas.join(", ")}`;
+  return texto ? `${texto} (${quais})` : quais;
 }
 
 /** Quantos ajustes o módulo tem (ações e dados sensíveis). */

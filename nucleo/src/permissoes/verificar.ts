@@ -16,13 +16,50 @@ import type { Login } from "../acesso/login.ts";
 import { type SessaoDoPedido, sessaoDoPedido } from "../acesso/rotas.ts";
 import { identidadeDaPonte } from "../api-publica/ponte.ts";
 import { comPessoa } from "../empresa.ts";
-import { type Ajuste, type Filtro, filtroDoAlcance, permissaoNoModulo } from "./calcular.ts";
+import {
+  type Ajuste,
+  type AreaDoVinculo,
+  type Filtro,
+  filtroDoAlcance,
+  permissaoNoModulo,
+} from "./calcular.ts";
 
 export interface PermissoesNaEmpresa {
   vinculoId: string;
   perfil: Perfil;
+  /** Resumo: a primeira área. Para filtrar, use areasDaAcao (a pessoa pode estar em várias, decisão 0068). */
   area: string | null;
+  /** Todas as áreas da pessoa e o papel em cada uma. */
+  areas: AreaDoVinculo[];
   modulos: Map<string, PermissaoNoModulo>;
+}
+
+/** As áreas que "equipe" cobre numa ação de um módulo, para o filtro da consulta. */
+export function areasDaAcao(p: PermissoesNaEmpresa, modulo: string, acao: AcaoNoModulo): string[] {
+  return p.modulos.get(modulo)?.areasDaEquipe?.[acao] ?? [];
+}
+
+/** O filtro de uma ação de um módulo para a pessoa (nulo: não pode). */
+export function filtroDaAcao(
+  p: PermissoesNaEmpresa,
+  pessoaId: string,
+  modulo: string,
+  acao: AcaoNoModulo,
+): Filtro | null {
+  return filtroDoAlcance(
+    p.modulos.get(modulo)?.acoes[acao] ?? "nada",
+    pessoaId,
+    areasDaAcao(p, modulo, acao),
+  );
+}
+
+/** As áreas de um vínculo (para as rotas que mostram ou calculam as permissões de outra pessoa). */
+export async function lerAreasDoVinculo(c: pg.PoolClient, vinculoId: string): Promise<AreaDoVinculo[]> {
+  const r = await c.query<AreaDoVinculo>(
+    "select area, papel from areas_do_vinculo where vinculo_id = $1 order by papel = 'gestor' desc, area",
+    [vinculoId],
+  );
+  return r.rows;
 }
 
 /** Carrega o vínculo da pessoa na empresa ativa e os ajustes dele, e calcula as permissões de cada módulo. */
@@ -45,10 +82,11 @@ export async function permissoesNaEmpresa(
       "select modulo, acao, alcance from ajustes_de_permissao where vinculo_id = $1",
       [vinculo.id],
     );
+    const areas = await lerAreasDoVinculo(c, vinculo.id);
     const modulos = new Map<string, PermissaoNoModulo>();
     for (const modulo of catalogo.values())
-      modulos.set(modulo.id, permissaoNoModulo(vinculo, modulo, a.rows));
-    return { vinculoId: vinculo.id, perfil: vinculo.perfil, area: vinculo.area, modulos };
+      modulos.set(modulo.id, permissaoNoModulo({ ...vinculo, areas }, modulo, a.rows));
+    return { vinculoId: vinculo.id, perfil: vinculo.perfil, area: vinculo.area, areas, modulos };
   });
 }
 
@@ -129,7 +167,7 @@ export function criarVerificador(
         const permissoes = await permissoesNaEmpresa(poolApp, sessao.pessoa.id, sessao.empresaId, catalogo);
         const permissao = permissoes?.modulos.get(modulo);
         const alcance = permissao?.acoes[acao] ?? "nada";
-        const filtro = permissoes ? filtroDoAlcance(alcance, sessao.pessoa.id, permissoes.area) : null;
+        const filtro = permissoes ? filtroDaAcao(permissoes, sessao.pessoa.id, modulo, acao) : null;
         if (!permissoes || !permissao || !filtro) {
           pedido.log.warn({ evento: "permissao.negou", modulo, acao }, "Ação sem permissão");
           return resposta

@@ -99,7 +99,8 @@ const MOTIVOS: Record<MotivoDaPassagem, string> = {
 };
 
 /** Quem vê as conversas do canal pela regra das conversas (M8-01): o gestor e o administrador veem todas. */
-const VE_O_CANAL = `v.situacao = 'ativo' and (v.perfil in ('administrador', 'gestor_area') or $1::text is null or v.area = $1)`;
+const VE_O_CANAL = `v.situacao = 'ativo' and (v.perfil in ('administrador', 'gestor_area') or $1::text is null
+  or exists (select 1 from areas_do_vinculo av where av.vinculo_id = v.id and av.area = $1))`;
 
 export interface Passagem {
   motivo: MotivoDaPassagem;
@@ -181,7 +182,8 @@ export async function passarParaUmaPessoa(
   if (quem.length === 0) {
     const equipe = await c.query<{ pessoa_id: string }>(
       `select pessoa_id from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo'
-          and (case when $1::text is null then perfil in ('administrador', 'gestor_area') else area = $1 end)`,
+          and (case when $1::text is null then perfil in ('administrador', 'gestor_area') else exists (
+            select 1 from areas_do_vinculo av where av.vinculo_id = vinculos.id and av.area = $1) end)`,
       [cv.area],
     );
     quem = equipe.rows.map((x) => x.pessoa_id);
@@ -271,7 +273,8 @@ export async function cuidarDasPassagensVencidas(
         );
         const gestores = await c.query<{ pessoa_id: string }>(
           `select pessoa_id from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo'
-              and perfil = 'gestor_area' and $1::text is not null and area = $1`,
+              and $1::text is not null and exists (select 1 from areas_do_vinculo av
+                    where av.vinculo_id = vinculos.id and av.area = $1 and av.papel = 'gestor')`,
           [cv.area],
         );
         const quem =

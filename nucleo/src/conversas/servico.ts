@@ -23,7 +23,7 @@ import {
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
-import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
+import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { formasDoTelefone, telefoneInternacional } from "./telefone.ts";
 
 /** Recusa com texto para a tela e para o agente. */
@@ -32,7 +32,8 @@ export class RecusaDasConversas extends Error {}
 export interface QuemOlhaConversas {
   pessoaId: string;
   alcance: Alcance;
-  area: string | null;
+  /** As áreas que "equipe" cobre (decisão 0068): a pessoa pode estar em várias. */
+  areas: string[];
 }
 
 export type AcaoNasConversas = "ver" | "criar" | "editar" | "excluir";
@@ -42,7 +43,11 @@ export function quemOlhaConversas(
   pessoaId: string,
   acao: AcaoNasConversas,
 ): QuemOlhaConversas {
-  return { pessoaId, alcance: p.modulos.get("conversas")?.acoes[acao] ?? "nada", area: p.area };
+  return {
+    pessoaId,
+    alcance: p.modulos.get("conversas")?.acoes[acao] ?? "nada",
+    areas: areasDaAcao(p, "conversas", acao),
+  };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -66,7 +71,7 @@ export function condicaoDasConversas(
     if (q.alcance === "tudo") return "true";
     const minhas = `${cv}.dono_id = ${v(q.pessoaId)}::uuid`;
     if (q.alcance === "meus") return `(${minhas})`;
-    const daEquipe = q.area === null ? "false" : `${cn}.area = ${v(q.area)}`;
+    const daEquipe = q.areas.length === 0 ? "false" : `${cn}.area = any(${v(q.areas)}::text[])`;
     return `(${minhas} or ${cn}.area is null or ${daEquipe})`;
   });
   return partes.length === 0 ? "false" : `(${partes.join(" and ")})`;
@@ -730,7 +735,8 @@ async function avisarDaMensagemNova(c: pg.PoolClient, conversaId: string, conver
   if (conversaNova && !cv.dono_id && !cv.com_agente) {
     const equipe = await c.query<{ pessoa_id: string }>(
       `select pessoa_id from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo'
-          and (case when $1::text is null then perfil in ('administrador', 'gestor_area') else area = $1 end)`,
+          and (case when $1::text is null then perfil in ('administrador', 'gestor_area') else exists (
+            select 1 from areas_do_vinculo av where av.vinculo_id = vinculos.id and av.area = $1) end)`,
       [cv.area],
     );
     for (const p of equipe.rows)

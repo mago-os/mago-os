@@ -62,14 +62,81 @@ describe("cálculo das permissões", () => {
   });
 
   it("alcance vira filtro: equipe sem área vira só os meus", () => {
-    expect(filtroDoAlcance("nada", "p", "comercial")).toBeNull();
-    expect(filtroDoAlcance("tudo", "p", null)).toEqual({ tipo: "tudo" });
-    expect(filtroDoAlcance("equipe", "p", "comercial")).toEqual({
+    expect(filtroDoAlcance("nada", "p", ["comercial"])).toBeNull();
+    expect(filtroDoAlcance("tudo", "p", [])).toEqual({ tipo: "tudo" });
+    expect(filtroDoAlcance("equipe", "p", ["comercial", "financeiro"])).toEqual({
       tipo: "equipe",
-      area: "comercial",
+      areas: ["comercial", "financeiro"],
       pessoaId: "p",
     });
-    expect(filtroDoAlcance("equipe", "p", null)).toEqual({ tipo: "meus", pessoaId: "p" });
+    expect(filtroDoAlcance("equipe", "p", [])).toEqual({ tipo: "meus", pessoaId: "p" });
+    expect(filtroDoAlcance("equipe", "p", undefined)).toEqual({ tipo: "meus", pessoaId: "p" });
+  });
+
+  describe("várias áreas, com o papel em cada uma (decisão 0068)", () => {
+    const TAREFAS = catalogoDeModulos().get("tarefas") as DeclaracaoDeModulo;
+    const CONVERSAS = catalogoDeModulos().get("conversas") as DeclaracaoDeModulo;
+    const misto = {
+      perfil: "gestor_area" as const,
+      area: "comercial",
+      areas: [
+        { area: "comercial", papel: "gestor" as const },
+        { area: "financeiro", papel: "membro" as const },
+      ],
+    };
+
+    it("gestora do comercial e membro do financeiro: 'equipe' nas tarefas cobre só o comercial", () => {
+      const p = permissaoNoModulo(misto, TAREFAS, []);
+      expect(p.acoes.ver).toBe("equipe");
+      expect(p.areasDaEquipe?.ver).toEqual(["comercial"]);
+    });
+
+    it("conversas: o gestor vê tudo, então não sobra área a filtrar", () => {
+      const p = permissaoNoModulo(misto, CONVERSAS, []);
+      expect(p.acoes.ver).toBe("tudo");
+      expect(p.areasDaEquipe?.ver).toEqual([]);
+    });
+
+    it("membro de duas áreas: as conversas dos números das duas", () => {
+      const p = permissaoNoModulo(
+        {
+          perfil: "funcionario",
+          area: "atendimento",
+          areas: [
+            { area: "atendimento", papel: "membro" },
+            { area: "financeiro", papel: "membro" },
+          ],
+        },
+        CONVERSAS,
+        [],
+      );
+      expect(p.acoes.ver).toBe("equipe");
+      expect(p.areasDaEquipe?.ver).toEqual(["atendimento", "financeiro"]);
+      expect(
+        permissaoNoModulo({ perfil: "funcionario", area: "atendimento", areas: [] }, TAREFAS, []).acoes.ver,
+      ).toBe("meus");
+    });
+
+    it("ajuste em 'equipe' vale para todas as áreas da pessoa", () => {
+      const p = permissaoNoModulo(misto, TAREFAS, [
+        { modulo: "tarefas", acao: "excluir", alcance: "equipe" },
+      ]);
+      expect(p.acoes.excluir).toBe("equipe");
+      expect(p.areasDaEquipe?.excluir).toEqual(["comercial", "financeiro"]);
+    });
+
+    it("módulo de uma área: gestor só onde é gestor, 'meus' onde é membro", () => {
+      const naGestao = permissaoNoModulo(misto, CRM, []);
+      expect(naGestao.acoes.excluir).toBe("equipe");
+      expect(naGestao.areasDaEquipe?.excluir).toEqual(["comercial"]);
+      const FIN: DeclaracaoDeModulo = { ...CRM, id: "fin", area: "financeiro" };
+      expect(permissaoNoModulo(misto, FIN, []).acoes).toMatchObject({ ver: "meus", excluir: "nada" });
+    });
+
+    it("sem a lista (código antigo), vale a área do resumo com o perfil", () => {
+      const p = permissaoNoModulo({ perfil: "gestor_area", area: "comercial" }, TAREFAS, []);
+      expect(p.areasDaEquipe?.ver).toEqual(["comercial"]);
+    });
   });
 
   it("o catálogo recusa módulo fora do contrato ou repetido", () => {

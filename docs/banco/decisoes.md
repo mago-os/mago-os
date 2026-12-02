@@ -486,3 +486,9 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 ## 69. Trocar o perfil e a área de quem já está na empresa (01/12/2026, ajuste da M1-10)
 
 - `trocar_perfil_e_area(vinculo, novo_perfil, nova_area, quem)` ([decisão 0067](../decisoes/0067-permissoes-da-pessoa-e-troca-de-perfil.md)), com `SECURITY DEFINER`, porque o papel do app só lê `vinculos`. Ela confere que quem pede é administrador ativo da empresa ativa, que ninguém troca o próprio perfil, que a empresa não fica sem administrador e que a pessoa não foi desligada. O administrador fica sem área; as regras da tabela (`vinculos_area_do_perfil`) cuidam do gestor. Devolve o perfil e a área de antes, para a auditoria. Os ajustes de permissão não mudam. A política de isolamento não muda.
+
+## 70. Pessoa em mais de uma área (02/12/2026, ajuste da M1-10)
+
+- `areas_do_vinculo` ([decisão 0068](../decisoes/0068-pessoa-em-varias-areas.md)): as áreas de cada vínculo, sem limite, com o `papel` em cada uma (`gestor` ou `membro`). A chave é `(vinculo_id, area)`. O app só lê, isolado por `empresa_ativa()`. As áreas que existiam viraram a primeira área de cada pessoa.
+- `vinculos.perfil` e `vinculos.area` viram um resumo mantido pelo banco: "gestor_area" quando a pessoa é gestora de alguma área, e a primeira área (as de gestora antes). O gatilho `areas_do_vinculo_pelo_vinculo` refaz a lista quando o convite ou o reconvite gravam perfil e área direto no vínculo. A função de troca avisa por `mago.areas_do_vinculo` para o gatilho não desfazer a lista que ela gravou.
+- A troca nova é `trocar_perfil_e_areas(vinculo, administrador, novas_areas jsonb, quem)`, com as mesmas regras (seção 69) e devolvendo as áreas de antes. A `trocar_perfil_e_area()` de uma área só continua, porque a versão anterior da API ainda pode rodar sobre este banco (a verificação "Banco novo com a versão anterior" confere isso); o gatilho refaz a lista quando ela grava. Sai numa migração futura.

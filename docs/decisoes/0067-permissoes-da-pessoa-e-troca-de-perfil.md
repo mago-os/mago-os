@@ -1,7 +1,7 @@
 # 0067 Tela de permissões da pessoa mais clara e troca de perfil e área
 
 - **Data:** 01/12/2026
-- **Situação:** proposta (esboço aprovado pelo Sandro no chat em 01/12/2026: "pode ser assim"; a troca de perfil mexe em permissões e segurança, então o merge espera o ok escrito dele)
+- **Situação:** aceita (esboço aprovado pelo Sandro no chat em 01/12/2026, "pode ser assim", e o PR #286 aprovado por ele em 02/12/2026). A troca passou a receber várias áreas na [decisão 0068](0068-pessoa-em-varias-areas.md)
 - **Tarefa:** ajuste da M1-10 (telas de acesso), cartão #285
 
 ## Contexto
@@ -33,5 +33,5 @@ Na mesma conversa, perguntou onde se criam e configuram as equipes. A "equipe" �
 
 ## O que fica de fora
 
-- **Mais de uma área por pessoa:** cada pessoa tem uma área por empresa. Mudar isso exige mexer no banco e na forma como as permissões contam "da equipe". Fica como item à parte, se o Sandro quiser.
+- **Mais de uma área por pessoa:** feito logo depois, na [decisão 0068](0068-pessoa-em-varias-areas.md).
 - **"Voltar ao padrão do perfil" em cada ajuste:** proposto, mas fica de fora até o Sandro pedir.

@@ -40,7 +40,10 @@ export function autorDe(quem: Quem): Autor {
  * Condição SQL (sobre a tabela "t") das tarefas que quem pede alcança. "jaUsados": quantos valores a consulta já
  * tem. A subtarefa segue a mãe (M3-02): quem alcança a tarefa-mãe alcança as subtarefas dela.
  */
-export function condicaoDeAlcance(quem: Quem, jaUsados: number): { sql: string; valores: string[] } {
+export function condicaoDeAlcance(
+  quem: Quem,
+  jaUsados: number,
+): { sql: string; valores: (string | string[])[] } {
   const { sql, valores } = alcanceSobre("t", quem, jaUsados);
   // Para o agente, a mãe só abre as subtarefas para ver (como o gerente): mexer, só nas dele.
   if (sql === "true" || (quem.tipo === "agente" && !quem.comoGerente)) return { sql, valores };
@@ -53,7 +56,11 @@ export function condicaoDeAlcance(quem: Quem, jaUsados: number): { sql: string; 
 }
 
 /** A condição de alcance sobre uma tabela de tarefas com o apelido dado ("t" ou "m"). */
-function alcanceSobre(a: string, quem: Quem, jaUsados: number): { sql: string; valores: string[] } {
+function alcanceSobre(
+  a: string,
+  quem: Quem,
+  jaUsados: number,
+): { sql: string; valores: (string | string[])[] } {
   const p = (n: number) => `$${jaUsados + n + 1}`;
   if (quem.tipo === "agente") {
     const dele = `(${a}.responsavel_agente_id = ${p(0)} or ${a}.travada_por_agente_id = ${p(0)})`;
@@ -83,10 +90,11 @@ function alcanceSobre(a: string, quem: Quem, jaUsados: number): { sql: string; v
   if (filtro.tipo === "tudo") return { sql: "true", valores: [] };
   if (filtro.tipo === "meus") return { sql: `(${meus} or ${doProjeto})`, valores: [filtro.pessoaId] };
   return {
-    sql: `(${meus} or ${doProjeto} or exists (select 1 from vinculos v where v.empresa_id = ${a}.empresa_id
-             and v.area = ${p(1)}
+    sql: `(${meus} or ${doProjeto} or exists (select 1 from vinculos v
+             join areas_do_vinculo av on av.vinculo_id = v.id and av.area = any(${p(1)}::text[])
+             where v.empresa_id = ${a}.empresa_id
              and v.pessoa_id in (${a}.responsavel_pessoa_id, ${a}.criada_por_pessoa_id, ${a}.travada_por_pessoa_id)))`,
-    valores: [filtro.pessoaId, filtro.area],
+    valores: [filtro.pessoaId, filtro.areas],
   };
 }
 

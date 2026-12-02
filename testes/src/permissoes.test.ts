@@ -329,17 +329,22 @@ describe.skipIf(!bancoDisponivel)("perfis e permissões", () => {
     ).toBe(403);
     await pedir("PUT", "/empresa/seguranca", ana, { exigirDoisFatores: false, exigirPasskey: false });
   });
-  describe("trocar o perfil e a área de quem já está na empresa (decisão 0067)", () => {
+  describe("trocar o perfil e as áreas de quem já está na empresa (decisões 0067 e 0068)", () => {
     const trocar = (cookie: string, email: string, corpo: unknown) =>
       pedir("PUT", `/empresa/pessoas/${vinculos[email]}/perfil`, cookie, corpo);
+    const membro = (area: string) => ({ area, papel: "membro" });
+    const gestor = (area: string) => ({ area, papel: "gestor" });
 
     it("gestor e funcionário não trocam (403)", async () => {
       const gil = await entrar("gil@teste.invalid");
       expect(
-        (await trocar(gil, "flora@teste.invalid", { perfil: "funcionario", area: "financeiro" })).statusCode,
+        (await trocar(gil, "flora@teste.invalid", { administrador: false, areas: [membro("financeiro")] }))
+          .statusCode,
       ).toBe(403);
       const fabio = await entrar("fabio@teste.invalid");
-      expect((await trocar(fabio, "fabio@teste.invalid", { perfil: "administrador" })).statusCode).toBe(403);
+      expect(
+        (await trocar(fabio, "fabio@teste.invalid", { administrador: true, areas: [] })).statusCode,
+      ).toBe(403);
     });
 
     it("quem recebeu 'permissoes.editar' por ajuste, sem ser administrador, também não troca", async () => {
@@ -347,7 +352,7 @@ describe.skipIf(!bancoDisponivel)("perfis e permissões", () => {
       const ajuste = { vinculoId: vinculos["fabio@teste.invalid"], modulo: "permissoes", acao: "editar" };
       await pedir("PUT", "/empresa/permissoes", ana, { ...ajuste, alcance: "tudo" });
       const fabio = await entrar("fabio@teste.invalid");
-      const r = await trocar(fabio, "flora@teste.invalid", { perfil: "administrador" });
+      const r = await trocar(fabio, "flora@teste.invalid", { administrador: true, areas: [] });
       expect(r.statusCode).toBe(403);
       expect(r.json().code).toBe("SEM_PERMISSAO");
       await pedir("PUT", "/empresa/permissoes", ana, { ...ajuste, alcance: "nada" });
@@ -356,12 +361,19 @@ describe.skipIf(!bancoDisponivel)("perfis e permissões", () => {
     it("a administradora muda a área: a pessoa passa a ver a equipe nova, os ajustes continuam e fica na auditoria", async () => {
       const ana = await entrar("ana@teste.invalid");
       // Fabio tem o ajuste "pessoas.ver" = equipe (teste acima).
-      const r = await trocar(ana, "fabio@teste.invalid", { perfil: "funcionario", area: "financeiro" });
+      const r = await trocar(ana, "fabio@teste.invalid", {
+        administrador: false,
+        areas: [membro("financeiro")],
+      });
       expect(r.statusCode).toBe(200);
       const fabio = await pedir("GET", "/empresa/pessoas", await entrar("fabio@teste.invalid"));
       expect(nomesDe(fabio)).toEqual(["Fabio Func", "Fina Financeiro"]);
       const perm = await pedir("GET", `/empresa/pessoas/${vinculos["fabio@teste.invalid"]}/permissoes`, ana);
-      expect(perm.json().pessoa).toMatchObject({ perfil: "funcionario", area: "financeiro" });
+      expect(perm.json().pessoa).toMatchObject({
+        perfil: "funcionario",
+        area: "financeiro",
+        areas: [membro("financeiro")],
+      });
       const pessoas = perm.json().modulos.find((m: { id: string }) => m.id === "pessoas");
       expect(pessoas.ajustes).toMatchObject({ ver: "equipe" });
       const eventos = await pedir("GET", "/empresa/auditoria?acao=vinculo.mudou_perfil", ana);
@@ -369,43 +381,96 @@ describe.skipIf(!bancoDisponivel)("perfis e permissões", () => {
         alvo: { tipo: "vinculo", id: vinculos["fabio@teste.invalid"] },
         detalhes: {
           perfilAntes: "funcionario",
-          perfil: "funcionario",
-          areaAntes: "comercial",
-          area: "financeiro",
+          areasAntes: [membro("comercial")],
+          administrador: false,
+          areas: [membro("financeiro")],
         },
       });
-      await trocar(ana, "fabio@teste.invalid", { perfil: "funcionario", area: "comercial" });
     });
 
-    it("gestor precisa de área; administrador fica sem área; perfil e área inválidos são recusados", async () => {
+    it("em várias áreas: com o ajuste 'equipe', vê as pessoas das duas áreas e de nenhuma outra", async () => {
       const ana = await entrar("ana@teste.invalid");
-      expect(
-        (await trocar(ana, "fina@teste.invalid", { perfil: "gestor_area", area: null })).statusCode,
-      ).toBe(400);
-      expect((await trocar(ana, "fina@teste.invalid", { perfil: "dono", area: null })).statusCode).toBe(400);
-      expect(
-        (await trocar(ana, "fina@teste.invalid", { perfil: "funcionario", area: "Com Espaço" })).statusCode,
-      ).toBe(400);
-      expect(
-        (await trocar(ana, "gil@teste.invalid", { perfil: "administrador", area: "comercial" })).statusCode,
-      ).toBe(200);
-      const gil = await dono.query("select perfil, area from vinculos where id = $1", [
+      const r = await trocar(ana, "fabio@teste.invalid", {
+        administrador: false,
+        areas: [membro("comercial"), membro("financeiro")],
+      });
+      expect(r.statusCode).toBe(200);
+      const fabio = await pedir("GET", "/empresa/pessoas", await entrar("fabio@teste.invalid"));
+      expect(nomesDe(fabio)).toEqual(["Fabio Func", "Fina Financeiro", "Flora Func", "Gil Gestor"]);
+      const lista = (await pedir("GET", "/empresa/pessoas", ana)).json();
+      expect(lista.find((p: { nome: string }) => p.nome === "Fabio Func").areas).toEqual([
+        membro("comercial"),
+        membro("financeiro"),
+      ]);
+    });
+
+    it("papel por área: gestor do comercial e membro do financeiro vê as pessoas só do comercial", async () => {
+      const ana = await entrar("ana@teste.invalid");
+      await trocar(ana, "fabio@teste.invalid", { administrador: false, areas: [membro("comercial")] });
+      // Sem o ajuste de "pessoas.ver" feito acima, vale o padrão do papel em cada área.
+      await dono.query(
+        "delete from ajustes_de_permissao where vinculo_id = $1 and modulo = 'pessoas' and acao = 'ver'",
+        [vinculos["gil@teste.invalid"]],
+      );
+      const r = await trocar(ana, "gil@teste.invalid", {
+        administrador: false,
+        areas: [gestor("comercial"), membro("financeiro")],
+      });
+      expect(r.statusCode).toBe(200);
+      const gil = await pedir("GET", "/empresa/pessoas", await entrar("gil@teste.invalid"));
+      expect(nomesDe(gil)).toEqual(["Fabio Func", "Flora Func", "Gil Gestor"]);
+      const v = await dono.query("select perfil, area from vinculos where id = $1", [
         vinculos["gil@teste.invalid"],
       ]);
-      expect(gil.rows[0]).toEqual({ perfil: "administrador", area: null });
+      expect(v.rows[0]).toEqual({ perfil: "gestor_area", area: "comercial" });
+      const minhas = await pedir("GET", "/empresa/minhas-permissoes", await entrar("gil@teste.invalid"));
+      expect(minhas.json().modulos.pessoas.areasDaEquipe.ver).toEqual(["comercial"]);
+      await trocar(ana, "gil@teste.invalid", { administrador: false, areas: [gestor("comercial")] });
+    });
+
+    it("administrador fica sem área; área repetida, papel ou nome inválidos são recusados; sem limite de áreas", async () => {
+      const ana = await entrar("ana@teste.invalid");
+      const invalidos = [
+        { administrador: false, areas: [membro("financeiro"), gestor("financeiro")] },
+        { administrador: false, areas: [{ area: "financeiro", papel: "chefe" }] },
+        { administrador: false, areas: [membro("Com Espaço")] },
+        { perfil: "funcionario", area: "financeiro" },
+      ];
+      for (const corpo of invalidos)
+        expect((await trocar(ana, "fina@teste.invalid", corpo)).statusCode, JSON.stringify(corpo)).toBe(400);
+      const muitas = Array.from({ length: 12 }, (_, i) => membro(`area_${i + 1}`));
       expect(
-        (await trocar(ana, "gil@teste.invalid", { perfil: "gestor_area", area: "comercial" })).statusCode,
+        (await trocar(ana, "fina@teste.invalid", { administrador: false, areas: muitas })).statusCode,
       ).toBe(200);
+      const n = await dono.query("select count(*)::int as n from areas_do_vinculo where vinculo_id = $1", [
+        vinculos["fina@teste.invalid"],
+      ]);
+      expect(n.rows[0]?.n).toBe(12);
+      await trocar(ana, "fina@teste.invalid", { administrador: false, areas: [membro("financeiro")] });
+      expect(
+        (await trocar(ana, "flora@teste.invalid", { administrador: true, areas: [membro("comercial")] }))
+          .statusCode,
+      ).toBe(200);
+      const flora = await dono.query("select perfil, area from vinculos where id = $1", [
+        vinculos["flora@teste.invalid"],
+      ]);
+      expect(flora.rows[0]).toEqual({ perfil: "administrador", area: null });
+      const areas = await dono.query(
+        "select count(*)::int as n from areas_do_vinculo where vinculo_id = $1",
+        [vinculos["flora@teste.invalid"]],
+      );
+      expect(areas.rows[0]?.n).toBe(0);
+      await trocar(ana, "flora@teste.invalid", { administrador: false, areas: [membro("comercial")] });
     });
 
     it("ninguém troca o próprio perfil, e não dá para trocar alguém de outra empresa", async () => {
       const ana = await entrar("ana@teste.invalid");
-      const propria = await trocar(ana, "ana@teste.invalid", { perfil: "funcionario", area: null });
+      const propria = await trocar(ana, "ana@teste.invalid", { administrador: false, areas: [] });
       expect(propria.statusCode).toBe(400);
       expect(propria.json().code).toBe("NAO_PODE_TROCAR");
-      expect(
-        (await trocar(ana, "otto@teste.invalid", { perfil: "funcionario", area: null })).statusCode,
-      ).toBe(404);
+      expect((await trocar(ana, "otto@teste.invalid", { administrador: false, areas: [] })).statusCode).toBe(
+        404,
+      );
       const otto = await dono.query("select perfil from vinculos where id = $1", [
         vinculos["otto@teste.invalid"],
       ]);
@@ -425,11 +490,38 @@ describe.skipIf(!bancoDisponivel)("perfis e permissões", () => {
           [fabioId, empresaId],
         );
         await expect(
-          app.query("select * from trocar_perfil_e_area($1, 'administrador', null, $2)", [
+          app.query("select * from trocar_perfil_e_areas($1, true, '[]'::jsonb, $2)", [
             vinculos["fabio@teste.invalid"],
             fabioId,
           ]),
         ).rejects.toThrow(/só o administrador/);
+      } finally {
+        await app.query("rollback");
+        await app.end();
+      }
+    });
+
+    it("o app só lê as áreas da própria empresa e não grava nelas direto", async () => {
+      const app = new pg.Client({ connectionString: banco.urlApp });
+      await app.connect();
+      try {
+        const anaId = (
+          await dono.query<{ id: string }>("select id from pessoas where email = 'ana@teste.invalid'")
+        ).rows[0]?.id;
+        await app.query("begin");
+        await app.query(
+          "select set_config('mago.pessoa_id', $1, true), set_config('mago.empresa_id', $2, true)",
+          [anaId, empresaId],
+        );
+        const vistas = await app.query<{ empresa_id: string }>("select empresa_id from areas_do_vinculo");
+        expect(vistas.rows.length).toBeGreaterThan(0);
+        expect(vistas.rows.every((r) => r.empresa_id === empresaId)).toBe(true);
+        await expect(
+          app.query(
+            "insert into areas_do_vinculo (empresa_id, vinculo_id, area, papel) values ($1, $2, 'x_y', 'gestor')",
+            [empresaId, vinculos["fabio@teste.invalid"]],
+          ),
+        ).rejects.toThrow();
       } finally {
         await app.query("rollback");
         await app.end();

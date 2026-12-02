@@ -225,15 +225,16 @@ export async function passarTarefasAoResponsavel(
 
 /**
  * O alcance da permissão vale também para os agentes: "meus" são os agentes de que a pessoa é responsável;
- * "equipe", também os de responsáveis da área dela.
+ * "equipe", também os de responsáveis das áreas dela (decisão 0068).
  */
 export async function alcanceCobreAgente(c: pg.PoolClient, filtro: Filtro, agente: Agente): Promise<boolean> {
   if (filtro.tipo === "tudo") return true;
   if (agente.responsavelId === filtro.pessoaId) return true;
   if (filtro.tipo === "meus") return false;
   const r = await c.query(
-    "select 1 from vinculos where empresa_id = empresa_ativa() and pessoa_id = $1 and area = $2",
-    [agente.responsavelId, filtro.area],
+    `select 1 from vinculos v join areas_do_vinculo av on av.vinculo_id = v.id
+      where v.empresa_id = empresa_ativa() and v.pessoa_id = $1 and av.area = any($2::text[])`,
+    [agente.responsavelId, filtro.areas],
   );
   return (r.rowCount ?? 0) > 0;
 }

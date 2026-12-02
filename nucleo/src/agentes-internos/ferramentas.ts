@@ -49,8 +49,7 @@ import { comEmpresa } from "../empresa.ts";
 import { idsForaDaEmpresa, NAO_ENCONTRADO_NA_EMPRESA, uuidsDe } from "../ids-da-empresa.ts";
 import { skillsDoAgente } from "../instrucoes/servico.ts";
 import { type AcaoDeTarefa, executar, RecusaDaFerramenta } from "../mcp/index.ts";
-import { filtroDoAlcance } from "../permissoes/calcular.ts";
-import { type PermissoesNaEmpresa, permissoesNaEmpresa } from "../permissoes/verificar.ts";
+import { filtroDaAcao, type PermissoesNaEmpresa, permissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { buscarProjeto, listarProjetos } from "../projetos/servico.ts";
 import {
   buscarRotina,
@@ -163,8 +162,7 @@ export function quemPediu(
   pessoaId: string,
   acao: "ver" | "criar" | "editar",
 ): Quem | null {
-  const alcance = p.modulos.get("tarefas")?.acoes[acao] ?? "nada";
-  const filtro = filtroDoAlcance(alcance, pessoaId, p.area);
+  const filtro = filtroDaAcao(p, pessoaId, "tarefas", acao);
   if (!filtro) return null;
   const verProjetos = p.modulos.get("projetos")?.acoes.ver ?? "nada";
   const projetos =
@@ -752,8 +750,7 @@ async function executarSemMarca(
     case "criar_rotina":
     case "ligar_rotina":
     case "parar_rotina": {
-      const verDe = (p: PermissoesNaEmpresa, id: string) =>
-        filtroDoAlcance(p.modulos.get("rotinas")?.acoes.ver ?? "nada", id, p.area);
+      const verDe = (p: PermissoesNaEmpresa, id: string) => filtroDaAcao(p, id, "rotinas", "ver");
       const meu = verDe(ctx.permissoes, pessoaId);
       if (!meu) throw new RecusaDaFerramenta("Quem pediu não pode ver rotinas.");
       const doResponsavel = responsavel ? verDe(responsavel.permissoes, responsavel.pessoaId) : null;
@@ -957,14 +954,15 @@ async function executarSemMarca(
         // Pessoas pelo alcance de quem pediu (o mesmo da tela Pessoas) e do responsável pelo agente; agentes, todos os
         // ativos (todos veem agentes).
         const pessoasDe = async (p: PermissoesNaEmpresa, id: string) => {
-          const filtro = filtroDoAlcance(p.modulos.get("pessoas")?.acoes.ver ?? "nada", id, p.area);
+          const filtro = filtroDaAcao(p, id, "pessoas", "ver");
           if (!filtro) return [];
           const r = await c.query<{ id: string; nome: string; area: string | null }>(
             `select p.id, p.nome, v.area from vinculos v join pessoas p on p.id = v.pessoa_id
               where v.empresa_id = empresa_ativa() and v.situacao = 'ativo'
-                and ($1::text = 'tudo' or ($1 = 'equipe' and v.area is not distinct from $2) or v.pessoa_id = $3)
+                and ($1::text = 'tudo' or v.pessoa_id = $3 or ($1 = 'equipe' and exists (select 1 from areas_do_vinculo av
+                      where av.vinculo_id = v.id and av.area = any($2::text[]))))
               order by lower(p.nome) limit 500`,
-            [filtro.tipo, filtro.tipo === "equipe" ? filtro.area : null, id],
+            [filtro.tipo, filtro.tipo === "equipe" ? filtro.areas : [], id],
           );
           return r.rows;
         };
@@ -1225,7 +1223,7 @@ async function executarSemMarca(
       const buscarComo = (c: pg.PoolClient, p: PermissoesNaEmpresa, id: string) => {
         const ver = (modulo: string) => p.modulos.get(modulo)?.acoes.ver ?? "nada";
         const quem = quemPediu(p, id, "ver");
-        const pessoas = filtroDoAlcance(ver("pessoas"), id, p.area);
+        const pessoas = filtroDaAcao(p, id, "pessoas", "ver");
         const projetos = ver("projetos");
         return buscarNoMago(c, id, entrada.texto as string, {
           tarefas: quem && quem.tipo === "pessoa" ? quem : null,
@@ -1235,7 +1233,7 @@ async function executarSemMarca(
             ? pessoas.tipo === "tudo"
               ? { tipo: "tudo" }
               : pessoas.tipo === "equipe"
-                ? { tipo: "equipe", area: pessoas.area }
+                ? { tipo: "equipe", areas: pessoas.areas }
                 : { tipo: "meus" }
             : null,
           agentes: ver("agentes") !== "nada",

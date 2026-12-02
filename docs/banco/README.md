@@ -127,6 +127,13 @@ erDiagram
     timestamp_with_time_zone enviada_em
     timestamp_with_time_zone atualizada_em
   }
+  areas_do_vinculo {
+    uuid empresa_id FK
+    uuid vinculo_id PK
+    text area PK
+    text papel
+    timestamp_with_time_zone criada_em
+  }
   arquivos_de_conversa {
     uuid id PK
     uuid empresa_id FK
@@ -1195,6 +1202,8 @@ erDiagram
   empresas ||--o{ aprovacoes : "empresa_id"
   empresas ||--o{ aprovacoes_no_telegram : "empresa_id"
   empresas ||--o{ aprovacoes_no_whatsapp : "empresa_id"
+  empresas ||--o{ areas_do_vinculo : "empresa_id"
+  vinculos ||--o{ areas_do_vinculo : "vinculo_id"
   empresas ||--o{ arquivos_de_conversa : "empresa_id"
   empresas ||--o{ arquivos_do_telegram : "empresa_id"
   empresas ||--o{ arquivos_para_apagar : "empresa_id"
@@ -1486,6 +1495,20 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | conferencia | text | sim |  | sistema | A conferência do pedido que a pessoa viu. |
 | enviada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi. |
 | atualizada_em | timestamp with time zone | não |  | sistema | Quando a decisão foi avisada por lá. |
+
+### areas_do_vinculo
+
+As áreas (equipes) de cada pessoa na empresa, sem limite, e o papel dela em cada uma: gestora ou membro.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa do vínculo. Aponta para empresas.id. |
+| vinculo_id | uuid | sim |  | sistema | Vínculo (pessoa na empresa). Chave primária. |
+| area | text | sim |  | empresa | Área (ex.: comercial). Chave primária. |
+| papel | text | sim |  | empresa | gestor: vê e age como gestor naquela área; membro: como funcionário daquela área. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a pessoa entrou na área. |
 
 ### arquivos_de_conversa
 

@@ -10,7 +10,7 @@ import { type QuemOlhaConversas, quemOlhaConversas, RecusaDasConversas } from ".
 
 /**
  * A pessoa vê as conversas do canal pelo alcance dela (sem contar as de que é dona): tudo; ou equipe, com o canal
- * sem equipe ou da área dela. Quem só vê as suas ("meus") não recebe conversa de canal que não vê.
+ * sem equipe ou de uma das áreas dela. Quem só vê as suas ("meus") não recebe conversa de canal que não vê.
  */
 export async function vePeloCanal(c: pg.PoolClient, q: QuemOlhaConversas, canalId: string): Promise<boolean> {
   if (q.alcance === "tudo") return true;
@@ -20,7 +20,7 @@ export async function vePeloCanal(c: pg.PoolClient, q: QuemOlhaConversas, canalI
     [canalId],
   );
   const area = r.rows[0]?.area;
-  return area === null || (area !== undefined && area === q.area);
+  return area === null || (area !== undefined && q.areas.includes(area));
 }
 
 /**

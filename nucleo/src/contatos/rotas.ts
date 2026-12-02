@@ -22,8 +22,12 @@ import { podeFazerAcaoPerigosa } from "../acesso/dois-fatores.ts";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { comPessoa } from "../empresa.ts";
-import { filtroDoAlcance } from "../permissoes/calcular.ts";
-import { acessoDo, type PermissoesNaEmpresa, type Verificador } from "../permissoes/verificar.ts";
+import {
+  acessoDo,
+  filtroDaAcao,
+  type PermissoesNaEmpresa,
+  type Verificador,
+} from "../permissoes/verificar.ts";
 import { type AlcanceDeProjeto, buscarProjeto } from "../projetos/servico.ts";
 import { quemDoPedido } from "../tarefas/rotas.ts";
 import { buscarTarefa, listarTarefas, type Quem } from "../tarefas/servico.ts";
@@ -95,7 +99,7 @@ export function filtroDeContatosDaQuery(q: Record<string, unknown>): Record<stri
 
 /** As tarefas que a pessoa vê (o "ver" das tarefas e dos projetos), para a ficha do contato. */
 export function quemVeTarefas(p: PermissoesNaEmpresa, pessoaId: string): Quem | null {
-  const filtro = filtroDoAlcance(p.modulos.get("tarefas")?.acoes.ver ?? "nada", pessoaId, p.area);
+  const filtro = filtroDaAcao(p, pessoaId, "tarefas", "ver");
   if (!filtro) return null;
   const verProjetos = p.modulos.get("projetos")?.acoes.ver ?? "nada";
   const projetos = verProjetos === "nada" ? "nenhum" : verProjetos === "tudo" ? "todos" : "membro";
