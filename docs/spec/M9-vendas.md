@@ -45,18 +45,18 @@ viraram venda e memória de relacionamento (M12).
 
 ### M9-01 Área "Mago Plataforma" no seletor de empresas, só para o Dono
 
-Precisa da aprovação do Sandro (permissões da plataforma).
+Precisa da aprovação do Sandro (permissões da plataforma). **Feita em 02/12/2026** (PR #298, decisão 0069).
 
-- [ ] No seletor de empresas (M7-05) aparece "Mago Plataforma", só para quem tem o papel de Dono da plataforma
-- [ ] Escolhendo a Mago Plataforma, o menu mostra só as telas de administração da plataforma: Empresas (lista,
+- [x] No seletor de empresas (M7-05) aparece "Mago Plataforma", só para quem tem o papel de Dono da plataforma
+- [x] Escolhendo a Mago Plataforma, o menu mostra só as telas de administração da plataforma: Empresas (lista,
   convites e "Parar todos os agentes" de todas as empresas) e as regras "Plataforma inteira" que hoje ficam na tela
   Segurança. Escolhendo uma empresa, aparece o menu normal da empresa, **sem** as telas do Dono
-- [ ] A Mago Plataforma **não é uma empresa no banco**: é uma área à parte da tela, sem tarefas, CRM, cobrança nem
+- [x] A Mago Plataforma **não é uma empresa no banco**: é uma área à parte da tela, sem tarefas, CRM, cobrança nem
   membros. As rotas dela continuam exigindo o papel de Dono, como hoje (`/plataforma/*`), e nenhuma rota de empresa
   passa a aceitar a Mago Plataforma como empresa ativa
-- [ ] O Dono continua sem entrar nas empresas das quais não é membro
-- [ ] Endereço próprio (`/plataforma/...`), para o link do aviso e o voltar do navegador levarem à área certa
-- [ ] Testes de tela (Dono vê, administrador de empresa não vê) e de permissão (rota da plataforma recusa quem não é
+- [x] O Dono continua sem entrar nas empresas das quais não é membro
+- [x] Endereço próprio (`/plataforma/...`), para o link do aviso e o voltar do navegador levarem à área certa
+- [x] Testes de tela (Dono vê, administrador de empresa não vê) e de permissão (rota da plataforma recusa quem não é
   Dono)
 
 ### M9-02 Marca da empresa no canto do menu, troca de empresa pelo canto e última empresa usada

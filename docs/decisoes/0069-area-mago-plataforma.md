@@ -1,7 +1,7 @@
 # 0069 Área "Mago Plataforma" para o Dono, fora das empresas
 
 - **Data:** 02/12/2026
-- **Situação:** proposta (decisão do Sandro em 01/12/2026, no plano; spec do M9 aprovada em 02/12/2026; o merge espera o ok escrito dele)
+- **Situação:** aceita (decisão do Sandro em 01/12/2026, no plano; ok dele para o merge em 02/12/2026)
 - **Tarefa:** M9-01, cartão #281
 
 ## Contexto
