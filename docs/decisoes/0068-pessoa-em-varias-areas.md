@@ -1,7 +1,7 @@
 # 0068 Pessoa em mais de uma área, com o papel em cada uma
 
 - **Data:** 02/12/2026
-- **Situação:** proposta (decisões do Sandro no chat em 02/12/2026: "permitir escolher área por área" e "Não pode ter limite"; muda o contrato das permissões, então o merge espera o ok escrito dele)
+- **Situação:** aceita (ok do Sandro e merge do PR #288 em 02/12/2026; decisões do Sandro no chat em 02/12/2026: "permitir escolher área por área" e "Não pode ter limite")
 - **Tarefa:** ajuste da M1-10, cartão #287 (segue a [decisão 0067](0067-permissoes-da-pessoa-e-troca-de-perfil.md))
 
 ## Contexto
