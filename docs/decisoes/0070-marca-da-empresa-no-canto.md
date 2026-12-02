@@ -1,7 +1,7 @@
 # 0070 Marca da empresa no canto do menu, última empresa usada e o botão do mago
 
 - **Data:** 02/12/2026
-- **Situação:** proposta (decisões do Sandro em 01/12/2026, no plano; contratos e esta nota esperam o "aprovado" dele)
+- **Situação:** aceita (decisões do Sandro em 01/12/2026, no plano; contratos e esta nota aprovados por ele em 02/12/2026)
 - **Tarefa:** M9-02, cartão #282 (segue a [decisão 0069](0069-area-mago-plataforma.md))
 
 ## Contexto

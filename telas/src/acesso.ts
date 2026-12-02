@@ -272,6 +272,10 @@ export interface EmpresaMinha {
   /** O que está esperando nela (M7-05): avisos não lidos e aprovações que a pessoa pode decidir (até 100). */
   avisos: number;
   aprovacoes: number;
+  /** Versão do logo (M9-02); nulo = sem logo, o canto mostra as iniciais. */
+  logo: string | null;
+  /** O botão "Falar com o mago" da empresa: texto (nulo = o padrão) e ícone. */
+  botaoDoMago: { texto: string | null; icone: string };
 }
 
 export interface Perfil {

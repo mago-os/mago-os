@@ -59,7 +59,7 @@ test.describe("custos", () => {
     );
     await c.end();
 
-    await page.getByRole("link", { name: "Custos" }).click();
+    await page.getByRole("link", { name: "Custos", exact: true }).click();
     await expect(page.getByText("US$ 1,23").first()).toBeVisible();
     await expect(page.getByText(/hoje US\$ 1,23/)).toBeVisible();
     await page.getByLabel("Teto de Gerente de projetos").fill("0,01");

@@ -4,10 +4,16 @@
  */
 import {
   type DadosDaEmpresa as Dados,
+  ICONES_DO_BOTAO_DO_MAGO,
   normalizarDocumento,
   type PedidoDeDadosDaEmpresa,
+  TAMANHO_MAXIMO_DO_LOGO,
+  TEXTO_PADRAO_DO_BOTAO_DO_MAGO,
+  TIPOS_DE_LOGO,
 } from "@mago-os/contratos";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type EmpresaMinha, listarEmpresas } from "@/acesso";
+import { IconeDoBotao, NOMES_DOS_ICONES, QuadradoDaEmpresa } from "@/componentes/MarcaDaEmpresa";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
@@ -199,6 +205,139 @@ export function DadosDaEmpresa() {
           )}
         </form>
       </Card>
+      {!travado && <MarcaDaEmpresa />}
     </main>
+  );
+}
+
+/** Lê um arquivo como base64 (sem o começo "data:..."). */
+function emBase64(arquivo: File): Promise<string> {
+  return new Promise((resolver, rejeitar) => {
+    const leitor = new FileReader();
+    leitor.onload = () => resolver(String(leitor.result).replace(/^data:[^,]*,/, ""));
+    leitor.onerror = () => rejeitar(leitor.error);
+    leitor.readAsDataURL(arquivo);
+  });
+}
+
+/**
+ * Marca da empresa (M9-02, decisão 0070), só para quem pode editar: o logo do canto do menu (PNG, JPG ou WebP até
+ * 1 MB) e o texto e o ícone do botão "Falar com o mago". Depois de salvar, a tela recarrega para o menu mostrar.
+ */
+function MarcaDaEmpresa() {
+  const [empresa, setEmpresa] = useState<EmpresaMinha | null>(null);
+  const [texto, setTexto] = useState("");
+  const [icone, setIcone] = useState("mago");
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  const [enviando, setEnviando] = useState(false);
+  const arquivo = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void listarEmpresas().then((l) => {
+      const ativa = (l ?? []).find((e) => e.ativa) ?? null;
+      setEmpresa(ativa);
+      setTexto(ativa?.botaoDoMago?.texto ?? "");
+      setIcone(ativa?.botaoDoMago?.icone ?? "mago");
+    });
+  }, []);
+
+  async function enviarLogo(f: File) {
+    setMensagem(null);
+    if (!(TIPOS_DE_LOGO as readonly string[]).includes(f.type))
+      return setMensagem({ tipo: "erro", texto: "Use uma imagem PNG, JPG ou WebP." });
+    if (f.size > TAMANHO_MAXIMO_DO_LOGO)
+      return setMensagem({ tipo: "erro", texto: "O logo pode ter até 1 MB." });
+    setEnviando(true);
+    const r = await pedir<{ logo: string }>("POST", "/empresa/logo", { imagem: await emBase64(f) });
+    setEnviando(false);
+    if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    window.location.reload();
+  }
+
+  async function tirarLogo() {
+    const r = await pedir("POST", "/empresa/logo/remover", {});
+    if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    window.location.reload();
+  }
+
+  async function salvarBotao(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await pedir("POST", "/empresa/botao-do-mago", { texto: texto.trim() || null, icone });
+    if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    window.location.reload();
+  }
+
+  if (!empresa) return null;
+  return (
+    <Card className="gap-4">
+      <div className="grid gap-1">
+        <CardTitulo>Marca no menu</CardTitulo>
+        <CardDescricao>
+          O logo aparece no canto do menu para todos da empresa. Sem logo, aparecem as iniciais.
+        </CardDescricao>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <QuadradoDaEmpresa empresa={empresa} tamanho={56} />
+        <input
+          ref={arquivo}
+          type="file"
+          accept={TIPOS_DE_LOGO.join(",")}
+          className="sr-only"
+          aria-label="Arquivo do logo"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void enviarLogo(f);
+            e.target.value = "";
+          }}
+        />
+        <Button type="button" variant="contorno" disabled={enviando} onClick={() => arquivo.current?.click()}>
+          {enviando ? "Conferindo..." : empresa.logo ? "Trocar logo" : "Enviar logo"}
+        </Button>
+        {empresa.logo && (
+          <Button type="button" variant="fantasma" onClick={() => void tirarLogo()}>
+            Tirar logo
+          </Button>
+        )}
+        <span className="text-xs text-texto-2">PNG, JPG ou WebP, quadrado, até 1 MB.</span>
+      </div>
+      <form className="grid gap-3 border-t border-linha pt-4" onSubmit={(e) => void salvarBotao(e)}>
+        <Campo
+          id="texto-do-botao-do-mago"
+          rotulo="Texto do botão de falar com o mago"
+          value={texto}
+          maxLength={30}
+          placeholder={TEXTO_PADRAO_DO_BOTAO_DO_MAGO}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+        <fieldset className="grid gap-2">
+          <legend className="text-sm font-medium">Ícone do botão</legend>
+          <div className="flex flex-wrap gap-2">
+            {ICONES_DO_BOTAO_DO_MAGO.map((i) => (
+              <label
+                key={i}
+                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm ${
+                  icone === i ? "border-tinta bg-suave font-medium" : "border-linha"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="icone-do-botao"
+                  value={i}
+                  checked={icone === i}
+                  onChange={() => setIcone(i)}
+                  className="sr-only"
+                />
+                <IconeDoBotao icone={i} ativo={false} />
+                {NOMES_DOS_ICONES[i]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <Button type="submit" className="justify-self-start">
+          Salvar botão
+        </Button>
+      </form>
+      {mensagem && <Aviso {...mensagem} />}
+    </Card>
   );
 }

@@ -114,6 +114,7 @@ test.describe("telas do administrador", () => {
     await page.goto("/plataforma/empresas");
     await expect(page.getByRole("heading", { name: /, Felipe!$/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Empresas" })).toHaveCount(0);
-    await expect(page.getByRole("option", { name: "Mago Plataforma" })).toHaveCount(0);
+    // Uma empresa só e sem ser o Dono: o canto não abre a lista.
+    await expect(page.getByRole("button", { name: /Trocar de empresa/ })).toHaveCount(0);
   });
 });

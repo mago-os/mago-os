@@ -23,7 +23,7 @@ test.describe("tela de tarefas", () => {
 
   test("cria uma tarefa, pega, comenta e conclui com o resultado", async ({ page }) => {
     await entrar(page, func.email);
-    await page.getByRole("link", { name: "Tarefas" }).first().click();
+    await page.getByRole("link", { name: "Tarefas", exact: true }).first().click();
     await expect(page.getByRole("heading", { name: "Tarefas" })).toBeVisible();
     await expect(page.getByText("Nenhuma tarefa por aqui.")).toBeVisible();
 
@@ -68,7 +68,7 @@ test.describe("tela de tarefas", () => {
     await expect(page.getByText("Cláusula ajustada para 30 dias.")).toBeVisible();
 
     // A tarefa concluída sai das abertas e aparece em "Todas".
-    await page.getByRole("link", { name: "Tarefas" }).first().click();
+    await page.getByRole("link", { name: "Tarefas", exact: true }).first().click();
     await expect(page.getByText("Nenhuma tarefa por aqui.")).toBeVisible();
     await page.getByRole("button", { name: "Todas", exact: true }).click();
     await expect(page.getByRole("link", { name: /Revisar o contrato/ })).toBeVisible();
