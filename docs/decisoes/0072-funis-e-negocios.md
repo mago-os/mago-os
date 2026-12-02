@@ -34,8 +34,10 @@ SDR (M9-06), da passagem para o especialista pela etapa (M9-07), das propostas (
    `mover_negocio` (só entre etapas abertas) executam com a permissão de quem pediu e a do responsável pelo agente;
    **`fechar_negocio` (ganho ou perdido) pede aprovação por padrão**, como a spec pede. Separei o fechar do mover
    porque a regra de aprovação é por ferramenta.
-8. **Webhooks e rotinas:** eventos novos `negocio.criado`, `negocio.mudou_de_etapa`, `negocio.ganho` e
-   `negocio.perdido` (só os ids), e o evento de rotina "Negócio mudou de etapa no funil".
+8. **Webhooks:** eventos novos `negocio.criado`, `negocio.mudou_de_etapa`, `negocio.ganho` e `negocio.perdido` (só
+   os ids). **Ajuste ao construir:** o evento de rotina "Negócio mudou de etapa", proposto aqui, ficou de fora desta
+   tarefa, porque o motor das rotinas por evento é todo feito em volta de uma tarefa (filtros, quem vê, o título da
+   tarefa no texto); entra numa tarefa própria, se fizer falta.
 9. **Auditoria:** `negocio.criou`, `negocio.mudou` (campos), `negocio.moveu` (etapa de antes e de depois),
    `negocio.ganhou`, `negocio.perdeu` (motivo) e `funil.mudou`.
 10. **Telas:** Vendas no menu, com o funil em **Kanban** (arrastar muda a etapa; ao soltar em Perdido, pergunta o
@@ -48,8 +50,7 @@ SDR (M9-06), da passagem para o especialista pela etapa (M9-07), das propostas (
 `contratos/src/vendas/negocios.ts`: `Funil`, `Etapa`, `PedidoDeFunil` (com a conferência das etapas), `FUNIL_PADRAO`,
 `MotivoDePerda`, `MOTIVOS_DE_PERDA_PADRAO`, `Negocio`, `PedidoDeNegocio`, `PedidoDeMudarNegocio`,
 `PedidoDeMoverNegocio`, `FiltroDeNegocios`, `ResumoDoNegocio` e `NegocioNoCanal`. As seis ferramentas em
-`agentes/internos.ts` e `mcp/ferramentas.ts` com as regras em `agentes/regras.ts`; os eventos em `api/webhooks.ts` e
-`rotinas/rotinas.ts`.
+`agentes/internos.ts` e `mcp/ferramentas.ts` com as regras em `agentes/regras.ts`; os eventos em `api/webhooks.ts`.
 
 ## O que fica de fora
 

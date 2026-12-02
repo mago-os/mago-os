@@ -880,6 +880,59 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
 
     await usar(x, gestor, "POST", "/contatos/juntar", { ficaId: ids.contato, saiId: ids.contato2 });
 
+    // Funis e negócios (M9-04): o funil, os motivos, o negócio com item do catálogo, mover, perder e a opção do canal.
+    const funis = (await usar(x, func, "GET", "/vendas/funis")).funis;
+    ids.funil = funis[0].id;
+    const etapas = funis[0].etapas as { id: string; tipo: string }[];
+    await usar(x, admin, "POST", `/vendas/funis/${ids.funil}`, {
+      nome: `Vendas ${M}`,
+      etapas: etapas.map((e: { id: string; tipo: string }, i: number) => ({
+        id: e.id,
+        nome: `Etapa ${i} ${M}`,
+        tipo: e.tipo,
+      })),
+    });
+    ids.funil2 = (
+      await usar(x, admin, "POST", "/vendas/funis", {
+        nome: `Outro ${M}`,
+        etapas: [
+          { nome: "Aberta", tipo: "aberta" },
+          { nome: "Ganho", tipo: "ganho" },
+          { nome: "Perdido", tipo: "perdido" },
+        ],
+      })
+    ).funil.id;
+    const motivos = (await usar(x, admin, "GET", "/vendas/motivos")).motivos;
+    await usar(x, admin, "POST", "/vendas/motivos", {
+      motivos: [
+        ...motivos.map((m: { id: string; nome: string }) => ({ id: m.id, nome: m.nome })),
+        { nome: `Motivo ${M}` },
+      ],
+    });
+    ids.negocio = (
+      await usar(x, admin, "POST", "/vendas/negocios", {
+        titulo: `Negócio ${M}`,
+        contatoId: ids.contato,
+        itens: [{ itemId: ids.itemDoCatalogo, quantidade: 1 }],
+      })
+    ).negocio.id;
+    await usar(x, func, "GET", `/vendas/negocios?texto=${M}`);
+    await usar(x, admin, "GET", `/vendas/negocios/${ids.negocio}`);
+    await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}`, { valorCentavos: 99000 });
+    await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}/mover`, {
+      etapaId: etapas[1]?.id,
+    });
+    await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}/mover`, {
+      etapaId: etapas.find((e: { tipo: string }) => e.tipo === "perdido")?.id,
+      motivoDaPerdaId: motivos[0].id,
+      observacao: `Perdido ${M}`,
+    });
+    await usar(x, admin, "GET", `/canais/${ids.canal}/negocio`);
+    await usar(x, admin, "POST", `/canais/${ids.canal}/negocio`, {
+      criarParaContatoNovo: true,
+      funilId: ids.funil2,
+    });
+
     // API pública (M7-02): a chave da empresa, os endereços /v1 e a troca.
     const criada = await usar(x, admin, "POST", "/empresa/chaves-de-api", {
       nome: `Chave ${M}`,

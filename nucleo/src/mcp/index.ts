@@ -76,6 +76,8 @@ import {
   travadaPorQuem,
   trocarResponsavel,
 } from "../tarefas/servico.ts";
+import { executarFerramentaDeVendas } from "../vendas/ferramentas.ts";
+import { quemOlhaNegocios, RecusaDeVendas } from "../vendas/servico.ts";
 
 const ABERTOS: StatusTarefa[] = ["a_fazer", "em_andamento", "precisa_de_ajuda"];
 
@@ -648,6 +650,51 @@ export async function executar(
       );
       if (!skill) throw new RecusaDaFerramenta("Essa skill não está atribuída a você.");
       return skill;
+    }
+    // Negócios (M9-04): com o alcance da pessoa responsável pelo agente; fechar pede aprovação (já conferida).
+    case "listar_negocios":
+    case "ver_negocio":
+    case "criar_negocio":
+    case "atualizar_negocio":
+    case "mover_negocio":
+    case "fechar_negocio": {
+      const r = await naEmpresa((c) =>
+        c.query<{ responsavel_id: string }>(
+          "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
+          [agente.agenteId],
+        ),
+      );
+      const responsavelId = r.rows[0]?.responsavel_id;
+      const permissoes = responsavelId
+        ? await permissoesNaEmpresa(o.poolApp, responsavelId, agente.empresaId, catalogoDeModulos())
+        : null;
+      if (!responsavelId || !permissoes)
+        throw new RecusaDaFerramenta("A pessoa responsável por você não está mais ativa na empresa.");
+      try {
+        const feito = await executarFerramentaDeVendas(
+          {
+            poolApp: o.poolApp,
+            empresaId: agente.empresaId,
+            agenteId: agente.agenteId,
+            autorId: responsavelId,
+            olham: (acao) => [quemOlhaNegocios(permissoes, responsavelId, acao)],
+            limiteDaLista: 100,
+            origem: o.origem,
+            rastreio: o.rastreio ?? null,
+            detalhes: { pedidoPor: responsavelId },
+            log: o.log,
+          },
+          nome,
+          entrada as Record<string, unknown>,
+        );
+        if (nome === "listar_negocios")
+          await ler(Math.max(1, (feito.negocios as unknown[] | undefined)?.length ?? 0));
+        else if (nome === "ver_negocio") await ler(1);
+        return feito;
+      } catch (e) {
+        if (e instanceof RecusaDeVendas) throw new RecusaDaFerramenta(e.message);
+        throw e;
+      }
     }
     // Catálogo (M9-03): com a permissão da pessoa responsável pelo agente; cadastrar e mudar pedem aprovação (a regra
     // já foi conferida antes de chegar aqui).

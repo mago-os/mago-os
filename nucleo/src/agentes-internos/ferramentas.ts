@@ -87,6 +87,8 @@ import {
   type Quem,
   trocarResponsavel,
 } from "../tarefas/servico.ts";
+import { eFerramentaDeVendas, executarFerramentaDeVendas } from "../vendas/ferramentas.ts";
+import { quemOlhaNegocios, RecusaDeVendas } from "../vendas/servico.ts";
 import { criarExecucao, type ExecucaoComInstrucoes } from "./dados.ts";
 import { entregarAoAgenteInterno } from "./tarefa-atribuida.ts";
 import {
@@ -213,6 +215,14 @@ function fontesDaFerramenta(
       return { tarefasInteiras: tarefaDaEntrada };
     // Contatos (M7-01): a lista mostra só nomes e jeitos de falar (não conta); a ficha mostra as observações.
     case "listar_contatos":
+      return null;
+    // Negócios (M9-04): título, contato, valores e etapas (sem texto livre de outra pessoa).
+    case "listar_negocios":
+    case "ver_negocio":
+    case "criar_negocio":
+    case "atualizar_negocio":
+    case "mover_negocio":
+    case "fechar_negocio":
       return null;
     // Catálogo (M9-03): dado de referência da empresa, mantido pelo administrador (como os nomes de projetos).
     case "procurar_no_catalogo":
@@ -537,6 +547,40 @@ async function executarSemMarca(
             : {}),
         },
       };
+    }
+    // Negócios (M9-04): com o alcance de quem pediu e o do responsável pelo agente (o menor dos dois).
+    case "listar_negocios":
+    case "ver_negocio":
+    case "criar_negocio":
+    case "atualizar_negocio":
+    case "mover_negocio":
+    case "fechar_negocio": {
+      if (!eFerramentaDeVendas(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
+      try {
+        const conteudo = await executarFerramentaDeVendas(
+          {
+            poolApp: ctx.poolApp,
+            empresaId: ctx.empresaId,
+            agenteId: ctx.agente.id,
+            autorId: pessoaId,
+            olham: (acao) => [
+              quemOlhaNegocios(ctx.permissoes, pessoaId, acao),
+              ...(responsavel ? [quemOlhaNegocios(responsavel.permissoes, responsavel.pessoaId, acao)] : []),
+            ],
+            limiteDaLista: 100,
+            origem: ctx.opcoesMcp.origem,
+            rastreio: null,
+            detalhes: { execucaoId, pedidoPor: pessoaId },
+            log: ctx.log,
+          },
+          nome,
+          entrada,
+        );
+        return { conteudo };
+      } catch (erro) {
+        if (erro instanceof RecusaDeVendas) throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
     }
     // Catálogo (M9-03): com a permissão de quem pediu e a do responsável pelo agente (vale a menor).
     case "procurar_no_catalogo":

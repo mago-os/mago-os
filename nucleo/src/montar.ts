@@ -95,6 +95,7 @@ import {
 import { type BotLigado, registrarRotasDoTelegram } from "./telegram/rotas.ts";
 import { COMANDOS_LIGADOS, type OpcoesDoTelegram, tratarAtualizacao } from "./telegram/servico.ts";
 import { registrarTempoReal } from "./tempo-real/index.ts";
+import { registrarRotasDeVendas } from "./vendas/rotas.ts";
 import {
   cuidarDosWebhooks,
   type Enviar,
@@ -533,6 +534,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDaAgenda(app, verificador, banco.pool);
     registrarRotasDosContatos(app, verificador, banco.pool);
     registrarRotasDoCatalogo(app, verificador, banco.pool);
+    registrarRotasDeVendas(app, verificador, banco.pool);
     registrarRotasDasConversas(app, verificador, banco.pool);
     registrarRotasDaCaixa(app, {
       verificador,

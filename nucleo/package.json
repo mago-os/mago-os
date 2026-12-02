@@ -25,6 +25,7 @@
     "./webhooks": "./src/webhooks/index.ts",
     "./catalogo": "./src/catalogo/index.ts",
     "./contatos": "./src/contatos/index.ts",
+    "./vendas": "./src/vendas/index.ts",
     "./conversas": "./src/conversas/index.ts",
     "./agentes": "./src/agentes/index.ts",
     "./contas-de-ia": "./src/contas-de-ia/index.ts",

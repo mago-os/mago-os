@@ -68,8 +68,6 @@ export const EVENTOS_DE_ROTINA = [
   "tarefa_precisa_de_ajuda",
   "comentario",
   "aprovacao_pedida",
-  // Funis e negócios (M9-04, decisão 0072): o negócio mudou de etapa (inclui ganho e perdido).
-  "negocio_mudou_de_etapa",
 ] as const;
 export const EventoDeRotina = Type.Enum(EVENTOS_DE_ROTINA);
 export type EventoDeRotina = Static<typeof EventoDeRotina>;
@@ -82,7 +80,6 @@ export const NOMES_DOS_EVENTOS: Record<EventoDeRotina, string> = {
   tarefa_precisa_de_ajuda: "Tarefa precisa de ajuda",
   comentario: "Comentário numa tarefa",
   aprovacao_pedida: "Um agente pediu aprovação",
-  negocio_mudou_de_etapa: "Negócio mudou de etapa no funil",
 };
 
 /**

@@ -94,6 +94,15 @@ export const MODULOS_DO_NUCLEO: readonly DeclaracaoDeModulo[] = [
     temDadosSensiveis: false,
     area: null,
   },
+  // Vendas (M9-04, decisão 0072): funis e negócios. ver, criar, editar (inclui mover e fechar) e aprovar (configurar
+  // funis e motivos de perda; padrão: o administrador). O gestor vê todos; o funcionário, os dele e os dos canais da área.
+  {
+    id: "vendas",
+    nome: "Vendas",
+    acoes: ["ver", "criar", "editar", "aprovar"],
+    temDadosSensiveis: false,
+    area: null,
+  },
   // Catálogo (M9-03, decisão 0071): ver (todos da empresa); criar e editar (inclui arquivar), o administrador e quem
   // ele liberar. Não há apagar.
   {
