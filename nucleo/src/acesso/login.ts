@@ -261,7 +261,7 @@ export function criarLogin(opcoes: OpcoesDoLogin, pool: pg.Pool) {
         create: {
           async before(sessao, contexto) {
             const r = await pool.query<{ situacao: string; empresa: string | null; app: boolean }>(
-              "select situacao, acesso.empresa_inicial(id) as empresa, dois_fatores_ativo as app from pessoas where id = $1",
+              "select situacao, acesso.empresa_da_sessao_nova(id) as empresa, dois_fatores_ativo as app from pessoas where id = $1",
               [sessao.userId],
             );
             if (r.rows[0]?.situacao !== "ativa") {

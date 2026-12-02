@@ -4,8 +4,8 @@
 --    logo de cada empresa da pessoa abrindo aquela empresa, e empresa_ativa() confere o vínculo).
 -- 2. pessoas.ultima_empresa_id: a última empresa que a pessoa abriu, para o login abrir nela.
 -- 3. empresas.texto_do_botao_do_mago e icone_do_botao_do_mago: o botão "Falar com o mago" de cada empresa.
--- 4. acesso.empresa_inicial(): a única empresa; senão a última usada (se o vínculo ainda vale); senão a primeira em
---    ordem alfabética. Toda sessão nova nasce com empresa.
+-- 4. acesso.empresa_da_sessao_nova(): a última usada (se o vínculo ainda vale); senão a primeira em ordem alfabética.
+--    Toda sessão nova nasce com empresa. (A empresa_inicial() antiga fica para a versão anterior da API.)
 
 -- Up Migration
 
@@ -46,7 +46,9 @@ COMMENT ON COLUMN public.empresas.texto_do_botao_do_mago IS
   '[empresa] Texto do botão "Falar com o mago" (até 30 caracteres); vazio usa o padrão.';
 COMMENT ON COLUMN public.empresas.icone_do_botao_do_mago IS '[empresa] Ícone do botão "Falar com o mago".';
 
-CREATE OR REPLACE FUNCTION acesso.empresa_inicial(pessoa uuid) RETURNS uuid
+-- Função nova (e não a troca de acesso.empresa_inicial): a versão anterior da API, que pode rodar sobre este banco
+-- durante a publicação, continua com o comportamento de antes.
+CREATE FUNCTION acesso.empresa_da_sessao_nova(pessoa uuid) RETURNS uuid
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
   AS $$
     WITH minhas AS (
@@ -58,20 +60,14 @@ CREATE OR REPLACE FUNCTION acesso.empresa_inicial(pessoa uuid) RETURNS uuid
       (SELECT m.id FROM minhas m ORDER BY lower(m.nome), m.id LIMIT 1)
     )
   $$;
-COMMENT ON FUNCTION acesso.empresa_inicial(uuid) IS
+COMMENT ON FUNCTION acesso.empresa_da_sessao_nova(uuid) IS
   'Empresa ativa de uma sessão nova: a última que a pessoa abriu, se o vínculo vale; senão a primeira em ordem alfabética.';
+REVOKE EXECUTE ON FUNCTION acesso.empresa_da_sessao_nova(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION acesso.empresa_da_sessao_nova(uuid) TO mago_acesso;
 
 -- Down Migration
 
-CREATE OR REPLACE FUNCTION acesso.empresa_inicial(pessoa uuid) RETURNS uuid
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
-  AS $$
-    SELECT CASE WHEN count(*) = 1 THEN min(v.empresa_id::text)::uuid END
-      FROM public.vinculos v JOIN public.empresas e ON e.id = v.empresa_id
-     WHERE v.pessoa_id = pessoa AND v.situacao = 'ativo' AND e.situacao = 'ativa'
-  $$;
-COMMENT ON FUNCTION acesso.empresa_inicial(uuid) IS
-  'Empresa ativa de uma sessão nova: a única com vínculo ativo da pessoa, ou nula se houver mais de uma.';
+DROP FUNCTION acesso.empresa_da_sessao_nova(uuid);
 ALTER TABLE public.empresas DROP COLUMN icone_do_botao_do_mago, DROP COLUMN texto_do_botao_do_mago;
 REVOKE UPDATE (ultima_empresa_id) ON public.pessoas FROM mago_acesso;
 ALTER TABLE public.pessoas DROP COLUMN ultima_empresa_id;
