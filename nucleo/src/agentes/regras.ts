@@ -232,7 +232,8 @@ export async function resumoDaAcao(
     acao === "mandar_mensagem_ao_contato" ||
     acao === "escrever_nota_na_conversa" ||
     acao === "atribuir_conversa" ||
-    acao === "resolver_conversa"
+    acao === "resolver_conversa" ||
+    acao === "enviar_midia"
   ) {
     // Conversas (M8-11): o contato da conversa e, no que tem texto, o texto exato que a pessoa vai aprovar.
     const id = typeof p.conversaId === "string" && FORMATO_UUID.test(p.conversaId) ? p.conversaId : null;
@@ -246,7 +247,21 @@ export async function resumoDaAcao(
     const contato = `“${(cv?.rows[0]?.nome ?? "?").slice(0, 80)}”`;
     const texto = typeof p.texto === "string" ? `: “${p.texto.slice(0, 160)}”` : "";
     if (acao === "mandar_mensagem_ao_contato") frase = `Mandar a ${contato}${texto}`;
-    else if (acao === "escrever_nota_na_conversa") frase = `Nota na conversa com ${contato}${texto}`;
+    else if (acao === "enviar_midia") {
+      // Mídia comercial (M9-05): o contato, o nome da mídia e a legenda exata.
+      const mid = typeof p.midiaId === "string" && FORMATO_UUID.test(p.midiaId) ? p.midiaId : null;
+      const m = mid
+        ? await c.query<{ nome: string }>(
+            "select nome from midias_comerciais where id = $1 and empresa_id = empresa_ativa()",
+            [mid],
+          )
+        : null;
+      const legenda =
+        typeof p.legenda === "string" && p.legenda.trim()
+          ? `, com a legenda “${p.legenda.slice(0, 140)}”`
+          : "";
+      frase = `Mandar a mídia “${(m?.rows[0]?.nome ?? "?").slice(0, 80)}” a ${contato}${legenda}`;
+    } else if (acao === "escrever_nota_na_conversa") frase = `Nota na conversa com ${contato}${texto}`;
     else if (acao === "atribuir_conversa")
       frase = `Passar a conversa com ${contato} para ${await nome({ tipo: "pessoa", pessoaId: p.pessoaId })}`;
     else frase = `Resolver a conversa com ${contato}`;

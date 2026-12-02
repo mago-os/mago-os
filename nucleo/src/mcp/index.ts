@@ -832,6 +832,8 @@ export async function executar(
         : null;
       if (!responsavelId || !permissoes)
         throw new RecusaDaFerramenta("A pessoa responsável por você não está mais ativa na empresa.");
+      if (nome === "enviar_midia" && (permissoes.modulos.get("vendas")?.acoes.ver ?? "nada") === "nada")
+        throw new RecusaDaFerramenta("O seu responsável não pode ver as mídias comerciais.");
       try {
         const nomeDoAgente = await naEmpresa(async (c) => {
           const n = await c.query<{ nome: string }>(

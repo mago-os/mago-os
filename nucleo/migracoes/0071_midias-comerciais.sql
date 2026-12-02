@@ -108,7 +108,7 @@ CREATE FUNCTION public.midias_vencendo() RETURNS TABLE (empresa_id uuid, midia_i
   AS $$
     SELECT m.empresa_id, m.id FROM public.midias_comerciais m
      WHERE NOT m.arquivada AND m.avisou_vencimento_em IS NULL AND m.valida_ate IS NOT NULL
-       AND m.valida_ate <= current_date + 7
+       AND m.valida_ate BETWEEN current_date AND current_date + 7
   $$;
 REVOKE EXECUTE ON FUNCTION public.midias_vencendo() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.midias_vencendo() TO mago_app;

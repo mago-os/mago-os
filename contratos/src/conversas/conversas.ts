@@ -561,7 +561,14 @@ export type SugestaoDeResposta = Static<typeof SugestaoDeResposta>;
 
 /** Enviar a sugestão: sem texto, vai como o agente escreveu; com texto diferente, conta como editada. */
 export const PedidoDeEnviarSugestao = Type.Object(
-  { texto: Type.Optional(Texto(4096, "O texto que vai, se a pessoa mudou.")) },
+  {
+    texto: Type.Optional(
+      Type.String({
+        maxLength: 4096,
+        description: "O texto que vai, se a pessoa mudou. Vazio só na sugestão com mídia (vai sem legenda).",
+      }),
+    ),
+  },
   { additionalProperties: false },
 );
 export type PedidoDeEnviarSugestao = Static<typeof PedidoDeEnviarSugestao>;

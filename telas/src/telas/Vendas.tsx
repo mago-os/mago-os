@@ -1397,7 +1397,7 @@ export function Midias({ podeEnviar }: { podeEnviar: boolean }) {
                     <Button size="pequeno" type="submit">
                       Salvar
                     </Button>
-                    <Button size="pequeno" variant="fantasma" onClick={() => setEditando(null)}>
+                    <Button size="pequeno" variant="fantasma" type="button" onClick={() => setEditando(null)}>
                       Cancelar
                     </Button>
                   </div>

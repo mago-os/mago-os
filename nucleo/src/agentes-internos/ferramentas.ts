@@ -717,11 +717,14 @@ async function executarSemMarca(
             );
             return r.rows[0];
           });
-          if (ok?.provedor === "site")
+          if (!ok) throw new RecusaDaFerramenta("A conversa desta execução não existe mais.");
+          if ((ctx.permissoes.modulos.get("vendas")?.acoes.ver ?? "nada") === "nada")
+            throw new RecusaDaFerramenta("O responsável por este agente não pode ver as mídias comerciais.");
+          if (ok.provedor === "site")
             throw new RecusaDaFerramenta(
               "Pelo chat do site, por enquanto, só texto: descreva ou mande o link.",
             );
-          if (!ok?.existe)
+          if (!ok.existe)
             throw new RecusaDaFerramenta("Mídia não encontrada, arquivada ou vencida (veja listar_midias).");
           return {
             conteudo: null,
@@ -779,6 +782,14 @@ async function executarSemMarca(
     case "resolver_conversa":
     case "enviar_midia": {
       if (!eFerramentaDeConversas(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
+      // Mídia comercial (M9-05): também quem vê vendas (quem pediu e o responsável), como em listar_midias.
+      if (
+        nome === "enviar_midia" &&
+        ![ctx.permissoes, ...(responsavel ? [responsavel.permissoes] : [])].every(
+          (p) => (p.modulos.get("vendas")?.acoes.ver ?? "nada") !== "nada",
+        )
+      )
+        throw new RecusaDaFerramenta("Quem você atende não pode ver as mídias comerciais.");
       try {
         const conteudo = await executarFerramentaDeConversas(
           {

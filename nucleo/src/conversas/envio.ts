@@ -316,7 +316,9 @@ export async function criarMensagemQueSai(
     dados = Buffer.from(pedido.arquivo.base64, "base64");
     if (dados.length === 0 || dados.length > TAMANHO_MAXIMO_DO_ARQUIVO_DA_CONVERSA)
       throw new RecusaDasConversas("O arquivo precisa ter até 25 MB.");
-    const r = await o.arquivos.antivirus.conferir(dados);
+    const r = await o.arquivos.antivirus.conferir(dados).catch(() => {
+      throw new RecusaDasConversas("O antivírus está fora do ar. Tente de novo em alguns minutos.");
+    });
     if (!r.limpo) throw new RecusaDasConversas("O antivírus bloqueou o arquivo e ele não foi enviado.");
   }
   const tipo = voz
@@ -786,7 +788,11 @@ export function registrarRotasDoEnvio(app: FastifyInstance, o: OpcoesDasRotasDoE
           );
           const sugestao = s.rows[0];
           if (!sugestao) throw new RecusaDasConversas("Essa sugestão já foi usada ou descartada.");
-          const texto = r.valor.texto?.trim() || sugestao.texto;
+          // Com mídia, a pessoa pode tirar a legenda (texto vazio); sem mídia, vazio é "como o agente escreveu".
+          const texto =
+            r.valor.texto !== undefined && (r.valor.texto.trim() || sugestao.midia_id)
+              ? r.valor.texto.trim()
+              : sugestao.texto;
           const editada = texto !== sugestao.texto;
           // A sugestão com mídia comercial (M9-05): o arquivo vai junto, e o texto é a legenda.
           const arquivo = sugestao.midia_id
