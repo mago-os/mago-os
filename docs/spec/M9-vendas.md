@@ -1,8 +1,8 @@
 # Spec da Fase 2: M9 Vendas
 
 Terceiro marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: **escopo e ordem aprovados pelo Sandro em
-02/12/2026**, com as recomendações das 4 decisões do fim deste arquivo. Esta spec detalha as tarefas e espera o
-"aprovado" dele no PR.
+02/12/2026**, com as recomendações das 4 decisões do fim deste arquivo (e a decisão 5, de 02/12/2026). Spec detalhada aprovada
+pelo Sandro em 02/12/2026.
 
 O M9 traz as vendas para dentro do Mago OS: o catálogo de produtos e serviços, o funil de vendas com os negócios de cada
 contato, a biblioteca de mídias que o agente usa nas conversas, o agente SDR, a passagem da conversa para um agente
@@ -40,7 +40,7 @@ Cada tarefa G é quebrada em dois PRs quando passar de um dia.
 por e-mail (dependem do agregador da decisão 0046, ficam para o M13 Integrações, decisão 1); prospecção ativa com bases
 de dados contratadas e enriquecimento automático por CNPJ; formulários de anúncio do Meta, do Google e do LinkedIn
 (M13); importação do HubSpot, do Pipedrive e de planilhas; assinatura eletrônica por ZapSign, Clicksign, D4Sign ou
-DocuSign (decisão 3); cobrança gerada pelo aceite da proposta (M10 Financeiro); aprendizado do SDR com as conversas que
+DocuSign (decisão 3) e a assinatura avançada do próprio Mago OS (decisão 5, vai para o M14); cobrança gerada pelo aceite da proposta (M10 Financeiro); aprendizado do SDR com as conversas que
 viraram venda e memória de relacionamento (M12).
 
 ### M9-01 Área "Mago Plataforma" no seletor de empresas, só para o Dono
@@ -181,6 +181,9 @@ Precisa da aprovação do Sandro (documento enviado para fora e valor legal do a
 - [ ] **Aceite simples** (decisão 3): o contato confirma o nome e recebe um código pelo WhatsApp da conversa (ou pelo
   chat do site); o sistema registra nome, telefone confirmado, data e hora, IP, aparelho e a impressão digital (SHA-256)
   do PDF, e gera um comprovante que fica na proposta. Recusar pede um motivo opcional
+- [ ] As provas do aceite ficam guardadas num formato que a assinatura avançada do M14 (decisão 5) vai reaproveitar:
+  cada confirmação de identidade como um registro próprio (meio, destino, data e hora, IP, aparelho), ligado à
+  impressão digital do PDF
 - [ ] Aceite marca o negócio como **ganho**, cria um **projeto** (a partir de um modelo de projeto escolhido no item ou
   no funil, quando houver) e avisa o responsável. A cobrança fica para o M10
 - [ ] Permissões no módulo `vendas`; ferramentas dos agentes `criar_proposta` e `ver_proposta`; webhooks (proposta
@@ -223,3 +226,12 @@ modelos aprovados e os testes com a Meta falsa. O cartão continua o #226.
 3. **Propostas só com aceite simples agora.** Aprovado: o aceite simples no sistema (sem custo, válido entre
    particulares), e a assinatura eletrônica por provedor (ZapSign e outros, conta e custo do cliente) fica para depois.
 4. **Começar pelas tarefas de interface.** Aprovado: M9-01 e M9-02 primeiro, porque são rápidas e não dependem do CRM.
+5. **Assinatura avançada do Mago OS no M14** (decidido pelo Sandro em 02/12/2026). Uma assinatura no nível avançado
+   da lei 14.063/2020, equivalente à da Clicksign no dia a dia, feita pelo próprio Mago OS: vários signatários com
+   ordem e papéis, confirmação por código no WhatsApp e por e-mail (e foto do documento com selfie, opcional), PDF
+   selado com um certificado e-CNPJ A1 da Nolask (um só para todos os clientes; a empresa ou o revendedor pode subir
+   o próprio depois), carimbo do tempo internacional gratuito por padrão e o oficial ICP-Brasil como opção paga pela
+   empresa, página de evidências e verificação pública pelo código. Fica num cartão próprio do M14 Organização, junto
+   com documentos e contratos. A assinatura qualificada (ICP-Brasil com o certificado de quem assina) e a biometria
+   facial com prova de vida continuam por provedor. Os Termos de Uso ganham um trecho sobre a assinatura na revisão
+   por advogado. No M9 fica o aceite simples, guardando as provas no formato que o M14 vai reaproveitar.
