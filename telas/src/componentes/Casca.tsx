@@ -3,6 +3,7 @@
  * com o mago no centro, e no topo o seletor de empresa, o tema e a pessoa.
  */
 import {
+  Building2,
   ClipboardCheck,
   Download,
   Flame,
@@ -14,6 +15,7 @@ import {
   MonitorSmartphone,
   Moon,
   PanelsTopLeft,
+  Shield,
   Sun,
   UserRound,
 } from "lucide-react";
@@ -56,6 +58,18 @@ export const MENU_DA_PESSOA: ItemDoMenu[] = [
   { caminho: "/perfil", nome: "Meu perfil", icone: UserRound },
   { caminho: "/aparelhos", nome: "Meus aparelhos", icone: MonitorSmartphone },
 ];
+
+/**
+ * O menu da área "Mago Plataforma" (M9-01), só do Dono da plataforma: a administração da plataforma, sem nada de
+ * dentro das empresas. Não é uma empresa no banco.
+ */
+export const MENU_DA_PLATAFORMA: ItemDoMenu[] = [
+  { caminho: "/plataforma/empresas", nome: "Empresas", icone: Building2 },
+  { caminho: "/plataforma/regras", nome: "Regras da plataforma", icone: Shield },
+];
+
+/** O valor da Mago Plataforma no seletor de empresas (não é o id de nenhuma empresa). */
+const VALOR_DA_PLATAFORMA = "plataforma";
 
 /** Um item do menu pelo endereço (o menu de baixo do celular escolhe alguns). */
 const doMenu = (caminho: string) => MENU_DA_PESSOA.find((i) => i.caminho === caminho) as ItemDoMenu;
@@ -102,6 +116,10 @@ interface PropsDaCasca {
   empresas: EmpresaMinha[];
   caminho: string;
   menuExtra?: ItemDoMenu[];
+  /** A tela aberta é da área Mago Plataforma (M9-01): o menu mostra só a administração da plataforma. */
+  plataforma?: boolean;
+  /** A pessoa é o Dono da plataforma: o seletor mostra a Mago Plataforma. */
+  dono?: boolean;
   tema: Tema;
   aoTrocarTema: (t: Tema) => void;
   aoTrocarEmpresa: (empresaId: string) => void;
@@ -128,8 +146,12 @@ export function Casca(props: PropsDaCasca) {
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
   }, []);
-  const menu = [...MENU_DA_PESSOA, ...(props.menuExtra ?? [])];
+  const plataforma = props.plataforma === true;
+  const menu = plataforma ? MENU_DA_PLATAFORMA : [...MENU_DA_PESSOA, ...(props.menuExtra ?? [])];
+  // No celular, a faixa de cima leva as telas do administrador (ou as da plataforma).
+  const faixa = plataforma ? MENU_DA_PLATAFORMA : (props.menuExtra ?? []);
   const ativa = empresas.find((e) => e.ativa);
+  const valorDoSeletor = plataforma ? VALOR_DA_PLATAFORMA : (ativa?.id ?? "");
 
   return (
     <div
@@ -141,17 +163,19 @@ export function Casca(props: PropsDaCasca) {
       {/* Menu lateral (computador) */}
       <aside className="sticky top-0 hidden h-dvh flex-col gap-6 border-r border-linha bg-cartao p-4 md:flex">
         <Logo />
-        <a
-          href="/conversa"
-          title="Falar com o mago (Ctrl+J)"
-          className={cn(
-            "flex h-10 items-center gap-3 rounded-md border border-linha px-3 text-sm font-medium transition-colors",
-            caminho === "/conversa" ? "bg-tinta text-sobre-tinta" : "hover:bg-suave",
-          )}
-        >
-          <Mago tamanho={18} cor={caminho === "/conversa" ? "sobre-tinta" : "tinta"} />
-          <span className="whitespace-nowrap">Falar com o mago</span>
-        </a>
+        {!plataforma && (
+          <a
+            href="/conversa"
+            title="Falar com o mago (Ctrl+J)"
+            className={cn(
+              "flex h-10 items-center gap-3 rounded-md border border-linha px-3 text-sm font-medium transition-colors",
+              caminho === "/conversa" ? "bg-tinta text-sobre-tinta" : "hover:bg-suave",
+            )}
+          >
+            <Mago tamanho={18} cor={caminho === "/conversa" ? "sobre-tinta" : "tinta"} />
+            <span className="whitespace-nowrap">Falar com o mago</span>
+          </a>
+        )}
         <nav aria-label="Menu principal" className="grid gap-1">
           {menu.map((item) => {
             const Icone = item.icone;
@@ -188,14 +212,14 @@ export function Casca(props: PropsDaCasca) {
               <span className="md:hidden">
                 <Logo />
               </span>
-              {empresas.length > 1 ? (
+              {empresas.length > 1 || props.dono ? (
                 <select
                   aria-label="Empresa"
                   className="h-9 max-w-44 truncate rounded-md border border-linha bg-cartao px-2 text-sm"
-                  value={ativa?.id ?? ""}
+                  value={valorDoSeletor}
                   onChange={(e) => props.aoTrocarEmpresa(e.target.value)}
                 >
-                  {!ativa && <option value="">Escolha a empresa</option>}
+                  {!valorDoSeletor && <option value="">Escolha a empresa</option>}
                   {empresas.map((e) => {
                     // O que está esperando em cada empresa (M7-05): avisos e aprovações.
                     const n = (e.avisos ?? 0) + (e.aprovacoes ?? 0);
@@ -205,6 +229,7 @@ export function Casca(props: PropsDaCasca) {
                       </option>
                     );
                   })}
+                  {props.dono && <option value={VALOR_DA_PLATAFORMA}>Mago Plataforma</option>}
                 </select>
               ) : (
                 ativa && <span className="hidden truncate text-sm text-texto-2 sm:inline">{ativa.nome}</span>
@@ -242,12 +267,12 @@ export function Casca(props: PropsDaCasca) {
         </header>
 
         {/* No celular, as telas do administrador ficam numa faixa logo abaixo do topo. */}
-        {props.menuExtra && props.menuExtra.length > 0 && (
+        {faixa.length > 0 && (
           <nav
-            aria-label="Administração"
+            aria-label={plataforma ? "Mago Plataforma" : "Administração"}
             className="flex gap-2 overflow-x-auto border-b border-linha px-4 py-2 md:hidden"
           >
-            {props.menuExtra.map((item) => (
+            {faixa.map((item) => (
               <a
                 key={item.caminho}
                 href={item.caminho}
@@ -266,21 +291,23 @@ export function Casca(props: PropsDaCasca) {
         <div className={cn("flex-1", props.telaCheia && "min-h-0")}>{props.children}</div>
       </div>
 
-      {/* Menu de baixo (celular), ao alcance do polegar, com o mago no centro */}
-      <nav
-        aria-label="Menu do celular"
-        className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 items-end border-t border-linha bg-cartao/95 px-2 pt-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
-      >
-        <ItemDeBaixo item={doMenu("/")} aqui={caminho === "/"} />
-        <ItemDeBaixo item={doMenu("/tarefas")} aqui={caminho.startsWith("/tarefas")} />
-        <a href="/conversa" aria-label="Fale com o mago" className="mx-auto -mt-5 grid">
-          <span className="grid size-14 place-items-center rounded-full bg-tinta shadow-lg">
-            <Mago tamanho={44} cor="sobre-tinta" />
-          </span>
-        </a>
-        <ItemDeBaixo item={doMenu("/projetos")} aqui={caminho.startsWith("/projetos")} />
-        <ItemDeBaixo item={doMenu("/perfil")} aqui={caminho === "/perfil" || caminho === "/aparelhos"} />
-      </nav>
+      {/* Menu de baixo (celular), ao alcance do polegar, com o mago no centro (fora da Mago Plataforma) */}
+      {!plataforma && (
+        <nav
+          aria-label="Menu do celular"
+          className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 items-end border-t border-linha bg-cartao/95 px-2 pt-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        >
+          <ItemDeBaixo item={doMenu("/")} aqui={caminho === "/"} />
+          <ItemDeBaixo item={doMenu("/tarefas")} aqui={caminho.startsWith("/tarefas")} />
+          <a href="/conversa" aria-label="Fale com o mago" className="mx-auto -mt-5 grid">
+            <span className="grid size-14 place-items-center rounded-full bg-tinta shadow-lg">
+              <Mago tamanho={44} cor="sobre-tinta" />
+            </span>
+          </a>
+          <ItemDeBaixo item={doMenu("/projetos")} aqui={caminho.startsWith("/projetos")} />
+          <ItemDeBaixo item={doMenu("/perfil")} aqui={caminho === "/perfil" || caminho === "/aparelhos"} />
+        </nav>
+      )}
     </div>
   );
 }
