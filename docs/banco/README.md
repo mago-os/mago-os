@@ -7,6 +7,18 @@
 
 ```mermaid
 erDiagram
+  acontecimentos_de_negocio {
+    uuid id PK
+    uuid empresa_id FK
+    uuid negocio_id
+    text tipo
+    uuid pessoa_id
+    uuid agente_id
+    uuid de_etapa_id
+    uuid para_etapa_id
+    jsonb detalhes
+    timestamp_with_time_zone criado_em
+  }
   acontecimentos_de_tarefa {
     uuid id PK
     uuid empresa_id FK
@@ -237,6 +249,8 @@ erDiagram
     text finalidade
     jsonb nomes_no_balao
     jsonb assinatura_no_whatsapp
+    boolean negocio_para_contato_novo
+    uuid funil_para_contato_novo
   }
   chaves_de_agente {
     uuid id PK
@@ -497,6 +511,14 @@ erDiagram
     timestamp_with_time_zone resolvido_em
     timestamp_with_time_zone mudou_em
   }
+  etapas_de_funil {
+    uuid id PK
+    uuid empresa_id FK
+    uuid funil_id
+    text nome
+    text tipo
+    smallint ordem
+  }
   etiquetas {
     uuid id PK
     uuid empresa_id FK
@@ -603,6 +625,16 @@ erDiagram
     uuid tarefa_do_evento_id
     uuid evento_id
   }
+  funis {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    boolean padrao
+    boolean arquivado
+    smallint ordem
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+  }
   identificadores_de_contato {
     uuid id PK
     uuid empresa_id FK
@@ -645,6 +677,16 @@ erDiagram
     uuid criado_por_agente_id
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
+  }
+  itens_do_negocio {
+    uuid empresa_id FK
+    uuid negocio_id PK
+    uuid item_id PK
+    text nome
+    numeric quantidade
+    bigint preco_centavos
+    numeric desconto_porcento
+    smallint ordem
   }
   itens_do_pacote {
     uuid empresa_id FK
@@ -751,6 +793,36 @@ erDiagram
     integer preco_entrada
     integer preco_saida
     integer preco_cache
+  }
+  motivos_de_perda {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    boolean arquivado
+    smallint ordem
+  }
+  negocios {
+    uuid id PK
+    uuid empresa_id FK
+    text titulo
+    uuid contato_id
+    uuid funil_id FK
+    uuid etapa_id
+    text situacao
+    bigint valor_centavos
+    text moeda
+    uuid responsavel_pessoa_id
+    uuid responsavel_agente_id
+    text origem
+    uuid canal_id
+    date previsao_de_fechamento
+    uuid motivo_da_perda_id
+    text observacao_da_perda
+    uuid criado_por
+    uuid criado_por_agente_id
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+    timestamp_with_time_zone fechado_em
   }
   pacotes_do_catalogo {
     uuid id PK
@@ -1245,6 +1317,7 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
   }
+  empresas ||--o{ acontecimentos_de_negocio : "empresa_id"
   empresas ||--o{ acontecimentos_de_tarefa : "empresa_id"
   empresas ||--o{ agentes : "empresa_id"
   empresas ||--o{ agentes_da_parada : "empresa_id"
@@ -1288,6 +1361,7 @@ erDiagram
   empresas ||--o{ entregas_de_webhook : "empresa_id"
   empresas ||--o{ espacos : "empresa_id"
   empresas ||--o{ estados_de_prioridade : "empresa_id"
+  empresas ||--o{ etapas_de_funil : "empresa_id"
   empresas ||--o{ etiquetas : "empresa_id"
   empresas ||--o{ etiquetas_de_contato : "empresa_id"
   empresas ||--o{ etiquetas_de_item_do_catalogo : "empresa_id"
@@ -1296,9 +1370,11 @@ erDiagram
   empresas ||--o{ eventos_para_rotinas : "empresa_id"
   empresas ||--o{ execucoes_de_agente : "empresa_id"
   empresas ||--o{ execucoes_de_rotina : "empresa_id"
+  empresas ||--o{ funis : "empresa_id"
   empresas ||--o{ identificadores_de_contato : "empresa_id"
   empresas ||--o{ itens_de_checklist : "empresa_id"
   empresas ||--o{ itens_do_catalogo : "empresa_id"
+  empresas ||--o{ itens_do_negocio : "empresa_id"
   empresas ||--o{ itens_do_pacote : "empresa_id"
   empresas ||--o{ layouts_de_tela : "empresa_id"
   empresas ||--o{ listas : "empresa_id"
@@ -1310,6 +1386,9 @@ erDiagram
   empresas ||--o{ mensagens_com_contatos : "empresa_id"
   empresas ||--o{ mensagens_de_conversa : "empresa_id"
   empresas ||--o{ modelos_de_conta_de_ia : "empresa_id"
+  empresas ||--o{ motivos_de_perda : "empresa_id"
+  empresas ||--o{ negocios : "empresa_id"
+  etapas_de_funil ||--o{ negocios : "funil_id"
   empresas ||--o{ pacotes_do_catalogo : "empresa_id"
   pessoas ||--o{ papeis_plataforma : "pessoa_id"
   empresas ||--o{ paradas_de_agentes : "empresa_id"
@@ -1373,6 +1452,25 @@ erDiagram
 | `sistema` | Controle técnico do sistema |
 
 ## Dicionário de dados
+
+### acontecimentos_de_negocio
+
+A linha do tempo de cada negócio: criou, mudou, moveu, ganhou, perdeu, reabriu.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| negocio_id | uuid | sim |  | sistema | Negócio. |
+| tipo | text | sim |  | sistema | O que aconteceu. |
+| pessoa_id | uuid | não |  | sistema | Quem fez (pessoa), ou em nome de quem o agente agiu. |
+| agente_id | uuid | não |  | sistema | Agente que fez, se foi um agente. |
+| de_etapa_id | uuid | não |  | sistema | Etapa de antes (ao mover). |
+| para_etapa_id | uuid | não |  | sistema | Etapa de depois (ao mover). |
+| detalhes | jsonb | sim | `'{}'::jsonb` | empresa | Campos que mudaram, motivo da perda (sem texto livre). |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando aconteceu. |
 
 ### acontecimentos_de_tarefa
 
@@ -1723,6 +1821,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | finalidade | text | sim | `'clientes'::text` | empresa | Para que serve o número (M8-13): clientes (a caixa), equipe (avisos e coordenador) ou os dois. Só um de equipe por empresa. |
 | nomes_no_balao | jsonb | sim | `'{"agente": null, "equipe": "primeiro_nome", "marcaDeIa": true, "equipeFixo": null, "automaticas": null, "textoDaMarca": "assistente virtual"}'::jsonb` | empresa | Os nomes que o visitante vê no balão do site (decisão 0063): agente, equipe (primeiro_nome, primeiro_nome_e_empresa ou fixo, com equipeFixo), automaticas, marcaDeIa e textoDaMarca. Nulo em agente, equipeFixo e automaticas mantém o nome de sempre. Só vale para o balão. |
 | assinatura_no_whatsapp | jsonb | sim | `'{"equipe": "nenhuma", "marcaDeIa": true, "equipeFixo": null, "automaticas": null, "nomeDoAgente": null, "textoDaMarca": "IA", "assinarAgente": false}'::jsonb` | empresa | A assinatura das mensagens no WhatsApp (decisão 0065): nomeDoAgente (também o nome com que o agente se apresenta), assinarAgente, marcaDeIa, textoDaMarca, equipe (nenhuma, primeiro_nome, primeiro_nome_e_empresa ou fixo, com equipeFixo) e automaticas (nulo: sem assinatura). O padrão não assina nada. Só vale para os números de WhatsApp, nas conversas com clientes. |
+| negocio_para_contato_novo | boolean | sim | `false` | empresa | O primeiro contato de alguém novo neste canal já cria um negócio (M9-04). |
+| funil_para_contato_novo | uuid | não |  | empresa | O funil desse negócio (vazio: o padrão). |
 
 ### chaves_de_agente
 
@@ -2130,6 +2230,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | resolvido_em | timestamp with time zone | não |  | pessoal | Quando a pessoa marcou como resolvido. |
 | mudou_em | timestamp with time zone | sim | `now()` | sistema | Quando a pessoa adiou ou resolveu. |
 
+### etapas_de_funil
+
+As etapas de cada funil, em ordem, cada uma com um tipo fixo.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da etapa. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma do funil). Aponta para empresas.id. |
+| funil_id | uuid | sim |  | sistema | Funil da etapa. |
+| nome | text | sim |  | empresa | Nome da etapa. |
+| tipo | text | sim |  | empresa | aberta, ganho ou perdido (não muda depois de criada). |
+| ordem | smallint | sim | `0` | empresa | Posição da etapa no funil. |
+
 ### etiquetas
 
 Etiquetas da empresa, para marcar tarefas.
@@ -2292,6 +2407,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tarefa_do_evento_id | uuid | não |  | sistema | A tarefa que disparou (ou a escolhida para o Rodar agora de uma rotina por evento). |
 | evento_id | uuid | não |  | sistema | O evento da fila (para não rodar duas vezes). |
 
+### funis
+
+Os funis de vendas da empresa (M9-04). Um é o padrão.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do funil. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do funil. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | Nome do funil. |
+| padrao | boolean | sim | `false` | empresa | O funil usado quando ninguém escolhe outro. |
+| arquivado | boolean | sim | `false` | empresa | Arquivado: some das escolhas, os negócios ficam. |
+| ordem | smallint | sim | `0` | empresa | Ordem na lista de funis. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
 ### identificadores_de_contato
 
 E-mails, telefones e redes de cada contato (M7-01). O mesmo valor em outro contato da empresa só avisa.
@@ -2355,6 +2487,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_por_agente_id | uuid | não |  | sistema | Agente que cadastrou, se foi um agente. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi cadastrado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### itens_do_negocio
+
+Os itens do catálogo em cada negócio, com o preço do momento.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma do negócio e do item). Aponta para empresas.id. |
+| negocio_id | uuid | sim |  | sistema | Negócio. Chave primária. |
+| item_id | uuid | sim |  | sistema | Item do catálogo. Chave primária. |
+| nome | text | sim |  | empresa | Nome do item quando entrou no negócio. |
+| quantidade | numeric(10,2) | sim |  | empresa | Quantidade. |
+| preco_centavos | bigint | sim |  | empresa | Preço unitário quando entrou no negócio. |
+| desconto_porcento | numeric(5,2) | sim | `0` | empresa | Desconto em porcentagem. |
+| ordem | smallint | sim | `0` | empresa | Ordem do item. |
 
 ### itens_do_pacote
 
@@ -2524,6 +2673,50 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | preco_entrada | integer | não |  | empresa | Centavos por milhão de tokens de entrada (do administrador). |
 | preco_saida | integer | não |  | empresa | Centavos por milhão de tokens de saída (do administrador). |
 | preco_cache | integer | não |  | empresa | Centavos por milhão de tokens de cache (do administrador). |
+
+### motivos_de_perda
+
+Os motivos de perda de negócio da empresa.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do motivo. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do motivo. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | O motivo (ex.: Preço). |
+| arquivado | boolean | sim | `false` | empresa | Arquivado: some das escolhas, os negócios ficam com ele. |
+| ordem | smallint | sim | `0` | empresa | Ordem na lista. |
+
+### negocios
+
+Oportunidades de venda (M9-04), cada uma ligada a um contato e numa etapa de um funil.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do negócio. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do negócio. Aponta para empresas.id. |
+| titulo | text | sim |  | empresa | O que se está vendendo. |
+| contato_id | uuid | sim |  | empresa | Contato (pessoa ou organização). |
+| funil_id | uuid | sim |  | empresa | Funil. Aponta para etapas_de_funil.funil_id. |
+| etapa_id | uuid | sim |  | empresa | Etapa atual. |
+| situacao | text | sim | `'aberto'::text` | sistema | aberto, ganho ou perdido (vem do tipo da etapa). |
+| valor_centavos | bigint | não |  | empresa | Valor previsto em centavos. |
+| moeda | text | sim | `'BRL'::text` | empresa | Moeda do valor. |
+| responsavel_pessoa_id | uuid | não |  | empresa | Pessoa responsável (ou nulo). |
+| responsavel_agente_id | uuid | não |  | empresa | Agente responsável (ou nulo). |
+| origem | text | sim |  | sistema | canal, manual, api ou agente. |
+| canal_id | uuid | não |  | sistema | Canal de onde veio, quando veio de um. |
+| previsao_de_fechamento | date | não |  | empresa | Quando se espera fechar. |
+| motivo_da_perda_id | uuid | não |  | empresa | Motivo, quando perdido. |
+| observacao_da_perda | text | não |  | empresa | Observação sobre a perda. |
+| criado_por | uuid | não |  | sistema | Pessoa que cadastrou (ou em nome de quem o agente agiu). |
+| criado_por_agente_id | uuid | não |  | sistema | Agente que cadastrou, se foi um agente. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi cadastrado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+| fechado_em | timestamp with time zone | não |  | sistema | Quando foi ganho ou perdido. |
 
 ### pacotes_do_catalogo
 

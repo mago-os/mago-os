@@ -59,6 +59,7 @@ const PADRAO_DO_NUCLEO: Record<
     agenda: { ver: "equipe", criar: "meus", editar: "meus" },
     contatos: { ver: "tudo", criar: "tudo", editar: "tudo", aprovar: "tudo" },
     catalogo: { ver: "tudo" },
+    vendas: { ver: "tudo", criar: "tudo", editar: "tudo" },
     conversas: { ver: "tudo", criar: "tudo", editar: "tudo" },
   },
   funcionario: {
@@ -73,6 +74,7 @@ const PADRAO_DO_NUCLEO: Record<
     agenda: { ver: "meus", criar: "meus", editar: "meus" },
     contatos: { ver: "meus", criar: "meus", editar: "meus" },
     catalogo: { ver: "tudo" },
+    vendas: { ver: "equipe", criar: "equipe", editar: "equipe" },
     conversas: { ver: "equipe", criar: "equipe", editar: "equipe" },
   },
 };

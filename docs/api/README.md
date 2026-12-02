@@ -331,6 +331,99 @@ Devolve:
 - `versao` (integer, obrigatório)
 - `texto` (string, obrigatório)
 
+### `listar_negocios`
+
+Lista os negócios (oportunidades de venda) que o seu responsável pode ver, abertos se não pedir outra situação, com o título, o contato, a etapa, o valor e o responsável. Filtre por funil, etapa, situação, responsável, origem, contato, texto ou previsão de fechamento.
+
+Recebe:
+
+- `funilId` (id): Identificador (UUID).
+- `etapaId` (id): Identificador (UUID).
+- `situacao` ("aberto" | "ganho" | "perdido")
+- `responsavelPessoaId` (id): Identificador (UUID).
+- `responsavelAgenteId` (id): Identificador (UUID).
+- `origem` ("canal" | "manual" | "api" | "agente")
+- `contatoId` (id): Identificador (UUID).
+- `texto` (string): Parte do título ou do nome do contato.
+- `previsaoAte` (string): Dia no formato AAAA-MM-DD.
+
+Devolve:
+
+- `negocios` (lista de objeto, obrigatório)
+
+### `ver_negocio`
+
+Abre um negócio que o seu responsável pode ver, com o contato, o funil e a etapa, o valor, os itens do catálogo, o responsável, a origem, a previsão de fechamento e, se fechado, o motivo da perda.
+
+Recebe:
+
+- `negocioId` (id, obrigatório): Identificador (UUID).
+
+Devolve:
+
+- `negocio` (objeto, obrigatório): Uma oportunidade de venda ligada a um contato.
+
+### `criar_negocio`
+
+Cadastra um negócio para um contato, em nome do seu responsável. Sem funil e etapa, entra no funil padrão, na primeira etapa aberta. Com itens do catálogo, o valor é a soma deles. Veja antes com listar_negocios se o contato já tem um negócio aberto.
+
+Recebe:
+
+- `titulo` (string, obrigatório): O que se está vendendo.
+- `contatoId` (id, obrigatório): Identificador (UUID).
+- `funilId` (id): Identificador (UUID).
+- `etapaId` (id): Identificador (UUID).
+- `valorCentavos` (integer ou null)
+- `moeda` ("BRL" | "USD" | "EUR"): Moeda do preço: BRL, USD ou EUR.
+- `itens` (lista de objeto)
+- `responsavel` (objeto ou objeto ou null)
+- `previsaoDeFechamento` (string ou null)
+
+Devolve:
+
+- `negocio` (objeto, obrigatório): Uma oportunidade de venda ligada a um contato.
+
+### `atualizar_negocio`
+
+Muda um negócio que o seu responsável pode editar (título, valor, moeda, itens com a lista completa, responsável, previsão de fechamento). Só o que vier muda. Para mudar de etapa, use mover_negocio ou fechar_negocio.
+
+Recebe:
+
+- `negocioId` (id, obrigatório): Identificador (UUID).
+- `mudancas` (objeto, obrigatório)
+
+Devolve:
+
+- `negocio` (objeto, obrigatório): Uma oportunidade de venda ligada a um contato.
+
+### `mover_negocio`
+
+Move um negócio para outra etapa aberta do mesmo funil (por exemplo, de Qualificado para Reunião). Para ganho ou perdido, use fechar_negocio.
+
+Recebe:
+
+- `negocioId` (id, obrigatório): Identificador (UUID).
+- `etapaId` (id, obrigatório): Identificador (UUID).
+
+Devolve:
+
+- `negocio` (objeto, obrigatório): Uma oportunidade de venda ligada a um contato.
+
+### `fechar_negocio`
+
+Marca um negócio como ganho ou perdido. Perdido precisa do motivo (um dos motivos de perda da empresa) e pode ter uma observação. Por padrão, uma pessoa aprova antes.
+
+Recebe:
+
+- `negocioId` (id, obrigatório): Identificador (UUID).
+- `resultado` ("ganho" ou "perdido", obrigatório)
+- `motivoDaPerdaId` (id): Identificador (UUID).
+- `observacao` (string)
+
+Devolve:
+
+- `negocio` (objeto, obrigatório): Uma oportunidade de venda ligada a um contato.
+
 ### `procurar_no_catalogo`
 
 Procura nos produtos, serviços e pacotes do catálogo da empresa (só os ativos, se não pedir outra situação), com o nome, o código, a unidade e o preço (até 100). Filtre por texto (nome, código ou descrição), tipo (produto, servico ou pacote) ou etiqueta. Use o preço do catálogo; nunca invente preço.

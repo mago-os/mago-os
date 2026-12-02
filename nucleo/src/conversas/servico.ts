@@ -24,6 +24,7 @@ import {
 import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
+import { negocioParaContatoNovo } from "../vendas/servico.ts";
 import { formasDoTelefone, telefoneInternacional } from "./telefone.ts";
 
 /** Recusa com texto para a tela e para o agente. */
@@ -836,6 +837,8 @@ async function criarContatoNaoIdentificado(
        values (empresa_ativa(), $1, 'telefone', $2, true, true)`,
       [id, identificador],
     );
+  // M9-04: o canal com "criar negócio para contato novo" ligado já põe o contato no funil.
+  await negocioParaContatoNovo(c, canalId, id);
   return id;
 }
 

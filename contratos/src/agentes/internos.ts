@@ -26,6 +26,7 @@ import {
 import { PedidoDeRotina } from "../rotinas/rotinas.ts";
 import { PedidoDePrazo, Prioridade } from "../tarefas/prazos.ts";
 import { Responsavel, StatusTarefa } from "../tarefas/tarefa.ts";
+import { FiltroDeNegocios, PedidoDeMudarNegocio, PedidoDeNegocio } from "../vendas/negocios.ts";
 import { ModeloEscolhido } from "./contas-de-ia.ts";
 
 /** Papel do agente interno na hierarquia: o coordenador recebe os pedidos e passa ao especialista. */
@@ -412,6 +413,56 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Desliga uma rotina que quem pediu pode parar (a dele ou, para o administrador, qualquer uma). Ela para de rodar até alguém ligar de novo.",
     entrada: Type.Object({ rotinaId: Id }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "listar_negocios",
+    descricao:
+      "Lista os negócios (oportunidades de venda) que quem pediu pode ver, abertos se não pedir outra situação, com o título, o contato, a etapa, o valor e o responsável. Filtre por funil, etapa, situação, responsável, origem, contato, texto ou previsão de fechamento.",
+    entrada: FiltroDeNegocios,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "ver_negocio",
+    descricao:
+      "Abre um negócio que quem pediu pode ver, com o contato, o funil e a etapa, o valor, os itens do catálogo, o responsável, a origem, a previsão de fechamento e, se fechado, o motivo da perda.",
+    entrada: Type.Object({ negocioId: Id }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "criar_negocio",
+    descricao:
+      "Cadastra um negócio para um contato, em nome de quem pediu. Sem funil e etapa, entra no funil padrão, na primeira etapa aberta. Com itens do catálogo, o valor é a soma deles. Veja antes com listar_negocios se o contato já tem um negócio aberto.",
+    entrada: PedidoDeNegocio,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "atualizar_negocio",
+    descricao:
+      "Muda um negócio que quem pediu pode editar (título, valor, moeda, itens com a lista completa, responsável, previsão de fechamento). Só o que vier muda. Para mudar de etapa, use mover_negocio ou fechar_negocio.",
+    entrada: Type.Object({ negocioId: Id, mudancas: PedidoDeMudarNegocio }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "mover_negocio",
+    descricao:
+      "Move um negócio para outra etapa aberta do mesmo funil (por exemplo, de Qualificado para Reunião). Para ganho ou perdido, use fechar_negocio.",
+    entrada: Type.Object({ negocioId: Id, etapaId: Id }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "fechar_negocio",
+    descricao:
+      "Marca um negócio como ganho ou perdido. Perdido precisa do motivo (um dos motivos de perda da empresa) e pode ter uma observação. Por padrão, uma pessoa aprova antes.",
+    entrada: Type.Object(
+      {
+        negocioId: Id,
+        resultado: Type.Union([Type.Literal("ganho"), Type.Literal("perdido")]),
+        motivoDaPerdaId: Type.Optional(Id),
+        observacao: Type.Optional(Type.String({ maxLength: 1000 })),
+      },
+      { additionalProperties: false },
+    ),
     papeis: ["coordenador", "especialista"],
   },
   {

@@ -64,6 +64,13 @@ const ASSINATURAS: Record<string, string> = {
   responder: "b2bf67d03c8117e2",
   planejar: "0f54a54f9d2b823f",
   atribuir: "51fe08e0dac4ee14",
+  // M9-04: funis e negócios (decisão 0072).
+  listar_negocios: "f12fddc2693ef5be",
+  ver_negocio: "a1fcd487b3f3b046",
+  criar_negocio: "feac9a2a5a786e14",
+  atualizar_negocio: "0349fb267eb19d87",
+  mover_negocio: "706528ce37315c7b",
+  fechar_negocio: "5f6e0da2a2e851f7",
   // M9-03: o catálogo (decisão 0071).
   procurar_no_catalogo: "59521817c8213a94",
   ver_item_do_catalogo: "68356ac221dc32ed",

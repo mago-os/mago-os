@@ -1,0 +1,1191 @@
+/**
+ * Vendas (M9-04, decisão 0072): o funil em Kanban (arrastar muda a etapa; soltar em Perdido pergunta o motivo) e em
+ * lista, com o total por etapa; a ficha do negócio (dados, itens do catálogo, etapa, ganho ou perdido e a linha do
+ * tempo); os negócios na ficha do contato e na caixa de conversas; e as configurações (funis e motivos de perda).
+ */
+import {
+  type Funil,
+  type MotivoDePerda,
+  type Negocio,
+  precoParaMostrar,
+  type ResumoDoCatalogo,
+  type ResumoDoContato,
+  type ResumoDoNegocio,
+  type TipoDeEtapa,
+} from "@mago-os/contratos";
+import { ArrowDown, ArrowLeft, ArrowUp, Plus, Settings, Trash2, Trophy, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { PessoaDaEmpresa } from "@/acesso";
+import { Button } from "@/componentes/ui/button";
+import { Campo } from "@/componentes/ui/campo";
+import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
+import { cn } from "@/lib/utils";
+import { pedir } from "@/tarefas";
+import { Aviso } from "./Acesso";
+import { centavosDoTexto } from "./Catalogo";
+import { usePessoas } from "./Tarefas";
+
+type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
+const seletor = "h-11 rounded-md border border-linha bg-cartao px-3 text-base";
+
+const valor = (n: { valorCentavos: number | null; moeda: Negocio["moeda"] }) =>
+  n.valorCentavos === null ? "Sem valor" : precoParaMostrar(n.valorCentavos, n.moeda, "avulso");
+
+const dia = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("pt-BR") : "");
+
+function useFunis(todos = false) {
+  const [funis, setFunis] = useState<Funil[] | null>(null);
+  const carregar = useCallback(async () => {
+    const r = await pedir<{ funis: Funil[] }>("GET", `/vendas/funis${todos ? "?arquivados=1" : ""}`);
+    setFunis(r.dados?.funis ?? []);
+  }, [todos]);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+  return { funis, carregar };
+}
+
+function useMotivos() {
+  const [motivos, setMotivos] = useState<MotivoDePerda[]>([]);
+  useEffect(() => {
+    void pedir<{ motivos: MotivoDePerda[] }>("GET", "/vendas/motivos").then((r) =>
+      setMotivos(r.dados?.motivos ?? []),
+    );
+  }, []);
+  return motivos;
+}
+
+const nomeDoResponsavel = (r: Negocio["responsavel"], pessoas: PessoaDaEmpresa[]) =>
+  !r
+    ? "Sem responsável"
+    : r.tipo === "pessoa"
+      ? (pessoas.find((p) => p.id === r.pessoaId)?.nome ?? "Pessoa")
+      : "Agente";
+
+/** Pergunta o motivo da perda antes de mover para a etapa de perdido. */
+function MotivoDaPerda({
+  titulo,
+  motivos,
+  aoConfirmar,
+  aoCancelar,
+}: {
+  titulo: string;
+  motivos: MotivoDePerda[];
+  aoConfirmar: (motivoId: string, observacao: string) => void;
+  aoCancelar: () => void;
+}) {
+  const [motivo, setMotivo] = useState(motivos[0]?.id ?? "");
+  const [obs, setObs] = useState("");
+  return (
+    <Card className="gap-3 border-alerta/40" role="dialog" aria-label="Motivo da perda">
+      <CardTitulo>Por que “{titulo}” foi perdido?</CardTitulo>
+      <div className="grid gap-1.5">
+        <label htmlFor="motivo-da-perda" className="text-sm font-medium">
+          Motivo
+        </label>
+        <select
+          id="motivo-da-perda"
+          className={seletor}
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+        >
+          {motivos.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.nome}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Campo
+        id="observacao-da-perda"
+        rotulo="Observação (opcional)"
+        maxLength={1000}
+        value={obs}
+        onChange={(e) => setObs(e.target.value)}
+      />
+      <div className="flex gap-2">
+        <Button onClick={() => aoConfirmar(motivo, obs)} disabled={!motivo}>
+          Marcar como perdido
+        </Button>
+        <Button variant="fantasma" onClick={aoCancelar}>
+          Cancelar
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/** Procura um contato pelo nome, e-mail ou telefone. */
+function EscolherContato({ aoEscolher }: { aoEscolher: (c: ResumoDoContato) => void }) {
+  const [texto, setTexto] = useState("");
+  const [achados, setAchados] = useState<ResumoDoContato[]>([]);
+  useEffect(() => {
+    if (texto.trim().length < 2) return setAchados([]);
+    const t = setTimeout(async () => {
+      const r = await pedir<{ contatos: ResumoDoContato[] }>(
+        "GET",
+        `/contatos?texto=${encodeURIComponent(texto.trim())}`,
+      );
+      setAchados((r.dados?.contatos ?? []).slice(0, 8));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [texto]);
+  return (
+    <div className="grid gap-1.5">
+      <Campo
+        id="negocio-contato"
+        rotulo="Contato"
+        placeholder="Procure pelo nome, e-mail ou telefone"
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+      />
+      {achados.length > 0 && (
+        <ul className="grid rounded-md border border-linha">
+          {achados.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                className="min-h-11 w-full px-3 text-left text-sm hover:bg-suave"
+                onClick={() => {
+                  aoEscolher(c);
+                  setTexto(c.nome);
+                  setAchados([]);
+                }}
+              >
+                {c.nome}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function NovoNegocio({
+  contato: contatoFixo,
+  aoCriar,
+  aoFechar,
+}: {
+  contato?: { id: string; nome: string };
+  aoCriar: (n: Negocio) => void;
+  aoFechar: () => void;
+}) {
+  const [contato, setContato] = useState<{ id: string; nome: string } | null>(contatoFixo ?? null);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  async function criar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!contato) return setMensagem({ tipo: "erro", texto: "Escolha o contato." });
+    const f = new FormData(e.currentTarget);
+    const r = await pedir<{ negocio: Negocio }>("POST", "/vendas/negocios", {
+      titulo: String(f.get("titulo")).trim(),
+      contatoId: contato.id,
+    });
+    if (!r.ok || !r.dados) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    aoCriar(r.dados.negocio);
+  }
+  return (
+    <Card className="gap-3">
+      <div className="flex items-start justify-between gap-2">
+        <CardTitulo>Novo negócio</CardTitulo>
+        <Button variant="fantasma" size="icone" aria-label="Fechar" onClick={aoFechar}>
+          <X />
+        </Button>
+      </div>
+      <form className="grid gap-3" onSubmit={(e) => void criar(e)}>
+        <Campo id="negocio-titulo" name="titulo" rotulo="O que está sendo vendido" required maxLength={200} />
+        {contatoFixo ? (
+          <p className="text-sm text-texto-2">Contato: {contatoFixo.nome}</p>
+        ) : (
+          <EscolherContato aoEscolher={setContato} />
+        )}
+        {mensagem && <Aviso {...mensagem} />}
+        <Button type="submit" className="justify-self-start">
+          Criar negócio
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+function Cartao({
+  n,
+  funil,
+  pessoas,
+  podeEditar,
+  aoMover,
+}: {
+  n: ResumoDoNegocio;
+  funil: Funil;
+  pessoas: PessoaDaEmpresa[];
+  podeEditar: boolean;
+  aoMover: (n: ResumoDoNegocio, etapaId: string) => void;
+}) {
+  return (
+    <li
+      draggable={podeEditar}
+      onDragStart={(e) => e.dataTransfer.setData("text/negocio", n.id)}
+      className="grid gap-1 rounded-md border border-linha bg-cartao p-3 text-sm shadow-xs"
+    >
+      <a href={`/vendas/${n.id}`} className="font-medium hover:underline">
+        {n.titulo}
+      </a>
+      <span className="text-texto-2">{n.contato.nome}</span>
+      <span>{valor(n)}</span>
+      <span className="text-xs text-texto-2">
+        {nomeDoResponsavel(n.responsavel, pessoas)}
+        {n.previsaoDeFechamento ? ` · fecha em ${dia(n.previsaoDeFechamento)}` : ""}
+      </span>
+      {podeEditar && (
+        <select
+          aria-label={`Mover ${n.titulo}`}
+          className="mt-1 h-9 rounded-md border border-linha bg-cartao px-2 text-sm"
+          value={n.etapaId}
+          onChange={(e) => aoMover(n, e.target.value)}
+        >
+          {funil.etapas.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.nome}
+            </option>
+          ))}
+        </select>
+      )}
+    </li>
+  );
+}
+
+export function Vendas({
+  podeCriar,
+  podeEditar,
+  podeConfigurar,
+}: {
+  podeCriar: boolean;
+  podeEditar: boolean;
+  podeConfigurar: boolean;
+}) {
+  const { funis } = useFunis();
+  const motivos = useMotivos();
+  const pessoas = usePessoas();
+  const [funilId, setFunilId] = useState("");
+  const [visao, setVisao] = useState<"kanban" | "lista">("kanban");
+  const [texto, setTexto] = useState("");
+  const [negocios, setNegocios] = useState<ResumoDoNegocio[] | null>(null);
+  const [fechados, setFechados] = useState<ResumoDoNegocio[]>([]);
+  const [criando, setCriando] = useState(false);
+  const [perdendo, setPerdendo] = useState<{ n: ResumoDoNegocio; etapaId: string } | null>(null);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  const funil = funis?.find((f) => f.id === funilId) ?? funis?.[0];
+
+  const carregar = useCallback(async () => {
+    if (!funil) return;
+    const q = (situacao: string) =>
+      `/vendas/negocios?funilId=${funil.id}&situacao=${situacao}${texto.trim() ? `&texto=${encodeURIComponent(texto.trim())}` : ""}`;
+    const [abertos, ganhos, perdidos] = await Promise.all([
+      pedir<{ negocios: ResumoDoNegocio[] }>("GET", q("aberto")),
+      pedir<{ negocios: ResumoDoNegocio[] }>("GET", q("ganho")),
+      pedir<{ negocios: ResumoDoNegocio[] }>("GET", q("perdido")),
+    ]);
+    setNegocios(abertos.dados?.negocios ?? []);
+    setFechados([...(ganhos.dados?.negocios ?? []), ...(perdidos.dados?.negocios ?? [])]);
+  }, [funil, texto]);
+  useEffect(() => {
+    const t = setTimeout(() => void carregar(), 200);
+    return () => clearTimeout(t);
+  }, [carregar]);
+
+  async function mover(n: ResumoDoNegocio, etapaId: string, motivoDaPerdaId?: string, observacao?: string) {
+    const etapa = funil?.etapas.find((e) => e.id === etapaId);
+    if (!etapa || etapaId === n.etapaId) return;
+    if (etapa.tipo === "perdido" && !motivoDaPerdaId) return setPerdendo({ n, etapaId });
+    const r = await pedir("POST", `/vendas/negocios/${n.id}/mover`, {
+      etapaId,
+      ...(motivoDaPerdaId ? { motivoDaPerdaId } : {}),
+      ...(observacao?.trim() ? { observacao: observacao.trim() } : {}),
+    });
+    setPerdendo(null);
+    setMensagem(
+      r.ok
+        ? { tipo: "ok", texto: `${n.titulo}: ${etapa.tipo === "ganho" ? "ganho!" : etapa.nome}.` }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    void carregar();
+  }
+
+  const todos = useMemo(() => [...(negocios ?? []), ...fechados], [negocios, fechados]);
+  const daEtapa = (etapaId: string) => todos.filter((n) => n.etapaId === etapaId);
+  const total = (lista: ResumoDoNegocio[]) => {
+    const moeda = lista[0]?.moeda ?? "BRL";
+    const soma = lista.filter((n) => n.moeda === moeda).reduce((s, n) => s + (n.valorCentavos ?? 0), 0);
+    return lista.some((n) => n.valorCentavos !== null) ? precoParaMostrar(soma, moeda, "avulso") : "";
+  };
+
+  if (funis === null) return null;
+  return (
+    <main className="grid gap-4 px-4 py-5 md:py-8">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="grid gap-1">
+          <h1 className="text-2xl font-bold tracking-tight">Vendas</h1>
+          <p className="text-texto-2">Os negócios de cada contato, etapa por etapa do funil.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {podeCriar && (
+            <Button onClick={() => setCriando(true)}>
+              <Plus />
+              Novo negócio
+            </Button>
+          )}
+          {podeConfigurar && (
+            <Button variant="contorno" onClick={() => window.location.assign("/vendas/configuracoes")}>
+              <Settings />
+              Configurar funis
+            </Button>
+          )}
+        </div>
+      </header>
+      {mensagem && <Aviso {...mensagem} />}
+      {criando && (
+        <NovoNegocio
+          aoFechar={() => setCriando(false)}
+          aoCriar={(n) => {
+            setCriando(false);
+            setMensagem({ tipo: "ok", texto: `Negócio “${n.titulo}” criado.` });
+            void carregar();
+          }}
+        />
+      )}
+      {perdendo && (
+        <MotivoDaPerda
+          titulo={perdendo.n.titulo}
+          motivos={motivos}
+          aoCancelar={() => setPerdendo(null)}
+          aoConfirmar={(m, o) => void mover(perdendo.n, perdendo.etapaId, m, o)}
+        />
+      )}
+      <div className="flex flex-wrap gap-2">
+        {funis.length > 1 && (
+          <select
+            aria-label="Funil"
+            className={seletor}
+            value={funil?.id ?? ""}
+            onChange={(e) => setFunilId(e.target.value)}
+          >
+            {funis.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.nome}
+              </option>
+            ))}
+          </select>
+        )}
+        <input
+          aria-label="Procurar negócios"
+          placeholder="Procurar pelo título ou pelo contato"
+          className="h-11 min-w-0 flex-1 rounded-md border border-linha bg-cartao px-3 text-base"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+        <fieldset className="flex rounded-md border border-linha" aria-label="Visão">
+          {(["kanban", "lista"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={visao === v}
+              onClick={() => setVisao(v)}
+              className={cn("min-h-11 px-3 text-sm", visao === v ? "bg-tinta text-sobre-tinta" : "")}
+            >
+              {v === "kanban" ? "Kanban" : "Lista"}
+            </button>
+          ))}
+        </fieldset>
+      </div>
+
+      {funil && visao === "kanban" && (
+        <div className="flex gap-3 overflow-x-auto pb-2">
+          {funil.etapas.map((e) => {
+            const lista = daEtapa(e.id);
+            return (
+              <section
+                key={e.id}
+                aria-label={e.nome}
+                onDragOver={(ev) => podeEditar && ev.preventDefault()}
+                onDrop={(ev) => {
+                  const id = ev.dataTransfer.getData("text/negocio");
+                  const n = todos.find((x) => x.id === id);
+                  if (n) void mover(n, e.id);
+                }}
+                className={cn(
+                  "grid w-72 shrink-0 content-start gap-2 rounded-lg border border-linha p-2",
+                  e.tipo === "ganho" ? "bg-ok/5" : e.tipo === "perdido" ? "bg-perigo/5" : "bg-suave/50",
+                )}
+              >
+                <header className="flex items-baseline justify-between gap-2 px-1">
+                  <h2 className="text-sm font-semibold">
+                    {e.nome} <span className="font-normal text-texto-2">({lista.length})</span>
+                  </h2>
+                  <span className="text-xs text-texto-2">{total(lista)}</span>
+                </header>
+                <ul className="grid gap-2">
+                  {lista.map((n) => (
+                    <Cartao
+                      key={n.id}
+                      n={n}
+                      funil={funil}
+                      pessoas={pessoas}
+                      podeEditar={podeEditar}
+                      aoMover={(x, etapaId) => void mover(x, etapaId)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {funil && visao === "lista" && (
+        <Card className="gap-0 p-0">
+          {todos.length === 0 ? (
+            <p className="p-4 text-sm text-texto-2">Nenhum negócio neste funil.</p>
+          ) : (
+            <ul>
+              {todos.map((n) => (
+                <li
+                  key={n.id}
+                  className="flex flex-wrap items-center gap-3 border-t border-linha px-4 py-3 first:border-t-0"
+                >
+                  <a href={`/vendas/${n.id}`} className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="truncate font-medium hover:underline">{n.titulo}</span>
+                    <span className="text-xs text-texto-2">
+                      {n.contato.nome} · {funil.etapas.find((e) => e.id === n.etapaId)?.nome}
+                    </span>
+                  </a>
+                  <span className="text-sm">{valor(n)}</span>
+                  <span className="text-xs text-texto-2">{nomeDoResponsavel(n.responsavel, pessoas)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+    </main>
+  );
+}
+
+interface FichaDoNegocio {
+  negocio: Negocio;
+  acontecimentos: {
+    tipo: string;
+    pessoaId: string | null;
+    agenteId: string | null;
+    deEtapaId: string | null;
+    paraEtapaId: string | null;
+    criadoEm: string;
+  }[];
+}
+
+const NOMES_DOS_ACONTECIMENTOS: Record<string, string> = {
+  criou: "Criou o negócio",
+  mudou: "Mudou os dados",
+  moveu: "Moveu",
+  ganhou: "Marcou como ganho",
+  perdeu: "Marcou como perdido",
+  reabriu: "Reabriu",
+};
+
+export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: boolean }) {
+  const [ficha, setFicha] = useState<FichaDoNegocio | null | undefined>(undefined);
+  const { funis } = useFunis(true);
+  const motivos = useMotivos();
+  const pessoas = usePessoas();
+  const [catalogo, setCatalogo] = useState<ResumoDoCatalogo[]>([]);
+  const [perdendo, setPerdendo] = useState<string | null>(null);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+
+  const carregar = useCallback(async () => {
+    const r = await pedir<FichaDoNegocio>("GET", `/vendas/negocios/${id}`);
+    setFicha(r.ok ? (r.dados ?? null) : null);
+  }, [id]);
+  useEffect(() => {
+    void carregar();
+    void pedir<{ itens: ResumoDoCatalogo[] }>("GET", "/catalogo").then((r) =>
+      setCatalogo((r.dados?.itens ?? []).filter((i) => i.tipo !== "pacote")),
+    );
+  }, [carregar]);
+
+  if (ficha === undefined) return null;
+  if (ficha === null)
+    return (
+      <main className="px-4 py-8 text-sm text-texto-2">Negócio não encontrado entre os que você vê.</main>
+    );
+  const n = ficha.negocio;
+  const funil = funis?.find((f) => f.id === n.funilId);
+  const etapa = funil?.etapas.find((e) => e.id === n.etapaId);
+
+  async function mover(etapaId: string, motivoDaPerdaId?: string, observacao?: string) {
+    const destino = funil?.etapas.find((e) => e.id === etapaId);
+    if (destino?.tipo === "perdido" && !motivoDaPerdaId) return setPerdendo(etapaId);
+    const r = await pedir("POST", `/vendas/negocios/${id}/mover`, {
+      etapaId,
+      ...(motivoDaPerdaId ? { motivoDaPerdaId } : {}),
+      ...(observacao?.trim() ? { observacao: observacao.trim() } : {}),
+    });
+    setPerdendo(null);
+    setMensagem(r.ok ? { tipo: "ok", texto: "Etapa mudada." } : { tipo: "erro", texto: r.mensagem ?? "" });
+    void carregar();
+  }
+
+  async function salvar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const resp = String(f.get("responsavel"));
+    const valorTexto = String(f.get("valor")).trim();
+    const centavos = valorTexto ? centavosDoTexto(valorTexto) : null;
+    if (valorTexto && centavos === null)
+      return setMensagem({ tipo: "erro", texto: "Escreva o valor, por exemplo 1.500,00." });
+    const atual = n.responsavel?.tipo === "pessoa" ? n.responsavel.pessoaId : "";
+    // O responsável só vai se mudou (assim um agente responsável não some ao salvar outro campo).
+    const r = await pedir("POST", `/vendas/negocios/${id}`, {
+      titulo: String(f.get("titulo")).trim(),
+      valorCentavos: centavos,
+      previsaoDeFechamento: String(f.get("previsao")) || null,
+      ...(resp !== atual ? { responsavel: resp ? { tipo: "pessoa", pessoaId: resp } : null } : {}),
+    });
+    setMensagem(r.ok ? { tipo: "ok", texto: "Negócio salvo." } : { tipo: "erro", texto: r.mensagem ?? "" });
+    void carregar();
+  }
+
+  async function mudarItens(itens: { itemId: string; quantidade: number; descontoPorcento: number }[]) {
+    const r = await pedir("POST", `/vendas/negocios/${id}`, { itens });
+    setMensagem(
+      r.ok
+        ? { tipo: "ok", texto: "Itens salvos; o valor é a soma." }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    void carregar();
+  }
+
+  const fechada = n.situacao !== "aberto";
+  const etapaDe = (tipo: TipoDeEtapa) => funil?.etapas.find((e) => e.tipo === tipo)?.id;
+  return (
+    <main className="mx-auto grid max-w-3xl gap-4 px-4 py-5 md:py-8">
+      <a href="/vendas" className="flex items-center gap-1 text-sm text-texto-2 hover:underline">
+        <ArrowLeft className="size-4" /> Vendas
+      </a>
+      <header className="grid gap-1">
+        <h1 className="text-2xl font-bold tracking-tight">{n.titulo}</h1>
+        <p className="text-texto-2">
+          <a href={`/contatos/${n.contato.id}`} className="underline-offset-2 hover:underline">
+            {n.contato.nome}
+          </a>
+          {n.organizacao ? ` · ${n.organizacao.nome}` : ""} · {valor(n)} ·{" "}
+          <span
+            className={cn(n.situacao === "ganho" && "text-ok", n.situacao === "perdido" && "text-perigo")}
+          >
+            {n.situacao === "aberto" ? etapa?.nome : n.situacao === "ganho" ? "Ganho" : "Perdido"}
+          </span>
+        </p>
+        {n.motivoDaPerda && (
+          <p className="text-sm text-texto-2">
+            Motivo: {n.motivoDaPerda.nome}
+            {n.observacaoDaPerda ? `. ${n.observacaoDaPerda}` : ""}
+          </p>
+        )}
+      </header>
+      {mensagem && <Aviso {...mensagem} />}
+      {perdendo && (
+        <MotivoDaPerda
+          titulo={n.titulo}
+          motivos={motivos}
+          aoCancelar={() => setPerdendo(null)}
+          aoConfirmar={(m, o) => void mover(perdendo, m, o)}
+        />
+      )}
+      {podeEditar && funil && (
+        <Card className="gap-3">
+          <CardTitulo>Etapa</CardTitulo>
+          <div className="flex flex-wrap gap-2">
+            <select
+              aria-label="Etapa do negócio"
+              className={seletor}
+              value={n.etapaId}
+              onChange={(e) => void mover(e.target.value)}
+            >
+              {funil.etapas.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.nome}
+                </option>
+              ))}
+            </select>
+            {!fechada && etapaDe("ganho") && (
+              <Button variant="contorno" onClick={() => void mover(etapaDe("ganho") as string)}>
+                <Trophy />
+                Ganho
+              </Button>
+            )}
+            {!fechada && etapaDe("perdido") && (
+              <Button variant="contorno" onClick={() => setPerdendo(etapaDe("perdido") as string)}>
+                Perdido
+              </Button>
+            )}
+          </div>
+        </Card>
+      )}
+      <Card className="gap-3">
+        <CardTitulo>Dados</CardTitulo>
+        <form key={n.atualizadoEm} className="grid gap-3" onSubmit={(e) => void salvar(e)}>
+          <fieldset disabled={!podeEditar} className="grid gap-3">
+            <Campo
+              id="negocio-titulo-ficha"
+              name="titulo"
+              rotulo="Título"
+              required
+              maxLength={200}
+              defaultValue={n.titulo}
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo
+                id="negocio-valor"
+                name="valor"
+                rotulo={`Valor (${n.moeda})`}
+                inputMode="decimal"
+                defaultValue={
+                  n.valorCentavos === null
+                    ? ""
+                    : (n.valorCentavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })
+                }
+              />
+              <Campo
+                id="negocio-previsao"
+                name="previsao"
+                type="date"
+                rotulo="Previsão de fechamento"
+                defaultValue={n.previsaoDeFechamento ?? ""}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <label htmlFor="negocio-responsavel" className="text-sm font-medium">
+                Responsável
+              </label>
+              <select
+                id="negocio-responsavel"
+                name="responsavel"
+                className={seletor}
+                defaultValue={n.responsavel?.tipo === "pessoa" ? n.responsavel.pessoaId : ""}
+              >
+                <option value="">{n.responsavel?.tipo === "agente" ? "Um agente" : "Sem responsável"}</option>
+                {pessoas.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </fieldset>
+          {podeEditar && (
+            <Button type="submit" className="justify-self-start">
+              Salvar
+            </Button>
+          )}
+        </form>
+      </Card>
+      <ItensDoNegocio n={n} catalogo={catalogo} podeEditar={podeEditar} aoMudar={(l) => void mudarItens(l)} />
+      <Card className="gap-2">
+        <CardTitulo>Linha do tempo</CardTitulo>
+        <ul className="grid gap-1 text-sm">
+          {ficha.acontecimentos.map((a) => (
+            <li
+              key={`${a.criadoEm}-${a.tipo}`}
+              className="flex flex-wrap gap-2 border-t border-linha pt-1 first:border-t-0"
+            >
+              <span className="text-texto-2">{new Date(a.criadoEm).toLocaleString("pt-BR")}</span>
+              <span>
+                {NOMES_DOS_ACONTECIMENTOS[a.tipo] ?? a.tipo}
+                {a.paraEtapaId && a.tipo === "moveu"
+                  ? ` para ${funil?.etapas.find((e) => e.id === a.paraEtapaId)?.nome ?? "outra etapa"}`
+                  : ""}
+              </span>
+              <span className="text-texto-2">
+                {a.agenteId
+                  ? "por um agente"
+                  : a.pessoaId
+                    ? `por ${pessoas.find((p) => p.id === a.pessoaId)?.nome ?? "alguém"}`
+                    : "pelo canal"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </main>
+  );
+}
+
+function ItensDoNegocio({
+  n,
+  catalogo,
+  podeEditar,
+  aoMudar,
+}: {
+  n: Negocio;
+  catalogo: ResumoDoCatalogo[];
+  podeEditar: boolean;
+  aoMudar: (itens: { itemId: string; quantidade: number; descontoPorcento: number }[]) => void;
+}) {
+  const [novo, setNovo] = useState("");
+  const atuais = n.itens.map((i) => ({
+    itemId: i.itemId,
+    quantidade: i.quantidade,
+    descontoPorcento: i.descontoPorcento,
+  }));
+  const daMoeda = catalogo.filter((i) => i.moeda === n.moeda && !n.itens.some((x) => x.itemId === i.id));
+  return (
+    <Card className="gap-3">
+      <div className="grid gap-1">
+        <CardTitulo>Itens do catálogo</CardTitulo>
+        <CardDescricao>
+          Com itens, o valor do negócio é a soma deles (com o desconto de cada um).
+        </CardDescricao>
+      </div>
+      {n.itens.length === 0 && <p className="text-sm text-texto-2">Nenhum item.</p>}
+      <ul className="grid gap-2">
+        {n.itens.map((i) => (
+          <li key={i.itemId} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="min-w-0 flex-1">
+              {String(i.quantidade).replace(".", ",")} × {i.nome} (
+              {precoParaMostrar(i.precoCentavos, n.moeda, "avulso")})
+              {i.descontoPorcento ? ` com ${String(i.descontoPorcento).replace(".", ",")}% de desconto` : ""}
+            </span>
+            {podeEditar && (
+              <Button
+                variant="fantasma"
+                size="icone"
+                aria-label={`Tirar ${i.nome}`}
+                onClick={() => aoMudar(atuais.filter((x) => x.itemId !== i.itemId))}
+              >
+                <Trash2 />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {podeEditar && daMoeda.length > 0 && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const q = Number(String(f.get("quantidade")).replace(",", "."));
+            const d = Number(String(f.get("desconto") || "0").replace(",", "."));
+            if (!novo || !(q > 0)) return;
+            aoMudar([
+              ...atuais,
+              { itemId: novo, quantidade: q, descontoPorcento: d >= 0 && d <= 100 ? d : 0 },
+            ]);
+            setNovo("");
+          }}
+        >
+          <select
+            aria-label="Item do catálogo"
+            className={seletor}
+            value={novo}
+            onChange={(e) => setNovo(e.target.value)}
+          >
+            <option value="">Escolha um item</option>
+            {daMoeda.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.nome}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="Quantidade"
+            name="quantidade"
+            defaultValue="1"
+            inputMode="decimal"
+            className="h-11 w-20 rounded-md border border-linha bg-cartao px-2 text-base"
+          />
+          <input
+            aria-label="Desconto em %"
+            name="desconto"
+            placeholder="Desconto %"
+            inputMode="decimal"
+            className="h-11 w-28 rounded-md border border-linha bg-cartao px-2 text-base"
+          />
+          <Button type="submit" variant="contorno">
+            Pôr no negócio
+          </Button>
+        </form>
+      )}
+    </Card>
+  );
+}
+
+/** Os negócios de um contato (ficha do contato e caixa de conversas), com "Criar negócio". */
+export function NegociosDoContato({ contato }: { contato: { id: string; nome: string } }) {
+  const [negocios, setNegocios] = useState<ResumoDoNegocio[] | null>(null);
+  const [criando, setCriando] = useState(false);
+  const carregar = useCallback(async () => {
+    const lista = await Promise.all(
+      ["aberto", "ganho", "perdido"].map((s) =>
+        pedir<{ negocios: ResumoDoNegocio[] }>(
+          "GET",
+          `/vendas/negocios?contatoId=${contato.id}&situacao=${s}`,
+        ),
+      ),
+    );
+    if (lista.every((r) => !r.ok)) return setNegocios(null);
+    setNegocios(lista.flatMap((r) => r.dados?.negocios ?? []));
+  }, [contato.id]);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+  if (negocios === null) return null;
+  return (
+    <section className="grid gap-2" aria-label="Negócios do contato">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">Negócios</h2>
+        <Button size="pequeno" variant="contorno" onClick={() => setCriando(true)}>
+          <Plus />
+          Criar negócio
+        </Button>
+      </div>
+      {criando && (
+        <NovoNegocio
+          contato={contato}
+          aoFechar={() => setCriando(false)}
+          aoCriar={() => {
+            setCriando(false);
+            void carregar();
+          }}
+        />
+      )}
+      {negocios.length === 0 ? (
+        <p className="text-sm text-texto-2">Nenhum negócio ainda.</p>
+      ) : (
+        <ul className="grid gap-1 text-sm">
+          {negocios.map((n) => (
+            <li key={n.id}>
+              <a href={`/vendas/${n.id}`} className="underline-offset-2 hover:underline">
+                {n.titulo}
+              </a>{" "}
+              <span className="text-texto-2">
+                · {valor(n)} · {n.situacao === "aberto" ? "aberto" : n.situacao}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Vendas > Configurações (quem tem "aprovar"): os funis com as etapas e os motivos de perda. */
+export function ConfigDeVendas() {
+  const { funis, carregar } = useFunis(true);
+  const [editando, setEditando] = useState<Funil | "novo" | null>(null);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  return (
+    <main className="mx-auto grid max-w-3xl gap-4 px-4 py-5 md:py-8">
+      <a href="/vendas" className="flex items-center gap-1 text-sm text-texto-2 hover:underline">
+        <ArrowLeft className="size-4" /> Vendas
+      </a>
+      <h1 className="text-2xl font-bold tracking-tight">Configurar vendas</h1>
+      {mensagem && <Aviso {...mensagem} />}
+      <Card className="gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <CardTitulo>Funis</CardTitulo>
+          <Button size="pequeno" variant="contorno" onClick={() => setEditando("novo")}>
+            <Plus />
+            Novo funil
+          </Button>
+        </div>
+        {editando && (
+          <EditorDeFunil
+            funil={editando === "novo" ? null : editando}
+            aoSalvar={(t) => {
+              setEditando(null);
+              setMensagem({ tipo: "ok", texto: t });
+              void carregar();
+            }}
+            aoFechar={() => setEditando(null)}
+          />
+        )}
+        <ul className="grid gap-2">
+          {(funis ?? []).map((f) => (
+            <li
+              key={f.id}
+              className="flex flex-wrap items-center gap-2 border-t border-linha pt-2 text-sm first:border-t-0"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">{f.nome}</span>
+                {f.padrao ? " (padrão)" : ""}
+                {f.arquivado ? " (arquivado)" : ""}
+                <span className="block text-xs text-texto-2">{f.etapas.map((e) => e.nome).join(" → ")}</span>
+              </span>
+              <Button size="pequeno" variant="fantasma" onClick={() => setEditando(f)}>
+                Editar
+              </Button>
+              {!f.padrao && (
+                <Button
+                  size="pequeno"
+                  variant="fantasma"
+                  onClick={async () => {
+                    const r = await pedir("POST", `/vendas/funis/${f.id}`, { arquivado: !f.arquivado });
+                    setMensagem(r.ok ? null : { tipo: "erro", texto: r.mensagem ?? "" });
+                    void carregar();
+                  }}
+                >
+                  {f.arquivado ? "Desarquivar" : "Arquivar"}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <EditorDeMotivos />
+    </main>
+  );
+}
+
+const NOMES_DOS_TIPOS: Record<TipoDeEtapa, string> = { aberta: "Aberta", ganho: "Ganho", perdido: "Perdido" };
+
+function EditorDeFunil({
+  funil,
+  aoSalvar,
+  aoFechar,
+}: {
+  funil: Funil | null;
+  aoSalvar: (texto: string) => void;
+  aoFechar: () => void;
+}) {
+  const [nome, setNome] = useState(funil?.nome ?? "");
+  const [padrao, setPadrao] = useState(funil?.padrao ?? false);
+  const [etapas, setEtapas] = useState<{ id?: string; nome: string; tipo: TipoDeEtapa }[]>(
+    funil?.etapas.map((e) => ({ id: e.id, nome: e.nome, tipo: e.tipo })) ?? [
+      { nome: "Novo lead", tipo: "aberta" },
+      { nome: "Ganho", tipo: "ganho" },
+      { nome: "Perdido", tipo: "perdido" },
+    ],
+  );
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  const trocar = (i: number, j: number) =>
+    setEtapas((l) => {
+      const c = [...l];
+      [c[i], c[j]] = [c[j] as (typeof l)[number], c[i] as (typeof l)[number]];
+      return c;
+    });
+  async function salvar() {
+    const r = await pedir("POST", funil ? `/vendas/funis/${funil.id}` : "/vendas/funis", {
+      nome: nome.trim(),
+      padrao,
+      etapas: etapas.map((e) => ({ ...(e.id ? { id: e.id } : {}), nome: e.nome.trim(), tipo: e.tipo })),
+    });
+    if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    aoSalvar(funil ? "Funil salvo." : "Funil criado.");
+  }
+  return (
+    <Card className="gap-3 bg-suave/40">
+      <Campo
+        id="funil-nome"
+        rotulo="Nome do funil"
+        value={nome}
+        maxLength={80}
+        onChange={(e) => setNome(e.target.value)}
+      />
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={padrao}
+          disabled={funil?.padrao === true}
+          onChange={(e) => setPadrao(e.target.checked)}
+        />
+        {funil?.padrao
+          ? "Funil padrão (para trocar, marque outro funil como padrão)"
+          : "Funil padrão (usado quando ninguém escolhe outro)"}
+      </label>
+      <ol className="grid gap-2">
+        {etapas.map((e, i) => (
+          <li key={e.id ?? `nova-${i}`} className="flex flex-wrap items-center gap-2">
+            <input
+              aria-label={`Nome da etapa ${i + 1}`}
+              className="h-11 min-w-0 flex-1 rounded-md border border-linha bg-cartao px-3 text-base"
+              value={e.nome}
+              maxLength={60}
+              onChange={(ev) =>
+                setEtapas((l) => l.map((x, j) => (j === i ? { ...x, nome: ev.target.value } : x)))
+              }
+            />
+            <span className="w-16 text-xs text-texto-2">{NOMES_DOS_TIPOS[e.tipo]}</span>
+            <Button
+              size="icone"
+              variant="fantasma"
+              aria-label="Subir"
+              disabled={i === 0}
+              onClick={() => trocar(i, i - 1)}
+            >
+              <ArrowUp />
+            </Button>
+            <Button
+              size="icone"
+              variant="fantasma"
+              aria-label="Descer"
+              disabled={i === etapas.length - 1}
+              onClick={() => trocar(i, i + 1)}
+            >
+              <ArrowDown />
+            </Button>
+            {e.tipo === "aberta" && (
+              <Button
+                size="icone"
+                variant="fantasma"
+                aria-label={`Tirar a etapa ${e.nome}`}
+                onClick={() => setEtapas((l) => l.filter((_, j) => j !== i))}
+              >
+                <Trash2 />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ol>
+      <Button
+        size="pequeno"
+        variant="contorno"
+        className="justify-self-start"
+        onClick={() => {
+          const primeiraFechada = etapas.findIndex((e) => e.tipo !== "aberta");
+          const nova = { nome: "Nova etapa", tipo: "aberta" as const };
+          setEtapas((l) =>
+            primeiraFechada < 0
+              ? [...l, nova]
+              : [...l.slice(0, primeiraFechada), nova, ...l.slice(primeiraFechada)],
+          );
+        }}
+      >
+        <Plus />
+        Etapa
+      </Button>
+      {mensagem && <Aviso {...mensagem} />}
+      <div className="flex gap-2">
+        <Button onClick={() => void salvar()}>Salvar funil</Button>
+        <Button variant="fantasma" onClick={aoFechar}>
+          Cancelar
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function EditorDeMotivos() {
+  const [motivos, setMotivos] = useState<{ id?: string; nome: string; arquivado: boolean }[] | null>(null);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  const carregar = useCallback(async () => {
+    const r = await pedir<{ motivos: MotivoDePerda[] }>("GET", "/vendas/motivos?arquivados=1");
+    setMotivos(r.dados?.motivos ?? []);
+  }, []);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+  if (!motivos) return null;
+  async function salvar() {
+    const r = await pedir("POST", "/vendas/motivos", {
+      motivos: (motivos ?? [])
+        .filter((m) => m.nome.trim())
+        .map((m) => ({ ...(m.id ? { id: m.id } : {}), nome: m.nome.trim(), arquivado: m.arquivado })),
+    });
+    setMensagem(r.ok ? { tipo: "ok", texto: "Motivos salvos." } : { tipo: "erro", texto: r.mensagem ?? "" });
+    void carregar();
+  }
+  return (
+    <Card className="gap-3">
+      <CardTitulo>Motivos de perda</CardTitulo>
+      <ul className="grid gap-2">
+        {motivos.map((m, i) => (
+          <li key={m.id ?? `novo-${i}`} className="flex items-center gap-2">
+            <input
+              aria-label={`Motivo ${i + 1}`}
+              className="h-11 min-w-0 flex-1 rounded-md border border-linha bg-cartao px-3 text-base"
+              value={m.nome}
+              maxLength={80}
+              onChange={(e) =>
+                setMotivos((l) => (l ?? []).map((x, j) => (j === i ? { ...x, nome: e.target.value } : x)))
+              }
+            />
+            <label className="flex items-center gap-1 text-xs">
+              <input
+                type="checkbox"
+                checked={m.arquivado}
+                onChange={(e) =>
+                  setMotivos((l) =>
+                    (l ?? []).map((x, j) => (j === i ? { ...x, arquivado: e.target.checked } : x)),
+                  )
+                }
+              />
+              Arquivado
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <Button
+          size="pequeno"
+          variant="contorno"
+          onClick={() => setMotivos((l) => [...(l ?? []), { nome: "", arquivado: false }])}
+        >
+          <Plus />
+          Motivo
+        </Button>
+        <Button size="pequeno" onClick={() => void salvar()}>
+          Salvar motivos
+        </Button>
+      </div>
+      {mensagem && <Aviso {...mensagem} />}
+    </Card>
+  );
+}
+
+/** A opção do canal (Configurações > Canais): criar negócio para contato novo, com o funil. */
+export function NegocioDoCanal({ canalId }: { canalId: string }) {
+  const [opcao, setOpcao] = useState<{ criarParaContatoNovo: boolean; funilId: string | null } | null>(null);
+  const { funis } = useFunis();
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  useEffect(() => {
+    void pedir<{ criarParaContatoNovo: boolean; funilId: string | null }>(
+      "GET",
+      `/canais/${canalId}/negocio`,
+    ).then((r) => setOpcao(r.dados ?? null));
+  }, [canalId]);
+  if (!opcao || !funis) return null;
+  async function salvar(nova: typeof opcao) {
+    setOpcao(nova);
+    const r = await pedir("POST", `/canais/${canalId}/negocio`, nova);
+    setMensagem(
+      r.ok ? { tipo: "ok", texto: "Opção de vendas salva." } : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+  }
+  return (
+    <div className="grid gap-2 border-t border-linha pt-3">
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={opcao.criarParaContatoNovo}
+          onChange={(e) => void salvar({ ...opcao, criarParaContatoNovo: e.target.checked })}
+        />
+        Criar negócio para contato novo
+      </label>
+      {opcao.criarParaContatoNovo && funis.length > 1 && (
+        <select
+          aria-label="Funil do negócio do contato novo"
+          className={seletor}
+          value={opcao.funilId ?? ""}
+          onChange={(e) => void salvar({ ...opcao, funilId: e.target.value || null })}
+        >
+          <option value="">Funil padrão</option>
+          {funis.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.nome}
+            </option>
+          ))}
+        </select>
+      )}
+      {mensagem && <Aviso {...mensagem} />}
+    </div>
+  );
+}
