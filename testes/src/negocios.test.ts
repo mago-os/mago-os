@@ -184,9 +184,18 @@ describe.skipIf(!bancoDisponivel)("funis e negócios", () => {
     const outro = (
       await pedir("POST", "/vendas/negocios", ana, { titulo: "Da Ana", contatoId: ids.contato })
     ).json().negocio;
+    // O contato da Ana o Fabio não vê (contatos "meus"): não cria negócio para ele.
+    expect(
+      (await pedir("POST", "/vendas/negocios", fabio, { titulo: "Escondido", contatoId: ids.contato })).json()
+        .message,
+    ).toContain("Contato não encontrado");
+    const k = await dono.query<{ id: string }>(
+      "insert into contatos (empresa_id, tipo, nome, criado_por) values ($1, 'pessoa', 'Cliente do Fabio', $2) returning id",
+      [E.Um, P.fabio],
+    );
     const meu = await pedir("POST", "/vendas/negocios", fabio, {
       titulo: "Do Fabio",
-      contatoId: ids.contato,
+      contatoId: k.rows[0]?.id,
     });
     expect(meu.statusCode, meu.body).toBe(201);
     expect(meu.json().negocio.responsavel).toEqual({ tipo: "pessoa", pessoaId: P.fabio });
