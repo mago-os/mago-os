@@ -140,22 +140,23 @@ ainda não sai).
 
 ### M9-06 Agente SDR: nota do lead, funil, reunião e passagem para o vendedor
 
-Precisa da aprovação do Sandro (o que os agentes fazem com gente de fora).
+Precisa da aprovação do Sandro (o que os agentes fazem com gente de fora). **Feita em 02/12/2026** (PR #303, decisão
+0074; a reunião sai na agenda do vendedor e o convite ao cliente pelo e-mail ou calendário fica para o M13).
 
-- [ ] Modelo pronto de agente interno **"SDR"** (como o "Atendimento" do M8-05), com instruções e skills iniciais
+- [x] Modelo pronto de agente interno **"SDR"** (como o "Atendimento" do M8-05), com instruções e skills iniciais
   ("qualificar lead", "agendar reunião", "fazer follow-up"), que a empresa ajusta pelas telas do M4. O canal escolhe o
   agente que atende, como hoje, e o modo continua o do M8 (só pessoas, sugere, responde sozinho)
-- [ ] **Perfil de cliente ideal** da empresa (Vendas > Configurações): texto livre e critérios simples (segmento,
+- [x] **Perfil de cliente ideal** da empresa (Vendas > Configurações): texto livre e critérios simples (segmento,
   porte, cidade, orçamento). O SDR dá uma **nota de 0 a 100** ao negócio, com o motivo, e os mais quentes sobem na
   central de prioridades do responsável
-- [ ] Ferramentas do SDR: ver e mover o negócio, preencher campos do contato e do negócio, ver o catálogo, enviar
+- [x] Ferramentas do SDR: ver e mover o negócio, preencher campos do contato e do negócio, ver o catálogo, enviar
   mídia, consultar a agenda do vendedor e **marcar reunião** (agenda do M5-07, com o convite ao contato pelo canal da
   conversa)
-- [ ] **Passagem para o vendedor:** quando o negócio fica qualificado ou o lead pede uma pessoa, o SDR passa a conversa
+- [x] **Passagem para o vendedor:** quando o negócio fica qualificado ou o lead pede uma pessoa, o SDR passa a conversa
   ao responsável do negócio (ou à equipe do canal) com um resumo, usando a passagem para humano do M8-06
-- [ ] O texto do contato continua "texto de outros" (M4-04); preço, desconto e assunto sensível seguem a lista
+- [x] O texto do contato continua "texto de outros" (M4-04); preço, desconto e assunto sensível seguem a lista
   "Assuntos que sempre vão para uma pessoa" do canal
-- [ ] Testes com o modelo falso: nota, mover, reunião, passagem, e o agente sem passar das permissões
+- [x] Testes com o modelo falso: nota, mover, reunião, passagem, e o agente sem passar das permissões
 
 ### M9-07 Passagem da conversa para um agente especialista
 

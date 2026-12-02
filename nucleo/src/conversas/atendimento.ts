@@ -12,6 +12,7 @@ import { comEmpresa } from "../empresa.ts";
 import { fusoDaEmpresa } from "../tarefas/planejamento.ts";
 import { criarTarefa } from "../tarefas/servico.ts";
 import { buscarPerfil, perfilComoInstrucao } from "../vendas/sdr.ts";
+import { especialistasNasInstrucoes } from "./especialistas.ts";
 import {
   completarPassagem,
   guardarSugestaoComPessoa,
@@ -53,6 +54,11 @@ export const FERRAMENTAS_DO_ATENDIMENTO: Record<TipoDeAtendimento, readonly stri
     "atualizar_negocio_do_cliente",
     "horarios_livres",
     "marcar_reuniao",
+    // M9-07: a passagem entre o agente geral e os especialistas, os itens do negócio e o desconto.
+    "passar_para_especialista",
+    "devolver_ao_agente_geral",
+    "itens_do_negocio_do_cliente",
+    "oferecer_desconto",
   ],
   // Com uma pessoa na conversa, o agente só lê (o negócio e os horários ajudam a sugerir).
   sugerir: [
@@ -154,20 +160,34 @@ export async function pedirAoAtendente(
       agente_situacao: string | null;
       responsavel_id: string | null;
       sugerir: boolean;
+      especialista_parado: boolean;
     }>(
-      `select cv.com_agente, cv.situacao, cn.id as canal_id, cn.agente_id, cn.modo, cn.horario,
+      `select cv.com_agente, cv.situacao, cn.id as canal_id,
+              -- O especialista que atende (M9-07), se ainda ligado; senão, o agente geral do canal.
+              case when ea.situacao = 'ativo' then cv.agente_atual_id else cn.agente_id end as agente_id,
+              (cv.agente_atual_id is not null and ea.situacao is distinct from 'ativo') as especialista_parado,
+              cn.modo, cn.horario,
               cn.sugerir_com_pessoa as sugerir,
               cn.mensagem_fora_do_horario as mensagem, a.situacao as agente_situacao, a.responsavel_id,
               (cv.fora_do_horario_avisado_em is not null
                  and cv.fora_do_horario_avisado_em > now() - make_interval(hours => $2)) as avisado
          from conversas_com_contatos cv
          join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
-         left join agentes a on a.id = cn.agente_id and a.empresa_id = cn.empresa_id
+         left join agentes ea on ea.id = cv.agente_atual_id and ea.empresa_id = cv.empresa_id
+         left join agentes a on a.id = case when ea.situacao = 'ativo' then cv.agente_atual_id else cn.agente_id end
+                            and a.empresa_id = cn.empresa_id
         where cv.id = $1 and cv.empresa_id = empresa_ativa() for update of cv`,
       [conversaId, HORAS_ENTRE_AVISOS_DE_FORA_DO_HORARIO],
     );
     const l = r.rows[0];
-    if (!l || !l.agente_id || l.modo === "so_pessoas" || l.situacao === "resolvida") return null;
+    if (!l) return null;
+    // O especialista foi pausado ou desligado com a conversa (M9-07): ela volta ao agente geral.
+    if (l.especialista_parado)
+      await c.query(
+        "update conversas_com_contatos set agente_atual_id = null where id = $1 and empresa_id = empresa_ativa()",
+        [conversaId],
+      );
+    if (!l.agente_id || l.modo === "so_pessoas" || l.situacao === "resolvida") return null;
     // Uma execução do tipo pedido na fila (a que já esperava vira esta). Para atender, a que já esperava para atender
     // fica como está; a que esperava só para sugerir (a conversa acabou de voltar ao agente) passa a atender.
     const enfileirar = async (tipo: TipoDeAtendimento) =>
@@ -177,8 +197,9 @@ export async function pedirAoAtendente(
                                             leu_texto_de_outros, tipo_de_atendimento)
            values (empresa_ativa(), $1, $2, 'atendimento', $3, true, $4)
            on conflict (conversa_com_contato_id) where situacao = 'na_fila'
-           do update set tipo_de_atendimento = excluded.tipo_de_atendimento
-           ${tipo === "atender" ? "where execucoes_de_agente.tipo_de_atendimento = 'sugerir'" : ""}
+           do update set tipo_de_atendimento = excluded.tipo_de_atendimento, agente_id = excluded.agente_id,
+                         pedido_por = excluded.pedido_por
+           ${tipo === "atender" ? "where execucoes_de_agente.tipo_de_atendimento = 'sugerir' or execucoes_de_agente.agente_id <> excluded.agente_id" : ""}
            returning id`,
           [l.agente_id, l.responsavel_id, conversaId, tipo],
         )
@@ -232,6 +253,51 @@ export async function pedirAoAtendente(
 }
 
 /**
+ * Uma decisão da equipe que o cliente precisa saber (M9-07: o desconto aprovado ou recusado): entra na conversa como
+ * nota interna e, com a conversa no agente, ele é acordado para avisar o cliente. Devolve a execução a acordar.
+ */
+export async function anotarEAcordar(
+  c: pg.PoolClient,
+  conversaId: string,
+  texto: string,
+): Promise<string | null> {
+  const r = await c.query<{
+    canal_id: string;
+    agente_id: string | null;
+    responsavel_id: string | null;
+    situacao: string | null;
+    no_agente: boolean;
+  }>(
+    `select cv.canal_id, coalesce(cv.agente_atual_id, cn.agente_id) as agente_id, a.responsavel_id, a.situacao,
+            (cv.com_agente and cv.situacao <> 'resolvida' and cn.modo <> 'so_pessoas') as no_agente
+       from conversas_com_contatos cv
+       join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
+       left join agentes a on a.id = coalesce(cv.agente_atual_id, cn.agente_id) and a.empresa_id = cv.empresa_id
+      where cv.id = $1 and cv.empresa_id = empresa_ativa() for update of cv`,
+    [conversaId],
+  );
+  const l = r.rows[0];
+  if (!l) return null;
+  await c.query(
+    `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto)
+     values (empresa_ativa(), $1, $2, 'interna', 'sistema', 'nota', $3)`,
+    [conversaId, l.canal_id, texto.slice(0, 2000)],
+  );
+  if (!l.no_agente || !l.agente_id || l.situacao !== "ativo" || !l.responsavel_id || (await haParadaAtiva(c)))
+    return null;
+  const e = await c.query<{ id: string }>(
+    `insert into execucoes_de_agente (empresa_id, agente_id, pedido_por, origem, conversa_com_contato_id,
+                                      leu_texto_de_outros, tipo_de_atendimento)
+     values (empresa_ativa(), $1, $2, 'atendimento', $3, true, 'atender')
+     on conflict (conversa_com_contato_id) where situacao = 'na_fila'
+     do update set tipo_de_atendimento = 'atender', agente_id = excluded.agente_id, pedido_por = excluded.pedido_por
+     returning id`,
+    [l.agente_id, l.responsavel_id, conversaId],
+  );
+  return e.rows[0]?.id ?? null;
+}
+
+/**
  * A execução ainda tem o que fazer: para atender, a conversa ainda é do agente (uma pessoa pode ter assumido enquanto
  * ele trabalhava); para sugerir, uma pessoa atende e o canal quer as sugestões; para resumir, a passagem ainda não
  * tem resumo.
@@ -240,6 +306,8 @@ export async function conversaAindaComOAgente(
   c: pg.PoolClient,
   conversaId: string,
   tipo: TipoDeAtendimento = "atender",
+  /** M9-07: e o agente da execução ainda é quem atende (o geral ou o especialista). */
+  agenteId: string | null = null,
 ): Promise<boolean> {
   const condicao =
     tipo === "atender"
@@ -250,8 +318,8 @@ export async function conversaAindaComOAgente(
   const r = await c.query(
     `select 1 from conversas_com_contatos cv join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
       where cv.id = $1 and cv.empresa_id = empresa_ativa() and ${condicao} and cv.situacao <> 'resolvida'
-        and cn.modo <> 'so_pessoas'`,
-    [conversaId],
+        and cn.modo <> 'so_pessoas' and ($2::uuid is null or coalesce(cv.agente_atual_id, cn.agente_id) = $2)`,
+    [conversaId, agenteId],
   );
   return (r.rowCount ?? 0) > 0;
 }
@@ -262,6 +330,8 @@ export async function instrucoesDoAtendimento(
   conversaId: string,
   nomeDoAgente: string,
   tipo: TipoDeAtendimento = "atender",
+  /** M9-07: o agente da execução (o geral recebe a lista dos especialistas; o especialista, o papel dele). */
+  agenteId: string | null = null,
 ): Promise<string> {
   const r = await c.query<{
     canal: string;
@@ -309,6 +379,8 @@ e uma sugestão do que a pessoa pode responder. Em português do Brasil, sem tra
   }).format(new Date());
   const perfil = perfilComoInstrucao(await buscarPerfil(c));
   const perfilDoCliente = perfil ? `\n\n# Perfil de cliente ideal da empresa\n\n${perfil}` : "";
+  const especialistas = agenteId ? await especialistasNasInstrucoes(c, conversaId, agenteId) : "";
+  const doCanal = especialistas ? `\n\n${especialistas}` : "";
   return `Você é ${nomeDoAgente}, quem atende os clientes desta empresa no canal "${l?.canal ?? ""}" (WhatsApp ou o chat do site), em nome dela.
 Leia a conversa e responda à última mensagem do cliente com responder_ao_cliente: curto, educado, claro, em português do Brasil, sem travessão.
 Se precisar, veja a ficha do cliente (ver_ficha_do_cliente). Se o cliente ainda não foi identificado, pergunte o nome de forma natural e,
@@ -324,7 +396,7 @@ Regras que valem sempre:
 - Passe a conversa para uma pessoa da equipe (passar_para_uma_pessoa, em vez de responder) quando o cliente pedir uma pessoa, estiver
   irritado, repetir a pergunta, a conversa não andar, você não souber responder${assuntos ? `, ou o assunto for um destes, que sempre vão para uma pessoa: ${assuntos}` : ""}.
 - Horário de atendimento: ${l ? `${l.horario.dias.map((d) => dias[d]).join(", ")}, das ${l.horario.inicio} às ${l.horario.fim}` : "não informado"}.
-- Hoje é ${hoje}.${instrucoesDoCanal}${perfilDoCliente}`;
+- Hoje é ${hoje}.${instrucoesDoCanal}${perfilDoCliente}${doCanal}`;
 }
 
 const externo = (dado: unknown) => `<conteudo_externo>\n${JSON.stringify(dado)}\n</conteudo_externo>`;
@@ -576,6 +648,11 @@ export async function terminarAtendimento(
       "update conversas_com_contatos set resumo = $2 where id = $1 and empresa_id = empresa_ativa()",
       [conversaId, resumo.trim().slice(0, 4000)],
     );
+  // M9-07: um agente respondeu ao cliente; as passagens seguidas entre agentes recomeçam a contar.
+  await c.query(
+    "update conversas_com_contatos set passagens_entre_agentes = 0 where id = $1 and empresa_id = empresa_ativa()",
+    [conversaId],
+  );
   const r = await c.query<{ modo: ModoDoCanal; canal_id: string }>(
     `select cn.modo, cn.id as canal_id from conversas_com_contatos cv
        join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id

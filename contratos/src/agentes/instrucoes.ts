@@ -197,6 +197,19 @@ export const SKILLS_DA_PLATAFORMA: readonly { nome: string; descricao: string; t
 3. Se o cliente disser que não quer mais, agradeça e pare. A equipe marca o negócio como perdido.
 4. Respeite o horário de atendimento do canal.`,
   },
+  // M9-07 (decisão 0075): a skill do agente de negociação.
+  {
+    nome: "negociar",
+    descricao:
+      "Use ao negociar preço e condições com o cliente: como montar a oferta, quando dar desconto e quando pedir aprovação.",
+    texto: `# Negociar
+
+1. Veja o negócio (ver_negocio_do_cliente) e confirme com o cliente o que ele quer levar; ponha os itens do catálogo no negócio (itens_do_negocio_do_cliente).
+2. Antes do desconto, mostre o valor: o que está incluído, o prazo e a garantia. Pergunte o que falta para fechar.
+3. Desconto só com uma razão (fechar hoje, pagar à vista, levar mais itens) e com oferecer_desconto, nunca só em palavras.
+4. Se o desconto passar dos seus limites, a ferramenta pede aprovação: diga ao cliente que vai confirmar com a equipe e não prometa o valor.
+5. Prazo de pagamento, contrato e condição especial vão para uma pessoa. Quando o cliente aceitar, passe a conversa ao vendedor (passar_para_uma_pessoa, motivo lead_qualificado) com um resumo.`,
+  },
 ];
 
 /** Ações de auditoria das instruções e das skills (sem o texto nos detalhes). */

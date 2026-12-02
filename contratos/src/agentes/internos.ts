@@ -23,6 +23,12 @@ import {
   FiltroDeConversas,
   MotivoDaPassagem,
 } from "../conversas/conversas.ts";
+import {
+  EntradaDeDevolverAoAgenteGeral,
+  EntradaDeItensDoNegocioDoCliente,
+  EntradaDeOferecerDesconto,
+  EntradaDePassarParaEspecialista,
+} from "../conversas/especialistas.ts";
 import { PedidoDeRotina } from "../rotinas/rotinas.ts";
 import { PedidoDePrazo, Prioridade } from "../tarefas/prazos.ts";
 import { Responsavel, StatusTarefa } from "../tarefas/tarefa.ts";
@@ -469,6 +475,35 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Marca a reunião do cliente desta conversa na agenda do vendedor, num horário livre que o cliente aceitou (veja horarios_livres), e liga ao negócio. Depois confirme o dia e a hora ao cliente na resposta.",
     entrada: EntradaDeMarcarReuniao,
+    papeis: ["atendimento"],
+  },
+  // M9-07 (decisão 0075): a passagem entre o agente geral e os especialistas do canal, os itens do negócio e o desconto.
+  {
+    nome: "passar_para_especialista",
+    descricao:
+      "Passa a conversa a um agente especialista deste canal (veja a lista nas suas instruções), com um resumo para ele, e encerra a execução sem responder ao cliente: o especialista responde em seguida. Use quando o assunto é um dos dele ou o negócio do cliente está numa etapa dele.",
+    entrada: EntradaDePassarParaEspecialista,
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "devolver_ao_agente_geral",
+    descricao:
+      "Devolve a conversa ao agente geral do canal, com um resumo, e encerra a execução sem responder ao cliente. Use quando o assunto do cliente não é mais um dos seus.",
+    entrada: EntradaDeDevolverAoAgenteGeral,
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "itens_do_negocio_do_cliente",
+    descricao:
+      "Põe no negócio aberto do cliente desta conversa os itens do catálogo que ele quer (troca a lista toda), com o preço do catálogo; o valor do negócio vira a soma. Escolha os itens com procurar_no_catalogo.",
+    entrada: EntradaDeItensDoNegocioDoCliente,
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "oferecer_desconto",
+    descricao:
+      "Aplica um desconto (em %) a todos os itens do negócio aberto do cliente desta conversa. Dentro dos seus limites (desconto máximo e valor mínimo), vale na hora; acima, vira pedido de aprovação a uma pessoa e você diz ao cliente que vai confirmar com a equipe.",
+    entrada: EntradaDeOferecerDesconto,
     papeis: ["atendimento"],
   },
   {

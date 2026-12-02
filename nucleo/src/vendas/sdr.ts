@@ -110,7 +110,7 @@ export async function salvarPerfil(
 }
 
 const reais = (centavos: number) =>
-  (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\s/g, " ");
 
 /** O perfil como instrução para o agente de atendimento (texto da empresa); vazio quando não foi preenchido. */
 export function perfilComoInstrucao(p: PerfilDeClienteIdeal): string {
@@ -244,6 +244,15 @@ export async function usarAgenteSdr(
   }
   await c.query(
     "update canais_de_contato set agente_id = $2, atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()",
+    [canalId, agenteId],
+  );
+  // M9-07: o agente geral do canal não fica também na lista de especialistas dele.
+  await c.query(
+    "delete from especialistas_do_canal where canal_id = $1 and agente_id = $2 and empresa_id = empresa_ativa()",
+    [canalId, agenteId],
+  );
+  await c.query(
+    "update conversas_com_contatos set agente_atual_id = null where canal_id = $1 and agente_atual_id = $2 and empresa_id = empresa_ativa()",
     [canalId, agenteId],
   );
   return { agenteId, criou };
@@ -628,4 +637,76 @@ export async function marcarReuniao(
     fim,
     vendedor: vendedor.nome,
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Itens e desconto no negócio do cliente (M9-07, decisão 0075)
+
+/** Põe os itens do catálogo no negócio aberto do cliente (troca a lista; o valor vira a soma, sem desconto). */
+export async function itensDoNegocioDoCliente(
+  c: pg.PoolClient,
+  olham: QuemOlhaNegocios[],
+  autor: AutorDoNegocio,
+  conversaId: string,
+  itens: { itemId: string; quantidade: number }[],
+) {
+  const { negocio } = await exigirNegocio(c, olham, conversaId);
+  return mudarNegocio(c, olham, autor, negocio.id, {
+    itens: itens.map((i) => ({ itemId: i.itemId, quantidade: i.quantidade, descontoPorcento: 0 })),
+  });
+}
+
+export interface LimitesDeNegociacao {
+  descontoMaximoPorcento: number | null;
+  valorMinimoCentavos: number | null;
+}
+
+/** O valor do negócio com o mesmo desconto em todos os itens. */
+const valorComDesconto = (n: Negocio, d: number) =>
+  Math.round(n.itens.reduce((s, i) => s + i.precoCentavos * i.quantidade * (1 - d / 100), 0));
+
+/**
+ * O desconto (o mesmo % em todos os itens) no negócio aberto do cliente. Dentro dos limites (desconto máximo e valor
+ * mínimo), ou já aprovado por uma pessoa, aplica; senão devolve o pedido de aprovação a fazer, com o resumo (o
+ * contato, o negócio e os valores).
+ */
+export async function oferecerDesconto(
+  c: pg.PoolClient,
+  olham: QuemOlhaNegocios[],
+  autor: AutorDoNegocio,
+  conversaId: string,
+  pedido: { descontoPorcento: number; motivo: string },
+  limites: LimitesDeNegociacao,
+  aprovado: boolean,
+): Promise<
+  | { tipo: "aplicado"; negocioId: string; valorCentavos: number }
+  | { tipo: "pedir_aprovacao"; resumo: string; motivoDoLimite: string }
+> {
+  const { cliente, negocio } = await exigirNegocio(c, olham, conversaId);
+  if (negocio.itens.length === 0)
+    throw new RecusaDeVendas(
+      "O negócio ainda não tem itens do catálogo: ponha antes com itens_do_negocio_do_cliente.",
+    );
+  const d = pedido.descontoPorcento;
+  const novo = valorComDesconto(negocio, d);
+  const cheio = valorComDesconto(negocio, 0);
+  const acima =
+    limites.descontoMaximoPorcento === null
+      ? "você não tem limite de desconto"
+      : d > limites.descontoMaximoPorcento
+        ? `o seu limite é ${limites.descontoMaximoPorcento.toLocaleString("pt-BR")}%`
+        : limites.valorMinimoCentavos !== null && novo < limites.valorMinimoCentavos
+          ? `o negócio não pode ficar abaixo de ${reais(limites.valorMinimoCentavos)}`
+          : null;
+  if (acima && !aprovado)
+    return {
+      tipo: "pedir_aprovacao",
+      motivoDoLimite: acima,
+      resumo: `Desconto de ${d.toLocaleString("pt-BR")}% para ${cliente.contatoNome} no negócio “${negocio.titulo.slice(0, 80)}” (de ${reais(cheio)} para ${reais(novo)})`,
+    };
+  const feito = await mudarNegocio(c, olham, autor, negocio.id, {
+    itens: negocio.itens.map((i) => ({ itemId: i.itemId, quantidade: i.quantidade, descontoPorcento: d })),
+  });
+  if (!feito) throw new RecusaDeVendas("O negócio do cliente não está mais ao seu alcance.");
+  return { tipo: "aplicado", negocioId: negocio.id, valorCentavos: feito.negocio.valorCentavos ?? novo };
 }

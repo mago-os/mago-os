@@ -12,6 +12,7 @@
 import { type Static, Type } from "typebox";
 import { conferir, DataHora, Id, OuNulo, type Problema, Texto } from "../comum.ts";
 import { Area } from "../identidade/vinculo.ts";
+import { AgenteAtual } from "./especialistas.ts";
 
 /** evolution (WhatsApp pela Evolution API), meta (WhatsApp oficial) ou site (o balão do chat no site). */
 export const PROVEDORES_DE_CANAL = ["evolution", "meta", "site"] as const;
@@ -277,6 +278,8 @@ export const ConversaComContato = Type.Object(
     resolvidaPor: OuNulo(Id),
     /** O contato que já tem o e-mail ou o telefone que o cliente deixou (M8-07): a equipe confere e troca. */
     podeSerContatoId: Type.Optional(OuNulo(Id)),
+    /** Quem atende agora, com a conversa no agente (M9-07): o agente geral do canal ou um especialista. */
+    agenteAtual: Type.Optional(OuNulo(AgenteAtual)),
     /** Quando o agente passou a conversa para uma pessoa (M8-06), com o motivo e o resumo; nula sem passagem. */
     passagem: Type.Optional(
       OuNulo(

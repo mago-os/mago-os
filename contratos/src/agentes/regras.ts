@@ -170,6 +170,41 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoExterno: null,
     soNaPropriaConversa: true,
   },
+  // Agentes especialistas (M9-07, decisão 0075): passar e devolver a conversa entre os agentes do canal, pôr os itens
+  // do catálogo no negócio do cliente e oferecer desconto. O desconto executa dentro dos limites do especialista; acima
+  // deles (ou sem limites), o núcleo transforma em pedido de aprovação.
+  {
+    acao: "passar_para_especialista",
+    nome: "Passar a conversa com o cliente a um agente especialista",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
+  {
+    acao: "devolver_ao_agente_geral",
+    nome: "Devolver a conversa com o cliente ao agente geral",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
+  {
+    acao: "itens_do_negocio_do_cliente",
+    nome: "Pôr os itens do catálogo no negócio do cliente",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
+  {
+    acao: "oferecer_desconto",
+    nome: "Oferecer desconto no negócio do cliente (acima dos limites, pede aprovação)",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
   // Mídias comerciais (M9-05, decisão 0073): listar executa; mandar numa conversa sai da empresa e pede aprovação por
   // padrão (como mandar mensagem ao contato); o agente de atendimento manda na própria conversa, conforme o modo do
   // canal (sugere ou responde sozinho).

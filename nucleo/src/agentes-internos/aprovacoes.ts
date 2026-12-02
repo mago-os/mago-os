@@ -36,6 +36,7 @@ import {
 import { buscarAgente } from "../agentes/servico.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { criarAviso } from "../avisos/index.ts";
+import { anotarEAcordar } from "../conversas/atendimento.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
 import { executar, RecusaDaFerramenta } from "../mcp/index.ts";
 import { acessoDo, permissoesNaEmpresa, type Verificador } from "../permissoes/verificar.ts";
@@ -158,6 +159,30 @@ async function avisarNaConversa(c: pg.PoolClient, aprovacao: Aprovacao, texto: s
       tarefas: aprovacao.tarefaId ? [aprovacao.tarefaId] : [],
     });
 }
+
+/**
+ * O desconto acima do limite (M9-07): a decisão entra na conversa com o cliente como nota interna, e o agente que
+ * atende é acordado para avisar o cliente. Uma falha aqui não desfaz a decisão.
+ */
+async function avisarOClienteDoDesconto(
+  o: Omit<OpcoesDasAprovacoes, "verificador">,
+  aprovacao: Aprovacao,
+  texto: string,
+  log: FastifyBaseLogger,
+): Promise<void> {
+  if (aprovacao.acao !== "oferecer_desconto" || !aprovacao.execucaoId) return;
+  const execucaoOrigem = aprovacao.execucaoId;
+  const acordar = await comEmpresa(o.poolApp, aprovacao.empresaId, async (c) => {
+    const e = await buscarExecucao(c, execucaoOrigem);
+    return e?.conversaComContatoId ? anotarEAcordar(c, e.conversaComContatoId, texto) : null;
+  }).catch((erro) => {
+    log.error({ erro, aprovacaoId: aprovacao.id }, "Aprovação do desconto: o cliente não foi avisado");
+    return null;
+  });
+  if (acordar) o.acordar(aprovacao.empresaId, acordar);
+}
+
+const porcentoDo = (a: Aprovacao) => `${Number(a.parametros.descontoPorcento).toLocaleString("pt-BR")}%`;
 
 /** A ferramenta de uma ação (para conferir os parâmetros editados). */
 function entradaDa(acao: string, tipo: string) {
@@ -428,6 +453,12 @@ export async function decidirAprovacao(o: OpcoesDeDecidir, d: PedidoDeDecidir): 
     const r = conferido.recusada;
     await registrar("aprovacao.recusou", { acao: r.acao });
     await avisarDecisao(o, r, d, `${nomeDe} recusou${peloTelegram}: ${r.resumo}`);
+    await avisarOClienteDoDesconto(
+      o,
+      r,
+      `A equipe recusou o desconto de ${porcentoDo(r)}${r.observacao ? ` (${r.observacao})` : ""}. Avise o cliente e siga a negociação sem esse desconto.`,
+      d.log,
+    );
     return { aprovacao: r };
   }
 
@@ -478,6 +509,15 @@ export async function decidirAprovacao(o: OpcoesDeDecidir, d: PedidoDeDecidir): 
     aprovacao,
     d,
     `${nomeDe} aprovou${peloTelegram}: ${aprovacao.resumo}${erro ? " (não deu certo)" : ""}`,
+  );
+  const valor = (resultado as { valorCentavos?: number } | null)?.valorCentavos;
+  await avisarOClienteDoDesconto(
+    o,
+    aprovacao,
+    erro
+      ? `A equipe aprovou o desconto de ${porcentoDo(aprovacao)}, mas ele não pôde ser aplicado (${erro}). Avise o cliente que a equipe vai responder.`
+      : `A equipe aprovou o desconto de ${porcentoDo(aprovacao)}${typeof valor === "number" ? `: o negócio agora vale ${(valor / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\s/g, " ")}` : ""}. Avise o cliente.`,
+    d.log,
   );
   return { aprovacao: feita ?? aprovacao };
 }

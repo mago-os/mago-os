@@ -265,7 +265,10 @@ export async function resumoDaAcao(
     else if (acao === "atribuir_conversa")
       frase = `Passar a conversa com ${contato} para ${await nome({ tipo: "pessoa", pessoaId: p.pessoaId })}`;
     else frase = `Resolver a conversa com ${contato}`;
-  } else if (acao === "criar_tarefa" || acao === "criar_subtarefa")
+  } else if (acao === "oferecer_desconto")
+    // M9-07: o resumo completo (contato e valores) vem pronto do núcleo; este é o do pedido editado.
+    frase = `Desconto de ${Number(p.descontoPorcento).toLocaleString("pt-BR")}% no negócio do cliente da conversa`;
+  else if (acao === "criar_tarefa" || acao === "criar_subtarefa")
     frase = `${nomeDaAcao}: “${String(p.titulo).slice(0, 120)}”`;
   else frase = `${nomeDaAcao}${naTarefa}`;
   return frase.slice(0, 300);
@@ -333,6 +336,8 @@ export async function criarAprovacao(
     motivo: string | null;
     /** Saiu porque o agente leu texto de outros (a regra dizia executa; M4-04). */
     porTextoDeOutros?: boolean;
+    /** O resumo já montado pelo núcleo, quando ele precisa de dados fora dos parâmetros (o desconto, M9-07). */
+    resumo?: string;
   },
 ): Promise<Aprovacao> {
   const tarefaId =
@@ -355,7 +360,7 @@ export async function criarAprovacao(
       d.acao,
       existe ? tarefaId : null,
       JSON.stringify(d.parametros),
-      await resumoDaAcao(c, d.acao, d.parametros),
+      d.resumo?.slice(0, 300) ?? (await resumoDaAcao(c, d.acao, d.parametros)),
       d.motivo?.trim().slice(0, 1000) || null,
       conferenciaDe(d.parametros),
       HORAS_PARA_VENCER,

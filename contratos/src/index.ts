@@ -31,6 +31,7 @@ export * from "./comum.ts";
 export * from "./contatos/contatos.ts";
 export * from "./conversas/balao.ts";
 export * from "./conversas/conversas.ts";
+export * from "./conversas/especialistas.ts";
 export * from "./identidade/documento.ts";
 export * from "./identidade/empresa.ts";
 export * from "./identidade/pessoa.ts";

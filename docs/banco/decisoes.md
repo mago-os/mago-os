@@ -530,3 +530,14 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `agentes.modelo_pronto`: o agente que nasceu do modelo pronto "SDR", só com papel `atendimento`, um por empresa
   (fora os desligados).
 - `conversas_com_contatos.motivo_da_passagem` aceita `lead_qualificado`, e `avisos.tipo` aceita `lead_quente`.
+
+## 76. Agentes especialistas no canal (02/12/2026, M9-07)
+
+- `especialistas_do_canal` ([decisão 0075](../decisoes/0075-agentes-especialistas.md)): até 5 por canal, um por
+  agente, com os assuntos e os limites de negociação (desconto máximo e valor mínimo; vazios, todo desconto pede
+  aprovação). Some com o canal ou com o agente.
+- `etapas_do_especialista`: as etapas do funil em que cada especialista entra (somem com a etapa).
+- `conversas_com_contatos.agente_atual_id`: o especialista que atende agora (vazio: o agente geral do canal); volta a
+  vazio quando uma pessoa devolve a conversa, quando ela é resolvida e quando o especialista sai do canal.
+  `passagens_entre_agentes` conta as passagens seguidas sem resposta ao cliente (na quarta, vai para uma pessoa).
+- `agentes.modelo_pronto` aceita `negociacao` (o agente Negociação, um por empresa).
