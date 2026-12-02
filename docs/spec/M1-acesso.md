@@ -108,6 +108,7 @@ Pronto quando: alterar um registro à mão no banco é detectado pela verificaç
 - [x] Entrar, 2FA, aceitar convite, meu perfil, minhas sessões e usuários da empresa (aceitar convite, convidar e desligar entraram com a M1-07)
 - [x] Pensadas primeiro para o celular, no design aprovado
 - [x] Testes de tela com Playwright
+- [x] Ajuste de 01/12/2026 (decisão 0067, cartão #285): a tela de permissões da pessoa ganhou pesquisa, filtros, resumo por módulo e o que cada ação faz em cada módulo, e o administrador passou a trocar o perfil e a área de quem já está na empresa
 
 Pronto quando: o fluxo inteiro do "Pronto quando" do M1 funciona pelo celular.
 

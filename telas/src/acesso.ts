@@ -424,6 +424,12 @@ export const reenviarConvite = (vinculoId: string) =>
   enviarConta("POST", `/empresa/convites/${vinculoId}/reenviar`, {});
 export const cancelarConvite = (vinculoId: string) =>
   enviarConta("POST", `/empresa/convites/${vinculoId}/cancelar`, {});
+/** Troca o perfil e a área de quem já está na empresa (só o administrador, decisão 0067). */
+export const trocarPerfilEArea = (
+  vinculoId: string,
+  dados: { perfil: PessoaDaEmpresa["perfil"]; area: string | null },
+) => enviarConta("PUT", `/empresa/pessoas/${vinculoId}/perfil`, dados);
+
 export const desligarPessoa = (vinculoId: string) =>
   enviarConta("POST", `/empresa/pessoas/${vinculoId}/desligar`, {});
 

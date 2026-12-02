@@ -2,7 +2,7 @@
  * Telas do administrador (M1-10, parte 2): Pessoas (com os ajustes de permissão), Segurança e Auditoria.
  * O que cada pessoa vê aqui depende das permissões dela: a API confere tudo de novo, a tela só não mostra o resto.
  */
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   type AcaoNoModulo,
@@ -22,10 +22,24 @@ import {
   reenviarConvite,
   salvarRegrasDaPlataforma,
   salvarSeguranca,
+  trocarPerfilEArea,
 } from "@/acesso";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
+import {
+  ALCANCES,
+  acoesQueBatem,
+  ajustesDoModulo,
+  explicacaoDoAlcance,
+  type FiltroDaSituacao,
+  type FiltrosDasPermissoes,
+  filtrarModulos,
+  NOME_DA_ACAO,
+  NOME_DO_ALCANCE,
+  resumoDoModulo,
+  textoDaAcao,
+} from "@/permissoes-da-pessoa";
 import { Aviso } from "./Acesso";
 
 const NOME_DO_PERFIL = {
@@ -34,20 +48,6 @@ const NOME_DO_PERFIL = {
   funcionario: "Funcionário",
 } as const;
 const NOME_DA_SITUACAO = { convidado: "Convidado", ativo: "Ativo", desligado: "Desligado" } as const;
-const NOME_DA_ACAO: Record<AcaoNoModulo, string> = {
-  ver: "Ver",
-  criar: "Criar",
-  editar: "Editar",
-  aprovar: "Aprovar",
-  excluir: "Excluir",
-};
-const NOME_DO_ALCANCE: Record<Alcance, string> = {
-  nada: "Não pode",
-  meus: "Só os meus",
-  equipe: "Da equipe",
-  tudo: "Tudo",
-};
-
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
 
 /**
@@ -92,6 +92,8 @@ interface PoderesEmPessoas {
   podeAjustar: boolean;
   podeConvidar: boolean;
   podeDesligar: boolean;
+  /** Trocar o perfil e a área (só o administrador, decisão 0067). */
+  podeTrocarPerfil: boolean;
   euId: string;
 }
 
@@ -110,6 +112,7 @@ export function Pessoas(poderes: PoderesEmPessoas) {
     return (
       <PermissoesDaPessoa
         pessoa={aberta}
+        areas={[...new Set((pessoas ?? []).flatMap((p) => (p.area ? [p.area] : [])))]}
         {...poderes}
         aoVoltar={(texto) => {
           setAberta(null);
@@ -183,21 +186,34 @@ export function Pessoas(poderes: PoderesEmPessoas) {
 }
 
 function PermissoesDaPessoa({
-  pessoa,
+  pessoa: inicial,
+  areas,
   podeAjustar,
   podeConvidar,
   podeDesligar,
+  podeTrocarPerfil,
   euId,
   aoVoltar,
 }: PoderesEmPessoas & {
   pessoa: PessoaDaEmpresa;
+  areas: string[];
   aoVoltar: (mensagem?: string) => void;
 }) {
+  const [pessoa, setPessoa] = useState(inicial);
   const [modulos, setModulos] = useState<ModuloComPermissao[] | null>(null);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
+  const [filtros, setFiltros] = useState<FiltrosDasPermissoes>({
+    texto: "",
+    situacao: "todos",
+    alcance: null,
+  });
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
   const carregar = useCallback(async () => {
-    setModulos((await permissoesDaPessoa(pessoa.vinculoId))?.modulos ?? []);
-  }, [pessoa.vinculoId]);
+    const r = await permissoesDaPessoa(inicial.vinculoId);
+    setModulos(r?.modulos ?? []);
+    if (r)
+      setPessoa((p) => ({ ...p, perfil: r.pessoa.perfil as PessoaDaEmpresa["perfil"], area: r.pessoa.area }));
+  }, [inicial.vinculoId]);
   useEffect(() => {
     void carregar();
   }, [carregar]);
@@ -211,13 +227,38 @@ function PermissoesDaPessoa({
   }
 
   const administrador = pessoa.perfil === "administrador";
+  const totalDeAjustes = modulos?.reduce((soma, m) => soma + ajustesDoModulo(m), 0) ?? 0;
+  const visiveis = modulos ? filtrarModulos(modulos, filtros) : [];
+  // Com pesquisa ou filtro, os módulos que sobram já vêm abertos.
+  const filtrando = filtros.texto.trim() !== "" || filtros.situacao !== "todos" || filtros.alcance !== null;
+  const alternar = (id: string) =>
+    setAbertos((a) => {
+      const novo = new Set(a);
+      if (novo.has(id)) novo.delete(id);
+      else novo.add(id);
+      return novo;
+    });
+
+  const SITUACOES: [FiltroDaSituacao, string][] = [
+    ["todos", `Todos (${modulos?.length ?? 0})`],
+    ["ajustados", `Só ajustados (${modulos?.filter((m) => ajustesDoModulo(m) > 0).length ?? 0})`],
+    ["pode", "Pode alguma coisa"],
+    ["nada", "Não pode nada"],
+  ];
+
   return (
     <Pagina
       titulo={pessoa.nome}
       descricao={`${NOME_DO_PERFIL[pessoa.perfil]}${pessoa.area ? ` da área ${pessoa.area}` : ""}. ${
         administrador
           ? "O administrador pode tudo na empresa; não há o que ajustar."
-          : "O perfil é o ponto de partida; aqui você ajusta módulo por módulo."
+          : `O perfil é o ponto de partida; aqui você ajusta módulo por módulo. ${
+              totalDeAjustes === 0
+                ? "Nenhum ajuste por enquanto."
+                : totalDeAjustes === 1
+                  ? "1 ajuste em relação ao perfil."
+                  : `${totalDeAjustes} ajustes em relação ao perfil.`
+            }`
       }`}
     >
       <Button variant="fantasma" size="pequeno" className="justify-self-start" onClick={() => aoVoltar()}>
@@ -232,46 +273,133 @@ function PermissoesDaPessoa({
           aoErro={(texto) => setMensagem({ tipo: "erro", texto })}
         />
       )}
-      {modulos?.map((m) => (
-        <Card key={m.id} className="gap-3">
-          <CardTitulo>{m.nome}</CardTitulo>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {m.acoes.map((acao) => (
-              <label key={acao} className="flex items-center justify-between gap-3 text-sm">
-                <span>
-                  {NOME_DA_ACAO[acao]}
-                  {m.ajustes[acao] ? <span className="ml-1 text-xs text-secundaria">(ajustado)</span> : null}
-                </span>
-                <select
-                  aria-label={`${m.nome}: ${NOME_DA_ACAO[acao]}`}
-                  className="h-9 rounded-md border border-linha bg-cartao px-2 text-sm disabled:opacity-60"
-                  value={m.permissao.acoes[acao]}
-                  disabled={!podeAjustar || administrador}
-                  onChange={(e) => void mudar(m.id, acao, e.target.value as Alcance)}
-                >
-                  {(Object.keys(NOME_DO_ALCANCE) as Alcance[]).map((a) => (
-                    <option key={a} value={a}>
-                      {NOME_DO_ALCANCE[a]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
+      {podeTrocarPerfil && pessoa.id !== euId && pessoa.situacao !== "desligado" && (
+        <EquipeEPerfil
+          pessoa={pessoa}
+          areas={areas}
+          aoTrocar={(texto) => {
+            setMensagem({ tipo: "ok", texto });
+            void carregar();
+          }}
+        />
+      )}
+      {!administrador && modulos && (
+        <Card className="gap-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-texto-3" />
+            <input
+              type="search"
+              aria-label="Pesquisar módulo ou ação"
+              placeholder="Pesquisar (ex.: responder, apagar)"
+              className="h-10 w-full rounded-md border border-linha bg-cartao pr-3 pl-9 text-base sm:text-sm"
+              value={filtros.texto}
+              onChange={(e) => setFiltros((f) => ({ ...f, texto: e.target.value }))}
+            />
           </div>
-          {m.temDadosSensiveis && (
-            <label className="flex items-center gap-2 border-t border-linha pt-3 text-sm">
-              <input
-                type="checkbox"
-                className="size-4 accent-tinta"
-                checked={m.permissao.verSensiveis}
-                disabled={!podeAjustar || administrador}
-                onChange={(e) => void mudar(m.id, "ver_sensiveis", e.target.checked ? "tudo" : "nada")}
-              />
-              Pode ver os dados sensíveis deste módulo
-            </label>
-          )}
+          <fieldset className="flex flex-wrap gap-1.5">
+            <legend className="sr-only">Mostrar</legend>
+            {SITUACOES.map(([valor, rotulo]) => (
+              <Chip
+                key={valor}
+                ligado={filtros.situacao === valor}
+                aoClicar={() => setFiltros((f) => ({ ...f, situacao: valor }))}
+              >
+                {rotulo}
+              </Chip>
+            ))}
+          </fieldset>
+          <fieldset className="flex flex-wrap items-center gap-1.5">
+            <legend className="sr-only">Alcance</legend>
+            <span aria-hidden="true" className="mr-1 text-xs text-texto-2">
+              Alcance:
+            </span>
+            <Chip
+              ligado={filtros.alcance === null}
+              aoClicar={() => setFiltros((f) => ({ ...f, alcance: null }))}
+            >
+              Qualquer
+            </Chip>
+            {ALCANCES.filter((a) => a !== "nada").map((a) => (
+              <Chip
+                key={a}
+                ligado={filtros.alcance === a}
+                aoClicar={() => setFiltros((f) => ({ ...f, alcance: a }))}
+              >
+                {NOME_DO_ALCANCE[a]}
+              </Chip>
+            ))}
+          </fieldset>
         </Card>
-      ))}
+      )}
+      {modulos === null && <p className="text-sm text-texto-2">Carregando...</p>}
+      {!administrador && modulos && visiveis.length === 0 && (
+        <p className="text-sm text-texto-2">Nenhum módulo com essa pesquisa ou filtro.</p>
+      )}
+      {!administrador && visiveis.length > 0 && (
+        <Card className="gap-0 p-0">
+          <ul>
+            {visiveis.map((m) => {
+              const aberto = filtrando || abertos.has(m.id);
+              const ajustes = ajustesDoModulo(m);
+              return (
+                <li key={m.id} className="border-t border-linha first:border-t-0">
+                  <button
+                    type="button"
+                    aria-expanded={aberto}
+                    onClick={() => alternar(m.id)}
+                    className="flex w-full cursor-pointer items-start gap-2 px-4 py-3 text-left hover:bg-suave sm:px-5"
+                  >
+                    <ChevronRight
+                      className={`mt-0.5 size-4 shrink-0 text-texto-2 transition-transform ${aberto ? "rotate-90" : ""}`}
+                    />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="flex flex-wrap items-center gap-x-2 text-sm font-medium">
+                        {m.nome}
+                        {ajustes > 0 && (
+                          <span className="text-xs font-normal text-secundaria">
+                            {ajustes === 1 ? "1 ajustado" : `${ajustes} ajustados`}
+                          </span>
+                        )}
+                      </span>
+                      {!aberto && <span className="text-xs text-texto-2">{resumoDoModulo(m)}</span>}
+                    </span>
+                  </button>
+                  {aberto && (
+                    <div className="grid gap-1 px-4 pb-4 sm:px-5 sm:pl-11">
+                      {acoesQueBatem(m, filtros.texto).map((acao) => (
+                        <AcaoDoModulo
+                          key={acao}
+                          modulo={m}
+                          acao={acao}
+                          desligado={!podeAjustar}
+                          aoMudar={(alcance) => void mudar(m.id, acao, alcance)}
+                        />
+                      ))}
+                      {m.temDadosSensiveis && (
+                        <label className="flex items-center gap-2 border-t border-linha pt-3 text-sm">
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-tinta"
+                            checked={m.permissao.verSensiveis}
+                            disabled={!podeAjustar}
+                            onChange={(e) =>
+                              void mudar(m.id, "ver_sensiveis", e.target.checked ? "tudo" : "nada")
+                            }
+                          />
+                          Pode ver os dados sensíveis deste módulo
+                          {m.ajustes.ver_sensiveis ? (
+                            <span className="text-xs text-secundaria">(ajustado)</span>
+                          ) : null}
+                        </label>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
       {pessoa.situacao === "ativo" && podeDesligar && pessoa.id !== euId && (
         <Desligar
           pessoa={pessoa}
@@ -280,6 +408,219 @@ function PermissoesDaPessoa({
         />
       )}
     </Pagina>
+  );
+}
+
+function Chip({
+  ligado,
+  aoClicar,
+  children,
+}: {
+  ligado: boolean;
+  aoClicar: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={ligado}
+      onClick={aoClicar}
+      className={`h-7 cursor-pointer rounded-full border px-3 text-xs transition-colors ${
+        ligado
+          ? "border-tinta bg-tinta text-sobre-tinta"
+          : "border-linha bg-cartao text-texto-2 hover:bg-suave"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Uma ação do módulo: o que ela faz, o alcance em botões lado a lado e o que o alcance quer dizer ali. */
+function AcaoDoModulo({
+  modulo,
+  acao,
+  desligado,
+  aoMudar,
+}: {
+  modulo: ModuloComPermissao;
+  acao: AcaoNoModulo;
+  desligado: boolean;
+  aoMudar: (alcance: Alcance) => void;
+}) {
+  const atual = modulo.permissao.acoes[acao];
+  const texto = textoDaAcao(modulo.id, acao);
+  const explicacao = explicacaoDoAlcance(modulo.id, atual);
+  return (
+    <div className="grid gap-1.5 border-t border-linha py-2.5 first:border-t-0 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-x-4">
+      <div className="grid gap-0.5">
+        <span className="text-sm">
+          {texto}
+          {texto !== NOME_DA_ACAO[acao] && (
+            <span className="ml-1 text-xs text-texto-3">({NOME_DA_ACAO[acao]})</span>
+          )}
+          {modulo.ajustes[acao] ? <span className="ml-1 text-xs text-secundaria">ajustado</span> : null}
+        </span>
+        {explicacao && (
+          <span className="text-xs text-texto-2">{`"${NOME_DO_ALCANCE[atual]}": ${explicacao}`}</span>
+        )}
+      </div>
+      <fieldset className="flex flex-wrap gap-1" disabled={desligado}>
+        <legend className="sr-only">{`${modulo.nome}: ${NOME_DA_ACAO[acao]}`}</legend>
+        {ALCANCES.map((a) => (
+          <label
+            key={a}
+            className={`grid h-8 cursor-pointer place-items-center rounded-md border px-2.5 text-xs transition-colors has-[:disabled]:cursor-default has-[:disabled]:opacity-60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-tinta ${
+              atual === a
+                ? "border-tinta bg-tinta font-medium text-sobre-tinta"
+                : "border-linha bg-cartao text-texto-2 hover:bg-suave"
+            }`}
+          >
+            <input
+              type="radio"
+              className="sr-only"
+              name={`${modulo.id}-${acao}`}
+              value={a}
+              checked={atual === a}
+              onChange={() => aoMudar(a)}
+            />
+            {NOME_DO_ALCANCE[a]}
+          </label>
+        ))}
+      </fieldset>
+    </div>
+  );
+}
+
+const NOVA_AREA = "__nova__";
+
+/** Trocar o perfil e a área de quem já está na empresa (só o administrador, decisão 0067). */
+function EquipeEPerfil({
+  pessoa,
+  areas,
+  aoTrocar,
+}: {
+  pessoa: PessoaDaEmpresa;
+  areas: string[];
+  aoTrocar: (mensagem: string) => void;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [perfil, setPerfil] = useState(pessoa.perfil);
+  const [area, setArea] = useState(pessoa.area ?? "");
+  const [nova, setNova] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const opcoes = [...new Set([...areas, ...(pessoa.area ? [pessoa.area] : [])])].sort();
+
+  function abrir() {
+    setPerfil(pessoa.perfil);
+    setArea(pessoa.area ?? "");
+    setNova("");
+    setErro(null);
+    setEditando(true);
+  }
+
+  async function salvar() {
+    const escolhida = area === NOVA_AREA ? nova.trim().toLowerCase() : area;
+    if (perfil === "gestor_area" && !escolhida) return setErro("O gestor de área precisa de uma área.");
+    if (escolhida && !AREA.test(escolhida))
+      return setErro("A área vai em letras minúsculas e sem espaço (ex.: comercial).");
+    setSalvando(true);
+    setErro(null);
+    const r = await trocarPerfilEArea(pessoa.vinculoId, {
+      perfil,
+      area: perfil === "administrador" || !escolhida ? null : escolhida,
+    });
+    setSalvando(false);
+    if (!r.ok) return setErro(r.mensagem ?? "Não foi possível trocar o perfil.");
+    setEditando(false);
+    aoTrocar("Perfil e área salvos.");
+  }
+
+  if (!editando)
+    return (
+      <Card className="gap-2 sm:flex sm:flex-row sm:items-center sm:justify-between">
+        <div className="grid gap-0.5">
+          <CardTitulo>Equipe e perfil</CardTitulo>
+          <CardDescricao>
+            {NOME_DO_PERFIL[pessoa.perfil]}
+            {pessoa.area ? `, área ${pessoa.area}` : pessoa.perfil === "administrador" ? "" : ", sem área"}
+          </CardDescricao>
+        </div>
+        <Button variant="contorno" size="pequeno" className="justify-self-start" onClick={abrir}>
+          Trocar perfil ou área
+        </Button>
+      </Card>
+    );
+
+  return (
+    <Card className="gap-4">
+      <CardTitulo>Equipe e perfil</CardTitulo>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <label htmlFor="troca-perfil" className="text-sm font-medium">
+            Perfil
+          </label>
+          <select
+            id="troca-perfil"
+            className="h-11 rounded-md border border-linha bg-cartao px-3 text-base"
+            value={perfil}
+            onChange={(e) => setPerfil(e.target.value as PessoaDaEmpresa["perfil"])}
+          >
+            {(Object.keys(NOME_DO_PERFIL) as PessoaDaEmpresa["perfil"][]).map((p) => (
+              <option key={p} value={p}>
+                {NOME_DO_PERFIL[p]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {perfil !== "administrador" && (
+          <div className="grid gap-1.5">
+            <label htmlFor="troca-area" className="text-sm font-medium">
+              {perfil === "gestor_area" ? "Área (equipe)" : "Área (equipe, opcional)"}
+            </label>
+            <select
+              id="troca-area"
+              className="h-11 rounded-md border border-linha bg-cartao px-3 text-base"
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+            >
+              <option value="">Sem área</option>
+              {opcoes.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+              <option value={NOVA_AREA}>Nova área...</option>
+            </select>
+          </div>
+        )}
+        {perfil !== "administrador" && area === NOVA_AREA && (
+          <Campo
+            id="troca-nova-area"
+            rotulo="Nome da nova área"
+            placeholder="atendimento"
+            value={nova}
+            onChange={(e) => setNova(e.target.value)}
+          />
+        )}
+      </div>
+      <p className="text-xs text-texto-2">
+        {perfil === "administrador"
+          ? "O administrador pode tudo na empresa e precisa entrar com passkey."
+          : "Trocar o perfil muda o ponto de partida das permissões. Os ajustes feitos abaixo continuam valendo."}{" "}
+        A troca fica registrada na auditoria.
+      </p>
+      {erro && <Aviso texto={erro} tipo="erro" />}
+      <div className="flex gap-2">
+        <Button onClick={() => void salvar()} disabled={salvando}>
+          {salvando ? "Salvando..." : "Salvar"}
+        </Button>
+        <Button variant="fantasma" onClick={() => setEditando(false)}>
+          Cancelar
+        </Button>
+      </div>
+    </Card>
   );
 }
 
@@ -589,6 +930,7 @@ function descreverAcao(e: EventoDaAuditoria): string {
     "empresa.alterou": "Mudou os dados ou a segurança da empresa",
     "empresa.trocou_ativa": "Trocou de empresa",
     "pessoa.alterou": "Mudou o perfil",
+    "vinculo.mudou_perfil": "Trocou o perfil ou a área de uma pessoa",
     "senha.trocou": "Trocou a senha",
   };
   return nomes[e.acao] ?? e.acao;

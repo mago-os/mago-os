@@ -385,6 +385,7 @@ export function App() {
         podeAjustar={pode("permissoes", "editar")}
         podeConvidar={pode("pessoas", "criar")}
         podeDesligar={pode("pessoas", "excluir")}
+        podeTrocarPerfil={permissoes?.perfil === "administrador"}
         euId={sessao.pessoa.id}
       />
     );

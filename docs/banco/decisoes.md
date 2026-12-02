@@ -482,3 +482,7 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 ## 68. Assinatura das mensagens no WhatsApp (01/12/2026, ajuste do M8)
 
 - `canais_de_contato.assinatura_no_whatsapp` (jsonb, [decisão 0065](../decisoes/0065-assinatura-no-whatsapp.md)): o nome do agente (também o nome com que ele se apresenta no número), se assina o agente, a marca de IA (`marcaDeIa`, `textoDaMarca`, padrão "IA"), a assinatura da equipe (`nenhuma`, `primeiro_nome`, `primeiro_nome_e_empresa` ou `fixo`, com `equipeFixo`) e o nome das automáticas (nulo: sem assinatura), além dos emojis opcionais por origem (`emojiDoAgente`, `emojiDaEquipe`, `emojiDasAutomaticas`). O padrão não assina nada. Um `CHECK` confere a forma; o contrato `AssinaturaNoWhatsapp` confere o resto. Só o envio pelo WhatsApp usa: o texto guardado não muda.
+
+## 69. Trocar o perfil e a área de quem já está na empresa (01/12/2026, ajuste da M1-10)
+
+- `trocar_perfil_e_area(vinculo, novo_perfil, nova_area, quem)` ([decisão 0067](../decisoes/0067-permissoes-da-pessoa-e-troca-de-perfil.md)), com `SECURITY DEFINER`, porque o papel do app só lê `vinculos`. Ela confere que quem pede é administrador ativo da empresa ativa, que ninguém troca o próprio perfil, que a empresa não fica sem administrador e que a pessoa não foi desligada. O administrador fica sem área; as regras da tabela (`vinculos_area_do_perfil`) cuidam do gestor. Devolve o perfil e a área de antes, para a auditoria. Os ajustes de permissão não mudam. A política de isolamento não muda.

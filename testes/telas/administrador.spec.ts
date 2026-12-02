@@ -52,11 +52,30 @@ test.describe("telas do administrador", () => {
     await page.goto("/pessoas");
     await expect(page.getByRole("heading", { name: "Pessoas" })).toBeVisible();
     await page.getByRole("button", { name: /Felipe Func/ }).click();
-    const ver = page.getByLabel("Pessoas da empresa: Ver");
-    await expect(ver).toHaveValue("meus");
-    await ver.selectOption("equipe");
+    // Pesquisa pelo que a ação faz e ajusta pelos botões de alcance.
+    await page.getByRole("searchbox", { name: "Pesquisar módulo ou ação" }).fill("convidar");
+    const convidar = page.getByRole("group", { name: "Pessoas da empresa: Criar" });
+    await expect(convidar.getByRole("radio", { name: "Não pode" })).toBeChecked();
+    await expect(page.getByText("Convidar pessoas e cuidar dos convites")).toBeVisible();
+    await page.getByRole("searchbox", { name: "Pesquisar módulo ou ação" }).fill("");
+    await page.getByRole("button", { name: /^Pessoas da empresa/ }).click();
+    const ver = page.getByRole("group", { name: "Pessoas da empresa: Ver" });
+    await expect(ver.getByRole("radio", { name: "Só os meus" })).toBeChecked();
+    await expect(page.getByText('"Só os meus": só ela mesma')).toBeVisible();
+    await ver.getByText("Da equipe").click();
     await expect(page.getByText("Permissão ajustada.")).toBeVisible();
-    await expect(page.getByLabel("Pessoas da empresa: Ver")).toHaveValue("equipe");
+    await expect(ver.getByRole("radio", { name: "Da equipe" })).toBeChecked();
+    await page.getByRole("button", { name: /Só ajustados \(1\)/ }).click();
+    await expect(page.getByRole("button", { name: /^Pessoas da empresa/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Tarefas/ })).toHaveCount(0);
+
+    // Troca a área de quem já está na empresa, sem desligar e convidar de novo.
+    await page.getByRole("button", { name: "Trocar perfil ou área" }).click();
+    await page.getByLabel("Área (equipe, opcional)").selectOption("__nova__");
+    await page.getByLabel("Nome da nova área").fill("atendimento");
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByText("Perfil e área salvos.")).toBeVisible();
+    await expect(page.getByText("Funcionário da área atendimento.", { exact: false })).toBeVisible();
 
     await page.goto("/seguranca");
     const exigir = page.getByRole("switch", { name: /Exigir 2FA de todas as pessoas/ });
@@ -70,6 +89,7 @@ test.describe("telas do administrador", () => {
 
     await page.goto("/auditoria");
     await expect(page.getByText("Mudou uma permissão").first()).toBeVisible();
+    await expect(page.getByText("Trocou o perfil ou a área de uma pessoa").first()).toBeVisible();
     await expect(page.getByText("Mudou os dados ou a segurança da empresa").first()).toBeVisible();
     await expect(page.getByText(/Alice Admin/).first()).toBeVisible();
   });
