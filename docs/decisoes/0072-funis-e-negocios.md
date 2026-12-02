@@ -1,7 +1,7 @@
 # 0072 Funis e negócios (CRM)
 
 - **Data:** 02/12/2026
-- **Situação:** proposta (spec do M9 aprovada pelo Sandro em 02/12/2026; contratos e esta nota esperam o "aprovado" dele)
+- **Situação:** aceita (contratos e esta nota aprovados pelo Sandro em 02/12/2026)
 - **Tarefa:** M9-04, cartão #291
 
 ## Contexto

@@ -504,3 +504,11 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `itens_do_catalogo` e `pacotes_do_catalogo` ([decisão 0071](../decisoes/0071-catalogo.md)): preço em centavos (`bigint`), moeda, recorrência e situação. Não há política de `DELETE`: nada se apaga de vez, arquivar é `UPDATE` da situação. O item de um pacote ativo não arquiva (conferido no núcleo), e `itens_do_pacote` aponta para o item com `ON DELETE RESTRICT`.
 - O código (SKU) é único na empresa sem diferença de maiúscula: um índice único em cada tabela e o gatilho `codigo_do_catalogo_livre()` conferindo a outra (erro 23505, como o índice).
 - `etiquetas_de_item_do_catalogo`: as mesmas etiquetas das tarefas e dos contatos.
+
+## 73. Funis e negócios (02/12/2026, M9-04)
+
+- `funis`, `etapas_de_funil` e `motivos_de_perda` ([decisão 0072](../decisoes/0072-funis-e-negocios.md)): um funil padrão por empresa (índice único parcial), criado pelo núcleo na primeira vez que a empresa usa vendas, com trava por empresa. A etapa tem tipo fixo (aberta, ganho, perdido); a chave `(funil_id, id)` garante que o negócio aponte para uma etapa do próprio funil.
+- `negocios`: sem política de `DELETE`. O gatilho `situacao_do_negocio()` deriva a situação do tipo da etapa, grava `fechado_em` ao fechar e limpa o motivo ao reabrir; o banco exige o motivo no perdido e a data no fechado.
+- `itens_do_negocio` guarda o nome e o preço do momento (o catálogo pode mudar depois). `acontecimentos_de_negocio` só acrescenta (a linha do tempo).
+- `canais_de_contato.negocio_para_contato_novo` e `funil_para_contato_novo`: a opção do canal, usada na mesma transação que cria o contato não identificado.
+- O gatilho `avisos_de_webhook_do_negocio()` grava os avisos `negocio.*` com os ids, como os outros webhooks.

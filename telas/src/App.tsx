@@ -3,6 +3,7 @@ import {
   CalendarClock,
   CalendarDays,
   Contact,
+  Handshake,
   Webhook as IconeDeWebhook,
   KeyRound,
   Landmark,
@@ -67,6 +68,7 @@ import { PAGINAS_PUBLICAS, Privacidade, Sobre, Termos } from "./telas/Publicas";
 import { ListaDeRotinas, PaginaDaRotina } from "./telas/Rotinas";
 import { Skills } from "./telas/Skills";
 import { PaginaDaTarefa, Tarefas } from "./telas/Tarefas";
+import { ConfigDeVendas, PaginaDoNegocio, Vendas } from "./telas/Vendas";
 import { Webhooks } from "./telas/Webhooks";
 import { aplicarTema, lerTema, type Tema } from "./tema";
 
@@ -293,6 +295,7 @@ export function App() {
       ? [{ caminho: "/conversas", nome: "Conversas", icone: MessagesSquare, contador: esperandoAEquipe }]
       : []),
     ...(pode("contatos", "ver") ? [{ caminho: "/contatos", nome: "Contatos", icone: Contact }] : []),
+    ...(pode("vendas", "ver") ? [{ caminho: "/vendas", nome: "Vendas", icone: Handshake }] : []),
     ...(pode("catalogo", "ver") ? [{ caminho: "/catalogo", nome: "Catálogo", icone: Package }] : []),
     ...(pode("agenda", "ver") ? [{ caminho: "/agenda", nome: "Agenda", icone: CalendarDays }] : []),
     ...(pode("rotinas", "ver") ? [{ caminho: "/rotinas", nome: "Rotinas", icone: CalendarClock }] : []),
@@ -319,6 +322,7 @@ export function App() {
   const rotinaAberta = /^\/rotinas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const eventoAberto = /^\/agenda\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const contatoAberto = /^\/contatos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
+  const negocioAberto = /^\/vendas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   if ((naPlataforma || caminho === "/empresas") && !donoPronto) conteudo = null;
   else if (plataformaAberta)
     conteudo = caminho === "/plataforma/regras" ? <RegrasDaPlataforma /> : <Empresas />;
@@ -363,6 +367,18 @@ export function App() {
   else if (caminho === "/rotinas" && temEmpresaAtiva && pode("rotinas", "ver")) conteudo = <ListaDeRotinas />;
   else if (caminho === "/contatos" && temEmpresaAtiva && pode("contatos", "ver"))
     conteudo = <ListaDeContatos podeCriar={pode("contatos", "criar")} />;
+  else if (caminho === "/vendas" && temEmpresaAtiva && pode("vendas", "ver"))
+    conteudo = (
+      <Vendas
+        podeCriar={pode("vendas", "criar")}
+        podeEditar={pode("vendas", "editar")}
+        podeConfigurar={pode("vendas", "aprovar")}
+      />
+    );
+  else if (caminho === "/vendas/configuracoes" && temEmpresaAtiva && pode("vendas", "aprovar"))
+    conteudo = <ConfigDeVendas />;
+  else if (negocioAberto && temEmpresaAtiva && pode("vendas", "ver"))
+    conteudo = <PaginaDoNegocio id={negocioAberto} podeEditar={pode("vendas", "editar")} />;
   else if (caminho === "/catalogo" && temEmpresaAtiva && pode("catalogo", "ver"))
     conteudo = <Catalogo podeEditar={pode("catalogo", "editar")} />;
   else if (contatoAberto && temEmpresaAtiva && pode("contatos", "ver"))

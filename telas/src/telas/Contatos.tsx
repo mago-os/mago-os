@@ -29,6 +29,7 @@ import { Aviso } from "./Acesso";
 import { ConversasDoContato } from "./ConversasDoContato";
 import { ConfirmarSegundoFator } from "./DoisFatores";
 import { Etiqueta as EtiquetaDeStatus, Filtro, usePessoas } from "./Tarefas";
+import { NegociosDoContato } from "./Vendas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 interface AvisoDeRepetido {
@@ -1047,6 +1048,9 @@ export function PaginaDoContato({ id }: { id: string }) {
       </section>
 
       <ConversasDoContato contatoId={contato.id} />
+      <Card className="gap-2">
+        <NegociosDoContato contato={{ id: contato.id, nome: contato.nome }} />
+      </Card>
 
       {(ficha.pode.juntar || ficha.pode.apagar) && (
         <Card className="gap-3">

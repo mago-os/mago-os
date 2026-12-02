@@ -54,6 +54,7 @@ import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
 import { usePessoas } from "./Tarefas";
+import { NegociosDoContato } from "./Vendas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 
@@ -1043,6 +1044,7 @@ function Ficha({
             </>
           )}
         </dl>
+        <NegociosDoContato contato={{ id: c.contatoId, nome: c.contatoNome }} />
         {c.canal.provedor === "site" && primeira && (
           <div className="grid gap-1">
             <span className="text-xs font-medium text-texto-2">No site</span>

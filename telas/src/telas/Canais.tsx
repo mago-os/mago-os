@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { usePessoas } from "./Tarefas";
+import { NegocioDoCanal } from "./Vendas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 
@@ -923,6 +924,7 @@ function CartaoDoCanal({
       {canal.provedor === "site" && <BalaoDoSite canal={canal} whatsapps={whatsapps} aoMudar={aoMudar} />}
       {canal.provedor === "evolution" && <AssinaturaDoWhatsapp canal={canal} aoMudar={aoMudar} />}
       <AgenteDoCanal canal={canal} aoMudar={aoMudar} />
+      <NegocioDoCanal canalId={canal.id} />
     </Card>
   );
 }
