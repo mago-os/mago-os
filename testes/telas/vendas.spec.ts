@@ -87,4 +87,42 @@ test.describe("vendas", () => {
       page.getByRole("region", { name: "Negócios do contato" }).getByText("Site institucional"),
     ).toBeVisible();
   });
+
+  test("mídias (M9-05): o administrador guarda uma foto com a descrição, edita e arquiva", async ({
+    page,
+  }) => {
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Vera!$/ })).toBeVisible();
+    await page.goto("/vendas");
+    await page.getByRole("button", { name: "Mídias" }).click();
+    await expect(page.getByRole("heading", { name: "Mídias" })).toBeVisible();
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    await page
+      .getByLabel("Arquivo (até 25 MB)")
+      .setInputFiles({ name: "peca-42.png", mimeType: "image/png", buffer: png });
+    await page
+      .getByLabel("Para o agente: o que é e quando mandar")
+      .fill("Foto da peça 42; mandar quando pedirem foto");
+    await page.getByRole("button", { name: "Guardar mídia" }).click();
+    await expect(page.getByText("Mídia guardada.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "peca-42.png" })).toBeVisible();
+    await page.getByRole("button", { name: "Editar" }).click();
+    await page.getByLabel("Descrição de peca-42.png").fill("Foto da peça 42 (azul)");
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByText("Foto da peça 42 (azul)")).toBeVisible();
+    await page.getByRole("button", { name: "Arquivar" }).click();
+    await expect(page.getByText("Mídia arquivada.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "peca-42.png" })).toHaveCount(0);
+    await page.getByLabel("Mostrar também as arquivadas e as vencidas").check();
+    await expect(page.getByText(/arquivada/).first()).toBeVisible();
+  });
 });

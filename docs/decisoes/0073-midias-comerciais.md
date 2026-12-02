@@ -1,7 +1,7 @@
 # 0073 Biblioteca de mídias comercial
 
 - **Data:** 02/12/2026
-- **Situação:** proposta (spec do M9 aprovada pelo Sandro em 02/12/2026; contratos e esta nota esperam o "aprovado" dele)
+- **Situação:** aceita (contratos e esta nota aprovados pelo Sandro em 02/12/2026)
 - **Tarefa:** M9-05, cartão #292
 
 ## Contexto
@@ -29,8 +29,10 @@ etiquetas, validade e os itens do catálogo ligados.
      ao contato (sai da empresa);
    - `enviar_midia_ao_cliente` (só o agente de atendimento, na própria conversa): segue o modo do canal. No "responde
      sozinho", a mídia sai na hora; no "sugere", vira uma sugestão com a mídia, que a pessoa envia ou descarta na caixa.
-   A mídia sai como foto, documento, vídeo ou áudio do WhatsApp (ou arquivo no chat do site), com a legenda, e fica na
-   conversa e na linha do tempo do contato.
+   A mídia sai pelo WhatsApp como foto ou documento, com a legenda, e fica na conversa e na linha do tempo do contato.
+   **Ajuste ao construir:** pelo chat do site a mídia ainda não sai (o balão só mostra texto desde o M8-07); o agente
+   recebe a recusa e descreve ou manda o link. A sugestão com mídia mostra o nome da mídia na caixa, e o texto vira a
+   legenda (pode ficar vazio).
 6. **Correção da M9-03 que entra junto:** o agente de atendimento passa a ter de fato `procurar_no_catalogo` e
    `ver_item_do_catalogo` na lista de ferramentas dele (a M9-03 declarou, mas a lista fechada do atendimento não as
    oferecia).

@@ -68,7 +68,7 @@ import { PAGINAS_PUBLICAS, Privacidade, Sobre, Termos } from "./telas/Publicas";
 import { ListaDeRotinas, PaginaDaRotina } from "./telas/Rotinas";
 import { Skills } from "./telas/Skills";
 import { PaginaDaTarefa, Tarefas } from "./telas/Tarefas";
-import { ConfigDeVendas, PaginaDoNegocio, Vendas } from "./telas/Vendas";
+import { ConfigDeVendas, Midias, PaginaDoNegocio, Vendas } from "./telas/Vendas";
 import { Webhooks } from "./telas/Webhooks";
 import { aplicarTema, lerTema, type Tema } from "./tema";
 
@@ -377,6 +377,8 @@ export function App() {
     );
   else if (caminho === "/vendas/configuracoes" && temEmpresaAtiva && pode("vendas", "aprovar"))
     conteudo = <ConfigDeVendas />;
+  else if (caminho === "/vendas/midias" && temEmpresaAtiva && pode("vendas", "ver"))
+    conteudo = <Midias podeEnviar={pode("vendas", "aprovar")} />;
   else if (negocioAberto && temEmpresaAtiva && pode("vendas", "ver"))
     conteudo = <PaginaDoNegocio id={negocioAberto} podeEditar={pode("vendas", "editar")} />;
   else if (caminho === "/catalogo" && temEmpresaAtiva && pode("catalogo", "ver"))

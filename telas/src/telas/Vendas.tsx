@@ -5,15 +5,18 @@
  */
 import {
   type Funil,
+  type Midia,
   type MotivoDePerda,
   type Negocio,
   precoParaMostrar,
   type ResumoDoCatalogo,
   type ResumoDoContato,
   type ResumoDoNegocio,
+  TAMANHO_MAXIMO_DA_MIDIA,
+  TIPOS_DE_MIDIA,
   type TipoDeEtapa,
 } from "@mago-os/contratos";
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, Settings, Trash2, Trophy, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Images, Plus, Settings, Trash2, Trophy, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PessoaDaEmpresa } from "@/acesso";
 import { Button } from "@/componentes/ui/button";
@@ -334,6 +337,10 @@ export function Vendas({
               Novo negócio
             </Button>
           )}
+          <Button variant="contorno" onClick={() => window.location.assign("/vendas/midias")}>
+            <Images />
+            Mídias
+          </Button>
           {podeConfigurar && (
             <Button variant="contorno" onClick={() => window.location.assign("/vendas/configuracoes")}>
               <Settings />
@@ -1187,5 +1194,241 @@ export function NegocioDoCanal({ canalId }: { canalId: string }) {
       )}
       {mensagem && <Aviso {...mensagem} />}
     </div>
+  );
+}
+
+const NOMES_DOS_TIPOS_DE_MIDIA: Record<string, string> = {
+  "image/jpeg": "Foto",
+  "image/png": "Foto",
+  "image/webp": "Foto",
+  "application/pdf": "PDF",
+  "video/mp4": "Vídeo",
+  "audio/mpeg": "Áudio",
+  "audio/ogg": "Áudio",
+};
+
+const tamanhoParaLer = (b: number) =>
+  b >= 1_048_576
+    ? `${(b / 1_048_576).toFixed(1).replace(".", ",")} MB`
+    : `${Math.max(1, Math.round(b / 1024))} KB`;
+
+/** Lê um arquivo como base64 (sem o começo "data:..."). */
+function arquivoEmBase64(arquivo: File): Promise<string> {
+  return new Promise((resolver, rejeitar) => {
+    const leitor = new FileReader();
+    leitor.onload = () => resolver(String(leitor.result).replace(/^data:[^,]*,/, ""));
+    leitor.onerror = () => rejeitar(leitor.error);
+    leitor.readAsDataURL(arquivo);
+  });
+}
+
+/**
+ * Vendas > Mídias (M9-05, decisão 0073): a biblioteca que o agente usa nas conversas. Quem tem "aprovar" (o
+ * administrador) envia, muda a descrição e a validade, e arquiva; os outros só veem.
+ */
+export function Midias({ podeEnviar }: { podeEnviar: boolean }) {
+  const [midias, setMidias] = useState<Midia[] | null>(null);
+  const [todas, setTodas] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  const [editando, setEditando] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    const r = await pedir<{ midias: Midia[] }>("GET", `/vendas/midias${todas ? "?todas=1" : ""}`);
+    setMidias(r.dados?.midias ?? []);
+  }, [todas]);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  async function enviar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const arquivo = f.get("arquivo");
+    if (!(arquivo instanceof File) || arquivo.size === 0)
+      return setMensagem({ tipo: "erro", texto: "Escolha o arquivo." });
+    if (!(TIPOS_DE_MIDIA as readonly string[]).includes(arquivo.type))
+      return setMensagem({
+        tipo: "erro",
+        texto: "Use foto (JPG, PNG, WebP), PDF, vídeo MP4 ou áudio MP3 ou OGG.",
+      });
+    if (arquivo.size > TAMANHO_MAXIMO_DA_MIDIA)
+      return setMensagem({ tipo: "erro", texto: "O arquivo pode ter até 25 MB." });
+    setEnviando(true);
+    const form = e.currentTarget;
+    try {
+      const r = await pedir("POST", "/vendas/midias", {
+        nome: arquivo.name.slice(0, 200),
+        tipo: arquivo.type,
+        arquivo: await arquivoEmBase64(arquivo),
+        descricao: String(f.get("descricao")).trim(),
+        validaAte: String(f.get("validade")) || null,
+      });
+      if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+      setMensagem({ tipo: "ok", texto: "Mídia guardada." });
+      form.reset();
+      void carregar();
+    } catch {
+      setMensagem({ tipo: "erro", texto: "Não deu para ler o arquivo. Escolha de novo." });
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function mudar(id: string, corpo: Record<string, unknown>, texto: string) {
+    const r = await pedir("POST", `/vendas/midias/${id}`, corpo);
+    setMensagem(r.ok ? { tipo: "ok", texto } : { tipo: "erro", texto: r.mensagem ?? "" });
+    setEditando(null);
+    void carregar();
+  }
+
+  return (
+    <main className="mx-auto grid max-w-3xl gap-4 px-4 py-5 md:py-8">
+      <a href="/vendas" className="flex items-center gap-1 text-sm text-texto-2 hover:underline">
+        <ArrowLeft className="size-4" /> Vendas
+      </a>
+      <header className="grid gap-1">
+        <h1 className="text-2xl font-bold tracking-tight">Mídias</h1>
+        <p className="text-texto-2">
+          Fotos, catálogos, tabelas de preço, vídeos e áudios que o agente manda nas conversas, cada um com a
+          descrição de quando mandar.
+        </p>
+      </header>
+      {mensagem && <Aviso {...mensagem} />}
+      {podeEnviar && (
+        <Card className="gap-3">
+          <CardTitulo>Enviar mídia</CardTitulo>
+          <form className="grid gap-3" onSubmit={(e) => void enviar(e)}>
+            <div className="grid gap-1.5">
+              <label htmlFor="midia-arquivo" className="text-sm font-medium">
+                Arquivo (até 25 MB)
+              </label>
+              <input
+                id="midia-arquivo"
+                name="arquivo"
+                type="file"
+                accept={TIPOS_DE_MIDIA.join(",")}
+                required
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <label htmlFor="midia-descricao" className="text-sm font-medium">
+                Para o agente: o que é e quando mandar
+              </label>
+              <textarea
+                id="midia-descricao"
+                name="descricao"
+                required
+                rows={2}
+                maxLength={1000}
+                placeholder="Ex.: catálogo 2027 em PDF; mandar quando pedirem o catálogo ou a lista de produtos"
+                className="rounded-md border border-linha bg-cartao p-3 text-base"
+              />
+            </div>
+            <Campo id="midia-validade" name="validade" type="date" rotulo="Vale até (opcional)" />
+            <Button type="submit" className="justify-self-start" disabled={enviando}>
+              {enviando ? "Conferindo..." : "Guardar mídia"}
+            </Button>
+          </form>
+        </Card>
+      )}
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" checked={todas} onChange={(e) => setTodas(e.target.checked)} />
+        Mostrar também as arquivadas e as vencidas
+      </label>
+      {midias && midias.length === 0 && (
+        <Card>
+          <p className="text-sm text-texto-2">Nenhuma mídia por aqui.</p>
+        </Card>
+      )}
+      <ul className="grid gap-2">
+        {(midias ?? []).map((m) => (
+          <li key={m.id}>
+            <Card className="gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <a
+                  href={`/api/vendas/midias/${m.id}/arquivo`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium underline-offset-2 hover:underline"
+                >
+                  {m.nome}
+                </a>
+                <span className="text-xs text-texto-2">
+                  {NOMES_DOS_TIPOS_DE_MIDIA[m.tipo] ?? m.tipo} · {tamanhoParaLer(m.tamanho)}
+                  {m.validaAte ? ` · vale até ${dia(m.validaAte)}` : ""}
+                  {m.vencida ? " · vencida" : ""}
+                  {m.arquivada ? " · arquivada" : ""}
+                </span>
+              </div>
+              {editando === m.id ? (
+                <form
+                  className="grid gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    void mudar(
+                      m.id,
+                      {
+                        descricao: String(f.get("descricao")).trim(),
+                        validaAte: String(f.get("validade")) || null,
+                      },
+                      "Mídia salva.",
+                    );
+                  }}
+                >
+                  <textarea
+                    aria-label={`Descrição de ${m.nome}`}
+                    name="descricao"
+                    required
+                    rows={2}
+                    maxLength={1000}
+                    defaultValue={m.descricao}
+                    className="rounded-md border border-linha bg-cartao p-3 text-base"
+                  />
+                  <Campo
+                    id={`validade-${m.id}`}
+                    name="validade"
+                    type="date"
+                    rotulo="Vale até"
+                    defaultValue={m.validaAte ?? ""}
+                  />
+                  <div className="flex gap-2">
+                    <Button size="pequeno" type="submit">
+                      Salvar
+                    </Button>
+                    <Button size="pequeno" variant="fantasma" onClick={() => setEditando(null)}>
+                      Cancelar
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <p className="text-sm text-texto-2">{m.descricao}</p>
+              )}
+              {podeEnviar && editando !== m.id && (
+                <div className="flex gap-2">
+                  <Button size="pequeno" variant="fantasma" onClick={() => setEditando(m.id)}>
+                    Editar
+                  </Button>
+                  <Button
+                    size="pequeno"
+                    variant="fantasma"
+                    onClick={() =>
+                      void mudar(
+                        m.id,
+                        { arquivada: !m.arquivada },
+                        m.arquivada ? "Mídia de volta." : "Mídia arquivada.",
+                      )
+                    }
+                  >
+                    {m.arquivada ? "Desarquivar" : "Arquivar"}
+                  </Button>
+                </div>
+              )}
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </main>
   );
 }

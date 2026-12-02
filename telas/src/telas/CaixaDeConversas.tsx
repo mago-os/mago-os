@@ -667,8 +667,18 @@ function Sugestao({
       aria-label="Sugestão do agente"
     >
       <span className="text-xs font-medium text-texto-2">Sugestão do agente (o cliente ainda não viu)</span>
+      {s.midia && (
+        <a
+          href={`/api/vendas/midias/${s.midia.id}/arquivo`}
+          target="_blank"
+          rel="noreferrer"
+          className="justify-self-start rounded-md border border-linha bg-cartao px-2 py-1 text-xs underline-offset-2 hover:underline"
+        >
+          Mídia: {s.midia.nome}
+        </a>
+      )}
       <label className="sr-only" htmlFor={`sugestao-${s.id}`}>
-        Texto da sugestão
+        {s.midia ? "Legenda da mídia" : "Texto da sugestão"}
       </label>
       <textarea
         id={`sugestao-${s.id}`}
@@ -679,7 +689,11 @@ function Sugestao({
         maxLength={4096}
       />
       <div className="flex gap-2">
-        <Button size="pequeno" disabled={!pronta || enviando || !texto.trim()} onClick={() => void enviar()}>
+        <Button
+          size="pequeno"
+          disabled={!pronta || enviando || (!texto.trim() && !s.midia)}
+          onClick={() => void enviar()}
+        >
           {texto.trim() === s.texto ? "Enviar" : "Enviar editada"}
         </Button>
         <Button size="pequeno" variant="fantasma" disabled={!pronta} onClick={() => void descartar()}>

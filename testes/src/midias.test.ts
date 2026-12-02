@@ -147,7 +147,9 @@ describe.skipIf(!bancoDisponivel)("mídias comerciais", () => {
     await avisarMidiasVencendo(poolApp);
     await avisarMidiasVencendo(poolApp);
     await poolApp.end();
-    const avisos = await dono.query("select pessoa_id from avisos where tipo = 'midia_vencendo' and texto like '%tabela.png%'");
+    const avisos = await dono.query(
+      "select pessoa_id from avisos where tipo = 'midia_vencendo' and texto like '%tabela.png%'",
+    );
     expect(avisos.rows).toEqual([{ pessoa_id: P.ana }]);
   });
 });
