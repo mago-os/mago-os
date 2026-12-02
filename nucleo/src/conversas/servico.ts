@@ -103,17 +103,23 @@ interface LinhaDaConversa {
   resumo_da_passagem: string | null;
   escalada_em: Date | null;
   pode_ser_contato_id: string | null;
+  agente_atual_id: string | null;
+  agente_atual_nome: string | null;
+  agente_especialista: boolean;
 }
 
 const COLUNAS = `cv.id, cv.empresa_id, cv.canal_id, cn.nome as canal_nome, cn.provedor as canal_provedor,
   cn.situacao as canal_situacao, cv.contato_id, k.nome as contato_nome, k.identificado as contato_identificado,
   cv.identificador, cv.mais_de_um_contato, cv.dono_id, cv.com_agente, cv.situacao, cv.ultimo_a_responder,
   cv.ultima_mensagem_em, cv.aberta_em, cv.resolvida_em, cv.resolvida_por, cv.passada_em, cv.motivo_da_passagem,
-  cv.resumo_da_passagem, cv.escalada_em, cv.pode_ser_contato_id`;
+  cv.resumo_da_passagem, cv.escalada_em, cv.pode_ser_contato_id, ag.id as agente_atual_id, ag.nome as agente_atual_nome,
+  (cv.agente_atual_id is not null) as agente_especialista`;
 
+// Quem atende (M9-07): o especialista da conversa, ou o agente geral do canal.
 const DE = `conversas_com_contatos cv
   join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
-  join contatos k on k.id = cv.contato_id and k.empresa_id = cv.empresa_id`;
+  join contatos k on k.id = cv.contato_id and k.empresa_id = cv.empresa_id
+  left join agentes ag on ag.id = coalesce(cv.agente_atual_id, cn.agente_id) and ag.empresa_id = cv.empresa_id`;
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -136,6 +142,10 @@ function paraConversa(l: LinhaDaConversa): ConversaComContato {
     resolvidaEm: iso(l.resolvida_em),
     resolvidaPor: l.resolvida_por,
     podeSerContatoId: l.pode_ser_contato_id,
+    agenteAtual:
+      l.com_agente && l.agente_atual_id
+        ? { id: l.agente_atual_id, nome: l.agente_atual_nome ?? "", especialista: l.agente_especialista }
+        : null,
     passagem:
       l.passada_em && l.motivo_da_passagem
         ? {
@@ -849,7 +859,8 @@ export async function resolverConversa(
   pessoaId: string | null,
 ): Promise<void> {
   await c.query(
-    `update conversas_com_contatos set situacao = 'resolvida', resolvida_em = now(), resolvida_por = $2, com_agente = false
+    `update conversas_com_contatos set situacao = 'resolvida', resolvida_em = now(), resolvida_por = $2, com_agente = false,
+            agente_atual_id = null, passagens_entre_agentes = 0
       where id = $1 and empresa_id = empresa_ativa() and situacao <> 'resolvida'`,
     [conversaId, pessoaId],
   );

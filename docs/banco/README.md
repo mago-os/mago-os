@@ -461,6 +461,8 @@ erDiagram
     timestamp_with_time_zone escalada_em
     timestamp_with_time_zone com_agente_desde
     uuid pode_ser_contato_id
+    uuid agente_atual_id
+    smallint passagens_entre_agentes
   }
   empresas {
     uuid id PK
@@ -504,6 +506,17 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
   }
+  especialistas_do_canal {
+    uuid id PK
+    uuid empresa_id FK
+    uuid canal_id
+    uuid agente_id
+    text[] assuntos
+    numeric desconto_maximo_porcento
+    bigint valor_minimo_centavos
+    smallint ordem
+    timestamp_with_time_zone criado_em
+  }
   estados_de_prioridade {
     uuid empresa_id PK
     uuid pessoa_id PK
@@ -519,6 +532,11 @@ erDiagram
     text nome
     text tipo
     smallint ordem
+  }
+  etapas_do_especialista {
+    uuid empresa_id FK
+    uuid especialista_id PK
+    uuid etapa_id PK
   }
   etiquetas {
     uuid id PK
@@ -1402,8 +1420,10 @@ erDiagram
   empresas ||--o{ conversas_com_contatos : "empresa_id"
   empresas ||--o{ entregas_de_webhook : "empresa_id"
   empresas ||--o{ espacos : "empresa_id"
+  empresas ||--o{ especialistas_do_canal : "empresa_id"
   empresas ||--o{ estados_de_prioridade : "empresa_id"
   empresas ||--o{ etapas_de_funil : "empresa_id"
+  empresas ||--o{ etapas_do_especialista : "empresa_id"
   empresas ||--o{ etiquetas : "empresa_id"
   empresas ||--o{ etiquetas_da_midia : "empresa_id"
   empresas ||--o{ etiquetas_de_contato : "empresa_id"
@@ -1566,7 +1586,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | limite_de_rodadas | integer | não |  | empresa | Agente interno: rodadas por execução (vazio: o padrão, 30). |
 | limite_de_minutos | integer | não |  | empresa | Agente interno: minutos por execução (vazio: o padrão, 10). |
 | canais | text | sim | `'os_dois'::text` | empresa | Por onde a chave do agente externo entra: mcp, api ou os_dois. |
-| modelo_pronto | text | não |  | sistema | De que modelo pronto o agente nasceu (sdr, M9-06); vazio nos outros, inclusive no Atendimento. |
+| modelo_pronto | text | não |  | sistema | De que modelo pronto o agente nasceu (sdr, M9-06; negociacao, M9-07); vazio nos outros, inclusive no Atendimento. |
 
 ### agentes_da_parada
 
@@ -2198,6 +2218,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | escalada_em | timestamp with time zone | não |  | sistema | Quando o gestor foi avisado de que ninguém assumiu no prazo. |
 | com_agente_desde | timestamp with time zone | sim | `now()` | sistema | Desde quando a conversa está com o agente (conta as respostas seguidas dele). |
 | pode_ser_contato_id | uuid | não |  | sistema | O contato que já tem o e-mail ou o telefone que o cliente deixou: a equipe confere e troca (nunca junta sozinho). |
+| agente_atual_id | uuid | não |  | sistema | O especialista que atende agora (vazio: o agente geral do canal). |
+| passagens_entre_agentes | smallint | sim | `0` | sistema | Passagens seguidas entre agentes sem uma resposta ao cliente (na quarta, vai para uma pessoa). |
 
 ### empresas
 
@@ -2262,6 +2284,24 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o espaço foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança no espaço. |
 
+### especialistas_do_canal
+
+Os agentes especialistas de cada canal (até 5): os assuntos que atendem e os limites de negociação.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| canal_id | uuid | sim |  | sistema | Canal. |
+| agente_id | uuid | sim |  | sistema | O agente de atendimento que é especialista. |
+| assuntos | text[] | sim | `'{}'::text[]` | empresa | Os assuntos que ele atende (ex.: desconto). |
+| desconto_maximo_porcento | numeric(5,2) | não |  | empresa | Desconto que ele dá sem pedir aprovação (vazio: todo desconto pede aprovação). |
+| valor_minimo_centavos | bigint | não |  | empresa | Valor mínimo do negócio depois do desconto (vazio: sem piso). |
+| ordem | smallint | sim | `0` | empresa | Ordem na lista do canal. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando entrou no canal. |
+
 ### estados_de_prioridade
 
 O que cada pessoa fez com os itens da central de prioridades: adiou ou resolveu. Só a dona vê.
@@ -2291,6 +2331,18 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | nome | text | sim |  | empresa | Nome da etapa. |
 | tipo | text | sim |  | empresa | aberta, ganho ou perdido (não muda depois de criada). |
 | ordem | smallint | sim | `0` | empresa | Posição da etapa no funil. |
+
+### etapas_do_especialista
+
+As etapas do funil em que cada especialista entra.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| especialista_id | uuid | sim |  | sistema | O especialista do canal. Chave primária. |
+| etapa_id | uuid | sim |  | sistema | A etapa do funil. Chave primária. |
 
 ### etiquetas
 

@@ -296,9 +296,15 @@ function EtiquetaDaSituacao({ situacao, pequena }: { situacao: SituacaoDeConvers
   );
 }
 
-/** Com quem a conversa está, como a equipe lê: o agente, o primeiro nome da pessoa ("Sandro (você)") ou ninguém. */
+/**
+ * Com quem a conversa está, como a equipe lê: o agente (pelo nome; o especialista com a marca, M9-07), o primeiro nome
+ * da pessoa ("Sandro (você)") ou ninguém.
+ */
 function comQuem(c: ConversaComContato, euId: string, nomes: Record<string, string>): string {
-  if (c.comAgente) return "Agente";
+  if (c.comAgente)
+    return c.agenteAtual
+      ? `${c.agenteAtual.nome}${c.agenteAtual.especialista ? " (especialista)" : ""}`
+      : "Agente";
   if (!c.donoId) return "Sem dono";
   return nomeNaConversa(c.donoId, euId, nomes);
 }
@@ -881,7 +887,9 @@ function Linha({
           <StickyNote className="size-3" aria-hidden="true" />
           {m.autor === "agente"
             ? `Nota de ${agente}`
-            : `Nota de ${m.autorPessoaId ? nomeDe(m.autorPessoaId) : "alguém da equipe"}`}
+            : m.autor === "sistema"
+              ? "Nota automática"
+              : `Nota de ${m.autorPessoaId ? nomeDe(m.autorPessoaId) : "alguém da equipe"}`}
           <span>· Só a equipe vê</span>
         </>
       );

@@ -951,6 +951,26 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       duracaoDaReuniao: 30,
     });
     await usar(x, admin, "POST", `/canais/${ids.canal}/sdr`);
+    // Especialistas (M9-07): o agente Negociação no canal, a lista e um especialista em branco.
+    const negociacao = await usar(x, admin, "POST", `/canais/${ids.canal}/especialistas/novo`, {
+      modelo: "negociacao",
+    });
+    await usar(x, admin, "POST", `/canais/${ids.canal}/especialistas/novo`, {
+      modelo: "em_branco",
+      nome: `Suporte ${M}`,
+    });
+    await usar(x, admin, "GET", `/canais/${ids.canal}/especialistas`);
+    await usar(x, admin, "POST", `/canais/${ids.canal}/especialistas`, {
+      especialistas: [
+        {
+          agenteId: negociacao.agenteId,
+          assuntos: [`Desconto ${M}`],
+          etapas: [],
+          descontoMaximoPorcento: 10,
+          valorMinimoCentavos: null,
+        },
+      ],
+    });
     await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}/mover`, {
       etapaId: etapas[1]?.id,
     });

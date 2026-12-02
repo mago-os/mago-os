@@ -173,4 +173,46 @@ test.describe("vendas", () => {
       "Nota 85",
     );
   });
+
+  test("agentes especialistas (M9-07): o agente Negociação no canal, com o desconto máximo", async ({
+    page,
+  }) => {
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    await c.query(
+      `insert into canais_de_contato (empresa_id, nome, provedor, criado_por)
+       select $1, 'Balão de vendas', 'site', id from pessoas where email = $2`,
+      [admin.empresaId, admin.email],
+    );
+    await c.end();
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Vera!$/ })).toBeVisible();
+
+    await page.goto("/canais");
+    await page.getByRole("button", { name: "Usar o agente SDR" }).click();
+    await expect(page.getByText("Agente SDR ligado ao canal.")).toBeVisible();
+    await page.getByRole("button", { name: "Configurar o agente" }).click();
+    const especialistas = page.getByRole("region", { name: "Agentes especialistas" });
+    await expect(especialistas.getByText("Nenhum especialista neste canal.")).toBeVisible();
+    await especialistas.getByRole("button", { name: "Adicionar o agente Negociação" }).click();
+    await expect(page.getByText("Agente Negociação no canal.")).toBeVisible();
+    await expect(especialistas.getByRole("group", { name: "Negociação" })).toBeVisible();
+    await expect(especialistas.getByLabel("Proposta")).toBeChecked();
+    await especialistas.getByLabel("Desconto máximo sem aprovação (%)").fill("10");
+    await especialistas.getByRole("button", { name: "Salvar especialistas" }).click();
+    await expect(page.getByText("Especialistas do canal salvos.")).toBeVisible();
+    await page.reload();
+    await page.getByRole("button", { name: "Configurar o agente" }).click();
+    await expect(
+      page
+        .getByRole("region", { name: "Agentes especialistas" })
+        .getByLabel("Desconto máximo sem aprovação (%)"),
+    ).toHaveValue("10");
+  });
 });

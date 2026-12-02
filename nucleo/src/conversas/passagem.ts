@@ -50,14 +50,19 @@ export function falaDeAssunto(texto: string, assuntos: string[]): boolean {
  * canal, a pergunta repetida e as respostas seguidas do agente.
  */
 export async function sinalDoSistema(c: pg.PoolClient, conversaId: string): Promise<MotivoDaPassagem | null> {
-  const r = await c.query<{ assuntos: string[]; desde: Date }>(
-    `select cn.assuntos_para_pessoas as assuntos, cv.com_agente_desde as desde
+  // Um assunto que um especialista do canal atende (M9-07) vai a ele, não sozinho para uma pessoa.
+  const r = await c.query<{ assuntos: string[]; dos_especialistas: string[]; desde: Date }>(
+    `select cn.assuntos_para_pessoas as assuntos, cv.com_agente_desde as desde,
+            coalesce((select array_agg(x) from especialistas_do_canal e, unnest(e.assuntos) x
+                       where e.canal_id = cn.id and e.empresa_id = cn.empresa_id), '{}') as dos_especialistas
        from conversas_com_contatos cv join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
       where cv.id = $1 and cv.empresa_id = empresa_ativa()`,
     [conversaId],
   );
   const l = r.rows[0];
   if (!l) return null;
+  const dosEspecialistas = new Set(l.dos_especialistas.map(normalizar));
+  const assuntos = l.assuntos.filter((a) => !dosEspecialistas.has(normalizar(a)));
   const m = await c.query<{ autor: string; texto: string | null; enviada_em: Date }>(
     `select autor, texto, enviada_em from (
        select autor, texto, enviada_em, id from mensagens_com_contatos
@@ -70,7 +75,7 @@ export async function sinalDoSistema(c: pg.PoolClient, conversaId: string): Prom
   const ultima = [...mensagens].reverse().find((x) => x.autor === "contato");
   const texto = ultima?.texto ?? "";
   if (texto && pedeUmaPessoa(texto)) return "pediu_pessoa";
-  if (texto && falaDeAssunto(texto, l.assuntos)) return "assunto_do_canal";
+  if (texto && falaDeAssunto(texto, assuntos)) return "assunto_do_canal";
   // A mesma pergunta pela segunda vez, depois de o agente responder.
   const n = normalizar(texto);
   if (n.length >= LETRAS_DA_PERGUNTA_REPETIDA) {
@@ -241,7 +246,7 @@ export async function limparPassagem(c: pg.PoolClient, conversaId: string): Prom
   await c.query(
     `update conversas_com_contatos
         set passada_em = null, motivo_da_passagem = null, resumo_da_passagem = null, escalada_em = null,
-            com_agente_desde = now()
+            com_agente_desde = now(), agente_atual_id = null, passagens_entre_agentes = 0
       where id = $1 and empresa_id = empresa_ativa()`,
     [conversaId],
   );

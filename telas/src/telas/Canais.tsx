@@ -9,16 +9,20 @@ import {
   AVISO_DE_RISCO_DA_EVOLUTION,
   AVISO_DE_USO_DA_EVOLUTION,
   type Canal,
+  type EspecialistaDoCanal,
   FINALIDADES_DO_CANAL,
   type FinalidadeDoCanal,
+  type Funil,
+  MAXIMO_DE_ESPECIALISTAS,
   type ModoDoCanal,
   NOMES_NO_BALAO_PADRAO,
   type NomesNoBalao,
   type QrDoCanal,
   type SituacaoDeCanal,
 } from "@mago-os/contratos";
-import { Globe, MessageCircle, Plus, TriangleAlert } from "lucide-react";
+import { Globe, MessageCircle, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { type AgenteNaLista, listarAgentes } from "@/agentes";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
@@ -26,6 +30,7 @@ import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { centavosDoTexto } from "./Catalogo";
 import { usePessoas } from "./Tarefas";
 import { NegocioDoCanal } from "./Vendas";
 
@@ -380,7 +385,262 @@ function AgenteDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensage
           </div>
         </form>
       )}
+      {aberto && <EspecialistasDoCanal canal={canal} aoMudar={aoMudar} />}
     </div>
+  );
+}
+
+/** Um especialista como a tela edita: os assuntos e os valores em texto. */
+interface EspecialistaEmEdicao {
+  agenteId: string;
+  assuntos: string;
+  etapas: string[];
+  desconto: string;
+  minimo: string;
+}
+
+const paraEdicao = (e: EspecialistaDoCanal): EspecialistaEmEdicao => ({
+  agenteId: e.agenteId,
+  assuntos: e.assuntos.join(", "),
+  etapas: e.etapas,
+  desconto: e.descontoMaximoPorcento === null ? "" : String(e.descontoMaximoPorcento).replace(".", ","),
+  minimo:
+    e.valorMinimoCentavos === null
+      ? ""
+      : (e.valorMinimoCentavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
+});
+
+/**
+ * Os agentes especialistas do canal (M9-07, decisão 0075): os assuntos, as etapas do funil em que entram e os limites
+ * de negociação; o agente Negociação pronto e o especialista em branco.
+ */
+function EspecialistasDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensagem) => void }) {
+  const [lista, setLista] = useState<EspecialistaEmEdicao[] | null>(null);
+  const [agentes, setAgentes] = useState<AgenteNaLista[]>([]);
+  const [funis, setFunis] = useState<Funil[]>([]);
+  const [nomeNovo, setNomeNovo] = useState("");
+  const carregar = useCallback(async () => {
+    const [e, a, f] = await Promise.all([
+      pedir<{ especialistas: EspecialistaDoCanal[] }>("GET", `/canais/${canal.id}/especialistas`),
+      listarAgentes(),
+      pedir<{ funis: Funil[] }>("GET", "/vendas/funis"),
+    ]);
+    setLista((e.dados?.especialistas ?? []).map(paraEdicao));
+    setAgentes((a.dados ?? []).filter((x) => x.papel === "atendimento" && x.situacao !== "desligado"));
+    setFunis(f.dados?.funis ?? []);
+  }, [canal.id]);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+  if (!lista) return null;
+
+  const nomeDo = (id: string) => agentes.find((a) => a.id === id)?.nome ?? "Agente";
+  const livres = agentes.filter((a) => a.id !== canal.agenteId && !lista.some((e) => e.agenteId === a.id));
+  const mudar = (i: number, m: Partial<EspecialistaEmEdicao>) =>
+    setLista((l) => (l ? l.map((e, j) => (j === i ? { ...e, ...m } : e)) : l));
+
+  async function salvar() {
+    if (!lista) return;
+    const especialistas: EspecialistaDoCanal[] = [];
+    for (const e of lista) {
+      const desconto = e.desconto.trim() ? Number(e.desconto.replace(",", ".")) : null;
+      if (desconto !== null && (!Number.isFinite(desconto) || desconto < 0 || desconto > 100))
+        return aoMudar({ tipo: "erro", texto: `O desconto máximo de ${nomeDo(e.agenteId)} vai de 0 a 100.` });
+      const minimo = e.minimo.trim() ? centavosDoTexto(e.minimo) : null;
+      if (e.minimo.trim() && minimo === null)
+        return aoMudar({
+          tipo: "erro",
+          texto: `Escreva o valor mínimo de ${nomeDo(e.agenteId)}, por exemplo 1.500,00.`,
+        });
+      especialistas.push({
+        agenteId: e.agenteId,
+        assuntos: [
+          ...new Set(
+            e.assuntos
+              .split(",")
+              .map((x) => x.trim().slice(0, 60))
+              .filter((x) => x.length > 0),
+          ),
+        ].slice(0, 20),
+        etapas: e.etapas,
+        descontoMaximoPorcento: desconto === null ? null : Math.round(desconto * 100) / 100,
+        valorMinimoCentavos: minimo,
+      });
+    }
+    const r = await pedir("POST", `/canais/${canal.id}/especialistas`, { especialistas });
+    aoMudar(
+      r.ok
+        ? { tipo: "ok", texto: "Especialistas do canal salvos." }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    if (r.ok) void carregar();
+  }
+
+  async function criar(modelo: "negociacao" | "em_branco") {
+    const r = await pedir("POST", `/canais/${canal.id}/especialistas/novo`, {
+      modelo,
+      ...(modelo === "em_branco" ? { nome: nomeNovo.trim() } : {}),
+    });
+    aoMudar(
+      r.ok
+        ? {
+            tipo: "ok",
+            texto:
+              modelo === "negociacao"
+                ? "Agente Negociação no canal. Escolha o modelo de IA e ligue o agente em Agentes."
+                : "Especialista criado. Escreva as instruções dele, escolha o modelo de IA e ligue em Agentes.",
+          }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    if (r.ok) {
+      setNomeNovo("");
+      void carregar();
+    }
+  }
+
+  return (
+    <section className="grid gap-3 rounded-md border border-linha p-3" aria-label="Agentes especialistas">
+      <div className="grid gap-1">
+        <h3 className="font-medium">Agentes especialistas</h3>
+        <p className="text-texto-2">
+          O agente geral passa a conversa ao especialista quando o assunto é dele ou o negócio do cliente
+          chega a uma etapa dele. Sem desconto máximo, todo desconto pede aprovação a uma pessoa.
+        </p>
+      </div>
+      {!canal.agenteId && <p className="text-texto-2">Escolha antes o agente geral do canal.</p>}
+      {lista.length === 0 && canal.agenteId && (
+        <p className="text-texto-2">Nenhum especialista neste canal.</p>
+      )}
+      {lista.map((e, i) => (
+        <fieldset key={e.agenteId} className="grid gap-2 rounded-md border border-linha p-3">
+          <legend className="px-1 font-medium">{nomeDo(e.agenteId)}</legend>
+          <label className="grid gap-1">
+            <span>Assuntos que atende (separados por vírgula)</span>
+            <input
+              className="h-10 rounded-md border border-linha bg-cartao px-3"
+              placeholder="desconto, prazo de pagamento"
+              value={e.assuntos}
+              onChange={(ev) => mudar(i, { assuntos: ev.target.value })}
+            />
+          </label>
+          <div className="grid gap-1">
+            <span>Etapas do funil em que entra</span>
+            {funis.map((f) => (
+              <div key={f.id} className="flex flex-wrap items-center gap-3">
+                {funis.length > 1 && <span className="text-texto-2">{f.nome}:</span>}
+                {f.etapas
+                  .filter((et) => et.tipo === "aberta")
+                  .map((et) => (
+                    <label key={et.id} className="inline-flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={e.etapas.includes(et.id)}
+                        onChange={(ev) =>
+                          mudar(i, {
+                            etapas: ev.target.checked
+                              ? [...e.etapas, et.id]
+                              : e.etapas.filter((x) => x !== et.id),
+                          })
+                        }
+                      />
+                      {et.nome}
+                    </label>
+                  ))}
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="grid gap-1">
+              <span>Desconto máximo sem aprovação (%)</span>
+              <input
+                className="h-10 rounded-md border border-linha bg-cartao px-3"
+                inputMode="decimal"
+                placeholder="vazio: sempre pede aprovação"
+                value={e.desconto}
+                onChange={(ev) => mudar(i, { desconto: ev.target.value })}
+              />
+            </label>
+            <label className="grid gap-1">
+              <span>Valor mínimo do negócio (BRL)</span>
+              <input
+                className="h-10 rounded-md border border-linha bg-cartao px-3"
+                inputMode="decimal"
+                placeholder="vazio: sem valor mínimo"
+                value={e.minimo}
+                onChange={(ev) => mudar(i, { minimo: ev.target.value })}
+              />
+            </label>
+          </div>
+          <Button
+            type="button"
+            size="pequeno"
+            variant="fantasma"
+            className="justify-self-start"
+            onClick={() => setLista((l) => (l ? l.filter((_, j) => j !== i) : l))}
+          >
+            <Trash2 />
+            Tirar do canal
+          </Button>
+        </fieldset>
+      ))}
+      {canal.agenteId && lista.length < MAXIMO_DE_ESPECIALISTAS && (
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="pequeno" variant="contorno" onClick={() => void criar("negociacao")}>
+              Adicionar o agente Negociação
+            </Button>
+            {livres.length > 0 && (
+              <select
+                aria-label="Adicionar um agente que já existe"
+                className="h-9 rounded-md border border-linha bg-cartao px-2"
+                value=""
+                onChange={(ev) =>
+                  ev.target.value &&
+                  setLista((l) =>
+                    l
+                      ? [
+                          ...l,
+                          { agenteId: ev.target.value, assuntos: "", etapas: [], desconto: "", minimo: "" },
+                        ]
+                      : l,
+                  )
+                }
+              >
+                <option value="">Adicionar um agente que já existe...</option>
+                {livres.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.nome}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              aria-label="Nome do novo especialista"
+              className="h-9 min-w-0 flex-1 rounded-md border border-linha bg-cartao px-3"
+              placeholder="Novo especialista, ex.: Suporte técnico"
+              maxLength={80}
+              value={nomeNovo}
+              onChange={(ev) => setNomeNovo(ev.target.value)}
+            />
+            <Button
+              type="button"
+              size="pequeno"
+              variant="contorno"
+              disabled={!nomeNovo.trim()}
+              onClick={() => void criar("em_branco")}
+            >
+              <Plus />
+              Criar especialista
+            </Button>
+          </div>
+        </div>
+      )}
+      <Button type="button" className="justify-self-start" onClick={() => void salvar()}>
+        Salvar especialistas
+      </Button>
+    </section>
   );
 }
 

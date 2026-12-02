@@ -43,11 +43,13 @@ import {
   FERRAMENTAS_DO_ATENDIMENTO,
   instrucoesDoAtendimento,
   partesDoAtendimento,
+  pedirAoAtendente,
   terminarAtendimento,
   terminarComPassagem,
   tipoDoAtendimento,
 } from "../conversas/atendimento.ts";
 import { criarMensagemQueSai } from "../conversas/envio.ts";
+import { passarEntreAgentes } from "../conversas/especialistas.ts";
 import { buscarConversa as buscarConversaComContato } from "../conversas/servico.ts";
 import { conferirTetos, registrarConsumo } from "../custos/servico.ts";
 import { comEmpresa, comoRotina } from "../empresa.ts";
@@ -404,7 +406,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     if (
       agente.papel !== "atendimento" ||
       !conversaDoCliente ||
-      !(await naEmpresa((c) => conversaAindaComOAgente(c, conversaDoCliente, tipoNoAtendimento)))
+      !(await naEmpresa((c) => conversaAindaComOAgente(c, conversaDoCliente, tipoNoAtendimento, agente.id)))
     ) {
       await naEmpresa((c) =>
         terminarExecucao(c, execucaoId, {
@@ -638,6 +640,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
                 execucao.conversaComContatoId as string,
                 agente.nome,
                 tipoNoAtendimento,
+                agente.id,
               ),
             )
           : instrucoesDoPapel(agente.papel, agente.nome, preparo.especialistas)
@@ -1248,6 +1251,46 @@ async function finalizar(
   // Atendimento (M8-05): a resposta vira sugestão (modo "sugere") ou sai para o cliente (modo "sozinho").
   if (e.origem === "atendimento" && e.conversaComContatoId) {
     const conversaDoCliente = e.conversaComContatoId;
+    // M9-07: a passagem entre o agente geral e um especialista. O agente novo é acordado depois da transação e
+    // responde à última mensagem do cliente; a quarta passagem seguida vai para uma pessoa.
+    const entreAgentes = fim.entreAgentes;
+    if (entreAgentes) {
+      const feito = await comEmpresa(o.poolApp, empresaId, (c) =>
+        passarEntreAgentes(c, conversaDoCliente, ctx.agente.id, entreAgentes.para, entreAgentes.resumo, e.id),
+      );
+      if (feito.tipo === "para_uma_pessoa" && feito.mensagemId)
+        await o.enviarAoContato?.(empresaId, feito.mensagemId);
+      if (feito.tipo === "passou")
+        await pedirAoAtendente(
+          {
+            poolApp: o.poolApp,
+            acordar: (empresa, execucaoId) => o.acordar(empresa, execucaoId),
+            enviar: async (empresa, mensagemId) => {
+              await o.enviarAoContato?.(empresa, mensagemId);
+            },
+          },
+          empresaId,
+          conversaDoCliente,
+        );
+      await auditar(
+        ctx.poolApp,
+        {
+          empresaId: ctx.empresaId,
+          ator: { tipo: "agente", agenteId: ctx.agente.id },
+          acao: "conversa.passou_entre_agentes",
+          alvo: { tipo: "conversa", id: conversaDoCliente },
+          origem: ctx.opcoesMcp.origem,
+          rastreio: null,
+          detalhes: {
+            execucaoId: e.id,
+            paraAgenteId: entreAgentes.para,
+            paraUmaPessoa: feito.tipo === "para_uma_pessoa",
+          },
+        },
+        ctx.log,
+      );
+      return;
+    }
     const passagem = fim.passagem;
     const feito = await comEmpresa(o.poolApp, empresaId, async (c) => {
       const tipo = await tipoDoAtendimento(c, e.id);

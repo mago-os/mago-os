@@ -45,6 +45,7 @@ import {
   tipoDoAtendimento,
   verFichaDoCliente,
 } from "../conversas/atendimento.ts";
+import { especialistaDaEtapa, limitesDoAgente, passarEntreAgentes } from "../conversas/especialistas.ts";
 import { eFerramentaDeConversas, executarFerramentaDeConversas } from "../conversas/ferramentas.ts";
 import { quemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
 import { resumoDeCustos } from "../custos/servico.ts";
@@ -95,8 +96,10 @@ import {
   atualizarNegocioDoCliente,
   avaliarLeadDoCliente,
   horariosLivres,
+  itensDoNegocioDoCliente,
   marcarReuniao,
   moverNegocioDoCliente,
+  oferecerDesconto,
   verNegocioDoCliente,
 } from "../vendas/sdr.ts";
 import { type AcaoEmVendas, naoAlcanca, quemOlhaNegocios, RecusaDeVendas } from "../vendas/servico.ts";
@@ -154,6 +157,8 @@ export interface ResultadoDaFerramenta {
     passagem?: { motivo: MotivoDaPassagem; resumo: string; sugestao: string | null };
     /** Atendimento (M9-05): a mídia comercial que vai ao cliente (o texto é a legenda). */
     midiaId?: string;
+    /** Atendimento (M9-07): a conversa passa a um especialista (para) ou volta ao agente geral (nulo). */
+    entreAgentes?: { para: string | null; resumo: string };
   };
 }
 
@@ -269,6 +274,10 @@ function fontesDaFerramenta(
     case "atualizar_negocio_do_cliente":
     case "horarios_livres":
     case "marcar_reuniao":
+    case "passar_para_especialista":
+    case "devolver_ao_agente_geral":
+    case "itens_do_negocio_do_cliente":
+    case "oferecer_desconto":
     case "ver_ficha_do_cliente":
     case "completar_cliente":
     case "criar_tarefa_para_a_equipe":
@@ -696,7 +705,10 @@ async function executarSemMarca(
     case "mover_negocio_do_cliente":
     case "atualizar_negocio_do_cliente":
     case "horarios_livres":
-    case "marcar_reuniao": {
+    case "marcar_reuniao":
+    // M9-07 (decisão 0075): os itens do catálogo no negócio e o desconto (dentro dos limites; acima, aprovação).
+    case "itens_do_negocio_do_cliente":
+    case "oferecer_desconto": {
       const conversaId = ctx.execucao.conversaComContatoId;
       if (!conversaId || ctx.agente.papel !== "atendimento")
         throw new RecusaDaFerramenta("Esta ferramenta é só do atendimento, numa conversa com cliente.");
@@ -782,7 +794,18 @@ async function executarSemMarca(
                 { tipo: "negocio", id: feito.negocio.id },
                 { deEtapaId: feito.deEtapaId, paraEtapaId: feito.paraEtapaId },
               );
-            return { conteudo: { etapaId: feito.paraEtapaId, mensagem: "Negócio movido." } };
+            // M9-07: a etapa nova é de um especialista do canal: o agente é avisado para passar a conversa.
+            const dono = await naEmpresa((c) =>
+              especialistaDaEtapa(c, conversaId, feito.paraEtapaId, ctx.agente.id),
+            );
+            return {
+              conteudo: {
+                etapaId: feito.paraEtapaId,
+                mensagem: dono
+                  ? `Negócio movido. Esta etapa é de ${dono.nome}: passe a conversa com passar_para_especialista (agenteId ${dono.agenteId}) e um resumo.`
+                  : "Negócio movido.",
+              },
+            };
           }
           case "atualizar_negocio_do_cliente": {
             const feito = await naEmpresa((c) =>
@@ -806,6 +829,93 @@ async function executarSemMarca(
                 campos: feito.campos,
                 mensagem: feito.campos.length > 0 ? "Negócio atualizado." : "Nada mudou.",
               },
+            };
+          }
+          case "itens_do_negocio_do_cliente": {
+            const feito = await naEmpresa((c) =>
+              itensDoNegocioDoCliente(
+                c,
+                olham,
+                autor,
+                conversaId,
+                entrada.itens as { itemId: string; quantidade: number }[],
+              ),
+            );
+            if (!feito) throw new RecusaDaFerramenta("O negócio do cliente não está mais ao seu alcance.");
+            if (feito.campos.length > 0)
+              await registrar(
+                "negocio.mudou",
+                { tipo: "negocio", id: feito.negocio.id },
+                { campos: feito.campos },
+              );
+            return {
+              conteudo: {
+                itens: feito.negocio.itens.map((i) => ({
+                  nome: i.nome,
+                  quantidade: i.quantidade,
+                  precoCentavos: i.precoCentavos,
+                })),
+                valorCentavos: feito.negocio.valorCentavos,
+                mensagem: "Itens no negócio; o valor é a soma.",
+              },
+            };
+          }
+          case "oferecer_desconto": {
+            const pedidoDeDesconto = entrada as { descontoPorcento: number; motivo: string };
+            const limites = await naEmpresa((c) => limitesDoAgente(c, conversaId, ctx.agente.id));
+            const feito = await naEmpresa((c) =>
+              oferecerDesconto(
+                c,
+                olham,
+                autor,
+                conversaId,
+                pedidoDeDesconto,
+                limites,
+                opcoes.aprovada === true,
+              ),
+            );
+            if (feito.tipo === "pedir_aprovacao") {
+              // Acima dos limites: vira pedido de aprovação a uma pessoa (M4-03); quando ela decidir, o agente é
+              // acordado para avisar o cliente.
+              const pedido = await naEmpresa((c) =>
+                criarAprovacao(c, {
+                  agenteId: ctx.agente.id,
+                  execucaoId,
+                  pedidoPor: pessoaId,
+                  acao: nome,
+                  parametros: entrada,
+                  motivo: `${pedidoDeDesconto.motivo.trim()} (acima do limite: ${feito.motivoDoLimite})`,
+                  resumo: feito.resumo,
+                }),
+              );
+              await auditar(
+                ctx.poolApp,
+                {
+                  empresaId: ctx.empresaId,
+                  ator: { tipo: "agente", agenteId: ctx.agente.id },
+                  acao: "agente.pediu_aprovacao",
+                  alvo: { tipo: "aprovacao", id: pedido.id },
+                  origem: ctx.opcoesMcp.origem,
+                  rastreio: null,
+                  detalhes: { acao: nome, execucaoId, tarefaId: null, porTextoDeOutros: false },
+                },
+                ctx.log,
+              );
+              return {
+                conteudo: {
+                  pedidoDeAprovacao: pedido.id,
+                  situacao: "pendente",
+                  mensagem: `O desconto passa do limite (${feito.motivoDoLimite}): o pedido foi para a equipe aprovar. Diga ao cliente que vai confirmar com a equipe, sem prometer o valor.`,
+                },
+              };
+            }
+            await registrar(
+              "negocio.mudou",
+              { tipo: "negocio", id: feito.negocioId },
+              { campos: ["itens"], descontoPorcento: pedidoDeDesconto.descontoPorcento },
+            );
+            return {
+              conteudo: { valorCentavos: feito.valorCentavos, mensagem: "Desconto aplicado no negócio." },
             };
           }
           case "marcar_reuniao": {
@@ -858,7 +968,9 @@ async function executarSemMarca(
     case "criar_tarefa_para_a_equipe":
     case "responder_ao_cliente":
     case "passar_para_uma_pessoa":
-    case "enviar_midia_ao_cliente": {
+    case "enviar_midia_ao_cliente":
+    case "passar_para_especialista":
+    case "devolver_ao_agente_geral": {
       const conversaId = ctx.execucao.conversaComContatoId;
       if (!conversaId || ctx.agente.papel !== "atendimento")
         throw new RecusaDaFerramenta("Esta ferramenta é só do atendimento, numa conversa com cliente.");
@@ -869,6 +981,18 @@ async function executarSemMarca(
           "Esta ferramenta não vale agora: uma pessoa da equipe cuida da conversa.",
         );
       try {
+        // M9-07: a passagem entre o agente geral e um especialista (conferida agora, feita no fim da execução).
+        if (nome === "passar_para_especialista" || nome === "devolver_ao_agente_geral") {
+          const para = nome === "passar_para_especialista" ? (entrada.agenteId as string) : null;
+          const resumo = entrada.resumo as string;
+          await naEmpresa((c) =>
+            passarEntreAgentes(c, conversaId, ctx.agente.id, para, resumo, ctx.execucao.id, true),
+          );
+          return {
+            conteudo: null,
+            fim: { tipo: "responder", texto: resumo, tarefas: [], entreAgentes: { para, resumo } },
+          };
+        }
         if (nome === "passar_para_uma_pessoa")
           return {
             conteudo: null,

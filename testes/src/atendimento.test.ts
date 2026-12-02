@@ -352,6 +352,11 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
         "atualizar_negocio_do_cliente",
         "horarios_livres",
         "marcar_reuniao",
+        // M9-07: a passagem entre os agentes do canal, os itens do negócio e o desconto.
+        "passar_para_especialista",
+        "devolver_ao_agente_geral",
+        "itens_do_negocio_do_cliente",
+        "oferecer_desconto",
       ].sort(),
     );
     const parte = ultimo.partes[0];

@@ -13,6 +13,8 @@ import {
   AvisoDaEvolution,
   type Canal,
   conferir,
+  conferirPedidoDeEspecialistas,
+  conferirPedidoDeNovoEspecialista,
   type NomesNoBalao,
   PedidoDeCanalDeWhatsapp,
   PedidoDeCanalDoSite,
@@ -31,6 +33,12 @@ import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import type { OpcoesDoAtendimento } from "./atendimento.ts";
 import type { OpcoesDasMensagens } from "./envio.ts";
 import { tratarEntrega, tratarMensagemNova } from "./envio.ts";
+import {
+  listarEspecialistas,
+  novoEspecialista,
+  salvarEspecialistas,
+  tirarDosEspecialistas,
+} from "./especialistas.ts";
 import {
   CABECALHO_DO_SEGREDO,
   type ClienteDaEvolution,
@@ -407,6 +415,8 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             );
             if ((a.rowCount ?? 0) === 0)
               throw new RecusaDasConversas("Escolha um agente de atendimento desta empresa.");
+            // M9-07: o agente geral do canal não fica também na lista de especialistas dele.
+            await tirarDosEspecialistas(c, id, v.agenteId);
           }
           // O balão do site (M8-07): os campos dele só valem nele, e o WhatsApp para continuar é um número da empresa.
           const doSite = [
@@ -597,11 +607,65 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
           "update canais_de_contato set agente_id = $2, atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()",
           [id, agenteId],
         );
+        await tirarDosEspecialistas(c, id, agenteId);
         return { agenteId, criou, canal: (await buscarCanal(c, id)) as Canal };
       });
       if (!feito) return naoEncontrado(resposta);
       await registrar(pedido, "canal.criou_atendente", id, { agenteId: feito.agenteId, criou: feito.criou });
       return resposta.code(feito.criou ? 201 : 200).send(feito);
+    },
+  );
+
+  // Os agentes especialistas do canal (M9-07, decisão 0075): ver, quem vê canais; mudar e criar, quem configura.
+  app.get(
+    "/canais/:id/especialistas",
+    { preHandler: verificador.exigir("canais", "ver") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      if (!UUID.test(id)) return naoEncontrado(resposta);
+      const feito = await naEmpresa(pedido, async (c) =>
+        (await buscarCanal(c, id)) ? listarEspecialistas(c, id) : null,
+      );
+      return feito ? { especialistas: feito } : naoEncontrado(resposta);
+    },
+  );
+  app.post(
+    "/canais/:id/especialistas",
+    { preHandler: verificador.exigir("canais", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      if (!UUID.test(id)) return naoEncontrado(resposta);
+      const r = conferirPedidoDeEspecialistas(pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return tratar(resposta, async () => {
+        const feito = await naEmpresa(pedido, (c) => salvarEspecialistas(c, id, r.valor.especialistas));
+        if (!feito) return naoEncontrado(resposta);
+        await registrar(pedido, "canal.mudou_especialistas", id, {
+          agentes: feito.map((e) => e.agenteId),
+        });
+        return { especialistas: feito };
+      });
+    },
+  );
+  app.post(
+    "/canais/:id/especialistas/novo",
+    { preHandler: verificador.exigir("canais", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      if (!UUID.test(id)) return naoEncontrado(resposta);
+      const r = conferirPedidoDeNovoEspecialista(pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const { sessao } = acessoDo(pedido);
+      return tratar(resposta, async () => {
+        const feito = await naEmpresa(pedido, (c) => novoEspecialista(c, sessao.pessoa.id, id, r.valor));
+        if (!feito) return naoEncontrado(resposta);
+        await registrar(pedido, "canal.criou_especialista", id, {
+          agenteId: feito.agenteId,
+          criou: feito.criou,
+          modelo: r.valor.modelo,
+        });
+        return resposta.code(feito.criou ? 201 : 200).send(feito);
+      });
     },
   );
 

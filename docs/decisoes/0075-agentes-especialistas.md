@@ -1,7 +1,7 @@
 # 0075 Agentes especialistas no canal
 
 - **Data:** 02/12/2026
-- **Situação:** proposta (spec do M9 aprovada pelo Sandro em 02/12/2026; contratos e esta nota esperam o "aprovado" dele)
+- **Situação:** aceita (contratos e esta nota aprovados pelo Sandro em 02/12/2026)
 - **Tarefa:** M9-07, cartão #294
 
 ## Contexto
@@ -51,6 +51,18 @@ a conversa um para o outro sem parar.
 `AgenteAtual`, os limites e as entradas das ferramentas); `ConversaComContato.agenteAtual`; as quatro ferramentas em
 `agentes/internos.ts` com as regras (executam; o desconto acima dos limites vira aprovação pelo núcleo); a skill
 `negociar` em `agentes/instrucoes.ts`.
+
+## Ajustes ao construir
+
+- **Quem atende recebe a próxima mensagem:** a execução que já esperava na fila troca de agente quando a conversa
+  passa de um para outro, e a execução de um agente que não atende mais a conversa para sem fazer nada.
+- **A passagem é conferida pela ferramenta** (o especialista existe no canal e está ligado; quem passa é quem atende)
+  e feita no fim da execução. Especialista pausado: a passagem é recusada e o agente geral segue ou passa a uma pessoa.
+- **Mover o negócio para a etapa de um especialista** devolve ao agente o aviso para passar a conversa.
+- **O desconto** vale para negócio com itens do catálogo (o agente põe os itens antes). O pedido de aprovação mostra o
+  cliente, o negócio e os valores de antes e de depois; aprovado, vale mesmo acima dos limites.
+- **Trocar o agente geral do canal** tira esse agente da lista de especialistas do canal.
+- Os valores em reais nas notas e nos pedidos usam espaço comum (o Telegram e o WhatsApp mostram igual).
 
 ## O que fica de fora
 
