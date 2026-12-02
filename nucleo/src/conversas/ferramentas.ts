@@ -7,8 +7,10 @@
  */
 import type { FiltroDeConversas } from "@mago-os/contratos";
 import type pg from "pg";
+import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { comEmpresa } from "../empresa.ts";
+import { arquivoDaMidia, RecusaDasMidias } from "../vendas/midias.ts";
 import { passarConversaPara } from "./acoes.ts";
 import { criarMensagemQueSai } from "./envio.ts";
 import {
@@ -28,6 +30,8 @@ export const FERRAMENTAS_DE_CONVERSAS = [
   "escrever_nota_na_conversa",
   "atribuir_conversa",
   "resolver_conversa",
+  // M9-05 (decisão 0073): mandar uma mídia comercial na conversa (pede aprovação por padrão, como a mensagem).
+  "enviar_midia",
 ] as const;
 export type FerramentaDeConversas = (typeof FERRAMENTAS_DE_CONVERSAS)[number];
 
@@ -48,6 +52,8 @@ export interface ContextoDasConversas {
   agente: { id: string; nome: string };
   /** Põe a mensagem na fila de envio ao contato; sem ela, mandar mensagem recusa. */
   enviarAoContato?: ((empresaId: string, mensagemId: string) => Promise<void>) | undefined;
+  /** O depósito e o antivírus (para mandar mídia comercial); sem eles, mandar mídia recusa. */
+  arquivos?: ServicosDosAnexos | null | undefined;
   origem: DadosDoEvento["origem"];
   rastreio: string | null;
   log: { error(obj: unknown, msg?: string): void; warn(obj: unknown, msg?: string): void };
@@ -122,6 +128,39 @@ export async function executarFerramentaDeConversas(
       });
       await enviar(ctx.empresaId, mensagemId);
       await registrar("conversa.enviou", { mensagemId, comArquivo: false });
+      return { conversaId, mensagemId };
+    }
+    case "enviar_midia": {
+      const enviar = ctx.enviarAoContato;
+      if (!enviar) throw new RecusaDasConversas("O envio aos contatos não está ligado neste ambiente.");
+      const arquivos = ctx.arquivos ?? null;
+      const midiaId = entrada.midiaId as string;
+      const mensagemId = await naEmpresa(async (c) => {
+        const conversa = await daAcao(c, "criar");
+        if (conversa.canal.provedor === "site")
+          throw new RecusaDasConversas(
+            "Pelo chat do site, por enquanto, só texto: descreva ou mande o link.",
+          );
+        const arquivo = await arquivoDaMidia(c, arquivos, midiaId).catch((erro) => {
+          if (erro instanceof RecusaDasMidias) throw new RecusaDasConversas(erro.message);
+          throw erro;
+        });
+        return criarMensagemQueSai(
+          { poolApp: ctx.poolApp, arquivos },
+          c,
+          ctx.empresaId,
+          conversa,
+          { agenteId: ctx.agente.id },
+          {
+            ...(typeof entrada.legenda === "string" && entrada.legenda.trim()
+              ? { texto: entrada.legenda }
+              : {}),
+            arquivo,
+          },
+        );
+      });
+      await enviar(ctx.empresaId, mensagemId);
+      await registrar("conversa.enviou", { mensagemId, comArquivo: true, midiaId });
       return { conversaId, mensagemId };
     }
     case "escrever_nota_na_conversa": {

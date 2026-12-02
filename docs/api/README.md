@@ -331,6 +331,34 @@ Devolve:
 - `versao` (integer, obrigatório)
 - `texto` (string, obrigatório)
 
+### `listar_midias`
+
+Lista as mídias comerciais que podem ser mandadas (fotos de produtos, catálogos em PDF, tabelas de preço, vídeos e áudios), cada uma com a descrição de quando mandar. Filtre por texto, item do catálogo ou etiqueta. Mídia vencida ou arquivada não aparece.
+
+Recebe:
+
+- `texto` (string)
+- `itemId` (id): Identificador (UUID).
+- `etiqueta` (id): Identificador (UUID).
+
+Devolve:
+
+- `midias` (lista de objeto, obrigatório)
+
+### `enviar_midia`
+
+Manda uma mídia comercial numa conversa com um contato que o seu responsável alcança, com uma legenda opcional. Sai da empresa: por padrão, uma pessoa aprova antes.
+
+Recebe:
+
+- `conversaId` (id, obrigatório): Identificador (UUID).
+- `midiaId` (id, obrigatório): Identificador (UUID).
+- `legenda` (string)
+
+Devolve:
+
+- `mensagemId` (id, obrigatório): Identificador (UUID).
+
 ### `listar_negocios`
 
 Lista os negócios (oportunidades de venda) que o seu responsável pode ver, abertos se não pedir outra situação, com o título, o contato, a etapa, o valor e o responsável. Filtre por funil, etapa, situação, responsável, origem, contato, texto ou previsão de fechamento.

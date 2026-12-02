@@ -526,6 +526,11 @@ erDiagram
     text cor
     timestamp_with_time_zone criada_em
   }
+  etiquetas_da_midia {
+    uuid empresa_id FK
+    uuid midia_id PK
+    uuid etiqueta_id PK
+  }
   etiquetas_de_contato {
     uuid empresa_id FK
     uuid contato_id PK
@@ -646,6 +651,11 @@ erDiagram
     boolean whatsapp
     text rotulo
     integer ordem
+  }
+  itens_da_midia {
+    uuid empresa_id FK
+    uuid midia_id PK
+    uuid item_id PK
   }
   itens_de_checklist {
     uuid id PK
@@ -782,6 +792,21 @@ erDiagram
     boolean whatsapp_pendente
     timestamp_with_time_zone whatsapp_enviada_em
     integer whatsapp_partes_enviadas
+  }
+  midias_comerciais {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    text descricao
+    text tipo
+    bigint tamanho
+    text caminho
+    date valida_ate
+    boolean arquivada
+    timestamp_with_time_zone avisou_vencimento_em
+    uuid criada_por
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone atualizada_em
   }
   modelos_de_conta_de_ia {
     uuid empresa_id FK
@@ -1020,6 +1045,7 @@ erDiagram
     timestamp_with_time_zone decidida_em
     uuid mensagem_id
     boolean com_pessoa
+    uuid midia_id
   }
   tarefas {
     uuid id PK
@@ -1363,6 +1389,7 @@ erDiagram
   empresas ||--o{ estados_de_prioridade : "empresa_id"
   empresas ||--o{ etapas_de_funil : "empresa_id"
   empresas ||--o{ etiquetas : "empresa_id"
+  empresas ||--o{ etiquetas_da_midia : "empresa_id"
   empresas ||--o{ etiquetas_de_contato : "empresa_id"
   empresas ||--o{ etiquetas_de_item_do_catalogo : "empresa_id"
   empresas ||--o{ etiquetas_de_tarefa : "empresa_id"
@@ -1372,6 +1399,7 @@ erDiagram
   empresas ||--o{ execucoes_de_rotina : "empresa_id"
   empresas ||--o{ funis : "empresa_id"
   empresas ||--o{ identificadores_de_contato : "empresa_id"
+  empresas ||--o{ itens_da_midia : "empresa_id"
   empresas ||--o{ itens_de_checklist : "empresa_id"
   empresas ||--o{ itens_do_catalogo : "empresa_id"
   empresas ||--o{ itens_do_negocio : "empresa_id"
@@ -1385,6 +1413,7 @@ erDiagram
   comentarios_de_tarefa ||--o{ mencoes_de_comentario : "comentario_id"
   empresas ||--o{ mensagens_com_contatos : "empresa_id"
   empresas ||--o{ mensagens_de_conversa : "empresa_id"
+  empresas ||--o{ midias_comerciais : "empresa_id"
   empresas ||--o{ modelos_de_conta_de_ia : "empresa_id"
   empresas ||--o{ motivos_de_perda : "empresa_id"
   empresas ||--o{ negocios : "empresa_id"
@@ -2259,6 +2288,18 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | cor | text | sim |  | empresa | Cor da etiqueta nas telas (#rrggbb). |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a etiqueta foi criada. |
 
+### etiquetas_da_midia
+
+Quais etiquetas da empresa cada mídia comercial tem.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma da mídia e da etiqueta). Aponta para empresas.id. |
+| midia_id | uuid | sim |  | sistema | Mídia. Chave primária. |
+| etiqueta_id | uuid | sim |  | sistema | Etiqueta. Chave primária. |
+
 ### etiquetas_de_contato
 
 Quais etiquetas da empresa cada contato tem.
@@ -2442,6 +2483,18 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | whatsapp | boolean | sim | `false` | empresa | No telefone: tem WhatsApp. |
 | rotulo | text | não |  | empresa | No telefone: de onde é (celular, recepção). |
 | ordem | integer | sim | `0` | sistema | Posição na ficha. |
+
+### itens_da_midia
+
+Os itens do catálogo ligados a cada mídia comercial.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma da mídia e do item). Aponta para empresas.id. |
+| midia_id | uuid | sim |  | sistema | Mídia. Chave primária. |
+| item_id | uuid | sim |  | sistema | Item do catálogo. Chave primária. |
 
 ### itens_de_checklist
 
@@ -2655,6 +2708,28 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | whatsapp_pendente | boolean | sim | `false` | sistema | A resposta do agente ainda vai pelo WhatsApp (M8-09). |
 | whatsapp_enviada_em | timestamp with time zone | não |  | sistema | Quando foi pelo WhatsApp. |
 | whatsapp_partes_enviadas | integer | sim | `0` | sistema | Partes da resposta longa já mandadas pelo WhatsApp. |
+
+### midias_comerciais
+
+Mídias comerciais (M9-05) que o agente manda nas conversas: fotos, PDFs, vídeos e áudios, com a descrição de quando mandar.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da mídia. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona da mídia. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | Nome do arquivo. |
+| descricao | text | sim |  | empresa | Para o agente: o que é e quando mandar. |
+| tipo | text | sim |  | empresa | Formato do arquivo. |
+| tamanho | bigint | sim |  | sistema | Tamanho em bytes. |
+| caminho | text | sim |  | sistema | Onde o arquivo está no depósito (separado por empresa). |
+| valida_ate | date | não |  | empresa | Último dia em que vale; depois, o agente não manda. |
+| arquivada | boolean | sim | `false` | empresa | Arquivada: escondida, sem apagar. |
+| avisou_vencimento_em | timestamp with time zone | não |  | sistema | Quando os administradores foram avisados da validade. |
+| criada_por | uuid | não |  | sistema | Quem enviou. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi enviada. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### modelos_de_conta_de_ia
 
@@ -3047,6 +3122,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | decidida_em | timestamp with time zone | não |  | sistema | Quando. |
 | mensagem_id | uuid | não |  | sistema | A mensagem que saiu da sugestão. |
 | com_pessoa | boolean | sim | `false` | sistema | Feita com uma pessoa na conversa: sai pela pessoa e não conta para a autonomia (M8-06). |
+| midia_id | uuid | não |  | empresa | A mídia comercial sugerida junto (M9-05); o texto vira a legenda. |
 
 ### tarefas
 

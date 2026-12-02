@@ -409,7 +409,16 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
         .at(-1)
         ?.ferramentas.map((f) => f.nome)
         .sort(),
-    ).toEqual(["responder_ao_cliente", "ver_ficha_do_cliente"].sort());
+    ).toEqual(
+      [
+        "responder_ao_cliente",
+        "ver_ficha_do_cliente",
+        "procurar_no_catalogo",
+        "ver_item_do_catalogo",
+        "listar_midias",
+        "enviar_midia_ao_cliente",
+      ].sort(),
+    );
     expect(pedidos.at(-1)?.sistema).toMatch(/Uma pessoa da equipe está atendendo/);
     const tarefa = await dono.query<{ erro: boolean }>(
       "select erro from passos_de_execucao where execucao_id = $1 and tipo = 'ferramenta' and ferramenta = 'criar_tarefa_para_a_equipe'",

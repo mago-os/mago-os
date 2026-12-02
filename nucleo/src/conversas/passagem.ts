@@ -117,18 +117,20 @@ export async function guardarSugestaoComPessoa(
   texto: string,
   agenteId: string | null,
   execucaoId: string | null,
+  /** A mídia comercial sugerida junto (M9-05): aí o texto (a legenda) pode ficar vazio. */
+  midiaId: string | null = null,
 ): Promise<string | null> {
   const limpo = texto.trim().slice(0, 4096);
-  if (!limpo) return null;
+  if (!limpo && !midiaId) return null;
   await c.query(
     `update sugestoes_de_resposta set situacao = 'descartada', decidida_em = now()
       where conversa_id = $1 and empresa_id = empresa_ativa() and situacao = 'pendente'`,
     [conversaId],
   );
   const s = await c.query<{ id: string }>(
-    `insert into sugestoes_de_resposta (empresa_id, conversa_id, agente_id, execucao_id, texto, com_pessoa)
-     values (empresa_ativa(), $1, $2, $3, $4, true) returning id`,
-    [conversaId, agenteId, execucaoId, limpo],
+    `insert into sugestoes_de_resposta (empresa_id, conversa_id, agente_id, execucao_id, texto, com_pessoa, midia_id)
+     values (empresa_ativa(), $1, $2, $3, $4, true, $5) returning id`,
+    [conversaId, agenteId, execucaoId, limpo, midiaId],
   );
   return s.rows[0]?.id ?? null;
 }

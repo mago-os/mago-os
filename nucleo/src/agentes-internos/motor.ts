@@ -47,6 +47,8 @@ import {
   terminarComPassagem,
   tipoDoAtendimento,
 } from "../conversas/atendimento.ts";
+import { criarMensagemQueSai } from "../conversas/envio.ts";
+import { buscarConversa as buscarConversaComContato } from "../conversas/servico.ts";
 import { conferirTetos, registrarConsumo } from "../custos/servico.ts";
 import { comEmpresa, comoRotina } from "../empresa.ts";
 import { montarInstrucoes, skillsDoAgente } from "../instrucoes/servico.ts";
@@ -62,6 +64,7 @@ import {
   pegarTarefa,
   tirarTrava,
 } from "../tarefas/servico.ts";
+import { arquivoDaMidia } from "../vendas/midias.ts";
 import {
   buscarConversa,
   buscarExecucao,
@@ -1255,6 +1258,7 @@ async function finalizar(
           sugestaoId: null,
           passou: true,
         };
+      const midiaId = fim.midiaId;
       return {
         ...(await terminarAtendimento(
           c,
@@ -1264,6 +1268,31 @@ async function finalizar(
           fim.texto,
           fim.resumo ?? null,
           tipo,
+          midiaId
+            ? {
+                id: midiaId,
+                // A mídia sai como arquivo (foto ou documento), com o texto como legenda (M9-05).
+                criarMensagem: async (cc) => {
+                  const arquivos = ctx.opcoesMcp.anexos ?? null;
+                  const conversa = await buscarConversaComContato(
+                    cc,
+                    [{ pessoaId: "", alcance: "tudo", areas: [] }],
+                    conversaDoCliente,
+                    true,
+                  );
+                  if (!conversa) throw new Error("Conversa do atendimento sumiu");
+                  const arquivo = await arquivoDaMidia(cc, arquivos, midiaId);
+                  return criarMensagemQueSai(
+                    { poolApp: o.poolApp, arquivos },
+                    cc,
+                    empresaId,
+                    conversa,
+                    { agenteId: ctx.agente.id },
+                    { ...(fim.texto.trim() ? { texto: fim.texto } : {}), arquivo },
+                  );
+                },
+              }
+            : undefined,
         )),
         passou: false,
       };

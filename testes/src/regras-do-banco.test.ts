@@ -115,6 +115,7 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
     "reconhece a chave de API pelo começo, antes de saber a empresa (a chave inteira é conferida depois)",
   "public.empresas_com_entregas_de_webhook": "empresas com entrega de webhook na hora ou a desligar (só ids)",
   "public.chaves_de_api_vencendo": "chaves de API que vencem em até 30 dias, sem aviso ainda (só ids)",
+  "public.midias_vencendo": "mídias comerciais que vencem em até 7 dias, sem aviso ainda (só ids)",
   "public.reconhecer_telegram": "reconhece a pessoa e a empresa pela conta do Telegram vinculada",
   "public.usar_passo_do_autenticador": "o código do autenticador da própria pessoa não vale duas vezes",
   "public.vincular_telegram": "vincula a conta do Telegram pelo resumo do código de uso único",

@@ -545,7 +545,14 @@ export const SugestaoDeResposta = Type.Object(
     id: Id,
     conversaId: Id,
     agenteId: OuNulo(Id),
-    texto: Texto(4096, "O texto sugerido."),
+    /** Vazio só quando a sugestão é uma mídia sem legenda (M9-05). */
+    texto: Type.String({ maxLength: 4096, description: "O texto sugerido (a legenda, se vier com mídia)." }),
+    /** A mídia comercial sugerida (M9-05, decisão 0073): vai junto com o texto, como legenda. */
+    midia: Type.Optional(
+      OuNulo(
+        Type.Object({ id: Id, nome: Type.String(), tipo: Type.String() }, { additionalProperties: false }),
+      ),
+    ),
     criadaEm: DataHora,
   },
   { additionalProperties: false },

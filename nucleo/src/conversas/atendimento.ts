@@ -39,8 +39,20 @@ export const FERRAMENTAS_DO_ATENDIMENTO: Record<TipoDeAtendimento, readonly stri
     "criar_tarefa_para_a_equipe",
     "responder_ao_cliente",
     "passar_para_uma_pessoa",
+    // M9-03 e M9-05: o catálogo (preço sem inventar) e as mídias comerciais.
+    "procurar_no_catalogo",
+    "ver_item_do_catalogo",
+    "listar_midias",
+    "enviar_midia_ao_cliente",
   ],
-  sugerir: ["ver_ficha_do_cliente", "responder_ao_cliente"],
+  sugerir: [
+    "ver_ficha_do_cliente",
+    "responder_ao_cliente",
+    "procurar_no_catalogo",
+    "ver_item_do_catalogo",
+    "listar_midias",
+    "enviar_midia_ao_cliente",
+  ],
   resumir: ["ver_ficha_do_cliente", "passar_para_uma_pessoa"],
 };
 
@@ -514,6 +526,11 @@ export async function terminarAtendimento(
   texto: string,
   resumo?: string | null,
   tipo: TipoDeAtendimento = "atender",
+  /**
+   * A mídia comercial que o agente mandou (M9-05, decisão 0073), com quem cria a mensagem com o arquivo. O texto
+   * vira a legenda e pode ficar vazio.
+   */
+  midia?: { id: string; criarMensagem: (c: pg.PoolClient) => Promise<string> },
 ): Promise<{ mensagemId: string | null; sugestaoId: string | null }> {
   if (tipo === "resumir" || !(await conversaAindaComOAgente(c, conversaId, tipo)))
     return { mensagemId: null, sugestaoId: null };
@@ -521,7 +538,14 @@ export async function terminarAtendimento(
   if (tipo === "sugerir")
     return {
       mensagemId: null,
-      sugestaoId: await guardarSugestaoComPessoa(c, conversaId, texto, agenteId, execucaoId),
+      sugestaoId: await guardarSugestaoComPessoa(
+        c,
+        conversaId,
+        texto,
+        agenteId,
+        execucaoId,
+        midia?.id ?? null,
+      ),
     };
   if (resumo?.trim())
     await c.query(
@@ -536,7 +560,7 @@ export async function terminarAtendimento(
   );
   const l = r.rows[0];
   const limpo = texto.trim().slice(0, 4096);
-  if (!l || !limpo) return { mensagemId: null, sugestaoId: null };
+  if (!l || (!limpo && !midia)) return { mensagemId: null, sugestaoId: null };
   if (l.modo === "sugere") {
     // Uma sugestão pendente por conversa: a nova substitui a que ninguém usou.
     await c.query(
@@ -545,12 +569,13 @@ export async function terminarAtendimento(
       [conversaId],
     );
     const s = await c.query<{ id: string }>(
-      `insert into sugestoes_de_resposta (empresa_id, conversa_id, agente_id, execucao_id, texto)
-       values (empresa_ativa(), $1, $2, $3, $4) returning id`,
-      [conversaId, agenteId, execucaoId, limpo],
+      `insert into sugestoes_de_resposta (empresa_id, conversa_id, agente_id, execucao_id, texto, midia_id)
+       values (empresa_ativa(), $1, $2, $3, $4, $5) returning id`,
+      [conversaId, agenteId, execucaoId, limpo, midia?.id ?? null],
     );
     return { mensagemId: null, sugestaoId: s.rows[0]?.id ?? null };
   }
+  if (midia) return { mensagemId: await midia.criarMensagem(c), sugestaoId: null };
   const m = await c.query<{ id: string }>(
     `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_agente_id, tipo, texto, entrega)
      values (empresa_ativa(), $1, $2, 'saiu', 'agente', $3, 'texto', $4, 'pendente') returning id`,

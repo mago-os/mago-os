@@ -95,6 +95,7 @@ import {
 import { type BotLigado, registrarRotasDoTelegram } from "./telegram/rotas.ts";
 import { COMANDOS_LIGADOS, type OpcoesDoTelegram, tratarAtualizacao } from "./telegram/servico.ts";
 import { registrarTempoReal } from "./tempo-real/index.ts";
+import { avisarMidiasVencendo, registrarRotasDasMidias } from "./vendas/midias.ts";
 import { registrarRotasDeVendas } from "./vendas/rotas.ts";
 import {
   cuidarDosWebhooks,
@@ -535,6 +536,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosContatos(app, verificador, banco.pool);
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDeVendas(app, verificador, banco.pool);
+    registrarRotasDasMidias(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDasConversas(app, verificador, banco.pool);
     registrarRotasDaCaixa(app, {
       verificador,
@@ -833,6 +835,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
         continuarRastreio(null, FILA_AGENTES_VIVOS, async () => {
           const devolvidas = await verificarAgentesVivos({ ...opcoesDosAgentes, log: app.log });
           await avisarChavesVencendo(banco.pool);
+          await avisarMidiasVencendo(banco.pool);
           if (devolvidas > 0) app.log.warn({ evento: "agente.sem_sinal", devolvidas }, "Tarefas devolvidas");
         }),
       );

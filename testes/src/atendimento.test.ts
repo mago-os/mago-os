@@ -6,10 +6,15 @@
  * conversa vai para as pessoas; quem assumiu silencia o agente; "só pessoas" não roda; e o isolamento.
  */
 import { randomBytes } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Canal, SugestaoDeResposta } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { registrarRotasDosAgentes } from "@mago-os/nucleo/agentes";
 import { type OpcoesDoMotor, rodarExecucao } from "@mago-os/nucleo/agentes-internos";
+import { antivirusDeTeste } from "@mago-os/nucleo/anexos/antivirus";
+import { criarDepositoEmDisco } from "@mago-os/nucleo/anexos/deposito";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import {
   criarCofre,
@@ -29,6 +34,7 @@ import {
 } from "@mago-os/nucleo/conversas";
 import { comEmpresa } from "@mago-os/nucleo/empresa";
 import { catalogoDeModulos, criarVerificador } from "@mago-os/nucleo/permissoes";
+import { criarMidia } from "@mago-os/nucleo/vendas";
 import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -55,6 +61,11 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
   const enviadas: string[] = [];
   let roteiro: Parameters<typeof modelosFalsos>[0] = [];
   const pedidos: PedidoAoModelo[] = [];
+  // M9-05: o depósito numa pasta e o antivírus de teste, para as mídias comerciais.
+  const arquivos = {
+    deposito: criarDepositoEmDisco(SITE, mkdtempSync(join(tmpdir(), "mago-midias-"))),
+    antivirus: antivirusDeTeste,
+  };
 
   async function criarPessoa(
     empresa: string,
@@ -223,7 +234,7 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
     registrarRotasDoEnvio(app, {
       verificador,
       poolApp,
-      arquivos: null,
+      arquivos,
       enfileirar: async (_e, mensagemId) => {
         enviadas.push(mensagemId);
       },
@@ -245,6 +256,7 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
         urlPublica: SITE,
         log: app.log,
         origem: { canal: "sistema", ip: null, aparelho: null },
+        anexos: arquivos,
       },
       log: { error: () => {}, warn: () => {} },
       acordar: () => {},
@@ -327,6 +339,11 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
         "passar_para_uma_pessoa",
         "responder_ao_cliente",
         "ver_ficha_do_cliente",
+        // M9-03 e M9-05: o catálogo e as mídias comerciais.
+        "procurar_no_catalogo",
+        "ver_item_do_catalogo",
+        "listar_midias",
+        "enviar_midia_ao_cliente",
       ].sort(),
     );
     const parte = ultimo.partes[0];
@@ -421,6 +438,72 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
       texto: "Atendemos o dia todo por aqui!",
     });
     expect(c.sugestoes).toEqual([]);
+  });
+
+  it("mídia comercial (M9-05): no 'sozinho' sai como arquivo com a legenda; no 'sugere' vira sugestão com a mídia", async () => {
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const midia = await criarMidia(
+      poolApp,
+      arquivos,
+      { pessoaId: ids.ana, empresaId: ids.empresa },
+      {
+        nome: "peca-42.png",
+        tipo: "image/png",
+        arquivo: png.toString("base64"),
+        descricao: "Foto da peça 42; mandar quando pedirem a foto",
+      },
+    );
+    const mandaMidia = (legenda: string) => () => ({
+      chamadas: [
+        { id: `m${Math.random()}`, nome: "enviar_midia_ao_cliente", entrada: { midiaId: midia.id, legenda } },
+      ],
+    });
+    // "sozinho" (o teste anterior deixou assim): sai na hora, como foto, com a legenda.
+    const r = await clienteEscreve("Tem foto da peça 42?");
+    roteiro = [mandaMidia("Olha a foto da peça 42")];
+    await rodarFila();
+    const c = (await conversa(r.conversaId)) as unknown as {
+      mensagens: { direcao: string; texto: string | null; arquivo: { nome: string } | null }[];
+    };
+    expect(c.mensagens.at(-1)).toMatchObject({
+      direcao: "saiu",
+      texto: "Olha a foto da peça 42",
+      arquivo: expect.objectContaining({ nome: "peca-42.png" }),
+    });
+    // "sugere": vira sugestão com a mídia, e enviar manda o arquivo.
+    await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { modo: "sugere" });
+    const r2 = await clienteEscreve("Manda de novo a foto?");
+    roteiro = [mandaMidia("")];
+    await rodarFila();
+    const s = (await conversa(r2.conversaId)).sugestoes[0] as SugestaoDeResposta;
+    expect(s.midia).toMatchObject({ id: midia.id, nome: "peca-42.png" });
+    const envio = await pedir(
+      "POST",
+      `/conversas-com-contatos/${r2.conversaId}/sugestoes/${s.id}/enviar`,
+      "rita@teste.invalid",
+      {},
+    );
+    expect(envio.statusCode, envio.body).toBe(201);
+    const depois = (await conversa(r2.conversaId)) as unknown as {
+      mensagens: { direcao: string; arquivo: { nome: string } | null }[];
+    };
+    expect(depois.mensagens.at(-1)).toMatchObject({
+      direcao: "saiu",
+      arquivo: expect.objectContaining({ nome: "peca-42.png" }),
+    });
+    // Vencida: o agente não manda.
+    await dono.query("update midias_comerciais set valida_ate = current_date - 1 where id = $1", [midia.id]);
+    const r3 = await clienteEscreve("E agora?");
+    roteiro = [mandaMidia("De novo"), responde("Vou ver com a equipe.")];
+    await rodarFila();
+    expect((await conversa(r3.conversaId)).sugestoes[0]).toMatchObject({
+      texto: "Vou ver com a equipe.",
+      midia: null,
+    });
+    await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { modo: "sozinho" });
   });
 
   it("uma ordem do cliente não abre ferramenta: o agente só alcança esta conversa", async () => {

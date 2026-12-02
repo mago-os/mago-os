@@ -77,6 +77,7 @@ import {
   trocarResponsavel,
 } from "../tarefas/servico.ts";
 import { executarFerramentaDeVendas } from "../vendas/ferramentas.ts";
+import { listarMidias } from "../vendas/midias.ts";
 import { quemOlhaNegocios, RecusaDeVendas } from "../vendas/servico.ts";
 
 const ABERTOS: StatusTarefa[] = ["a_fazer", "em_andamento", "precisa_de_ajuda"];
@@ -651,6 +652,28 @@ export async function executar(
       if (!skill) throw new RecusaDaFerramenta("Essa skill não está atribuída a você.");
       return skill;
     }
+    // Mídias (M9-05): a lista, para o responsável que vê vendas.
+    case "listar_midias": {
+      const r = await naEmpresa((c) =>
+        c.query<{ responsavel_id: string }>(
+          "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
+          [agente.agenteId],
+        ),
+      );
+      const responsavelId = r.rows[0]?.responsavel_id;
+      const permissoes = responsavelId
+        ? await permissoesNaEmpresa(o.poolApp, responsavelId, agente.empresaId, catalogoDeModulos())
+        : null;
+      if (!responsavelId || !permissoes)
+        throw new RecusaDaFerramenta("A pessoa responsável por você não está mais ativa na empresa.");
+      if ((permissoes.modulos.get("vendas")?.acoes.ver ?? "nada") === "nada")
+        throw new RecusaDaFerramenta("O seu responsável não pode ver as mídias comerciais.");
+      const midias = await naEmpresa((c) =>
+        listarMidias(c, entrada as Parameters<typeof listarMidias>[1], 100),
+      );
+      await ler(Math.max(1, midias.length));
+      return { midias };
+    }
     // Negócios (M9-04): com o alcance da pessoa responsável pelo agente; fechar pede aprovação (já conferida).
     case "listar_negocios":
     case "ver_negocio":
@@ -795,7 +818,8 @@ export async function executar(
     case "mandar_mensagem_ao_contato":
     case "escrever_nota_na_conversa":
     case "atribuir_conversa":
-    case "resolver_conversa": {
+    case "resolver_conversa":
+    case "enviar_midia": {
       const r = await naEmpresa((c) =>
         c.query<{ responsavel_id: string }>(
           "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
@@ -824,6 +848,7 @@ export async function executar(
             limiteDaLista: 100,
             agente: { id: agente.agenteId, nome: nomeDoAgente },
             enviarAoContato: o.enviarAoContato,
+            arquivos: o.anexos ?? null,
             origem: o.origem,
             rastreio: o.rastreio ?? null,
             log: o.log,

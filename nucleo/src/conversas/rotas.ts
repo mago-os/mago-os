@@ -157,9 +157,16 @@ export function registrarRotasDasConversas(
               agente_id: string | null;
               texto: string;
               criada_em: Date;
+              midia_id: string | null;
+              midia_nome: string | null;
+              midia_tipo: string | null;
             }>(
-              `select id, conversa_id, agente_id, texto, criada_em from sugestoes_de_resposta
-                where conversa_id = $1 and empresa_id = empresa_ativa() and situacao = 'pendente' order by criada_em`,
+              `select s.id, s.conversa_id, s.agente_id, s.texto, s.criada_em, s.midia_id, m.nome as midia_nome,
+                      m.tipo as midia_tipo
+                 from sugestoes_de_resposta s
+                 left join midias_comerciais m on m.id = s.midia_id and m.empresa_id = s.empresa_id
+                where s.conversa_id = $1 and s.empresa_id = empresa_ativa() and s.situacao = 'pendente'
+                order by s.criada_em`,
               [id],
             )
           ).rows.map((s) => ({
@@ -167,6 +174,11 @@ export function registrarRotasDasConversas(
             conversaId: s.conversa_id,
             agenteId: s.agente_id,
             texto: s.texto,
+            // A mídia comercial sugerida junto (M9-05).
+            midia:
+              s.midia_id && s.midia_nome && s.midia_tipo
+                ? { id: s.midia_id, nome: s.midia_nome, tipo: s.midia_tipo }
+                : null,
             criadaEm: s.criada_em.toISOString(),
           })),
           // A caixa (M8-04) só mostra "Devolver ao agente" quando o canal tem um agente.
