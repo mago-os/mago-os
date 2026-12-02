@@ -127,3 +127,81 @@ export const DadosDaEmpresa = Type.Object(
   { additionalProperties: false },
 );
 export type DadosDaEmpresa = Static<typeof DadosDaEmpresa>;
+
+/**
+ * Marca da empresa no canto do menu (M9-02, decisão 0070). O logo é uma imagem quadrada em PNG, JPG ou WebP, de até
+ * 1 MB, conferida pelo antivírus antes de ser guardada. SVG fica de fora: pode carregar código. Sem logo, a tela
+ * mostra as iniciais do nome.
+ */
+export const TIPOS_DE_LOGO = ["image/png", "image/jpeg", "image/webp"] as const;
+export const TipoDeLogo = Type.Enum(TIPOS_DE_LOGO, { description: "Formato da imagem do logo." });
+export type TipoDeLogo = Static<typeof TipoDeLogo>;
+/** Tamanho máximo do arquivo do logo, em bytes (1 MB). */
+export const TAMANHO_MAXIMO_DO_LOGO = 1_048_576;
+
+/** Os ícones que o administrador pode escolher para o botão "Falar com o mago" (o padrão é o próprio Mago). */
+export const ICONES_DO_BOTAO_DO_MAGO = [
+  "mago",
+  "brilho",
+  "conversa",
+  "robo",
+  "varinha",
+  "fone",
+  "lampada",
+] as const;
+export const IconeDoBotaoDoMago = Type.Enum(ICONES_DO_BOTAO_DO_MAGO, {
+  description: "Ícone do botão de falar com o coordenador.",
+});
+export type IconeDoBotaoDoMago = Static<typeof IconeDoBotaoDoMago>;
+
+/** Texto padrão do botão, quando a empresa não escolheu outro. */
+export const TEXTO_PADRAO_DO_BOTAO_DO_MAGO = "Falar com o mago";
+
+/**
+ * O botão "Falar com o mago" da empresa: o texto (até 30 caracteres; nulo = o padrão) e o ícone. Só o administrador
+ * muda, nos Dados da empresa.
+ */
+export const BotaoDoMago = Type.Object(
+  {
+    texto: OuNulo(
+      Type.String({ minLength: 1, maxLength: 30, description: "Texto do botão; nulo usa o padrão." }),
+    ),
+    icone: IconeDoBotaoDoMago,
+  },
+  { additionalProperties: false },
+);
+export type BotaoDoMago = Static<typeof BotaoDoMago>;
+
+export function conferirBotaoDoMago(valor: unknown) {
+  return conferir(BotaoDoMago, valor, [
+    (b): Problema[] =>
+      b.texto !== null && b.texto.trim() === ""
+        ? [{ caminho: "/texto", mensagem: "escreva o texto do botão ou deixe o padrão" }]
+        : [],
+  ]);
+}
+
+/**
+ * Uma empresa na lista do canto do menu (M9-02): o que a pessoa vê de cada empresa onde tem vínculo, com o número do
+ * que espera nela (M7-05), a versão do logo (para o navegador guardar a imagem; nulo = sem logo) e o botão do mago.
+ */
+export const EmpresaDaPessoa = Type.Object(
+  {
+    id: Id,
+    nome: Texto(200, "Nome da empresa como aparece no sistema."),
+    perfil: Type.String({ description: "Perfil da pessoa nesta empresa." }),
+    area: OuNulo(Type.String()),
+    ativa: Type.Boolean({ description: "É a empresa aberta nesta sessão." }),
+    avisos: Type.Integer({ minimum: 0 }),
+    aprovacoes: Type.Integer({ minimum: 0 }),
+    logo: OuNulo(
+      Type.String({
+        maxLength: 64,
+        description: "Versão do logo (impressão digital curta); nulo = sem logo.",
+      }),
+    ),
+    botaoDoMago: BotaoDoMago,
+  },
+  { additionalProperties: false },
+);
+export type EmpresaDaPessoa = Static<typeof EmpresaDaPessoa>;

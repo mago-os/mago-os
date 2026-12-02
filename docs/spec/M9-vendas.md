@@ -61,8 +61,8 @@ Precisa da aprovação do Sandro (permissões da plataforma). **Feita em 02/12/2
 
 ### M9-02 Marca da empresa no canto do menu, troca de empresa pelo canto e última empresa usada
 
-- [ ] Dados da empresa ganham o **logo** (imagem quadrada, até 1 MB, PNG, JPG ou SVG limpo, passando pelo antivírus
-  como os anexos). Só o administrador troca
+- [ ] Dados da empresa ganham o **logo** (imagem quadrada, até 1 MB, PNG, JPG ou WebP, sem SVG pela decisão 0070,
+  passando pelo antivírus como os anexos). Só o administrador troca
 - [ ] No alto do menu, no lugar do logo e do texto "Mago OS", aparecem o logo e o nome da empresa aberta, e o nome sai
   da barra de cima. Sem logo, um quadrado com as iniciais (por exemplo "4X")
 - [ ] Quem está em mais de uma empresa (ou é Dono) vê uma setinha ao lado do nome: clicar no logo ou no nome abre a

@@ -3,7 +3,7 @@ import pg from "pg";
 import { BANCO_DONO } from "../../playwright.config.ts";
 import { criarPessoaDeTeste, entrar, type PessoaDeTeste } from "./ajuda.ts";
 
-/** Seletor completo de empresas (M7-05): o número de cada empresa no topo e "Todas as empresas" no sino. */
+/** Seletor completo de empresas (M7-05; no canto do menu desde a M9-02): o número de cada empresa e "Todas as empresas" no sino. */
 test.describe("seletor de empresas", () => {
   let pessoa: PessoaDeTeste;
   let outraEmpresa = "";
@@ -44,16 +44,18 @@ test.describe("seletor de empresas", () => {
 
   test("o seletor mostra o número da outra empresa e o sino abre o aviso nela", async ({ page }) => {
     await entrar(page, pessoa.email);
-    const seletor = page.getByLabel("Empresa");
-    // Com duas empresas, escolhe a primeira (a dela).
-    await seletor.selectOption(pessoa.empresaId ?? "");
-    await expect(seletor).toHaveValue(pessoa.empresaId ?? "");
-    await expect(seletor.locator("option", { hasText: /Segunda .* \(1\)/ })).toHaveCount(1);
+    // M9-02: o canto do menu mostra a empresa aberta; com duas, o login abre a primeira em ordem alfabética (a dela).
+    const canto = page.getByRole("button", { name: /Trocar de empresa/ });
+    await expect(canto).toHaveAccessibleName(new RegExp(`Empresa aberta: Empresa ${pessoa.email}`));
+    await canto.click();
+    await expect(page.getByRole("menuitem", { name: /Segunda/ })).toContainText("1");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await page.getByRole("button", { name: /Notificações/ }).click();
     await page.getByRole("button", { name: "Todas as empresas" }).click();
     await expect(page.getByText("Chamaram você na segunda")).toBeVisible();
     await page.getByText("Chamaram você na segunda").click();
     await expect(page).toHaveURL(/\/tarefas$/);
-    await expect(seletor).toHaveValue(outraEmpresa);
+    await expect(canto).toHaveAccessibleName(/Empresa aberta: Segunda/);
   });
 });

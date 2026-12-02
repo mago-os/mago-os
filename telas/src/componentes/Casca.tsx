@@ -2,6 +2,8 @@
  * Casca do app (M1-10), no design aprovado (proposta v2): menu lateral no computador, menu embaixo no celular
  * com o mago no centro, e no topo o seletor de empresa, o tema e a pessoa.
  */
+
+import { TEXTO_PADRAO_DO_BOTAO_DO_MAGO } from "@mago-os/contratos";
 import {
   Building2,
   ClipboardCheck,
@@ -25,6 +27,7 @@ import type { EmpresaMinha, Sessao } from "@/acesso";
 import { cn } from "@/lib/utils";
 import { NOME_DO_TEMA, PROXIMO_TEMA, type Tema } from "@/tema";
 import { Mago } from "./Mago";
+import { CantoDoMenu, IconeDoBotao } from "./MarcaDaEmpresa";
 import { Button } from "./ui/button";
 
 export interface ItemDoMenu {
@@ -67,9 +70,6 @@ export const MENU_DA_PLATAFORMA: ItemDoMenu[] = [
   { caminho: "/plataforma/empresas", nome: "Empresas", icone: Building2 },
   { caminho: "/plataforma/regras", nome: "Regras da plataforma", icone: Shield },
 ];
-
-/** O valor da Mago Plataforma no seletor de empresas (não é o id de nenhuma empresa). */
-const VALOR_DA_PLATAFORMA = "plataforma";
 
 /** Um item do menu pelo endereço (o menu de baixo do celular escolhe alguns). */
 const doMenu = (caminho: string) => MENU_DA_PESSOA.find((i) => i.caminho === caminho) as ItemDoMenu;
@@ -151,7 +151,17 @@ export function Casca(props: PropsDaCasca) {
   // No celular, a faixa de cima leva as telas do administrador (ou as da plataforma).
   const faixa = plataforma ? MENU_DA_PLATAFORMA : (props.menuExtra ?? []);
   const ativa = empresas.find((e) => e.ativa);
-  const valorDoSeletor = plataforma ? VALOR_DA_PLATAFORMA : (ativa?.id ?? "");
+  // O botão "Falar com o mago" da empresa aberta (M9-02): texto e ícone escolhidos pelo administrador.
+  const textoDoMago = ativa?.botaoDoMago?.texto || TEXTO_PADRAO_DO_BOTAO_DO_MAGO;
+  const iconeDoMago = ativa?.botaoDoMago?.icone ?? "mago";
+  const canto = (
+    <CantoDoMenu
+      empresas={empresas}
+      plataforma={plataforma}
+      dono={props.dono === true}
+      aoTrocar={props.aoTrocarEmpresa}
+    />
+  );
 
   return (
     <div
@@ -162,18 +172,18 @@ export function Casca(props: PropsDaCasca) {
     >
       {/* Menu lateral (computador) */}
       <aside className="sticky top-0 hidden h-dvh flex-col gap-6 border-r border-linha bg-cartao p-4 md:flex">
-        <Logo />
+        <div className="shrink-0">{canto}</div>
         {!plataforma && (
           <a
             href="/conversa"
-            title="Falar com o mago (Ctrl+J)"
+            title={`${textoDoMago} (Ctrl+J)`}
             className={cn(
-              "flex h-10 items-center gap-3 rounded-md border border-linha px-3 text-sm font-medium transition-colors",
+              "flex h-10 shrink-0 items-center gap-3 rounded-md border border-linha px-3 text-sm font-medium transition-colors",
               caminho === "/conversa" ? "bg-tinta text-sobre-tinta" : "hover:bg-suave",
             )}
           >
-            <Mago tamanho={18} cor={caminho === "/conversa" ? "sobre-tinta" : "tinta"} />
-            <span className="whitespace-nowrap">Falar com o mago</span>
+            <IconeDoBotao icone={iconeDoMago} ativo={caminho === "/conversa"} />
+            <span className="truncate whitespace-nowrap">{textoDoMago}</span>
           </a>
         )}
         <nav aria-label="Menu principal" className="grid gap-1">
@@ -209,31 +219,8 @@ export function Casca(props: PropsDaCasca) {
         <header className="sticky top-0 z-10 border-b border-linha bg-cartao/90 pt-[env(safe-area-inset-top)] backdrop-blur">
           <div className="flex h-14 items-center justify-between gap-2 px-4">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="md:hidden">
-                <Logo />
-              </span>
-              {empresas.length > 1 || props.dono ? (
-                <select
-                  aria-label="Empresa"
-                  className="h-9 max-w-44 truncate rounded-md border border-linha bg-cartao px-2 text-sm"
-                  value={valorDoSeletor}
-                  onChange={(e) => props.aoTrocarEmpresa(e.target.value)}
-                >
-                  {!valorDoSeletor && <option value="">Escolha a empresa</option>}
-                  {empresas.map((e) => {
-                    // O que está esperando em cada empresa (M7-05): avisos e aprovações.
-                    const n = (e.avisos ?? 0) + (e.aprovacoes ?? 0);
-                    return (
-                      <option key={e.id} value={e.id}>
-                        {n > 0 ? `${e.nome} (${n > 99 ? "99+" : n})` : e.nome}
-                      </option>
-                    );
-                  })}
-                  {props.dono && <option value={VALOR_DA_PLATAFORMA}>Mago Plataforma</option>}
-                </select>
-              ) : (
-                ativa && <span className="hidden truncate text-sm text-texto-2 sm:inline">{ativa.nome}</span>
-              )}
+              {/* No celular, o canto da empresa fica no alto (no computador, no menu do lado). */}
+              <span className="min-w-0 md:hidden">{canto}</span>
             </div>
             <div className="flex items-center gap-1">
               {props.instalar && (

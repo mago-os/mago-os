@@ -44,10 +44,29 @@ test.describe("dados da empresa", () => {
     await page.goto("/dados-da-empresa");
     await expect(page.getByRole("heading", { name: "Dados da empresa" })).toBeVisible();
     await page.getByLabel("Fuso horário").selectOption("Europe/Lisbon");
-    await page.getByRole("button", { name: "Salvar" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Dados da empresa salvos.")).toBeVisible();
     await page.reload();
     await expect(page.getByLabel("Fuso horário")).toHaveValue("Europe/Lisbon");
+
+    // M9-02: o logo e o botão do mago.
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    await page
+      .getByLabel("Arquivo do logo")
+      .setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
+    await expect(page.getByRole("button", { name: "Trocar logo" })).toBeVisible();
+    await expect(page.locator('img[src*="/logo?v="]:visible').first()).toBeVisible();
+    await page.getByLabel("Texto do botão de falar com o mago").fill("Falar com a Dora");
+    await page.getByText("Fone", { exact: true }).click();
+    await page.getByRole("button", { name: "Salvar botão" }).click();
+    await expect(page.locator("a:visible", { hasText: "Falar com a Dora" })).toHaveCount(
+      test.info().project.name === "celular" ? 0 : 1,
+    );
+    await page.getByRole("button", { name: "Tirar logo" }).click();
+    await expect(page.getByRole("button", { name: "Enviar logo" })).toBeVisible();
 
     await page.goto("/auditoria");
     await expect(page.getByText("Mudou os dados ou a segurança da empresa").first()).toBeVisible();

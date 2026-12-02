@@ -48,6 +48,8 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
  * Rotas fora do roteiro, com o motivo. Cada uma é coberta de outro jeito (nesta mesma suíte ou num teste próprio).
  */
 const FORA: Record<string, string> = {
+  "GET /conta/empresas/:id/logo":
+    "devolve a imagem, não JSON; marca-da-empresa.test.ts confere que quem não tem vínculo recebe 404",
   "GET /saude": "pública, sem dado de empresa (a saúde da API e do banco)",
   "GET /acesso/estado": "da pessoa, não da empresa (esquema acesso); testada no login",
   "GET /acesso/aparelhos": "aparelhos da própria pessoa (esquema acesso); testada em aparelhos.test",
@@ -373,6 +375,14 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       fusoHorario: "America/Sao_Paulo",
     });
     await usar(x, admin, "GET", "/conta/empresas");
+    // Marca da empresa (M9-02): o logo e o botão do mago de cada empresa.
+    await usar(x, admin, "POST", "/empresa/logo", {
+      imagem:
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    });
+    await usar(x, admin, "POST", "/empresa/botao-do-mago", { texto: `Mago ${M}`, icone: "fone" });
+    await usar(x, func, "GET", "/empresa/botao-do-mago");
+    await usar(x, admin, "POST", "/empresa/logo/remover", {});
     await usar(x, func, "GET", "/conta/avisos");
     await usar(x, admin, "POST", "/conta/empresa-ativa", { empresaId: x.id });
 

@@ -461,6 +461,8 @@ erDiagram
     text fuso_horario
     text idioma
     text telefone
+    text texto_do_botao_do_mago
+    text icone_do_botao_do_mago
   }
   entregas_de_webhook {
     uuid id PK
@@ -641,6 +643,14 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
   }
+  logos_de_empresa {
+    uuid empresa_id PK
+    bytea imagem
+    text tipo
+    text versao
+    uuid enviado_por_pessoa_id FK
+    timestamp_with_time_zone atualizado_em
+  }
   membros_de_projeto {
     uuid id PK
     uuid empresa_id FK
@@ -791,6 +801,7 @@ erDiagram
     timestamp_with_time_zone atualizada_em
     boolean email_verificado
     boolean dois_fatores_ativo
+    uuid ultima_empresa_id FK
   }
   preferencias_de_notificacao {
     uuid empresa_id PK
@@ -1245,6 +1256,8 @@ erDiagram
   empresas ||--o{ itens_de_checklist : "empresa_id"
   empresas ||--o{ layouts_de_tela : "empresa_id"
   empresas ||--o{ listas : "empresa_id"
+  empresas ||--o{ logos_de_empresa : "empresa_id"
+  pessoas ||--o{ logos_de_empresa : "enviado_por_pessoa_id"
   empresas ||--o{ membros_de_projeto : "empresa_id"
   empresas ||--o{ mencoes_de_comentario : "empresa_id"
   comentarios_de_tarefa ||--o{ mencoes_de_comentario : "comentario_id"
@@ -1259,6 +1272,7 @@ erDiagram
   empresas ||--o{ pedidos_de_codigo_no_telegram : "empresa_id"
   empresas ||--o{ pedidos_de_codigo_no_whatsapp : "empresa_id"
   empresas ||--o{ pedidos_do_balao : "empresa_id"
+  empresas ||--o{ pessoas : "ultima_empresa_id"
   empresas ||--o{ preferencias_de_notificacao : "empresa_id"
   empresas ||--o{ projetos : "empresa_id"
   empresas ||--o{ regras_de_agente : "empresa_id"
@@ -2012,6 +2026,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | fuso_horario | text | sim | `'America/Sao_Paulo'::text` | empresa | Fuso horário IANA da conta (ex.: America/Sao_Paulo). |
 | idioma | text | sim | `'pt-BR'::text` | empresa | Idioma da conta (ex.: pt-BR). |
 | telefone | text | não |  | empresa | Telefone de contato da conta (opcional). |
+| texto_do_botao_do_mago | text | não |  | empresa | Texto do botão "Falar com o mago" (até 30 caracteres); vazio usa o padrão. |
+| icone_do_botao_do_mago | text | sim | `'mago'::text` | empresa | Ícone do botão "Falar com o mago". |
 
 ### entregas_de_webhook
 
@@ -2290,6 +2306,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a lista foi criada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança na lista. |
 
+### logos_de_empresa
+
+O logo de cada empresa, mostrado no canto do menu. Uma imagem por empresa, conferida pelo antivírus antes de entrar.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do logo. Chave primária. |
+| imagem | bytea | sim |  | empresa | A imagem do logo (até 1 MB). |
+| tipo | text | sim |  | empresa | Formato da imagem: PNG, JPG ou WebP (SVG não entra). |
+| versao | text | sim |  | sistema | Começo da impressão digital SHA-256 da imagem; muda o endereço quando o logo muda (cache do navegador). |
+| enviado_por_pessoa_id | uuid | não |  | sistema | Quem enviou o logo. Aponta para pessoas.id. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Quando o logo foi enviado. |
+
 ### membros_de_projeto
 
 Membros comuns de cada projeto (pessoas ou agentes). O diretor e o gerente ficam no próprio projeto.
@@ -2531,6 +2562,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última alteração no cadastro da pessoa. |
 | email_verificado | boolean | sim | `false` | sistema | Se o e-mail já foi confirmado (pelo convite, pelo Google ou por um link enviado a ele). |
 | dois_fatores_ativo | boolean | sim | `false` | sistema | Se a pessoa ativou o app autenticador (o código é pedido a cada login, fora dos aparelhos confiáveis). |
+| ultima_empresa_id | uuid | não |  | pessoal | Última empresa que a pessoa abriu; o login abre nela enquanto o vínculo valer. Aponta para empresas.id. |
 
 ### preferencias_de_notificacao
 

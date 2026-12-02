@@ -78,7 +78,8 @@ test.describe("convite para criar empresa", () => {
     await expect(page.getByRole("heading", { name: /, Dora!$/ })).toBeVisible();
 
     // M9-01: a tela Empresas fica na área "Mago Plataforma", escolhida no seletor, com o menu só da plataforma.
-    await page.getByLabel("Empresa").selectOption("plataforma");
+    await page.getByRole("button", { name: /Trocar de empresa/ }).click();
+    await page.getByRole("menuitem", { name: "Mago Plataforma" }).click();
     await expect(page).toHaveURL(/\/plataforma\/empresas$/);
     await expect(page.getByRole("heading", { name: "Empresas" })).toBeVisible();
     // No computador, no menu do lado; no celular, na faixa de cima.

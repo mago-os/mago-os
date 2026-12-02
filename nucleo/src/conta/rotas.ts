@@ -10,6 +10,7 @@ import { origemDoPedido, type SessaoDoPedido, sessaoDoPedido } from "../acesso/r
 import { listarAprovacoes } from "../agentes/regras.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { avisosVisiveis } from "../avisos/index.ts";
+import { lerLogo } from "../dados-da-empresa/marca.ts";
 import { comPessoa } from "../empresa.ts";
 
 const Nome = Texto(200, "Nome");
@@ -143,8 +144,16 @@ export function registrarRotasDaConta(
   // contados empresa por empresa, com a pessoa e o vínculo dela em cada uma.
   const minhasEmpresas = (pessoaId: string) =>
     comPessoa(poolApp, pessoaId, null, async (c) => {
-      const r = await c.query<{ id: string; nome: string; perfil: string; area: string | null }>(
-        `select e.id, e.nome, v.perfil, v.area from empresas e
+      const r = await c.query<{
+        id: string;
+        nome: string;
+        perfil: string;
+        area: string | null;
+        texto: string | null;
+        icone: string;
+      }>(
+        `select e.id, e.nome, v.perfil, v.area, e.texto_do_botao_do_mago as texto, e.icone_do_botao_do_mago as icone
+           from empresas e
            join vinculos v on v.empresa_id = e.id and v.pessoa_id = $1 and v.situacao = 'ativo'
           where e.situacao = 'ativa' order by e.nome`,
         [pessoaId],
@@ -160,15 +169,51 @@ export function registrarRotasDaConta(
     const comNumeros = [];
     for (const e of empresas) {
       const numeros = await comPessoa(poolApp, sessao.pessoa.id, e.id, async (c) => ({
+        // A versão do logo (M9-02): o navegador guarda a imagem pelo endereço com ela.
+        logo:
+          (
+            await c.query<{ versao: string }>(
+              "select versao from logos_de_empresa where empresa_id = empresa_ativa()",
+            )
+          ).rows[0]?.versao ?? null,
         avisos: (await avisosVisiveis(c, sessao.pessoa.id, LIMITE)).length,
         aprovacoes: Math.min(
           LIMITE,
           (await listarAprovacoes(c, sessao.pessoa.id, e.perfil === "administrador", "pendente")).length,
         ),
-      })).catch(() => ({ avisos: 0, aprovacoes: 0 }));
-      comNumeros.push({ ...e, ativa: e.id === sessao.empresaId, ...numeros });
+      })).catch(() => ({ logo: null, avisos: 0, aprovacoes: 0 }));
+      const { texto, icone, ...dados } = e;
+      comNumeros.push({
+        ...dados,
+        ativa: e.id === sessao.empresaId,
+        ...numeros,
+        botaoDoMago: { texto, icone },
+      });
     }
     return comNumeros;
+  });
+
+  // O logo de uma empresa da pessoa (M9-02): só com vínculo ativo nela; o endereço leva a versão, então pode ficar
+  // guardado no navegador por um ano. Como as outras rotas de /conta, é da pessoa e não da empresa aberta (a lista do
+  // canto mostra o logo de todas as empresas dela): não passa pelo verificador de permissões da empresa ativa, e quem
+  // confere o acesso é o banco (empresa_ativa() só abre a empresa com vínculo ativo). Decisão 0070, item 5.
+  app.get("/conta/empresas/:id/logo", async (pedido, resposta) => {
+    const sessao = await exigirCompleta(pedido, resposta);
+    if (!sessao) return resposta;
+    const { id } = pedido.params as { id: string };
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+      return resposta.code(404).send({ code: "SEM_LOGO" });
+    const logo = await lerLogo(poolApp, sessao.pessoa.id, id);
+    if (!logo) return resposta.code(404).send({ code: "SEM_LOGO" });
+    const versao = (pedido.query as { v?: string }).v;
+    return resposta
+      .header("Content-Type", logo.tipo)
+      .header("X-Content-Type-Options", "nosniff")
+      .header(
+        "Cache-Control",
+        versao === logo.versao ? "private, max-age=31536000, immutable" : "private, no-cache",
+      )
+      .send(logo.imagem);
   });
 
   // Os avisos não lidos de todas as empresas da pessoa (o sino em "Todas as empresas", M7-05), com o nome de cada uma.
@@ -203,6 +248,11 @@ export function registrarRotasDaConta(
       return resposta.code(403).send({ code: "SEM_VINCULO", message: "Você não tem acesso a essa empresa." });
     await poolAcesso.query("update acesso.sessoes set empresa_id = $2 where id = $1", [
       sessao.sessaoId,
+      empresaId,
+    ]);
+    // A última empresa usada (M9-02): o próximo login abre nela.
+    await poolAcesso.query("update pessoas set ultima_empresa_id = $2 where id = $1", [
+      sessao.pessoa.id,
       empresaId,
     ]);
     await auditar(
