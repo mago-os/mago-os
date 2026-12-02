@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   type AcaoNoModulo,
   type Alcance,
+  type AreaDaPessoa,
   ajustarPermissao,
   cancelarConvite,
   convidar,
@@ -22,7 +23,7 @@ import {
   reenviarConvite,
   salvarRegrasDaPlataforma,
   salvarSeguranca,
-  trocarPerfilEArea,
+  trocarPerfilEAreas,
 } from "@/acesso";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
@@ -112,7 +113,7 @@ export function Pessoas(poderes: PoderesEmPessoas) {
     return (
       <PermissoesDaPessoa
         pessoa={aberta}
-        areas={[...new Set((pessoas ?? []).flatMap((p) => (p.area ? [p.area] : [])))]}
+        areas={[...new Set((pessoas ?? []).flatMap((p) => p.areas.map((a) => a.area)))]}
         {...poderes}
         aoVoltar={(texto) => {
           setAberta(null);
@@ -170,7 +171,7 @@ export function Pessoas(poderes: PoderesEmPessoas) {
                 <span className="hidden text-right text-xs sm:grid">
                   <span className="font-medium">
                     {NOME_DO_PERFIL[p.perfil]}
-                    {p.area ? ` · ${p.area}` : ""}
+                    {p.areas.length > 0 ? ` · ${p.areas.map((a) => a.area).join(", ")}` : ""}
                   </span>
                   <span className={p.situacao === "ativo" ? "text-ok" : "text-texto-2"}>
                     {NOME_DA_SITUACAO[p.situacao]}
@@ -212,7 +213,12 @@ function PermissoesDaPessoa({
     const r = await permissoesDaPessoa(inicial.vinculoId);
     setModulos(r?.modulos ?? []);
     if (r)
-      setPessoa((p) => ({ ...p, perfil: r.pessoa.perfil as PessoaDaEmpresa["perfil"], area: r.pessoa.area }));
+      setPessoa((p) => ({
+        ...p,
+        perfil: r.pessoa.perfil as PessoaDaEmpresa["perfil"],
+        area: r.pessoa.area,
+        areas: r.pessoa.areas,
+      }));
   }, [inicial.vinculoId]);
   useEffect(() => {
     void carregar();
@@ -249,7 +255,7 @@ function PermissoesDaPessoa({
   return (
     <Pagina
       titulo={pessoa.nome}
-      descricao={`${NOME_DO_PERFIL[pessoa.perfil]}${pessoa.area ? ` da área ${pessoa.area}` : ""}. ${
+      descricao={`${administrador ? "Administrador" : `Por área: ${descreverAreas(pessoa.areas)}`}. ${
         administrador
           ? "O administrador pode tudo na empresa; não há o que ajustar."
           : `O perfil é o ponto de partida; aqui você ajusta módulo por módulo. ${
@@ -450,7 +456,7 @@ function AcaoDoModulo({
 }) {
   const atual = modulo.permissao.acoes[acao];
   const texto = textoDaAcao(modulo.id, acao);
-  const explicacao = explicacaoDoAlcance(modulo.id, atual);
+  const explicacao = explicacaoDoAlcance(modulo.id, atual, modulo.permissao.areasDaEquipe?.[acao]);
   return (
     <div className="grid gap-1.5 border-t border-linha py-2.5 first:border-t-0 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-x-4">
       <div className="grid gap-0.5">
@@ -493,8 +499,18 @@ function AcaoDoModulo({
 }
 
 const NOVA_AREA = "__nova__";
+const NOME_DO_PAPEL: Record<AreaDaPessoa["papel"], string> = { gestor: "Gestor", membro: "Membro" };
 
-/** Trocar o perfil e a área de quem já está na empresa (só o administrador, decisão 0067). */
+/** "Gestor do comercial, membro do financeiro", ou "sem área". */
+function descreverAreas(areas: AreaDaPessoa[]): string {
+  if (areas.length === 0) return "sem área";
+  return areas.map((a) => `${a.papel === "gestor" ? "gestor" : "membro"} de ${a.area}`).join(", ");
+}
+
+/**
+ * Trocar o perfil e as áreas de quem já está na empresa (só o administrador, decisões 0067 e 0068): administrador,
+ * ou as áreas, sem limite, com o papel em cada uma.
+ */
 function EquipeEPerfil({
   pessoa,
   areas,
@@ -505,36 +521,47 @@ function EquipeEPerfil({
   aoTrocar: (mensagem: string) => void;
 }) {
   const [editando, setEditando] = useState(false);
-  const [perfil, setPerfil] = useState(pessoa.perfil);
-  const [area, setArea] = useState(pessoa.area ?? "");
+  const [administrador, setAdministrador] = useState(pessoa.perfil === "administrador");
+  const [lista, setLista] = useState<AreaDaPessoa[]>(pessoa.areas);
+  const [escolha, setEscolha] = useState("");
   const [nova, setNova] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
-  const opcoes = [...new Set([...areas, ...(pessoa.area ? [pessoa.area] : [])])].sort();
+  const jaTem = new Set(lista.map((a) => a.area));
+  const opcoes = [...new Set([...areas, ...pessoa.areas.map((a) => a.area)])]
+    .filter((a) => !jaTem.has(a))
+    .sort();
 
   function abrir() {
-    setPerfil(pessoa.perfil);
-    setArea(pessoa.area ?? "");
+    setAdministrador(pessoa.perfil === "administrador");
+    setLista(pessoa.areas);
+    setEscolha("");
     setNova("");
     setErro(null);
     setEditando(true);
   }
 
+  function adicionar(area: string) {
+    const limpa = area.trim().toLowerCase();
+    if (!AREA.test(limpa)) return setErro("A área vai em letras minúsculas e sem espaço (ex.: comercial).");
+    if (jaTem.has(limpa)) return setErro("A pessoa já está nessa área.");
+    setErro(null);
+    setLista((l) => [...l, { area: limpa, papel: "membro" }]);
+    setEscolha("");
+    setNova("");
+  }
+
   async function salvar() {
-    const escolhida = area === NOVA_AREA ? nova.trim().toLowerCase() : area;
-    if (perfil === "gestor_area" && !escolhida) return setErro("O gestor de área precisa de uma área.");
-    if (escolhida && !AREA.test(escolhida))
-      return setErro("A área vai em letras minúsculas e sem espaço (ex.: comercial).");
     setSalvando(true);
     setErro(null);
-    const r = await trocarPerfilEArea(pessoa.vinculoId, {
-      perfil,
-      area: perfil === "administrador" || !escolhida ? null : escolhida,
+    const r = await trocarPerfilEAreas(pessoa.vinculoId, {
+      administrador,
+      areas: administrador ? [] : lista,
     });
     setSalvando(false);
     if (!r.ok) return setErro(r.mensagem ?? "Não foi possível trocar o perfil.");
     setEditando(false);
-    aoTrocar("Perfil e área salvos.");
+    aoTrocar("Perfil e áreas salvos.");
   }
 
   if (!editando)
@@ -543,12 +570,13 @@ function EquipeEPerfil({
         <div className="grid gap-0.5">
           <CardTitulo>Equipe e perfil</CardTitulo>
           <CardDescricao>
-            {NOME_DO_PERFIL[pessoa.perfil]}
-            {pessoa.area ? `, área ${pessoa.area}` : pessoa.perfil === "administrador" ? "" : ", sem área"}
+            {pessoa.perfil === "administrador"
+              ? "Administrador, sem área"
+              : `Por área: ${descreverAreas(pessoa.areas)}`}
           </CardDescricao>
         </div>
         <Button variant="contorno" size="pequeno" className="justify-self-start" onClick={abrir}>
-          Trocar perfil ou área
+          Trocar perfil ou áreas
         </Button>
       </Card>
     );
@@ -556,59 +584,125 @@ function EquipeEPerfil({
   return (
     <Card className="gap-4">
       <CardTitulo>Equipe e perfil</CardTitulo>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-1.5">
-          <label htmlFor="troca-perfil" className="text-sm font-medium">
-            Perfil
-          </label>
-          <select
-            id="troca-perfil"
-            className="h-11 rounded-md border border-linha bg-cartao px-3 text-base"
-            value={perfil}
-            onChange={(e) => setPerfil(e.target.value as PessoaDaEmpresa["perfil"])}
-          >
-            {(Object.keys(NOME_DO_PERFIL) as PessoaDaEmpresa["perfil"][]).map((p) => (
-              <option key={p} value={p}>
-                {NOME_DO_PERFIL[p]}
-              </option>
-            ))}
-          </select>
-        </div>
-        {perfil !== "administrador" && (
-          <div className="grid gap-1.5">
-            <label htmlFor="troca-area" className="text-sm font-medium">
-              {perfil === "gestor_area" ? "Área (equipe)" : "Área (equipe, opcional)"}
-            </label>
-            <select
-              id="troca-area"
-              className="h-11 rounded-md border border-linha bg-cartao px-3 text-base"
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
+      <fieldset className="grid gap-1.5">
+        <legend className="mb-1.5 text-sm font-medium">Perfil</legend>
+        <div className="flex flex-wrap gap-1">
+          {[
+            [true, "Administrador"],
+            [false, "Por área"],
+          ].map(([valor, rotulo]) => (
+            <label
+              key={String(valor)}
+              className={`grid h-9 cursor-pointer place-items-center rounded-md border px-3 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-tinta ${
+                administrador === valor
+                  ? "border-tinta bg-tinta font-medium text-sobre-tinta"
+                  : "border-linha bg-cartao text-texto-2 hover:bg-suave"
+              }`}
             >
-              <option value="">Sem área</option>
-              {opcoes.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-              <option value={NOVA_AREA}>Nova área...</option>
-            </select>
+              <input
+                type="radio"
+                className="sr-only"
+                name="troca-perfil"
+                checked={administrador === valor}
+                onChange={() => setAdministrador(valor as boolean)}
+              />
+              {rotulo as string}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {!administrador && (
+        <div className="grid gap-2">
+          <p className="text-sm font-medium">Áreas (equipes) e o papel em cada uma</p>
+          {lista.length === 0 && <p className="text-sm text-texto-2">Sem área: funcionário sem equipe.</p>}
+          <ul className="grid">
+            {lista.map((a) => (
+              <li
+                key={a.area}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-linha py-2 first:border-t-0"
+              >
+                <span className="min-w-28 flex-1 text-sm">{a.area}</span>
+                <fieldset className="flex gap-1">
+                  <legend className="sr-only">{`Papel em ${a.area}`}</legend>
+                  {(["gestor", "membro"] as const).map((papel) => (
+                    <label
+                      key={papel}
+                      className={`grid h-8 cursor-pointer place-items-center rounded-md border px-2.5 text-xs transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-tinta ${
+                        a.papel === papel
+                          ? "border-tinta bg-tinta font-medium text-sobre-tinta"
+                          : "border-linha bg-cartao text-texto-2 hover:bg-suave"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        className="sr-only"
+                        name={`papel-${a.area}`}
+                        checked={a.papel === papel}
+                        onChange={() =>
+                          setLista((l) => l.map((x) => (x.area === a.area ? { ...x, papel } : x)))
+                        }
+                      />
+                      {NOME_DO_PAPEL[papel]}
+                    </label>
+                  ))}
+                </fieldset>
+                <Button
+                  variant="fantasma"
+                  size="pequeno"
+                  aria-label={`Tirar da área ${a.area}`}
+                  onClick={() => setLista((l) => l.filter((x) => x.area !== a.area))}
+                >
+                  Remover
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="grid min-w-48 flex-1 gap-1.5">
+              <label htmlFor="troca-area" className="text-sm">
+                Adicionar área
+              </label>
+              <select
+                id="troca-area"
+                className="h-11 rounded-md border border-linha bg-cartao px-3 text-base"
+                value={escolha}
+                onChange={(e) => {
+                  setEscolha(e.target.value);
+                  if (e.target.value && e.target.value !== NOVA_AREA) adicionar(e.target.value);
+                }}
+              >
+                <option value="">Escolha uma área...</option>
+                {opcoes.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+                <option value={NOVA_AREA}>Nova área...</option>
+              </select>
+            </div>
+            {escolha === NOVA_AREA && (
+              <>
+                <div className="min-w-48 flex-1">
+                  <Campo
+                    id="troca-nova-area"
+                    rotulo="Nome da nova área"
+                    placeholder="atendimento"
+                    value={nova}
+                    onChange={(e) => setNova(e.target.value)}
+                  />
+                </div>
+                <Button variant="contorno" onClick={() => adicionar(nova)}>
+                  Adicionar
+                </Button>
+              </>
+            )}
           </div>
-        )}
-        {perfil !== "administrador" && area === NOVA_AREA && (
-          <Campo
-            id="troca-nova-area"
-            rotulo="Nome da nova área"
-            placeholder="atendimento"
-            value={nova}
-            onChange={(e) => setNova(e.target.value)}
-          />
-        )}
-      </div>
+        </div>
+      )}
       <p className="text-xs text-texto-2">
-        {perfil === "administrador"
-          ? "O administrador pode tudo na empresa e precisa entrar com passkey."
-          : "Trocar o perfil muda o ponto de partida das permissões. Os ajustes feitos abaixo continuam valendo."}{" "}
+        {administrador
+          ? "O administrador pode tudo na empresa, não tem área e precisa entrar com passkey."
+          : "Onde é gestora, a pessoa vê e age sobre a equipe toda daquela área; onde é membro, como funcionária. Os ajustes feitos abaixo continuam valendo."}{" "}
         A troca fica registrada na auditoria.
       </p>
       {erro && <Aviso texto={erro} tipo="erro" />}
@@ -930,7 +1024,7 @@ function descreverAcao(e: EventoDaAuditoria): string {
     "empresa.alterou": "Mudou os dados ou a segurança da empresa",
     "empresa.trocou_ativa": "Trocou de empresa",
     "pessoa.alterou": "Mudou o perfil",
-    "vinculo.mudou_perfil": "Trocou o perfil ou a área de uma pessoa",
+    "vinculo.mudou_perfil": "Trocou o perfil ou as áreas de uma pessoa",
     "senha.trocou": "Trocou a senha",
   };
   return nomes[e.acao] ?? e.acao;

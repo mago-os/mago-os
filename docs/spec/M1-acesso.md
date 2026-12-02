@@ -109,6 +109,7 @@ Pronto quando: alterar um registro à mão no banco é detectado pela verificaç
 - [x] Pensadas primeiro para o celular, no design aprovado
 - [x] Testes de tela com Playwright
 - [x] Ajuste de 01/12/2026 (decisão 0067, cartão #285): a tela de permissões da pessoa ganhou pesquisa, filtros, resumo por módulo e o que cada ação faz em cada módulo, e o administrador passou a trocar o perfil e a área de quem já está na empresa
+- [x] Ajuste de 02/12/2026 (decisão 0068, cartão #287): a pessoa pode estar em várias áreas, sem limite, como gestora ou membro em cada uma
 
 Pronto quando: o fluxo inteiro do "Pronto quando" do M1 funciona pelo celular.
 

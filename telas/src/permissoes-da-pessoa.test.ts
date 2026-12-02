@@ -55,6 +55,10 @@ describe("textos da tela de permissões", () => {
     expect(explicacaoDoAlcance("conversas", "meus")).toBe("as conversas de que é dona");
     expect(explicacaoDoAlcance("conversas", "tudo")).toBeNull();
     expect(explicacaoDoAlcance("seguranca", "meus")).toBeNull();
+    expect(explicacaoDoAlcance("tarefas", "equipe", ["comercial", "financeiro"])).toBe(
+      "também as tarefas da equipe (áreas: comercial, financeiro)",
+    );
+    expect(explicacaoDoAlcance("tarefas", "equipe", [])).toMatch(/sem área/);
   });
 
   it("resumo mostra só o que pode, ou 'Não pode nada'", () => {

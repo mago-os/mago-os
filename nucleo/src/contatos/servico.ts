@@ -22,17 +22,17 @@ import type {
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { idsForaDaEmpresa, uuidsDe } from "../ids-da-empresa.ts";
-import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
+import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { pessoaAtivaNaEmpresa } from "../tarefas/servico.ts";
 
 /** Recusa com texto para a tela e para o agente. */
 export class RecusaDosContatos extends Error {}
 
-/** Quem olha: a pessoa, o alcance da ação no módulo e a área dela. */
+/** Quem olha: a pessoa, o alcance da ação no módulo e as áreas que "equipe" cobre (decisão 0068). */
 export interface QuemOlhaContatos {
   pessoaId: string;
   alcance: Alcance;
-  area: string | null;
+  areas: string[];
 }
 
 export type AcaoNosContatos = "ver" | "criar" | "editar" | "aprovar" | "excluir";
@@ -42,7 +42,11 @@ export function quemOlhaContatos(
   pessoaId: string,
   acao: AcaoNosContatos,
 ): QuemOlhaContatos {
-  return { pessoaId, alcance: p.modulos.get("contatos")?.acoes[acao] ?? "nada", area: p.area };
+  return {
+    pessoaId,
+    alcance: p.modulos.get("contatos")?.acoes[acao] ?? "nada",
+    areas: areasDaAcao(p, "contatos", acao),
+  };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,9 +67,10 @@ export function condicaoDosContatos(olham: QuemOlhaContatos[], valores: unknown[
     const meus = `(${k}.responsavel_id = ${eu} or ${k}.criado_por = ${eu}
       or exists (select 1 from contatos_de_projeto cp where cp.contato_id = ${k}.id and cp.empresa_id = ${k}.empresa_id
                    and membro_do_projeto(cp.projeto_id, ${eu})))`;
-    if (q.alcance === "equipe" && q.area !== null) {
-      return `(${meus} or exists (select 1 from vinculos vv where vv.empresa_id = ${k}.empresa_id
-                 and vv.pessoa_id = ${k}.responsavel_id and vv.area = ${v(q.area)}))`;
+    if (q.alcance === "equipe" && q.areas.length > 0) {
+      return `(${meus} or exists (select 1 from vinculos vv
+                 join areas_do_vinculo av on av.vinculo_id = vv.id and av.area = any(${v(q.areas)}::text[])
+                 where vv.empresa_id = ${k}.empresa_id and vv.pessoa_id = ${k}.responsavel_id))`;
     }
     return meus;
   });
@@ -470,7 +475,7 @@ export async function criarContato(
   await gravarIdentificadores(c, id, pedido.identificadores ?? []);
   if (pedido.tipo === "pessoa") await gravarOrganizacoes(c, id, pedido.organizacoes ?? []);
   await gravarEtiquetas(c, id, pedido.etiquetas ?? []);
-  const contato = await buscarContato(c, [{ pessoaId: autor.pessoaId, alcance: "tudo", area: null }], id);
+  const contato = await buscarContato(c, [{ pessoaId: autor.pessoaId, alcance: "tudo", areas: [] }], id);
   if (!contato) throw new Error("Contato criado não encontrado");
   return { contato, repetidos: await repetidosDe(c, olhamVer, id, contato.identificadores) };
 }
@@ -532,7 +537,7 @@ export async function editarContato(
   if (m.etiquetas !== undefined) await gravarEtiquetas(c, antes.id, m.etiquetas);
   const contato = await buscarContato(
     c,
-    [{ pessoaId: antes.criadoPor, alcance: "tudo", area: null }],
+    [{ pessoaId: antes.criadoPor, alcance: "tudo", areas: [] }],
     antes.id,
   );
   if (!contato) throw new Error("Contato editado não encontrado");
@@ -647,7 +652,7 @@ export async function juntarContatos(
     "delete from contatos_em_organizacoes where (pessoa_id = $1 or organizacao_id = $1) and empresa_id = empresa_ativa()",
     [sai.id],
   );
-  const depois = await buscarContato(c, [{ pessoaId: fica.criadoPor, alcance: "tudo", area: null }], fica.id);
+  const depois = await buscarContato(c, [{ pessoaId: fica.criadoPor, alcance: "tudo", areas: [] }], fica.id);
   if (!depois) throw new Error("Contato juntado não encontrado");
   return depois;
 }

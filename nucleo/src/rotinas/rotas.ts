@@ -18,8 +18,7 @@ import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { pessoaVeTarefa } from "../avisos/notificacoes.ts";
 import { comPessoa } from "../empresa.ts";
-import { filtroDoAlcance } from "../permissoes/calcular.ts";
-import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import { acessoDo, filtroDaAcao, type Verificador } from "../permissoes/verificar.ts";
 import {
   apagarRotina,
   buscarRotina,
@@ -146,11 +145,7 @@ export function registrarRotasDasRotinas(app: FastifyInstance, o: OpcoesDasRotas
   /** Busca a rotina que a pessoa vê (alcance de "ver"), travada, e confere que ela é a dona. */
   const daDona = async (pedido: FastifyRequest, c: pg.PoolClient, id: string) => {
     const { sessao, permissoes } = acessoDo(pedido);
-    const ver = filtroDoAlcance(
-      permissoes.modulos.get("rotinas")?.acoes.ver ?? "nada",
-      sessao.pessoa.id,
-      permissoes.area,
-    );
+    const ver = filtroDaAcao(permissoes, sessao.pessoa.id, "rotinas", "ver");
     const rotina = ver ? await buscarRotina(c, ver, id, true) : null;
     if (!rotina) return { ok: false as const, erro: "nao" as const };
     if (rotina.donoPessoaId !== sessao.pessoa.id) return { ok: false as const, erro: "dono" as const };

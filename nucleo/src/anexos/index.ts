@@ -14,8 +14,7 @@ import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { comPessoa } from "../empresa.ts";
-import { filtroDoAlcance } from "../permissoes/calcular.ts";
-import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import { acessoDo, filtroDaAcao, type Verificador } from "../permissoes/verificar.ts";
 import { buscarComentario, buscarTarefa, nomesCitados, type Quem } from "../tarefas/servico.ts";
 import { type DepositoEmDisco, disposicao, podeVerNaTela } from "./deposito.ts";
 import {
@@ -44,8 +43,7 @@ export interface OpcoesDosAnexos {
 /** Quem pede, com o alcance de uma ação em tarefas (ver ou editar). */
 function quemPara(pedido: FastifyRequest, acao: "ver" | "editar"): Extract<Quem, { tipo: "pessoa" }> | null {
   const { sessao, permissoes } = acessoDo(pedido);
-  const tarefas = permissoes.modulos.get("tarefas");
-  const filtro = filtroDoAlcance(tarefas?.acoes[acao] ?? "nada", sessao.pessoa.id, permissoes.area);
+  const filtro = filtroDaAcao(permissoes, sessao.pessoa.id, "tarefas", acao);
   if (!filtro) return null;
   const verProjetos = permissoes.modulos.get("projetos")?.acoes.ver ?? "nada";
   const projetos =

@@ -22,7 +22,7 @@ import { podeFalarComEspecialista } from "../agentes-internos/mensagem-da-pessoa
 import { pessoaVeTarefa } from "../avisos/notificacoes.ts";
 import { skillsDoAgente } from "../instrucoes/servico.ts";
 import type { Filtro } from "../permissoes/calcular.ts";
-import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
+import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { proximaVez } from "./horarios.ts";
 
 export class RecusaDaRotina extends Error {}
@@ -120,9 +120,10 @@ function condicao(filtro: Filtro, n: number): { sql: string; params: unknown[] }
   if (filtro.tipo === "tudo") return { sql: "true", params: [] };
   if (filtro.tipo === "equipe")
     return {
-      sql: `(r.dono_pessoa_id = $${n} or exists (select 1 from vinculos v where v.empresa_id = r.empresa_id
-              and v.pessoa_id = r.dono_pessoa_id and v.area = $${n + 1}))`,
-      params: [filtro.pessoaId, filtro.area],
+      sql: `(r.dono_pessoa_id = $${n} or exists (select 1 from vinculos v
+              join areas_do_vinculo av on av.vinculo_id = v.id and av.area = any($${n + 1}::text[])
+              where v.empresa_id = r.empresa_id and v.pessoa_id = r.dono_pessoa_id))`,
+      params: [filtro.pessoaId, filtro.areas],
     };
   return { sql: `r.dono_pessoa_id = $${n}`, params: [filtro.pessoaId] };
 }
@@ -278,8 +279,9 @@ export async function recusaDaAcao(
       const r = await c.query<{ pessoa_id: string }>(
         `select v.pessoa_id from vinculos v where v.empresa_id = empresa_ativa() and v.situacao = 'ativo'
             and v.pessoa_id = any($1::uuid[])
-            and ($2 = 'tudo' or v.pessoa_id = $3 or ($2 = 'equipe' and v.area is not distinct from $4::text and $4 is not null))`,
-        [acao.para, ver, pessoaId, permissoes.area],
+            and ($2 = 'tudo' or v.pessoa_id = $3 or ($2 = 'equipe' and exists (select 1 from areas_do_vinculo av
+                  where av.vinculo_id = v.id and av.area = any($4::text[]))))`,
+        [acao.para, ver, pessoaId, areasDaAcao(permissoes, "pessoas", "ver")],
       );
       if (r.rows.length !== acao.para.length)
         return "O aviso só vai para pessoas ativas que o dono da rotina pode ver em Pessoas.";

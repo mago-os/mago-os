@@ -352,12 +352,21 @@ export type AcaoNoModulo = "ver" | "criar" | "editar" | "aprovar" | "excluir";
 export interface PermissaoNoModulo {
   acoes: Record<AcaoNoModulo, Alcance>;
   verSensiveis: boolean;
+  /** As áreas que "Da equipe" cobre em cada ação (decisão 0068). */
+  areasDaEquipe?: Partial<Record<AcaoNoModulo, string[]>>;
 }
 
 export interface MinhasPermissoes {
   perfil: string;
   area: string | null;
+  areas?: AreaDaPessoa[];
   modulos: Record<string, PermissaoNoModulo>;
+}
+
+/** Uma área (equipe) da pessoa e o papel dela ali (decisão 0068). */
+export interface AreaDaPessoa {
+  area: string;
+  papel: "gestor" | "membro";
 }
 
 export interface PessoaDaEmpresa {
@@ -366,7 +375,9 @@ export interface PessoaDaEmpresa {
   nome: string;
   email: string | null;
   perfil: "administrador" | "gestor_area" | "funcionario";
+  /** Resumo: a primeira área. As áreas de verdade estão em "areas". */
   area: string | null;
+  areas: AreaDaPessoa[];
   situacao: "convidado" | "ativo" | "desligado";
 }
 
@@ -392,9 +403,10 @@ export interface EventoDaAuditoria {
 export const minhasPermissoes = () => lerConta<MinhasPermissoes>("/empresa/minhas-permissoes");
 export const listarPessoas = () => lerConta<PessoaDaEmpresa[]>("/empresa/pessoas");
 export const permissoesDaPessoa = (vinculoId: string) =>
-  lerConta<{ pessoa: { nome: string; perfil: string; area: string | null }; modulos: ModuloComPermissao[] }>(
-    `/empresa/pessoas/${vinculoId}/permissoes`,
-  );
+  lerConta<{
+    pessoa: { nome: string; perfil: string; area: string | null; areas: AreaDaPessoa[] };
+    modulos: ModuloComPermissao[];
+  }>(`/empresa/pessoas/${vinculoId}/permissoes`);
 export const ajustarPermissao = (dados: {
   vinculoId: string;
   modulo: string;
@@ -424,10 +436,10 @@ export const reenviarConvite = (vinculoId: string) =>
   enviarConta("POST", `/empresa/convites/${vinculoId}/reenviar`, {});
 export const cancelarConvite = (vinculoId: string) =>
   enviarConta("POST", `/empresa/convites/${vinculoId}/cancelar`, {});
-/** Troca o perfil e a área de quem já está na empresa (só o administrador, decisão 0067). */
-export const trocarPerfilEArea = (
+/** Troca o perfil e as áreas de quem já está na empresa (só o administrador, decisões 0067 e 0068). */
+export const trocarPerfilEAreas = (
   vinculoId: string,
-  dados: { perfil: PessoaDaEmpresa["perfil"]; area: string | null },
+  dados: { administrador: boolean; areas: AreaDaPessoa[] },
 ) => enviarConta("PUT", `/empresa/pessoas/${vinculoId}/perfil`, dados);
 
 export const desligarPessoa = (vinculoId: string) =>

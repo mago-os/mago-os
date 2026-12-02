@@ -349,10 +349,10 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       acao: "ver",
       alcance: "equipe",
     });
-    // Troca de perfil e área (decisão 0067): a outra empresa, repetindo, recebe 404 e nada muda.
+    // Troca de perfil e áreas (decisões 0067 e 0068): a outra empresa, repetindo, recebe 404 e nada muda.
     await usar(x, admin, "PUT", `/empresa/pessoas/${x.extra.vinculoId}/perfil`, {
-      perfil: "funcionario",
-      area: "comercial",
+      administrador: false,
+      areas: [{ area: "comercial", papel: "membro" }],
     });
     await usar(x, admin, "GET", "/empresa/seguranca");
     await usar(x, admin, "PUT", "/empresa/seguranca", { exigirDoisFatores: false, exigirPasskey: false });

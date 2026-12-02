@@ -645,7 +645,7 @@ export async function usarCodigoDoSite(
       order by aberta_em`,
     [antes.canal_id, `visitante:${visitanteId}`],
   );
-  const todos = [{ pessoaId: "00000000-0000-0000-0000-000000000000", alcance: "tudo" as const, area: null }];
+  const todos = [{ pessoaId: "00000000-0000-0000-0000-000000000000", alcance: "tudo" as const, areas: [] }];
   for (const { id } of conversas.rows) {
     const conversa = await buscarConversa(c, todos, id);
     if (conversa) await trocarContatoDaConversa(c, conversa, contatoId).catch(() => {});

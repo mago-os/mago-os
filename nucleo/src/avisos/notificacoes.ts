@@ -15,6 +15,7 @@ import * as webPush from "web-push";
 import { comEmpresa } from "../empresa.ts";
 import { type Ajuste, filtroDoAlcance, permissaoNoModulo } from "../permissoes/calcular.ts";
 import { MODULOS_DO_NUCLEO } from "../permissoes/modulos.ts";
+import { lerAreasDoVinculo } from "../permissoes/verificar.ts";
 import { buscarTarefa, type Quem } from "../tarefas/servico.ts";
 
 /** O texto do push de cada tipo: genérico, sem título de tarefa nem nome (pode aparecer na tela bloqueada). */
@@ -76,10 +77,13 @@ export async function pessoaVeTarefa(c: pg.PoolClient, pessoaId: string, tarefaI
   const tarefas = modulo("tarefas");
   const projetos = modulo("projetos");
   if (!tarefas) return false;
-  const ver = permissaoNoModulo(vinculo, tarefas, a.rows).acoes.ver;
-  const filtro = filtroDoAlcance(ver, pessoaId, vinculo.area);
+  const areas = await lerAreasDoVinculo(c, vinculo.id);
+  const permissao = permissaoNoModulo({ ...vinculo, areas }, tarefas, a.rows);
+  const filtro = filtroDoAlcance(permissao.acoes.ver, pessoaId, permissao.areasDaEquipe?.ver);
   if (!filtro) return false;
-  const verProjetos = projetos ? permissaoNoModulo(vinculo, projetos, a.rows).acoes.ver : "nada";
+  const verProjetos = projetos
+    ? permissaoNoModulo({ ...vinculo, areas }, projetos, a.rows).acoes.ver
+    : "nada";
   const quem: Quem = {
     tipo: "pessoa",
     pessoaId,

@@ -15,8 +15,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { listarContatos, type QuemOlhaContatos, quemOlhaContatos } from "../contatos/servico.ts";
 import { comPessoa } from "../empresa.ts";
-import { filtroDoAlcance } from "../permissoes/calcular.ts";
-import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import { acessoDo, filtroDaAcao, type Verificador } from "../permissoes/verificar.ts";
 import { condicaoDeAlcance, type Quem } from "../tarefas/servico.ts";
 
 /** Quanto parecido (0 a 1) a palavra precisa ser para valer: "bakup" acha "backup". */
@@ -43,7 +42,7 @@ export interface OndeBuscar {
   projetos: "todos" | "membro" | null;
   espacos: boolean;
   /** Filtro das pessoas (o mesmo da tela Pessoas), ou nulo. */
-  pessoas: { tipo: "tudo" } | { tipo: "equipe"; area: string | null } | { tipo: "meus" } | null;
+  pessoas: { tipo: "tudo" } | { tipo: "equipe"; areas: string[] } | { tipo: "meus" } | null;
   agentes: boolean;
   /** Quem olha os contatos (M7-01), ou nulo/ausente: não busca contatos. */
   contatos?: QuemOlhaContatos | null;
@@ -195,13 +194,13 @@ export async function buscar(
       f.tipo === "tudo"
         ? "($2::uuid is not null or true)"
         : f.tipo === "equipe"
-          ? "(v.area = $3 or p.id = $2)"
+          ? "(p.id = $2 or exists (select 1 from areas_do_vinculo av where av.vinculo_id = v.id and av.area = any($3::text[])))"
           : "p.id = $2";
     const r = await c.query<{ id: string; nome: string; area: string | null }>(
       `select p.id, p.nome, v.area from vinculos v join pessoas p on p.id = v.pessoa_id
         where v.empresa_id = empresa_ativa() and v.situacao = 'ativo' and ${condicao} and ${acha("p.nome")}
         order by ${nota("p.nome")} desc, p.nome limit ${RESULTADOS_POR_TIPO}`,
-      f.tipo === "equipe" ? [bruto, pessoaId, f.area] : [bruto, pessoaId],
+      f.tipo === "equipe" ? [bruto, pessoaId, f.areas] : [bruto, pessoaId],
     );
     // Só o nome e a área: o e-mail nunca aparece na busca.
     for (const p of r.rows)
@@ -225,9 +224,9 @@ export async function buscar(
 export function ondeBuscar(pedido: FastifyRequest): OndeBuscar {
   const { sessao, permissoes } = acessoDo(pedido);
   const ver = (modulo: string) => permissoes.modulos.get(modulo)?.acoes.ver ?? "nada";
-  const filtroTarefas = filtroDoAlcance(ver("tarefas"), sessao.pessoa.id, permissoes.area);
+  const filtroTarefas = filtroDaAcao(permissoes, sessao.pessoa.id, "tarefas", "ver");
   const projetos = ver("projetos");
-  const pessoas = filtroDoAlcance(ver("pessoas"), sessao.pessoa.id, permissoes.area);
+  const pessoas = filtroDaAcao(permissoes, sessao.pessoa.id, "pessoas", "ver");
   return {
     tarefas: filtroTarefas
       ? {
@@ -243,7 +242,7 @@ export function ondeBuscar(pedido: FastifyRequest): OndeBuscar {
       ? pessoas.tipo === "tudo"
         ? { tipo: "tudo" }
         : pessoas.tipo === "equipe"
-          ? { tipo: "equipe", area: pessoas.area }
+          ? { tipo: "equipe", areas: pessoas.areas }
           : { tipo: "meus" }
       : null,
     agentes: ver("agentes") !== "nada",

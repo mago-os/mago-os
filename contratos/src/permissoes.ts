@@ -79,6 +79,11 @@ export function conferirDeclaracaoDeModulo(valor: unknown) {
 export interface PermissaoNoModulo {
   acoes: Record<AcaoNoModulo, Alcance>;
   verSensiveis: boolean;
+  /**
+   * As áreas que "equipe" cobre em cada ação (decisão 0068): a pessoa pode estar em várias áreas, como gestora em
+   * umas e membro em outras. Só as ações com alcance "equipe" têm áreas. Sem o campo (administrador): nenhuma.
+   */
+  areasDaEquipe?: Partial<Record<AcaoNoModulo, string[]>>;
 }
 
 /** O que a API recebe para ajustar uma permissão (PUT /empresa/permissoes). */

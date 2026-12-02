@@ -94,7 +94,8 @@ export async function voltarParaAsPessoas(c: pg.PoolClient, conversaId: string, 
   if (!cv) return;
   const equipe = await c.query<{ pessoa_id: string }>(
     `select pessoa_id from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo'
-        and (case when $1::text is null then perfil in ('administrador', 'gestor_area') else area = $1 end)`,
+        and (case when $1::text is null then perfil in ('administrador', 'gestor_area') else exists (
+            select 1 from areas_do_vinculo av where av.vinculo_id = vinculos.id and av.area = $1) end)`,
     [cv.area],
   );
   for (const p of equipe.rows)
@@ -302,7 +303,7 @@ export async function partesDoAtendimento(
 ): Promise<{ papel: "usuario"; texto: string }[]> {
   const conversa = await buscarConversa(
     c,
-    [{ pessoaId: "00000000-0000-0000-0000-000000000000", alcance: "tudo", area: null }],
+    [{ pessoaId: "00000000-0000-0000-0000-000000000000", alcance: "tudo", areas: [] }],
     conversaId,
   );
   if (!conversa) throw new RecusaDasConversas("A conversa não existe mais.");

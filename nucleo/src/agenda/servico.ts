@@ -19,7 +19,7 @@ import {
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { preferenciasDe } from "../avisos/notificacoes.ts";
-import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
+import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { momentoNoFuso } from "../rotinas/horarios.ts";
 import { type BaseDoEvento, ehOcorrencia, ocorrenciasEntre, somarDias, vezesAntesDe } from "./ocorrencias.ts";
 
@@ -141,32 +141,41 @@ export async function eventoPorId(
 export interface QuemVe {
   pessoaId: string;
   alcance: "nada" | "meus" | "equipe" | "tudo";
-  area: string | null;
+  /** As áreas que "equipe" cobre (decisão 0068). */
+  areas: string[];
 }
 
 export function quemVeDe(p: PermissoesNaEmpresa, pessoaId: string): QuemVe {
-  return { pessoaId, alcance: p.modulos.get("agenda")?.acoes.ver ?? "nada", area: p.area };
+  return {
+    pessoaId,
+    alcance: p.modulos.get("agenda")?.acoes.ver ?? "nada",
+    areas: areasDaAcao(p, "agenda", "ver"),
+  };
 }
 
 /** Cada um dos que olham vê o evento inteiro (senão, só "ocupado"). */
-function veInteiro(e: EventoDaAgenda, olham: QuemVe[], areas: Map<string, string | null>): boolean {
+function veInteiro(e: EventoDaAgenda, olham: QuemVe[], areas: Map<string, string[]>): boolean {
   const envolvidos = [e.criadoPor, ...e.participantes.map((p) => p.pessoaId)];
   return olham.every(
     (q) =>
       q.alcance === "tudo" ||
       envolvidos.includes(q.pessoaId) ||
-      (q.alcance === "equipe" && q.area !== null && envolvidos.some((x) => areas.get(x) === q.area)),
+      (q.alcance === "equipe" &&
+        envolvidos.some((x) => (areas.get(x) ?? []).some((area) => q.areas.includes(area)))),
   );
 }
 
-async function areasDe(c: pg.PoolClient, eventos: EventoDaAgenda[]): Promise<Map<string, string | null>> {
+async function areasDe(c: pg.PoolClient, eventos: EventoDaAgenda[]): Promise<Map<string, string[]>> {
   const ids = [...new Set(eventos.flatMap((e) => [e.criadoPor, ...e.participantes.map((p) => p.pessoaId)]))];
   if (ids.length === 0) return new Map();
-  const r = await c.query<{ pessoa_id: string; area: string | null }>(
-    "select pessoa_id, area from vinculos where empresa_id = empresa_ativa() and pessoa_id = any($1::uuid[])",
+  const r = await c.query<{ pessoa_id: string; areas: string[] }>(
+    `select v.pessoa_id, coalesce(array_agg(av.area) filter (where av.area is not null), '{}') as areas
+       from vinculos v left join areas_do_vinculo av on av.vinculo_id = v.id
+      where v.empresa_id = empresa_ativa() and v.pessoa_id = any($1::uuid[])
+      group by v.pessoa_id`,
     [ids],
   );
-  return new Map(r.rows.map((x) => [x.pessoa_id, x.area]));
+  return new Map(r.rows.map((x) => [x.pessoa_id, x.areas]));
 }
 
 /** O evento, se todos os que olham o veem inteiro. */

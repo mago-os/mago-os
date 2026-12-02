@@ -93,8 +93,10 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.cancelar_convite": "cancela o convite na empresa ativa",
   "public.convidar": "convida para a empresa ativa",
   "public.desligar_vinculo": "desliga um vínculo da empresa ativa",
-  "public.trocar_perfil_e_area":
-    "troca o perfil e a área de um vínculo da empresa ativa (só o administrador, decisão 0067)",
+  "public.trocar_perfil_e_areas":
+    "troca o perfil e as áreas de um vínculo da empresa ativa (só o administrador, decisões 0067 e 0068)",
+  "public.areas_do_vinculo_pelo_vinculo":
+    "gatilho: mantém as áreas do vínculo quando o convite grava perfil e área direto no vínculo (decisão 0068)",
   "public.empresa_ativa": "lê a empresa ativa da transação (a base do isolamento)",
   // Telegram e chaves: reconhecem quem fala pelo número da conta ou pelo começo da chave, antes da empresa ativa.
   "public.aprovacoes_travadas_no_telegram": "trava de códigos errados da própria pessoa",
