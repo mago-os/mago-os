@@ -89,6 +89,11 @@ const ASSINATURAS: Record<string, string> = {
   marcar_reuniao: "93d9be24854636a3",
   mover_negocio_do_cliente: "e356ae14ec3fef2c",
   ver_negocio_do_cliente: "15978a577a75062b",
+  // M9-07: os agentes especialistas (decisão 0075).
+  devolver_ao_agente_geral: "277d60355fc15643",
+  itens_do_negocio_do_cliente: "e263062f4176decc",
+  oferecer_desconto: "17eb956b5a1f3294",
+  passar_para_especialista: "bec1eb0e575c3e24",
 };
 
 function assinatura(f: (typeof FERRAMENTAS_INTERNAS)[number]): string {
