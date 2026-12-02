@@ -90,10 +90,10 @@ describe.skipIf(!bancoDisponivel)("conta da pessoa", () => {
     await banco?.apagar();
   });
 
-  it("lista só as empresas onde a pessoa está ativa; com duas, nenhuma vem escolhida", async () => {
+  it("lista só as empresas onde a pessoa está ativa; com duas, abre a primeira em ordem alfabética (M9-02)", async () => {
     const r = await pedir("GET", "/conta/empresas");
     expect(r.json().map((e: { nome: string }) => e.nome)).toEqual(["Empresa A", "Empresa B"]);
-    expect(r.json().every((e: { ativa: boolean }) => !e.ativa)).toBe(true);
+    expect(r.json().find((e: { ativa: boolean }) => e.ativa)?.nome).toBe("Empresa A");
   });
 
   it("troca a empresa ativa, e recusa empresa sem vínculo", async () => {

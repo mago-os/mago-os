@@ -196,3 +196,4 @@ export function registrarRotasDosDadosDaEmpresa(
     },
   );
 }
+export { lerLogo, registrarRotasDaMarca, tipoDoLogo, versaoDoLogo } from "./marca.ts";

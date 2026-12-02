@@ -61,6 +61,7 @@ import { transcreverMensagem } from "./conversas/transcricao.ts";
 import { registrarRotasDosConvites } from "./convites/rotas.ts";
 import { registrarRotasDosCustos } from "./custos/index.ts";
 import { registrarRotasDosDadosDaEmpresa } from "./dados-da-empresa/index.ts";
+import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
 import { registrarRotasDasInstrucoes } from "./instrucoes/index.ts";
 import { registrarRotasDosLayouts } from "./layouts/index.ts";
 import { registrarServidorMcp } from "./mcp/index.ts";
@@ -251,6 +252,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDasInstrucoes(app, verificador, banco.pool);
     registrarRotasDosCustos(app, verificador, banco.pool);
     registrarRotasDosDadosDaEmpresa(app, verificador, banco.pool);
+    registrarRotasDaMarca(app, verificador, banco.pool, servicosDosAnexos?.antivirus ?? null);
     await registrarTempoReal(app, {
       login,
       poolAcesso: poolDoLogin,
