@@ -94,6 +94,15 @@ export const MODULOS_DO_NUCLEO: readonly DeclaracaoDeModulo[] = [
     temDadosSensiveis: false,
     area: null,
   },
+  // Catálogo (M9-03, decisão 0071): ver (todos da empresa); criar e editar (inclui arquivar), o administrador e quem
+  // ele liberar. Não há apagar.
+  {
+    id: "catalogo",
+    nome: "Catálogo",
+    acoes: ["ver", "criar", "editar"],
+    temDadosSensiveis: false,
+    area: null,
+  },
   // Conversas com contatos (M8-01, decisão 0051): ver; criar (responder e nota interna); editar (assumir, passar,
   // devolver, resolver, reabrir e trocar o contato); excluir (apagar, só o administrador). O administrador e o gestor
   // veem todas; o funcionário, as dos canais da área dele, as dos canais sem equipe e as de que é dono.

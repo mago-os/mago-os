@@ -32,6 +32,8 @@ import { criarAnexo, excluirAnexo, listarAnexos, marcarVerificando } from "../an
 import { auditar } from "../auditoria/registrar.ts";
 import { avisarDepois } from "../avisos/eventos.ts";
 import { buscar as buscarNoMago } from "../busca/index.ts";
+import { eFerramentaDoCatalogo, executarFerramentaDoCatalogo } from "../catalogo/ferramentas.ts";
+import { RecusaDoCatalogo } from "../catalogo/servico.ts";
 import type { FerramentaParaModelo } from "../contas-de-ia/conversa.ts";
 import { eFerramentaDeContatos, executarFerramentaDeContatos } from "../contatos/ferramentas.ts";
 import { quemOlhaContatos, RecusaDosContatos } from "../contatos/servico.ts";
@@ -211,6 +213,12 @@ function fontesDaFerramenta(
       return { tarefasInteiras: tarefaDaEntrada };
     // Contatos (M7-01): a lista mostra só nomes e jeitos de falar (não conta); a ficha mostra as observações.
     case "listar_contatos":
+      return null;
+    // Catálogo (M9-03): dado de referência da empresa, mantido pelo administrador (como os nomes de projetos).
+    case "procurar_no_catalogo":
+    case "ver_item_do_catalogo":
+    case "criar_item_do_catalogo":
+    case "atualizar_item_do_catalogo":
       return null;
     case "ver_contato":
       return typeof entrada.contatoId === "string" ? { contatos: [entrada.contatoId] } : null;
@@ -529,6 +537,35 @@ async function executarSemMarca(
             : {}),
         },
       };
+    }
+    // Catálogo (M9-03): com a permissão de quem pediu e a do responsável pelo agente (vale a menor).
+    case "procurar_no_catalogo":
+    case "ver_item_do_catalogo":
+    case "criar_item_do_catalogo":
+    case "atualizar_item_do_catalogo": {
+      if (!eFerramentaDoCatalogo(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
+      try {
+        const conteudo = await executarFerramentaDoCatalogo(
+          {
+            poolApp: ctx.poolApp,
+            empresaId: ctx.empresaId,
+            agenteId: ctx.agente.id,
+            autorId: pessoaId,
+            permissoes: [ctx.permissoes, ...(responsavel ? [responsavel.permissoes] : [])],
+            limiteDaLista: 100,
+            origem: ctx.opcoesMcp.origem,
+            rastreio: null,
+            detalhes: { execucaoId, pedidoPor: pessoaId },
+            log: ctx.log,
+          },
+          nome,
+          entrada,
+        );
+        return { conteudo };
+      } catch (erro) {
+        if (erro instanceof RecusaDoCatalogo) throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
     }
     // Contatos (M7-01): com o alcance de quem pediu e o do responsável pelo agente (o menor dos dois).
     case "listar_contatos":

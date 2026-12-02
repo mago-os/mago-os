@@ -167,6 +167,14 @@ function paraTela(rota: RotaDaApiPublica, id: string, q: Record<string, unknown>
       return { metodo: "POST", url: "/contatos", corpo };
     case "editarContato":
       return { metodo: "POST", url: `/contatos/${id}`, corpo };
+    case "listarCatalogo":
+      return { metodo: "GET", url: `/catalogo${queryInterna(q, {})}`, saida: (b) => ({ itens: b.itens }) };
+    case "verItemDoCatalogo":
+      return { metodo: "GET", url: `/catalogo/itens/${id}`, saida: (b) => b.item };
+    case "criarItemDoCatalogo":
+      return { metodo: "POST", url: "/catalogo/itens", corpo, saida: (b) => b.item };
+    case "mudarItemDoCatalogo":
+      return { metodo: "POST", url: `/catalogo/itens/${id}`, corpo, saida: (b) => b.item };
     case "listarAgentes":
       return { metodo: "GET", url: "/agentes", saida: (b) => ({ agentes: b }) };
     // Conversas com contatos (M8-11, decisão 0060).
@@ -264,6 +272,23 @@ function paraMcp(
       return { ferramenta: "criar_contato", args: corpo };
     case "editarContato":
       return { ferramenta: "atualizar_contato", args: { contatoId: id, mudancas: corpo } };
+    // Catálogo (M9-03): as ferramentas do MCP (cadastrar e mudar pedem aprovação por padrão).
+    case "listarCatalogo": {
+      const filtro: Record<string, unknown> = {};
+      for (const k of ["texto", "tipo", "situacao", "etiqueta"])
+        if (typeof q[k] === "string" && q[k]) filtro[k] = q[k];
+      return { ferramenta: "procurar_no_catalogo", args: filtro, saida: (r) => ({ itens: r.itens }) };
+    }
+    case "verItemDoCatalogo":
+      return { ferramenta: "ver_item_do_catalogo", args: { id }, saida: (r) => r.item ?? r.pacote };
+    case "criarItemDoCatalogo":
+      return { ferramenta: "criar_item_do_catalogo", args: corpo, saida: (r) => r.item ?? r };
+    case "mudarItemDoCatalogo":
+      return {
+        ferramenta: "atualizar_item_do_catalogo",
+        args: { id, mudancas: corpo },
+        saida: (r) => r.item ?? r,
+      };
     // Conversas (M8-11): as mesmas ferramentas do MCP, com as mesmas regras (mandar mensagem pede aprovação).
     case "listarConversas": {
       const filtro: Record<string, unknown> = {};

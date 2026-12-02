@@ -246,10 +246,10 @@ export const FERRAMENTAS_MCP = [
     descricao:
       "Abre um produto, serviço ou pacote do catálogo, com a descrição, o preço, a recorrência e, no pacote, os itens e a soma deles.",
     entrada: Type.Object({ id: Id }, { additionalProperties: false }),
-    saida: Type.Union([
-      Type.Object({ item: ItemDoCatalogo }, { additionalProperties: false }),
-      Type.Object({ pacote: PacoteDoCatalogo }, { additionalProperties: false }),
-    ]),
+    saida: Type.Object(
+      { item: Type.Optional(ItemDoCatalogo), pacote: Type.Optional(PacoteDoCatalogo) },
+      { additionalProperties: false, description: "O item (produto ou serviço) ou o pacote." },
+    ),
   },
   {
     nome: "criar_item_do_catalogo",

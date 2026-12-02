@@ -18,11 +18,13 @@ export const TIPOS_DE_RESULTADO = [
   "espaco",
   // M7-01: os contatos (nome, e-mails, telefones e redes), com a mesma permissão da lista.
   "contato",
+  // M9-03: itens e pacotes ativos do catálogo (nome, código e descrição).
+  "item_do_catalogo",
   "pessoa",
   "agente",
 ] as const;
 export const TipoDeResultado = Type.Enum(TIPOS_DE_RESULTADO, {
-  description: "tarefa, comentario, anexo, projeto, espaco, contato, pessoa ou agente.",
+  description: "tarefa, comentario, anexo, projeto, espaco, contato, item_do_catalogo, pessoa ou agente.",
 });
 export type TipoDeResultado = Static<typeof TipoDeResultado>;
 

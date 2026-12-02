@@ -40,6 +40,7 @@ import { registrarRotasDosAvisos } from "./avisos/index.ts";
 import { enviadorWebPush, enviarPushPendentes, verificarPrazos } from "./avisos/notificacoes.ts";
 import type { criarBanco } from "./banco.ts";
 import { registrarRotaDaBusca } from "./busca/index.ts";
+import { registrarRotasDoCatalogo } from "./catalogo/rotas.ts";
 import type { Config } from "./config.ts";
 import { registrarRotasDaConta } from "./conta/rotas.ts";
 import { registrarRotasDasContas } from "./contas/rotas.ts";
@@ -531,6 +532,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     // Agenda (M5-07): as rotas e os alertas, na verificação a cada minuto.
     registrarRotasDaAgenda(app, verificador, banco.pool);
     registrarRotasDosContatos(app, verificador, banco.pool);
+    registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDasConversas(app, verificador, banco.pool);
     registrarRotasDaCaixa(app, {
       verificador,

@@ -11,6 +11,13 @@
  */
 import { type Static, type TSchema, Type } from "typebox";
 import { Agente } from "../agentes/agente.ts";
+import {
+  FiltroDoCatalogo,
+  ItemDoCatalogo,
+  PedidoDeItemDoCatalogo,
+  PedidoDeMudarItemDoCatalogo,
+  ResumoDoCatalogo,
+} from "../catalogo/catalogo.ts";
 import { conferir, DataHora, Id, OuNulo, type Problema, Texto } from "../comum.ts";
 import {
   Contato,
@@ -48,7 +55,14 @@ export const PrefixoDaChaveDeApi = Type.String({
 });
 
 /** Os módulos que a API pública abre no começo. Cada chave diz, por módulo, se só lê ou também escreve. */
-export const MODULOS_DA_API = ["tarefas", "projetos", "contatos", "agentes", "conversas"] as const;
+export const MODULOS_DA_API = [
+  "tarefas",
+  "projetos",
+  "contatos",
+  "agentes",
+  "conversas",
+  "catalogo",
+] as const;
 export const ModuloDaApi = Type.Enum(MODULOS_DA_API);
 export type ModuloDaApi = Static<typeof ModuloDaApi>;
 
@@ -67,6 +81,8 @@ export const EscopoDaChave = Type.Object(
     agentes: Type.Optional(AcessoDaApi),
     /** As conversas com contatos (M8-11, decisão 0060). */
     conversas: Type.Optional(AcessoDaApi),
+    /** O catálogo de produtos e serviços (M9-03, decisão 0071). */
+    catalogo: Type.Optional(AcessoDaApi),
   },
   { additionalProperties: false, minProperties: 1, description: "Módulos que a chave alcança." },
 );
@@ -380,6 +396,62 @@ export const ROTAS_DA_API_PUBLICA: readonly RotaDaApiPublica[] = [
     entrada: PedidoDeEditarContato,
     saida: ContatoSalvo,
     exemplo: { papeis: ["cliente"] },
+  },
+  // Catálogo (M9-03, decisão 0071): produtos e serviços; pacotes só pela tela por enquanto.
+  {
+    id: "listarCatalogo",
+    metodo: "GET",
+    caminho: "/v1/catalogo",
+    modulo: "catalogo",
+    precisa: "ler",
+    acao: "ver",
+    resumo: "Listar o catálogo",
+    descricao:
+      "Os produtos, serviços e pacotes ativos (ou da situação pedida), em ordem de nome (até 200). Filtre por texto (nome, código ou descrição), tipo (produto, servico ou pacote) ou etiqueta.",
+    entrada: FiltroDoCatalogo,
+    saida: Lista("itens", ResumoDoCatalogo),
+    exemplo: { texto: "tráfego", tipo: "servico" },
+  },
+  {
+    id: "verItemDoCatalogo",
+    metodo: "GET",
+    caminho: "/v1/catalogo/itens/{id}",
+    modulo: "catalogo",
+    precisa: "ler",
+    acao: "ver",
+    resumo: "Ver um item do catálogo",
+    descricao:
+      "Um produto ou serviço, com a descrição, o preço em centavos, a moeda, a unidade e a recorrência.",
+    entrada: null,
+    saida: ItemDoCatalogo,
+  },
+  {
+    id: "criarItemDoCatalogo",
+    metodo: "POST",
+    caminho: "/v1/catalogo/itens",
+    modulo: "catalogo",
+    precisa: "escrever",
+    acao: "criar",
+    resumo: "Cadastrar um item no catálogo",
+    descricao:
+      "Cadastra um produto ou serviço, com o preço em centavos (ex.: 150000 = R$ 1.500,00). Sem unidade, moeda e recorrência, valem unidade, BRL e avulso. Precisa poder editar o catálogo.",
+    entrada: PedidoDeItemDoCatalogo,
+    saida: ItemDoCatalogo,
+    exemplo: { tipo: "servico", nome: "Gestão de tráfego", precoCentavos: 150000, recorrencia: "mensal" },
+  },
+  {
+    id: "mudarItemDoCatalogo",
+    metodo: "POST",
+    caminho: "/v1/catalogo/itens/{id}",
+    modulo: "catalogo",
+    precisa: "escrever",
+    acao: "editar",
+    resumo: "Mudar um item do catálogo",
+    descricao:
+      'Só o que vier muda; as etiquetas vêm com a lista completa. Arquive com situacao "arquivado" (nada se apaga de vez).',
+    entrada: PedidoDeMudarItemDoCatalogo,
+    saida: ItemDoCatalogo,
+    exemplo: { precoCentavos: 180000 },
   },
   {
     id: "listarAgentes",

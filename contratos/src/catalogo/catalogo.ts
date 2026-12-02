@@ -62,10 +62,8 @@ const Descricao = Type.String({
   maxLength: 5000,
   description: "Descrição do item, para a equipe e os agentes.",
 });
-const Etiquetas = Type.Array(Texto(40, "Etiqueta."), {
-  maxItems: MAXIMO_DE_ETIQUETAS_NO_ITEM,
-  uniqueItems: true,
-});
+/** As mesmas etiquetas da empresa que marcam as tarefas e os contatos (os ids). */
+const Etiquetas = Type.Array(Id, { maxItems: MAXIMO_DE_ETIQUETAS_NO_ITEM, uniqueItems: true });
 
 export const ItemDoCatalogo = Type.Object(
   {
@@ -232,7 +230,7 @@ export const FiltroDoCatalogo = Type.Object(
     ),
     tipo: Type.Optional(Type.Union([TipoDeItem, Type.Literal("pacote")])),
     situacao: Type.Optional(SituacaoDoCatalogo),
-    etiqueta: Type.Optional(Type.String({ maxLength: 40 })),
+    etiqueta: Type.Optional(Id),
   },
   { additionalProperties: false },
 );

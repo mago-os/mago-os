@@ -19,6 +19,7 @@ describe("busca", () => {
       "projeto",
       "espaco",
       "contato",
+      "item_do_catalogo",
       "pessoa",
       "agente",
     ]);
