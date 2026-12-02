@@ -113,6 +113,50 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: null,
   },
+  // Funis e negócios (M9-04, decisão 0072): ler, cadastrar, mudar e mover entre etapas abertas executam com a
+  // permissão de quem pediu; marcar ganho ou perdido pede aprovação por padrão.
+  {
+    acao: "listar_negocios",
+    nome: "Listar negócios",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "ver_negocio",
+    nome: "Ver um negócio",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "criar_negocio",
+    nome: "Cadastrar negócio",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "atualizar_negocio",
+    nome: "Mudar negócio",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "mover_negocio",
+    nome: "Mover negócio entre etapas abertas",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "fechar_negocio",
+    nome: "Marcar negócio como ganho ou perdido",
+    mudaDados: true,
+    padraoInterno: "pede_aprovacao",
+    padraoExterno: "pede_aprovacao",
+  },
   // Catálogo (M9-03, decisão 0071): ler executa; cadastrar e mudar item pedem aprovação por padrão (preço é
   // sensível). Arquivar é mudar a situação; apagar não existe.
   {

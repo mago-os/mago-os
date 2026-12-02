@@ -43,6 +43,13 @@ import {
 import { Anexo, LinkDoAnexo } from "../tarefas/anexos.ts";
 import { ItemDeChecklist } from "../tarefas/checklist.ts";
 import { ComentarioDeTarefa, Responsavel, StatusTarefa, Tarefa } from "../tarefas/tarefa.ts";
+import {
+  FiltroDeNegocios,
+  Negocio,
+  PedidoDeMudarNegocio,
+  PedidoDeNegocio,
+  ResumoDoNegocio,
+} from "../vendas/negocios.ts";
 
 export interface FerramentaMcp<E extends TSchema = TSchema, S extends TSchema = TSchema> {
   /** Nome da ferramenta, em minúsculas com _ (é o que o agente chama). */
@@ -232,6 +239,57 @@ export const FERRAMENTAS_MCP = [
       },
       { additionalProperties: false },
     ),
+  },
+  // Funis e negócios (M9-04, decisão 0072): com a permissão do responsável pelo agente; fechar pede aprovação.
+  {
+    nome: "listar_negocios",
+    descricao:
+      "Lista os negócios (oportunidades de venda) que o seu responsável pode ver, abertos se não pedir outra situação, com o título, o contato, a etapa, o valor e o responsável. Filtre por funil, etapa, situação, responsável, origem, contato, texto ou previsão de fechamento.",
+    entrada: FiltroDeNegocios,
+    saida: Type.Object({ negocios: Type.Array(ResumoDoNegocio) }, { additionalProperties: false }),
+  },
+  {
+    nome: "ver_negocio",
+    descricao:
+      "Abre um negócio que o seu responsável pode ver, com o contato, o funil e a etapa, o valor, os itens do catálogo, o responsável, a origem, a previsão de fechamento e, se fechado, o motivo da perda.",
+    entrada: Type.Object({ negocioId: Id }, { additionalProperties: false }),
+    saida: Type.Object({ negocio: Negocio }, { additionalProperties: false }),
+  },
+  {
+    nome: "criar_negocio",
+    descricao:
+      "Cadastra um negócio para um contato, em nome do seu responsável. Sem funil e etapa, entra no funil padrão, na primeira etapa aberta. Com itens do catálogo, o valor é a soma deles. Veja antes com listar_negocios se o contato já tem um negócio aberto.",
+    entrada: PedidoDeNegocio,
+    saida: Type.Object({ negocio: Negocio }, { additionalProperties: false }),
+  },
+  {
+    nome: "atualizar_negocio",
+    descricao:
+      "Muda um negócio que o seu responsável pode editar (título, valor, moeda, itens com a lista completa, responsável, previsão de fechamento). Só o que vier muda. Para mudar de etapa, use mover_negocio ou fechar_negocio.",
+    entrada: Type.Object({ negocioId: Id, mudancas: PedidoDeMudarNegocio }, { additionalProperties: false }),
+    saida: Type.Object({ negocio: Negocio }, { additionalProperties: false }),
+  },
+  {
+    nome: "mover_negocio",
+    descricao:
+      "Move um negócio para outra etapa aberta do mesmo funil (por exemplo, de Qualificado para Reunião). Para ganho ou perdido, use fechar_negocio.",
+    entrada: Type.Object({ negocioId: Id, etapaId: Id }, { additionalProperties: false }),
+    saida: Type.Object({ negocio: Negocio }, { additionalProperties: false }),
+  },
+  {
+    nome: "fechar_negocio",
+    descricao:
+      "Marca um negócio como ganho ou perdido. Perdido precisa do motivo (um dos motivos de perda da empresa) e pode ter uma observação. Por padrão, uma pessoa aprova antes.",
+    entrada: Type.Object(
+      {
+        negocioId: Id,
+        resultado: Type.Union([Type.Literal("ganho"), Type.Literal("perdido")]),
+        motivoDaPerdaId: Type.Optional(Id),
+        observacao: Type.Optional(Type.String({ maxLength: 1000 })),
+      },
+      { additionalProperties: false },
+    ),
+    saida: Type.Object({ negocio: Negocio }, { additionalProperties: false }),
   },
   // Catálogo (M9-03, decisão 0071): com a permissão do responsável pelo agente; cadastrar e mudar pedem aprovação.
   {

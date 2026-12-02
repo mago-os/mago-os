@@ -81,18 +81,19 @@ Precisa da aprovação do Sandro (permissões da plataforma). **Feita em 02/12/2
 
 ### M9-03 Catálogo de produtos e serviços
 
-Precisa da aprovação do Sandro (estrutura do banco; o catálogo fica no núcleo, como os contatos).
+Precisa da aprovação do Sandro (estrutura do banco; o catálogo fica no núcleo, como os contatos). **Feita em
+02/12/2026** (PR #300, decisão 0071).
 
-- [ ] Banco: **itens do catálogo** com tipo (produto ou serviço), nome, descrição, código, unidade (unidade, hora,
+- [x] Banco: **itens do catálogo** com tipo (produto ou serviço), nome, descrição, código, unidade (unidade, hora,
   mês), preço, moeda, recorrência (avulso, mensal, anual), situação (ativo ou arquivado) e etiquetas. **Pacotes** que
   juntam itens com um preço próprio. Tudo com `empresa_id`, RLS e as marcas
-- [ ] Preço guardado em centavos; mudar o preço não muda propostas já enviadas (elas guardam o preço do momento)
-- [ ] Permissões (módulo novo `catalogo`: ver todos; criar, editar e arquivar o administrador e quem ele liberar)
-- [ ] Tela **Catálogo** (lista com busca e filtros, ficha do item, pacotes); itens arquivados somem das escolhas, mas
+- [x] Preço guardado em centavos; mudar o preço não muda propostas já enviadas (elas guardam o preço do momento)
+- [x] Permissões (módulo novo `catalogo`: ver todos; criar, editar e arquivar o administrador e quem ele liberar)
+- [x] Tela **Catálogo** (lista com busca e filtros, ficha do item, pacotes); itens arquivados somem das escolhas, mas
   continuam nas propostas antigas
-- [ ] Na busca (Ctrl+K), na API pública, no MCP e nas ferramentas dos agentes internos (`procurar_no_catalogo`,
+- [x] Na busca (Ctrl+K), na API pública, no MCP e nas ferramentas dos agentes internos (`procurar_no_catalogo`,
   `ver_item_do_catalogo`): só leitura para os agentes
-- [ ] Testes de banco (isolamento), de unidade e o teste de vazamento cobrindo as rotas novas
+- [x] Testes de banco (isolamento), de unidade e o teste de vazamento cobrindo as rotas novas
 
 ### M9-04 Funis e negócios (CRM)
 
