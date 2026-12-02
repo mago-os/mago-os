@@ -1,0 +1,225 @@
+# Spec da Fase 2: M9 Vendas
+
+Terceiro marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: **escopo e ordem aprovados pelo Sandro em
+02/12/2026**, com as recomendações das 4 decisões do fim deste arquivo. Esta spec detalha as tarefas e espera o
+"aprovado" dele no PR.
+
+O M9 traz as vendas para dentro do Mago OS: o catálogo de produtos e serviços, o funil de vendas com os negócios de cada
+contato, a biblioteca de mídias que o agente usa nas conversas, o agente SDR, a passagem da conversa para um agente
+especialista, as propostas com aceite e uma cadência simples de follow-up. Usa o que o M7 e o M8 construíram (contatos,
+conversas, caixa única, agente no canal e passagem para humano). Antes disso, duas tarefas pequenas de interface que o
+Sandro decidiu em 01/12/2026: a área "Mago Plataforma" e a marca da empresa no canto do menu. E a M8-10 (WhatsApp
+oficial das empresas) entra quando a Meta aprovar o app.
+
+**Pronto quando:** o Sandro abre a Mago Plataforma pelo canto do menu e vê só a administração da plataforma; volta para
+a 4xpert, que aparece no canto com o logo dela; cadastra dois serviços no catálogo; um contato novo chega pelo balão do
+site (com "criar negócio para contato novo" ligado naquele canal) e já entra no funil; o agente SDR conversa, dá a nota
+ao lead, move o negócio e passa a conversa para o agente de negociação quando o negócio chega à etapa "Negociação"; o
+agente de negociação pede aprovação para um desconto acima do limite; a proposta sai por link com os itens do catálogo,
+o contato aceita com o código recebido no WhatsApp, o negócio vira "ganho" e nasce o projeto; e um contato que parou de
+responder recebe os lembretes da cadência até responder, quando ela para sozinha.
+
+| Número | Tarefa | Depende de | Tamanho |
+| --- | --- | --- | --- |
+| M9-01 | Área "Mago Plataforma" no seletor de empresas, só para o Dono (#281) | M7-05 | M |
+| M9-02 | Marca da empresa no canto do menu, troca de empresa pelo canto e última empresa usada (#282) | M9-01 | M |
+| M9-03 | Catálogo de produtos e serviços | M7 | M |
+| M9-04 | Funis e negócios (CRM) | M9-03, M8 | G |
+| M9-05 | Biblioteca de mídias comercial | M9-03 | M |
+| M9-06 | Agente SDR: nota do lead, funil, reunião e passagem para o vendedor | M9-04, M9-05 | G |
+| M9-07 | Passagem da conversa para um agente especialista | M9-06 | M |
+| M9-08 | Propostas com aceite simples | M9-03, M9-04 | G |
+| M9-09 | Cadência de follow-up pelo WhatsApp e pelo chat do site | M9-04 | M |
+| M9-10 | WhatsApp oficial para os números das empresas (era M8-10, #226) | aprovação da Meta | M |
+
+A ordem da tabela é a de construção (decisão 4). A M9-10 entra em qualquer ponto da fila, assim que a Meta aprovar o
+app (análise enviada em 29/11/2026); se a aprovação não chegar até o fim das outras tarefas, ela não segura o marco.
+Cada tarefa G é quebrada em dois PRs quando passar de um dia.
+
+**O que não entra no M9:** editor visual de fluxos multicanal, SMS e disparos em massa; e-mail comercial e cadência
+por e-mail (dependem do agregador da decisão 0046, ficam para o M13 Integrações, decisão 1); prospecção ativa com bases
+de dados contratadas e enriquecimento automático por CNPJ; formulários de anúncio do Meta, do Google e do LinkedIn
+(M13); importação do HubSpot, do Pipedrive e de planilhas; assinatura eletrônica por ZapSign, Clicksign, D4Sign ou
+DocuSign (decisão 3); cobrança gerada pelo aceite da proposta (M10 Financeiro); aprendizado do SDR com as conversas que
+viraram venda e memória de relacionamento (M12).
+
+### M9-01 Área "Mago Plataforma" no seletor de empresas, só para o Dono
+
+Precisa da aprovação do Sandro (permissões da plataforma).
+
+- [ ] No seletor de empresas (M7-05) aparece "Mago Plataforma", só para quem tem o papel de Dono da plataforma
+- [ ] Escolhendo a Mago Plataforma, o menu mostra só as telas de administração da plataforma: Empresas (lista,
+  convites e "Parar todos os agentes" de todas as empresas) e as regras "Plataforma inteira" que hoje ficam na tela
+  Segurança. Escolhendo uma empresa, aparece o menu normal da empresa, **sem** as telas do Dono
+- [ ] A Mago Plataforma **não é uma empresa no banco**: é uma área à parte da tela, sem tarefas, CRM, cobrança nem
+  membros. As rotas dela continuam exigindo o papel de Dono, como hoje (`/plataforma/*`), e nenhuma rota de empresa
+  passa a aceitar a Mago Plataforma como empresa ativa
+- [ ] O Dono continua sem entrar nas empresas das quais não é membro
+- [ ] Endereço próprio (`/plataforma/...`), para o link do aviso e o voltar do navegador levarem à área certa
+- [ ] Testes de tela (Dono vê, administrador de empresa não vê) e de permissão (rota da plataforma recusa quem não é
+  Dono)
+
+### M9-02 Marca da empresa no canto do menu, troca de empresa pelo canto e última empresa usada
+
+- [ ] Dados da empresa ganham o **logo** (imagem quadrada, até 1 MB, PNG, JPG ou SVG limpo, passando pelo antivírus
+  como os anexos). Só o administrador troca
+- [ ] No alto do menu, no lugar do logo e do texto "Mago OS", aparecem o logo e o nome da empresa aberta, e o nome sai
+  da barra de cima. Sem logo, um quadrado com as iniciais (por exemplo "4X")
+- [ ] Quem está em mais de uma empresa (ou é Dono) vê uma setinha ao lado do nome: clicar no logo ou no nome abre a
+  lista das empresas (com os contadores de avisos e aprovações da M7-05) e a Mago Plataforma no fim, para o Dono. Isso
+  substitui o seletor separado "Escolha a empresa". Quem está numa empresa só não vê a setinha, e o canto não abre nada
+- [ ] Na Mago Plataforma o canto mostra o logo e o nome do Mago
+- [ ] **Última empresa usada:** depois do login, o sistema abre direto nela (guardada no servidor, por pessoa, para
+  valer em qualquer aparelho); a tela "Escolha a empresa" deixa de aparecer no login. Se a pessoa saiu daquela empresa,
+  abre a primeira que ela tem
+- [ ] **"Falar com o mago" editável:** nas configurações da empresa, o administrador troca o texto (até 30 caracteres)
+  e o ícone (lista de ícones prontos ou o Mago) do botão; sem mudança, fica como hoje
+- [ ] Celular: o canto funciona igual no menu do celular, com toques de no mínimo 44 px
+- [ ] Testes de tela (uma empresa, várias empresas, Dono, sem logo) e o contraste conferido
+
+### M9-03 Catálogo de produtos e serviços
+
+Precisa da aprovação do Sandro (estrutura do banco; o catálogo fica no núcleo, como os contatos).
+
+- [ ] Banco: **itens do catálogo** com tipo (produto ou serviço), nome, descrição, código, unidade (unidade, hora,
+  mês), preço, moeda, recorrência (avulso, mensal, anual), situação (ativo ou arquivado) e etiquetas. **Pacotes** que
+  juntam itens com um preço próprio. Tudo com `empresa_id`, RLS e as marcas
+- [ ] Preço guardado em centavos; mudar o preço não muda propostas já enviadas (elas guardam o preço do momento)
+- [ ] Permissões (módulo novo `catalogo`: ver todos; criar, editar e arquivar o administrador e quem ele liberar)
+- [ ] Tela **Catálogo** (lista com busca e filtros, ficha do item, pacotes); itens arquivados somem das escolhas, mas
+  continuam nas propostas antigas
+- [ ] Na busca (Ctrl+K), na API pública, no MCP e nas ferramentas dos agentes internos (`procurar_no_catalogo`,
+  `ver_item_do_catalogo`): só leitura para os agentes
+- [ ] Testes de banco (isolamento), de unidade e o teste de vazamento cobrindo as rotas novas
+
+### M9-04 Funis e negócios (CRM)
+
+Precisa da aprovação do Sandro (estrutura do banco e permissões).
+
+- [ ] Banco: **funis** da empresa, cada um com as **etapas** em ordem (cada etapa com tipo fixo: aberta, ganho ou
+  perdido, como os status de projeto da M3-02). Um funil padrão nasce com a empresa: Novo lead, Qualificado, Reunião,
+  Proposta, Negociação, Ganho e Perdido
+- [ ] **Negócios** ligados a um contato (e à organização dele, se houver), com título, funil, etapa, valor previsto,
+  itens do catálogo (opcional), responsável (pessoa ou agente), origem (canal, à mão, API), previsão de fechamento e,
+  no fim, ganho ou perdido com o **motivo da perda** (lista da empresa). Um contato pode ter vários negócios
+- [ ] **Criar negócio para contato novo** (decisão 2): opção em cada canal (Configurações > Canais), **desligada por
+  padrão**. Ligada, o primeiro contato de alguém novo naquele canal já cria o negócio na primeira etapa do funil
+  escolhido. Desligada, o negócio nasce com um clique na conversa ou na ficha do contato, ou pelo agente
+- [ ] Tela **Vendas**: o funil em Kanban (arrastar muda a etapa), lista com filtros (responsável, etapa, origem,
+  previsão) e visões salvas, como nas tarefas. Total previsto por etapa
+- [ ] Ficha do negócio: dados, itens, conversas e tarefas ligadas, e a linha do tempo (mudanças de etapa, quem mudou,
+  propostas). A ficha do contato e a caixa de conversas mostram os negócios do contato
+- [ ] Permissões (módulo novo `vendas`): o funcionário vê os negócios dos quais é responsável e os dos canais da sua
+  equipe; gestor e administrador veem todos. Configurar funis e motivos de perda é do administrador
+- [ ] Na API pública, no MCP, nos webhooks (negócio criado, mudou de etapa, ganho, perdido; só com ids) e nas
+  ferramentas dos agentes internos (`ver_negocio`, `criar_negocio`, `mover_negocio`). Marcar ganho ou perdido pelo
+  agente pede aprovação por padrão
+- [ ] Mudar de etapa grava auditoria e pode disparar as rotinas por eventos do M5-06 (evento novo "negócio mudou de
+  etapa")
+- [ ] Testes de banco (isolamento), de permissão, de tela e o teste de vazamento
+
+### M9-05 Biblioteca de mídias comercial
+
+- [ ] Biblioteca da empresa com fotos de produtos, catálogos e apresentações em PDF, tabelas de preço, vídeos curtos e
+  áudios, no bucket de anexos e passando pelo antivírus. Cada mídia ligada (opcional) a itens do catálogo
+- [ ] Cada mídia tem **descrição para o agente** e etiquetas (por exemplo "enviar quando perguntarem sobre garantia").
+  Uma descrição sugerida pela IA na hora do envio (pela conta de IA da empresa; sem ela, fica em branco) que a pessoa
+  ajusta
+- [ ] **Validade:** mídia vencida não é oferecida ao agente, e o administrador recebe um aviso uma semana antes
+- [ ] Ferramenta dos agentes `enviar_midia` (escolhe pela descrição e manda na conversa), seguindo o modo do canal
+  (sugere ou responde sozinho) e as regras do M4; o envio fica na conversa e na linha do tempo do contato
+- [ ] Tela **Vendas > Mídias** (lista, envio, edição, validade) com permissão no módulo `vendas`
+- [ ] Testes de unidade, de tela e de isolamento
+
+### M9-06 Agente SDR: nota do lead, funil, reunião e passagem para o vendedor
+
+Precisa da aprovação do Sandro (o que os agentes fazem com gente de fora).
+
+- [ ] Modelo pronto de agente interno **"SDR"** (como o "Atendimento" do M8-05), com instruções e skills iniciais
+  ("qualificar lead", "agendar reunião", "fazer follow-up"), que a empresa ajusta pelas telas do M4. O canal escolhe o
+  agente que atende, como hoje, e o modo continua o do M8 (só pessoas, sugere, responde sozinho)
+- [ ] **Perfil de cliente ideal** da empresa (Vendas > Configurações): texto livre e critérios simples (segmento,
+  porte, cidade, orçamento). O SDR dá uma **nota de 0 a 100** ao negócio, com o motivo, e os mais quentes sobem na
+  central de prioridades do responsável
+- [ ] Ferramentas do SDR: ver e mover o negócio, preencher campos do contato e do negócio, ver o catálogo, enviar
+  mídia, consultar a agenda do vendedor e **marcar reunião** (agenda do M5-07, com o convite ao contato pelo canal da
+  conversa)
+- [ ] **Passagem para o vendedor:** quando o negócio fica qualificado ou o lead pede uma pessoa, o SDR passa a conversa
+  ao responsável do negócio (ou à equipe do canal) com um resumo, usando a passagem para humano do M8-06
+- [ ] O texto do contato continua "texto de outros" (M4-04); preço, desconto e assunto sensível seguem a lista
+  "Assuntos que sempre vão para uma pessoa" do canal
+- [ ] Testes com o modelo falso: nota, mover, reunião, passagem, e o agente sem passar das permissões
+
+### M9-07 Passagem da conversa para um agente especialista
+
+Precisa da aprovação do Sandro (o que os agentes fazem com gente de fora).
+
+- [ ] Cada canal pode ter, além do agente geral, **agentes especialistas**, cada um com os assuntos que atende e as
+  etapas do funil em que entra (por exemplo, o agente de negociação nas etapas Proposta e Negociação)
+- [ ] Quando o negócio chega a uma dessas etapas (ou o agente geral identifica o assunto), o agente geral passa a
+  conversa ao especialista com um resumo; a caixa mostra quem está atendendo e a passagem fica na conversa
+- [ ] O especialista pode devolver ao agente geral ou passar para uma pessoa, com a mesma proteção do M4-08 contra
+  agentes passando a conversa um para o outro sem parar (no máximo 3 passagens seguidas entre agentes; depois vai
+  para uma pessoa)
+- [ ] **Limites do agente de negociação:** desconto máximo (em %) e valor mínimo por negócio. Acima deles, pede
+  aprovação a uma pessoa (aprovações do M4-03, pelo app, Telegram ou WhatsApp) e responde ao contato "vou confirmar
+  com a equipe"
+- [ ] Até esta tarefa, os assuntos de negociação continuam indo para uma pessoa pela lista do canal
+- [ ] Testes: passagem pela etapa, devolver, laço entre agentes, desconto acima do limite
+
+### M9-08 Propostas com aceite simples
+
+Precisa da aprovação do Sandro (documento enviado para fora e valor legal do aceite).
+
+- [ ] Banco: **propostas** ligadas ao negócio, com número, itens do catálogo (preço do momento, quantidade, desconto),
+  condições, validade e situação (rascunho, enviada, vista, aceita, recusada, vencida). Versões: editar uma proposta
+  enviada cria a versão seguinte, e a anterior fica guardada
+- [ ] Montar a proposta na ficha do negócio (pessoa ou agente; o agente cria o rascunho e uma pessoa aprova o envio
+  por padrão), com a marca da empresa (logo da M9-02 e as cores) e um PDF para baixar
+- [ ] Envio por **link** (endereço longo e difícil de adivinhar, com validade) pela conversa do contato (WhatsApp ou
+  chat do site) ou copiando o link. Abrir o link marca "vista"
+- [ ] **Aceite simples** (decisão 3): o contato confirma o nome e recebe um código pelo WhatsApp da conversa (ou pelo
+  chat do site); o sistema registra nome, telefone confirmado, data e hora, IP, aparelho e a impressão digital (SHA-256)
+  do PDF, e gera um comprovante que fica na proposta. Recusar pede um motivo opcional
+- [ ] Aceite marca o negócio como **ganho**, cria um **projeto** (a partir de um modelo de projeto escolhido no item ou
+  no funil, quando houver) e avisa o responsável. A cobrança fica para o M10
+- [ ] Permissões no módulo `vendas`; ferramentas dos agentes `criar_proposta` e `ver_proposta`; webhooks (proposta
+  enviada, aceita, recusada)
+- [ ] Testes: versões, link vencido, código errado, aceite duas vezes, isolamento e o teste de vazamento da rota
+  pública
+
+### M9-09 Cadência de follow-up pelo WhatsApp e pelo chat do site
+
+Precisa da aprovação do Sandro (mensagens enviadas para fora sem uma pessoa a cada vez).
+
+- [ ] **Cadências** da empresa: uma sequência de passos com espera (por exemplo, lembrete no dia 1, no dia 3 e último
+  toque no dia 7), cada passo com o texto (ou "o agente escreve a partir desta orientação") e o canal da conversa
+  (WhatsApp ou chat do site; e-mail fica para o M13, decisão 1)
+- [ ] Entrar na cadência: à mão na ficha do negócio, pelo agente SDR, ou ao chegar numa etapa do funil (opção por
+  etapa)
+- [ ] **Regras automáticas:** a cadência para quando o contato responde por qualquer canal e avisa o responsável;
+  horário de silêncio e limite de mensagens por contato por semana, configuráveis pela empresa; respeita o ritmo de
+  envio por número do M8-03; contato que pediu para sair não recebe mais nada
+- [ ] No WhatsApp oficial (quando a M9-10 existir), fora da janela de 24 horas, só modelos aprovados pela Meta, e a
+  tela avisa
+- [ ] Na ficha do negócio: em que passo está, o que foi enviado e quando sai o próximo; relatório simples por cadência
+  (quantos entraram, responderam, saíram)
+- [ ] Testes com o relógio falso: passos, parar ao responder, silêncio, limite e isolamento
+
+### M9-10 WhatsApp oficial para os números das empresas (era M8-10)
+
+Só começa quando a Meta aprovar o app. Precisa da aprovação do Sandro (contas e segurança). O detalhe continua o da
+[M8-10](M8-conversas.md#m8-10-whatsapp-oficial-para-os-números-das-empresas-conexão-pela-meta-janela-de-24-horas-e-modelos):
+conexão pelo cadastro guiado da Meta no nome do cliente, a mesma caixa e o mesmo agente, a janela de 24 horas com os
+modelos aprovados e os testes com a Meta falsa. O cartão continua o #226.
+
+## Decisões do Sandro (escopo aprovado em 02/12/2026)
+
+1. **Cadência sem e-mail no M9.** Aprovado: a cadência usa só o WhatsApp e o chat do site. O e-mail comercial depende
+   do agregador (decisão 0046) e entra no M13 Integrações.
+2. **Contato novo vira negócio sozinho?** Aprovado: uma opção por canal, "Criar negócio para contato novo",
+   desligada por padrão. Assim um número usado também para suporte, fornecedores ou a equipe não enche o funil, e o
+   balão do site de vendas pode ligar a opção.
+3. **Propostas só com aceite simples agora.** Aprovado: o aceite simples no sistema (sem custo, válido entre
+   particulares), e a assinatura eletrônica por provedor (ZapSign e outros, conta e custo do cliente) fica para depois.
+4. **Começar pelas tarefas de interface.** Aprovado: M9-01 e M9-02 primeiro, porque são rápidas e não dependem do CRM.
