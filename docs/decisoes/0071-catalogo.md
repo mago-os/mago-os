@@ -1,7 +1,7 @@
 # 0071 Catálogo de produtos e serviços
 
 - **Data:** 02/12/2026
-- **Situação:** proposta (spec do M9 aprovada pelo Sandro em 02/12/2026; contratos e esta nota esperam o "aprovado" dele)
+- **Situação:** aceita (contratos e esta nota aprovados pelo Sandro em 02/12/2026)
 - **Tarefa:** M9-03, cartão #290
 
 ## Contexto
@@ -14,7 +14,7 @@ e preços. O plano põe o catálogo no núcleo, como os contatos, porque vários
 1. **Itens:** produto ou serviço, com nome, descrição, código (SKU, opcional e único na empresa, entre itens e
    pacotes), unidade (unidade, hora, dia, mês, ano ou projeto), preço em **centavos** (inteiro, até R$ 1 bilhão),
    moeda (BRL, USD ou EUR; padrão BRL), recorrência (avulso, mensal ou anual; padrão avulso), situação e etiquetas
-   (as mesmas etiquetas das tarefas e dos contatos, até 20).
+   (as mesmas etiquetas das tarefas e dos contatos, pelos ids, até 20).
 2. **Pacotes:** juntam itens ativos da mesma moeda do pacote (até 50, sem repetir, quantidade com até 2 casas, como
    1,5 hora), com preço próprio. A tela e os agentes veem também a soma dos itens, para comparar.
 3. **Nada é apagado de vez:** item e pacote são **arquivados** (somem das escolhas e da busca de quem vende, e
