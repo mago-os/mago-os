@@ -95,6 +95,8 @@ CREATE UNIQUE INDEX inscricoes_em_cadencia_uma_ativa ON public.inscricoes_em_cad
   WHERE situacao = 'ativa';
 CREATE INDEX inscricoes_em_cadencia_na_hora ON public.inscricoes_em_cadencia (empresa_id, proximo_em)
   WHERE situacao = 'ativa';
+CREATE INDEX inscricoes_em_cadencia_respondidas ON public.inscricoes_em_cadencia (empresa_id, terminou_em)
+  WHERE situacao = 'respondeu';
 COMMENT ON TABLE public.inscricoes_em_cadencia IS 'Os negócios nas cadências: o próximo passo, quando sai e como terminou.';
 COMMENT ON COLUMN public.inscricoes_em_cadencia.id IS '[sistema] Identificador.';
 COMMENT ON COLUMN public.inscricoes_em_cadencia.empresa_id IS '[sistema] Empresa.';
@@ -205,9 +207,10 @@ CREATE FUNCTION public.empresas_com_cadencias()
   RETURNS TABLE (empresa_id uuid)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
   AS $$
-    SELECT DISTINCT i.empresa_id FROM public.inscricoes_em_cadencia i WHERE i.situacao = 'ativa'
+    SELECT DISTINCT i.empresa_id FROM public.inscricoes_em_cadencia i
+     WHERE i.situacao = 'ativa' OR (i.situacao = 'respondeu' AND i.terminou_em > now() - interval '30 days')
   $$;
-COMMENT ON FUNCTION public.empresas_com_cadencias() IS 'A verificação das cadências: empresas com inscrições ativas. Só ids.';
+COMMENT ON FUNCTION public.empresas_com_cadencias() IS 'A verificação das cadências: empresas com inscrições ativas ou respondidas nos últimos 30 dias (para o pedido de sair que vem depois). Só ids.';
 REVOKE EXECUTE ON FUNCTION public.empresas_com_cadencias() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.empresas_com_cadencias() TO mago_app;
 

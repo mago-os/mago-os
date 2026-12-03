@@ -410,7 +410,9 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     if (
       agente.papel !== "atendimento" ||
       !conversaDoCliente ||
-      !(await naEmpresa((c) => conversaAindaComOAgente(c, conversaDoCliente, tipoNoAtendimento, agente.id)))
+      !(await naEmpresa((c) =>
+        conversaAindaComOAgente(c, conversaDoCliente, tipoNoAtendimento, agente.id, execucaoId),
+      ))
     ) {
       await naEmpresa((c) =>
         terminarExecucao(c, execucaoId, {

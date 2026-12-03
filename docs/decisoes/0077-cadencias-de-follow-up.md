@@ -51,11 +51,14 @@ protegem o cliente e o número da empresa. A decisão 1 da spec do M9 tirou o e-
 - **Responder** é qualquer mensagem do contato que o Mago OS gravou depois de ele entrar na cadência, em qualquer
   conversa dele (pela hora em que chegou ao Mago OS, não a do provedor). As palavras de sair são a mensagem inteira
   ("sair", "parar", "stop", "cancelar"...) ou uma frase clara ("não quero mais receber", "parem de me mandar", "me
-  tire da lista"); "vou sair agora" não conta.
+  tire da lista"); "vou sair agora" não conta. Pedir para sair depois de já ter respondido também vale, nos 30 dias
+  seguintes à resposta (a inscrição respondida passa a "saiu").
 - **O passo "agente"** é uma execução do agente que atende a conversa (o especialista ativo, senão o agente do canal),
   com o tipo novo `cadencia`: ele lê a conversa, recebe a orientação como instrução da empresa e só tem as ferramentas
   de leitura e `responder_ao_cliente`. A mensagem sai direto, em qualquer modo do canal (a empresa ligou a cadência e
-  escreveu a orientação). Se a execução falhar, a conversa não muda de mãos e o envio fica sem mensagem.
+  escreveu a orientação). Se a execução falhar, a conversa não muda de mãos, o envio fica sem mensagem e não conta
+  para o limite por semana. Se a cadência parar antes de o agente escrever (uma pessoa parou, o negócio fechou, o
+  contato respondeu ou pediu para sair), nada sai e o modelo nem é chamado.
 - **O cliente escreve com o passo do agente na fila:** a execução vira o atendimento normal da mensagem dele (e a
   orientação da cadência sai dela); a cadência para como "respondeu" na verificação seguinte. Com uma execução já na
   fila para a conversa, o passo espera uma hora.
@@ -64,6 +67,9 @@ protegem o cliente e o número da empresa. A decisão 1 da spec do M9 tirou o e-
 - **A etapa do funil** põe o negócio na cadência ao criar o negócio nela, ao mover e ao reabrir; ganho ou perdido para
   a cadência na hora (e a verificação a cada minuto também confere). Uma recusa (contato que pediu para sair,
   cadência desligada) nunca impede mover o negócio.
+- **A conversa** do passo que sai fica "esperando o cliente", como num envio da equipe.
+- **A cadência de uma etapa** precisa estar ligada quando é escolhida; a que já estava na etapa e foi desligada depois
+  continua lá (a tela mostra "Cadência desligada"), mas ninguém entra nela.
 - **Mudar os passos** de uma cadência vale para quem já está nela, a partir do passo seguinte; quem já passou do último
   passo da lista nova termina como concluída.
 - **Rotas:** `GET` e `POST /vendas/cadencias` (e `/vendas/cadencias/:id`), `GET` e `POST /vendas/regras-das-cadencias`,

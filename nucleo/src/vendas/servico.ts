@@ -167,29 +167,47 @@ export async function salvarFunil(c: pg.PoolClient, id: string | null, p: Pedido
       saem.map((e) => e.id),
     ]);
   }
-  // M9-09: a cadência de cada etapa (uma cadência desta empresa).
-  const cadencias = [...new Set(p.etapas.flatMap((e) => (e.cadenciaId ? [e.cadenciaId] : [])))];
-  if (cadencias.length > 0) {
+  // M9-09: a cadência de cada etapa aberta (ganho e perdido não têm). A cadência nova numa etapa precisa estar ligada
+  // nesta empresa; a que já estava pode ficar (a tela mostra "desligada").
+  const atuais = new Map(
+    (
+      await c.query<{ id: string; cadencia_id: string | null }>(
+        "select id, cadencia_id from etapas_de_funil where funil_id = $1 and empresa_id = empresa_ativa()",
+        [funilId],
+      )
+    ).rows.map((l) => [l.id, l.cadencia_id]),
+  );
+  const novas = [
+    ...new Set(
+      p.etapas.flatMap((e) =>
+        e.tipo === "aberta" && e.cadenciaId && (!e.id || atuais.get(e.id) !== e.cadenciaId)
+          ? [e.cadenciaId]
+          : [],
+      ),
+    ),
+  ];
+  if (novas.length > 0) {
     const n = await c.query<{ n: number }>(
-      "select count(*)::int as n from cadencias where empresa_id = empresa_ativa() and id = any($1::uuid[])",
-      [cadencias],
+      "select count(*)::int as n from cadencias where empresa_id = empresa_ativa() and id = any($1::uuid[]) and ativa",
+      [novas],
     );
-    if ((n.rows[0]?.n ?? 0) !== cadencias.length)
-      throw new RecusaDeVendas("Alguma cadência não existe nesta empresa.");
+    if ((n.rows[0]?.n ?? 0) !== novas.length)
+      throw new RecusaDeVendas("Alguma cadência não existe nesta empresa ou está desligada.");
   }
   for (const [ordem, e] of p.etapas.entries()) {
+    const cadencia = e.tipo === "aberta" ? (e.cadenciaId ?? null) : null;
     if (e.id)
       await c.query(
         `update etapas_de_funil set nome = $2, ordem = $3,
                 cadencia_id = case when $4::boolean then $5 else cadencia_id end
           where id = $1 and empresa_id = empresa_ativa()`,
-        [e.id, e.nome.trim(), ordem, e.cadenciaId !== undefined, e.cadenciaId ?? null],
+        [e.id, e.nome.trim(), ordem, e.tipo !== "aberta" || e.cadenciaId !== undefined, cadencia],
       );
     else
       await c.query(
         `insert into etapas_de_funil (empresa_id, funil_id, nome, tipo, ordem, cadencia_id)
          values (empresa_ativa(), $1, $2, $3, $4, $5)`,
-        [funilId, e.nome.trim(), e.tipo, ordem, e.cadenciaId ?? null],
+        [funilId, e.nome.trim(), e.tipo, ordem, cadencia],
       );
   }
   // M9-08: o espaço onde nasce o projeto quando uma proposta é aceita (um espaço ativo desta empresa).

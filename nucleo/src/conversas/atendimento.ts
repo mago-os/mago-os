@@ -321,14 +321,10 @@ export async function conversaAindaComOAgente(
   tipo: TipoDeAtendimento = "atender",
   /** M9-07: e o agente da execução ainda é quem atende (o geral ou o especialista). */
   agenteId: string | null = null,
+  /** M9-09: a execução do passo da cadência (o passo ainda vale?). */
+  execucaoId: string | null = null,
 ): Promise<boolean> {
-  if (tipo === "cadencia") {
-    const r = await c.query(
-      "select 1 from conversas_com_contatos where id = $1 and empresa_id = empresa_ativa()",
-      [conversaId],
-    );
-    return (r.rowCount ?? 0) > 0;
-  }
+  if (tipo === "cadencia") return execucaoId !== null && passoDaCadenciaValendo(c, execucaoId);
   const condicao =
     tipo === "atender"
       ? "cv.com_agente"
@@ -340,6 +336,27 @@ export async function conversaAindaComOAgente(
       where cv.id = $1 and cv.empresa_id = empresa_ativa() and ${condicao} and cv.situacao <> 'resolvida'
         and cn.modo <> 'so_pessoas' and ($2::uuid is null or coalesce(cv.agente_atual_id, cn.agente_id) = $2)`,
     [conversaId, agenteId],
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
+/**
+ * O passo da cadência que o agente escreve ainda vale (M9-09): a inscrição não foi parada (só ativa, ou concluída por
+ * ter sido o último passo), o negócio está aberto, o contato não pediu para sair e não escreveu depois de entrar.
+ */
+export async function passoDaCadenciaValendo(c: pg.PoolClient, execucaoId: string): Promise<boolean> {
+  const r = await c.query(
+    `select 1 from envios_de_cadencia e
+       join inscricoes_em_cadencia i on i.id = e.inscricao_id and i.empresa_id = e.empresa_id
+       join negocios n on n.id = i.negocio_id and n.empresa_id = i.empresa_id
+       join contatos k on k.id = i.contato_id and k.empresa_id = i.empresa_id
+      where e.execucao_id = $1 and e.empresa_id = empresa_ativa() and i.situacao in ('ativa', 'concluida')
+        and n.situacao = 'aberto' and k.sem_mensagens_automaticas_em is null
+        and not exists (select 1 from mensagens_com_contatos m
+                          join conversas_com_contatos cv on cv.id = m.conversa_id and cv.empresa_id = m.empresa_id
+                         where cv.contato_id = i.contato_id and cv.empresa_id = i.empresa_id and m.direcao = 'chegou'
+                           and m.recebida_em > i.entrou_em)`,
+    [execucaoId],
   );
   return (r.rowCount ?? 0) > 0;
 }
@@ -665,7 +682,7 @@ export async function terminarAtendimento(
    */
   midia?: { id: string; criarMensagem: (c: pg.PoolClient) => Promise<string> },
 ): Promise<{ mensagemId: string | null; sugestaoId: string | null }> {
-  if (tipo === "resumir" || !(await conversaAindaComOAgente(c, conversaId, tipo)))
+  if (tipo === "resumir" || !(await conversaAindaComOAgente(c, conversaId, tipo, null, execucaoId)))
     return { mensagemId: null, sugestaoId: null };
   // O passo da cadência (M9-09) sai direto, em qualquer modo do canal (a empresa escreveu a orientação e ligou a
   // cadência), e o envio da cadência fica ligado à mensagem.
@@ -687,7 +704,8 @@ export async function terminarAtendimento(
       [execucaoId, mensagemId],
     );
     await c.query(
-      `update conversas_com_contatos set ultimo_a_responder = 'agente', ultima_mensagem_em = now()
+      `update conversas_com_contatos set ultimo_a_responder = 'agente', ultima_mensagem_em = now(),
+              situacao = 'esperando_cliente'
         where id = $1 and empresa_id = empresa_ativa()`,
       [conversaId],
     );

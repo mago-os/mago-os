@@ -574,4 +574,5 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `etapas_de_funil.cadencia_id`: a cadência em que o negócio entra ao chegar à etapa (some se a cadência sumir).
   `contatos.sem_mensagens_automaticas_em`: o contato pediu para sair e não recebe mais nenhuma mensagem automática.
 - `execucoes_de_agente.tipo_de_atendimento` aceita `cadencia`, e `avisos.tipo` aceita `cadencia_respondida`. A função
-  `empresas_com_cadencias()` (dono, só ids) dá a lista das empresas com inscrição ativa para a verificação a cada minuto.
+  `empresas_com_cadencias()` (dono, só ids) dá a lista das empresas com inscrição ativa ou respondida nos últimos 30
+  dias (o pedido de sair que vem depois da resposta) para a verificação a cada minuto.

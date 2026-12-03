@@ -170,7 +170,6 @@ export async function entrarNaCadencia(
   cadenciaId: string,
   origem: "manual" | "agente" | "etapa",
   autor: { pessoaId: string | null; agenteId: string | null },
-  agora = new Date(),
 ): Promise<InscricaoNaCadencia> {
   const n = await c.query<{ contato_id: string; situacao: string; sem: Date | null }>(
     `select n.contato_id, n.situacao, k.sem_mensagens_automaticas_em as sem from negocios n
@@ -194,17 +193,9 @@ export async function entrarNaCadencia(
   const r = await c.query<{ id: string }>(
     `insert into inscricoes_em_cadencia (empresa_id, cadencia_id, negocio_id, contato_id, origem, proximo_passo,
        proximo_em, entrou_por, entrou_por_agente_id, entrou_em)
-     values (empresa_ativa(), $1, $2, $3, $4, 0, $5, $6, $7, $8) returning id`,
-    [
-      cadenciaId,
-      negocioId,
-      negocio.contato_id,
-      origem,
-      new Date(agora.getTime() + primeiro.espera * DIA_MS),
-      autor.pessoaId,
-      autor.agenteId,
-      agora,
-    ],
+     values (empresa_ativa(), $1, $2, $3, $4, 0, now() + make_interval(days => $5), $6, $7, now()) returning id`,
+    // A hora de entrar é a do banco, a mesma da chegada das mensagens (quem responde depois de entrar).
+    [cadenciaId, negocioId, negocio.contato_id, origem, primeiro.espera, autor.pessoaId, autor.agenteId],
   );
   return (await inscricoesDoNegocio(c, negocioId)).find((i) => i.id === r.rows[0]?.id) as InscricaoNaCadencia;
 }
@@ -359,8 +350,23 @@ export async function cuidarDasCadencias(
   for (const { empresa_id } of empresas.rows) {
     try {
       const feito = await comEmpresa(o.poolApp, empresa_id, (c) => cuidarDaEmpresa(c, agora));
-      for (const m of feito.mensagens) await o.enviar(empresa_id, m);
-      for (const e of feito.execucoes) o.acordar(empresa_id, e);
+      // Uma mensagem que não entrou na fila não segura as outras (a verificação dos envios e a das execuções
+      // esquecidas pegam o que ficou).
+      for (const m of feito.mensagens)
+        await o
+          .enviar(empresa_id, m)
+          .catch((erro) =>
+            o.log.error(
+              { erro, empresaId: empresa_id, mensagemId: m },
+              "Cadências: a mensagem não entrou na fila",
+            ),
+          );
+      for (const e of feito.execucoes)
+        try {
+          o.acordar(empresa_id, e);
+        } catch (erro) {
+          o.log.error({ erro, empresaId: empresa_id, execucaoId: e }, "Cadências: o agente não foi acordado");
+        }
       total.enviados += feito.mensagens.length + feito.execucoes.length;
       total.responderam += feito.responderam;
       total.sairam += feito.sairam;
@@ -389,6 +395,20 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
       [id, situacao, motivo, agora],
     );
 
+  // O contato pediu para sair: nenhuma mensagem automática mais, e as respostas dos últimos 30 dias viram "saiu".
+  const marcarSaida = async (contatoId: string) => {
+    await c.query(
+      "update contatos set sem_mensagens_automaticas_em = $2 where id = $1 and empresa_id = empresa_ativa()",
+      [contatoId, agora],
+    );
+    await c.query(
+      `update inscricoes_em_cadencia set situacao = 'saiu', motivo = 'o contato pediu para não receber mais mensagens'
+        where empresa_id = empresa_ativa() and contato_id = $1 and situacao = 'respondeu'
+          and terminou_em > $2::timestamptz - interval '30 days'`,
+      [contatoId, agora],
+    );
+  };
+
   // 1. O negócio fechou: para.
   await c.query(
     `update inscricoes_em_cadencia i set situacao = 'parada', motivo = 'o negócio foi fechado', terminou_em = $1,
@@ -414,7 +434,7 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
             array(select coalesce(m.texto, '') from mensagens_com_contatos m
                     join conversas_com_contatos cv on cv.id = m.conversa_id and cv.empresa_id = m.empresa_id
                    where cv.contato_id = i.contato_id and cv.empresa_id = i.empresa_id and m.direcao = 'chegou'
-                     and m.recebida_em > i.entrou_em order by m.recebida_em limit 20) as textos
+                     and m.recebida_em > i.entrou_em order by m.recebida_em desc limit 20) as textos
        from inscricoes_em_cadencia i
        join contatos k on k.id = i.contato_id and k.empresa_id = i.empresa_id
        join negocios n on n.id = i.negocio_id and n.empresa_id = i.empresa_id
@@ -431,10 +451,7 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
   );
   for (const r of respostas.rows) {
     if (r.textos.some(pediuParaSair)) {
-      await c.query(
-        "update contatos set sem_mensagens_automaticas_em = $2 where id = $1 and empresa_id = empresa_ativa()",
-        [r.contato_id, agora],
-      );
+      await marcarSaida(r.contato_id);
       await terminar(r.id, "saiu", "o contato pediu para não receber mais mensagens");
       sairam += 1;
       continue;
@@ -449,6 +466,26 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
         link: `/vendas/${r.negocio_id}`,
         para: [para],
       });
+  }
+
+  // 2b. Quem respondeu nos últimos 30 dias e depois pediu para sair também não recebe mais nada.
+  const depois = await c.query<{ contato_id: string; textos: string[] }>(
+    `select r.contato_id,
+            array(select coalesce(m.texto, '') from mensagens_com_contatos m
+                    join conversas_com_contatos cv on cv.id = m.conversa_id and cv.empresa_id = m.empresa_id
+                   where cv.contato_id = r.contato_id and cv.empresa_id = empresa_ativa() and m.direcao = 'chegou'
+                     and m.recebida_em > r.desde order by m.recebida_em desc limit 20) as textos
+       from (select i.contato_id, min(i.entrou_em) as desde from inscricoes_em_cadencia i
+               join contatos k on k.id = i.contato_id and k.empresa_id = i.empresa_id
+              where i.empresa_id = empresa_ativa() and i.situacao = 'respondeu'
+                and i.terminou_em > $1::timestamptz - interval '30 days' and k.sem_mensagens_automaticas_em is null
+              group by i.contato_id) r`,
+    [agora],
+  );
+  for (const r of depois.rows) {
+    if (!r.textos.some(pediuParaSair)) continue;
+    await marcarSaida(r.contato_id);
+    sairam += 1;
   }
 
   // 3. Os passos na hora.
@@ -487,9 +524,12 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
       adiados += 1;
       continue;
     }
+    // Conta o que saiu de verdade e o passo que o agente ainda está escrevendo (o que falhou não conta).
     const naSemana = await c.query<{ n: number }>(
-      `select count(*)::int as n from envios_de_cadencia
-        where empresa_id = empresa_ativa() and contato_id = $1 and enviado_em > $2::timestamptz - interval '7 days'`,
+      `select count(*)::int as n from envios_de_cadencia e
+         left join execucoes_de_agente x on x.id = e.execucao_id and x.empresa_id = e.empresa_id
+        where e.empresa_id = empresa_ativa() and e.contato_id = $1 and e.enviado_em > $2::timestamptz - interval '7 days'
+          and (e.mensagem_id is not null or x.situacao in ('na_fila', 'rodando'))`,
       [i.contato_id, agora],
     );
     if ((naSemana.rows[0]?.n ?? 0) >= regras.limitePorSemana) {
@@ -539,7 +579,10 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
       );
       const mensagemId = m.rows[0]?.id as string;
       await c.query(
-        "update conversas_com_contatos set ultima_mensagem_em = $2 where id = $1 and empresa_id = empresa_ativa()",
+        // Como um envio da empresa: a conversa espera o cliente (ninguém da equipe deve resposta).
+        `update conversas_com_contatos set ultimo_a_responder = 'agente', ultima_mensagem_em = $2,
+                situacao = 'esperando_cliente'
+          where id = $1 and empresa_id = empresa_ativa()`,
         [conversa.id, agora],
       );
       await c.query(

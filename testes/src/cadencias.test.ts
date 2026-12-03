@@ -592,6 +592,22 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     expect(deNovo.statusCode).toBe(400);
     expect(deNovo.json().message).toBe("O contato pediu para não receber mensagens automáticas.");
     await dono.query("update contatos set sem_mensagens_automaticas_em = null where id = $1", [ids.contato]);
+
+    // O pedido de sair depois de já ter respondido também vale (nos 30 dias seguintes).
+    await entrar();
+    await clienteEscreve("Quem é?");
+    expect(await cuidar(new Date())).toMatchObject({ responderam: 1 });
+    await clienteEscreve("SAIR");
+    expect(await cuidar(new Date())).toMatchObject({ sairam: 1 });
+    expect((await inscricoes())[0]?.situacao).toBe("saiu");
+    expect(
+      (
+        await dono.query("select sem_mensagens_automaticas_em as em from contatos where id = $1", [
+          ids.contato,
+        ])
+      ).rows[0]?.em,
+    ).not.toBeNull();
+    await dono.query("update contatos set sem_mensagens_automaticas_em = null where id = $1", [ids.contato]);
   });
 
   it("o agente de atendimento põe o cliente da própria conversa numa cadência", async () => {
@@ -646,6 +662,30 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     expect(desligar.statusCode, desligar.body).toBe(200);
     expect(await ativa()).toBeUndefined();
     expect((await inscricoes())[0]?.situacao).toBe("parada");
+    // A etapa não ganha uma cadência desligada (a que já estava na etapa Proposta fica, e a tela mostra "desligada").
+    const funil = (await pedir("GET", "/vendas/funis", "ana@cad.invalid")).json().funis[0] as {
+      nome: string;
+      etapas: { id: string; nome: string; tipo: string; cadenciaId?: string | null }[];
+    };
+    const comEtapas = (extra: Record<string, string>) => ({
+      nome: funil.nome,
+      etapas: funil.etapas.map((e) => ({
+        id: e.id,
+        nome: e.nome,
+        tipo: e.tipo,
+        ...(e.tipo === "aberta" ? { cadenciaId: extra[e.nome] ?? e.cadenciaId ?? null } : {}),
+      })),
+    });
+    expect(
+      (await pedir("POST", `/vendas/funis/${ids.funil}`, "ana@cad.invalid", comEtapas({}))).statusCode,
+    ).toBe(200);
+    const nova = await pedir(
+      "POST",
+      `/vendas/funis/${ids.funil}`,
+      "ana@cad.invalid",
+      comEtapas({ Reunião: ids.cadencia }),
+    );
+    expect(nova.statusCode).toBe(400);
     // Desligada, ninguém entra.
     expect(
       (
@@ -678,6 +718,33 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     );
     expect(x.rows[0]).toEqual({ tipo: "atender", instrucoes: null });
     expect(await cuidar(new Date())).toMatchObject({ responderam: 1 });
+  });
+
+  it("o passo do agente na fila não sai se a cadência parou antes de ele escrever", async () => {
+    const k = (await pedir("GET", "/vendas/cadencias", "ana@cad.invalid")).json().cadencias as Cadencia[];
+    await entrar(k.find((x) => x.nome === "Só o agente")?.id);
+    // O atendimento que ficou na fila no teste anterior (com a fila ocupada, o passo esperaria uma hora).
+    await dono.query(
+      "update execucoes_de_agente set situacao = 'concluida', iniciada_em = now(), terminada_em = now() where conversa_com_contato_id = $1 and situacao = 'na_fila'",
+      [ids.conversa],
+    );
+    filaDoAgente.length = 0;
+    const agora = new Date(MEIO_DIA.getTime() + 90 * DIA);
+    await vencer(agora);
+    expect((await cuidar(agora)).enviados).toBe(1);
+    const e = filaDoAgente.shift() as { empresaId: string; execucaoId: string };
+    await pedir("POST", `/vendas/negocios/${ids.negocio}/cadencias/parar`, "ana@cad.invalid", {});
+    const antes = pedidos.length;
+    roteiro = [responde("Oi! Ainda tem interesse no site?")];
+    await rodarExecucao(motor, e.empresaId, e.execucaoId);
+    // O modelo nem foi chamado, e nada saiu para a cliente.
+    expect(pedidos.length).toBe(antes);
+    roteiro = [];
+    const m = await dono.query(
+      "select 1 from mensagens_com_contatos where conversa_id = $1 and texto = 'Oi! Ainda tem interesse no site?'",
+      [ids.conversa],
+    );
+    expect(m.rowCount).toBe(0);
   });
 
   it("isolamento: a outra empresa não vê nem mexe nas cadências, nas regras nem nas inscrições", async () => {
