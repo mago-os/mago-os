@@ -175,6 +175,8 @@ export const TIPOS_DE_AVISO = [
   // M9-08: o contato aceitou ou recusou uma proposta (vai ao responsável pelo negócio e a quem enviou).
   "proposta_aceita",
   "proposta_recusada",
+  // M9-09: o contato respondeu durante uma cadência de follow-up (vai ao responsável pelo negócio).
+  "cadencia_respondida",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

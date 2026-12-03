@@ -274,6 +274,30 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "pede_aprovacao",
     padraoExterno: "pede_aprovacao",
   },
+  // Cadências (M9-09, decisão 0077): listar executa; pôr um negócio numa cadência faz mensagens saírem sozinhas e pede
+  // aprovação por padrão; o agente de atendimento põe o cliente da própria conversa.
+  {
+    acao: "listar_cadencias",
+    nome: "Listar as cadências de follow-up",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
+  {
+    acao: "colocar_na_cadencia",
+    nome: "Pôr um negócio numa cadência de follow-up",
+    mudaDados: true,
+    padraoInterno: "pede_aprovacao",
+    padraoExterno: null,
+  },
+  {
+    acao: "colocar_cliente_na_cadencia",
+    nome: "Pôr o cliente da conversa numa cadência de follow-up",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
   // Propostas (M9-08, decisão 0076): criar o rascunho e ver executam; enviar sai da empresa e pede aprovação.
   {
     acao: "criar_proposta",

@@ -178,26 +178,27 @@ Precisa da aprovação do Sandro (o que os agentes fazem com gente de fora). **F
 
 ### M9-08 Propostas com aceite simples
 
-Precisa da aprovação do Sandro (documento enviado para fora e valor legal do aceite).
+Precisa da aprovação do Sandro (documento enviado para fora e valor legal do aceite). **Feita em 03/12/2026** (PR #305,
+decisão 0076; o PDF sai com o logo e um tom neutro, e o projeto nasce em branco no espaço do funil, sem modelo).
 
-- [ ] Banco: **propostas** ligadas ao negócio, com número, itens do catálogo (preço do momento, quantidade, desconto),
+- [x] Banco: **propostas** ligadas ao negócio, com número, itens do catálogo (preço do momento, quantidade, desconto),
   condições, validade e situação (rascunho, enviada, vista, aceita, recusada, vencida). Versões: editar uma proposta
   enviada cria a versão seguinte, e a anterior fica guardada
-- [ ] Montar a proposta na ficha do negócio (pessoa ou agente; o agente cria o rascunho e uma pessoa aprova o envio
+- [x] Montar a proposta na ficha do negócio (pessoa ou agente; o agente cria o rascunho e uma pessoa aprova o envio
   por padrão), com a marca da empresa (logo da M9-02 e as cores) e um PDF para baixar
-- [ ] Envio por **link** (endereço longo e difícil de adivinhar, com validade) pela conversa do contato (WhatsApp ou
+- [x] Envio por **link** (endereço longo e difícil de adivinhar, com validade) pela conversa do contato (WhatsApp ou
   chat do site) ou copiando o link. Abrir o link marca "vista"
-- [ ] **Aceite simples** (decisão 3): o contato confirma o nome e recebe um código pelo WhatsApp da conversa (ou pelo
+- [x] **Aceite simples** (decisão 3): o contato confirma o nome e recebe um código pelo WhatsApp da conversa (ou pelo
   chat do site); o sistema registra nome, telefone confirmado, data e hora, IP, aparelho e a impressão digital (SHA-256)
   do PDF, e gera um comprovante que fica na proposta. Recusar pede um motivo opcional
-- [ ] As provas do aceite ficam guardadas num formato que a assinatura avançada do M14 (decisão 5) vai reaproveitar:
+- [x] As provas do aceite ficam guardadas num formato que a assinatura avançada do M14 (decisão 5) vai reaproveitar:
   cada confirmação de identidade como um registro próprio (meio, destino, data e hora, IP, aparelho), ligado à
   impressão digital do PDF
-- [ ] Aceite marca o negócio como **ganho**, cria um **projeto** (a partir de um modelo de projeto escolhido no item ou
+- [x] Aceite marca o negócio como **ganho**, cria um **projeto** (a partir de um modelo de projeto escolhido no item ou
   no funil, quando houver) e avisa o responsável. A cobrança fica para o M10
-- [ ] Permissões no módulo `vendas`; ferramentas dos agentes `criar_proposta` e `ver_proposta`; webhooks (proposta
+- [x] Permissões no módulo `vendas`; ferramentas dos agentes `criar_proposta` e `ver_proposta`; webhooks (proposta
   enviada, aceita, recusada)
-- [ ] Testes: versões, link vencido, código errado, aceite duas vezes, isolamento e o teste de vazamento da rota
+- [x] Testes: versões, link vencido, código errado, aceite duas vezes, isolamento e o teste de vazamento da rota
   pública
 
 ### M9-09 Cadência de follow-up pelo WhatsApp e pelo chat do site
