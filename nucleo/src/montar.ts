@@ -97,6 +97,7 @@ import { COMANDOS_LIGADOS, type OpcoesDoTelegram, tratarAtualizacao } from "./te
 import { registrarTempoReal } from "./tempo-real/index.ts";
 import { avisarMidiasVencendo, registrarRotasDasMidias } from "./vendas/midias.ts";
 import { registrarRotasDeVendas } from "./vendas/rotas.ts";
+import { registrarRotasDasPropostas } from "./vendas/rotas-das-propostas.ts";
 import {
   cuidarDosWebhooks,
   type Enviar,
@@ -393,6 +394,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
         anexos: servicosDosAnexos,
         // As ações nas conversas (M8-11), pelos agentes internos e pelas aprovações dos externos.
         enviarAoContato: (empresaId: string, mensagemId: string) => enfileirarEnvio(empresaId, mensagemId),
+        // O link público das propostas (M9-08), que o agente manda com enviar_proposta.
+        segredoDosLinks: config.acesso.segredo,
         // Arquivos mandados pelo Telegram (M5-03): a ferramenta anexar_arquivo baixa e acorda o antivírus.
         telegram: bot
           ? {
@@ -537,6 +540,15 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDeVendas(app, verificador, banco.pool);
     registrarRotasDasMidias(app, verificador, banco.pool, servicosDosAnexos);
+    // As propostas (M9-08, decisão 0076): na empresa e a página pública do link (sem login).
+    registrarRotasDasPropostas(app, {
+      verificador,
+      poolApp: banco.pool,
+      arquivos: servicosDosAnexos,
+      segredo: config.acesso.segredo,
+      urlPublica: config.acesso.urlPublica,
+      enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+    });
     registrarRotasDasConversas(app, verificador, banco.pool);
     registrarRotasDaCaixa(app, {
       verificador,

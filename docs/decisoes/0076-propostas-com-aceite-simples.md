@@ -1,7 +1,7 @@
 # 0076 Propostas com aceite simples
 
 - **Data:** 02/12/2026
-- **Situação:** proposta (spec do M9 aprovada pelo Sandro em 02/12/2026; contratos e esta nota esperam o "aprovado" dele)
+- **Situação:** aceita (contratos e esta nota aprovados pelo Sandro em 02/12/2026)
 - **Tarefa:** M9-08, cartão #295
 
 ## Contexto
@@ -22,7 +22,8 @@ para a maioria das vendas) e a decisão 5 deixou a assinatura avançada do próp
    arquivo. Biblioteca nova no catálogo de versões: **pdf-lib** (JavaScript puro, sem dependência do sistema, licença
    MIT). **Cores:** hoje a empresa só tem o logo; o PDF usa um tom neutro (a cor da marca entra quando a empresa puder
    escolher a cor, fora desta tarefa).
-4. **Envio por link:** endereço longo e difícil de adivinhar (32 bytes aleatórios; o banco guarda só o hash), que vale
+4. **Envio por link:** endereço longo e difícil de adivinhar (32 bytes derivados do segredo do servidor; o banco guarda
+   só o hash), que vale
    até a validade da proposta. Pela conversa do contato (WhatsApp ou chat do site), com uma mensagem curta, ou copiando
    o link. Abrir o link marca "vista" (uma vez) e avisa ninguém (aparece na ficha).
 5. **Aceite simples:** na página do link, o contato confirma o nome e pede o código; o código (6 dígitos, 10 minutos)
@@ -53,6 +54,21 @@ para a maioria das vendas) e a decisão 5 deixou a assinatura avançada do próp
 `PedidoDeMudarProposta`, `PedidoDeEnviarProposta`, `PropostaPublica`, `PedidoDeCodigoDoAceite`, `PedidoDeAceite`,
 `PedidoDeRecusa`, os limites e as entradas das ferramentas); `Funil.espacoParaProjetoId`; os eventos de webhook
 `proposta.*`; os avisos `proposta_aceita` e `proposta_recusada`; as três ferramentas com as regras.
+
+## Ajustes ao construir
+
+- **O link** é derivado da versão com o segredo do servidor (HMAC-SHA256): a equipe copia o link de novo quando
+  quiser, sem o banco guardar o código. Versão substituída ou vencida perde o link.
+- **O código errado** é uma resposta (não um erro): a tentativa fica gravada, e a trava de meia hora vale para o
+  aceite (o código certo também é recusado enquanto travado). O nome do aceite precisa ser o mesmo de quando o código
+  foi pedido (sem diferença de maiúsculas, acentos e espaços).
+- **O PDF** tem o logo quando ele é PNG ou JPG (o WebP fica só com o nome da empresa). O comprovante é um PDF com as
+  provas e a impressão digital do PDF aceito; os dois ficam no depósito, em `propostas/<empresa>/`.
+- **O aviso da proposta aceita ou recusada** vai à pessoa responsável pelo negócio, a quem enviou e a quem criou.
+- **A proposta aparece** na ficha do negócio (Propostas); a página pública fica em `/p/<código>`; o espaço do projeto
+  fica no editor do funil (Vendas > Configurações).
+- **Os agentes** usam o segredo do servidor nas opções do motor para mandar o link (`enviar_proposta`, com aprovação);
+  o pedido de aprovação mostra o número, a versão, o valor e o contato.
 
 ## O que fica de fora
 

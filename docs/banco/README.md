@@ -7,6 +7,18 @@
 
 ```mermaid
 erDiagram
+  aceites_de_proposta {
+    uuid proposta_id PK
+    uuid empresa_id FK
+    uuid confirmacao_id
+    text nome
+    timestamp_with_time_zone aceito_em
+    text ip
+    text aparelho
+    text pdf_sha256
+    text comprovante_caminho
+    text comprovante_sha256
+  }
   acontecimentos_de_negocio {
     uuid id PK
     uuid empresa_id FK
@@ -334,6 +346,22 @@ erDiagram
     timestamp_with_time_zone editado_em
     timestamp_with_time_zone apagado_em
   }
+  confirmacoes_de_identidade {
+    uuid id PK
+    uuid empresa_id FK
+    uuid proposta_id
+    text meio
+    text destino
+    text nome_informado
+    text codigo_hash
+    timestamp_with_time_zone enviado_em
+    timestamp_with_time_zone vale_ate
+    smallint tentativas
+    timestamp_with_time_zone confirmado_em
+    text ip
+    text aparelho
+    text pdf_sha256
+  }
   consumo_de_ia {
     uuid id PK
     uuid empresa_id FK
@@ -658,6 +686,7 @@ erDiagram
     smallint ordem
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
+    uuid espaco_para_projeto_id
   }
   identificadores_de_contato {
     uuid id PK
@@ -675,6 +704,17 @@ erDiagram
     uuid empresa_id FK
     uuid midia_id PK
     uuid item_id PK
+  }
+  itens_da_proposta {
+    uuid empresa_id FK
+    uuid proposta_id
+    uuid item_id
+    text nome
+    text descricao
+    numeric quantidade
+    bigint preco_centavos
+    numeric desconto_porcento
+    smallint ordem
   }
   itens_de_checklist {
     uuid id PK
@@ -999,6 +1039,35 @@ erDiagram
     date fim
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
+  }
+  propostas {
+    uuid id PK
+    uuid empresa_id FK
+    uuid negocio_id
+    integer numero
+    integer versao
+    text titulo
+    text situacao
+    bigint valor_centavos
+    text moeda
+    text condicoes
+    date valida_ate
+    text token_hash
+    uuid conversa_id
+    text pdf_caminho
+    text pdf_sha256
+    timestamp_with_time_zone enviada_em
+    uuid enviada_por
+    uuid enviada_por_agente_id
+    timestamp_with_time_zone vista_em
+    timestamp_with_time_zone recusada_em
+    text motivo_da_recusa
+    timestamp_with_time_zone aceite_travado_ate
+    uuid projeto_id
+    uuid criada_por
+    uuid criada_por_agente_id
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone atualizada_em
   }
   regras_de_agente {
     uuid empresa_id FK
@@ -1377,6 +1446,7 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
   }
+  empresas ||--o{ aceites_de_proposta : "empresa_id"
   empresas ||--o{ acontecimentos_de_negocio : "empresa_id"
   empresas ||--o{ acontecimentos_de_tarefa : "empresa_id"
   empresas ||--o{ agentes : "empresa_id"
@@ -1408,6 +1478,7 @@ erDiagram
   pessoas ||--o{ codigos_do_whatsapp : "pessoa_id"
   empresas ||--o{ codigos_para_o_whatsapp : "empresa_id"
   empresas ||--o{ comentarios_de_tarefa : "empresa_id"
+  empresas ||--o{ confirmacoes_de_identidade : "empresa_id"
   empresas ||--o{ consumo_de_ia : "empresa_id"
   empresas ||--o{ contadores_da_api : "empresa_id"
   empresas ||--o{ contadores_de_agente : "empresa_id"
@@ -1436,6 +1507,7 @@ erDiagram
   empresas ||--o{ funis : "empresa_id"
   empresas ||--o{ identificadores_de_contato : "empresa_id"
   empresas ||--o{ itens_da_midia : "empresa_id"
+  empresas ||--o{ itens_da_proposta : "empresa_id"
   empresas ||--o{ itens_de_checklist : "empresa_id"
   empresas ||--o{ itens_do_catalogo : "empresa_id"
   empresas ||--o{ itens_do_negocio : "empresa_id"
@@ -1467,6 +1539,7 @@ erDiagram
   empresas ||--o{ pessoas : "ultima_empresa_id"
   empresas ||--o{ preferencias_de_notificacao : "empresa_id"
   empresas ||--o{ projetos : "empresa_id"
+  empresas ||--o{ propostas : "empresa_id"
   empresas ||--o{ regras_de_agente : "empresa_id"
   empresas ||--o{ respostas_prontas : "empresa_id"
   empresas ||--o{ rotinas : "empresa_id"
@@ -1518,6 +1591,25 @@ erDiagram
 | `sistema` | Controle técnico do sistema |
 
 ## Dicionário de dados
+
+### aceites_de_proposta
+
+O aceite de cada proposta (um só): as provas e o comprovante.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| proposta_id | uuid | sim |  | sistema | A versão aceita. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| confirmacao_id | uuid | sim |  | sistema | A confirmação de identidade usada. |
+| nome | text | sim |  | pessoal | O nome de quem aceitou. |
+| aceito_em | timestamp with time zone | sim | `now()` | sistema | Quando aceitou. |
+| ip | text | não |  | pessoal | O IP de quem aceitou. |
+| aparelho | text | não |  | pessoal | O navegador de quem aceitou. |
+| pdf_sha256 | text | sim |  | sistema | A impressão digital do PDF aceito. |
+| comprovante_caminho | text | não |  | sistema | Onde o comprovante (PDF) está no depósito. |
+| comprovante_sha256 | text | não |  | sistema | Impressão digital do comprovante. |
 
 ### acontecimentos_de_negocio
 
@@ -2020,6 +2112,29 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tipo | text | sim | `'comentario'::text` | empresa | comentario ou nota_interna (só as pessoas da empresa veem). |
 | editado_em | timestamp with time zone | não |  | sistema | Quando o texto foi editado pela última vez. |
 | apagado_em | timestamp with time zone | não |  | sistema | Quando foi apagado (o texto sai, o lugar fica). |
+
+### confirmacoes_de_identidade
+
+Cada confirmação de identidade de quem aceita uma proposta: o código mandado pela conversa, ligado ao PDF.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| proposta_id | uuid | sim |  | sistema | A versão da proposta. |
+| meio | text | sim |  | sistema | Por onde o código foi: whatsapp ou chat_do_site. |
+| destino | text | sim |  | pessoal | O telefone ou o visitante do chat que recebeu o código. |
+| nome_informado | text | sim |  | pessoal | O nome que a pessoa confirmou ao pedir o código. |
+| codigo_hash | text | sim |  | sensivel | Resumo SHA-256 do código (o código não fica guardado). |
+| enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando o código foi mandado. |
+| vale_ate | timestamp with time zone | sim |  | sistema | Até quando o código vale. |
+| tentativas | smallint | sim | `0` | sistema | Tentativas erradas com este código. |
+| confirmado_em | timestamp with time zone | não |  | sistema | Quando o código certo foi digitado. |
+| ip | text | não |  | pessoal | O IP de quem pediu e confirmou. |
+| aparelho | text | não |  | pessoal | O navegador de quem pediu e confirmou. |
+| pdf_sha256 | text | sim |  | sistema | A impressão digital do PDF que a pessoa viu. |
 
 ### consumo_de_ia
 
@@ -2534,6 +2649,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | ordem | smallint | sim | `0` | empresa | Ordem na lista de funis. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+| espaco_para_projeto_id | uuid | não |  | empresa | O espaço onde nasce o projeto quando uma proposta de um negócio deste funil é aceita (vazio: não cria). |
 
 ### identificadores_de_contato
 
@@ -2565,6 +2681,24 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | empresa_id | uuid | sim |  | sistema | Empresa (a mesma da mídia e do item). Aponta para empresas.id. |
 | midia_id | uuid | sim |  | sistema | Mídia. Chave primária. |
 | item_id | uuid | sim |  | sistema | Item do catálogo. Chave primária. |
+
+### itens_da_proposta
+
+Os itens de cada versão da proposta, como estavam quando ela foi feita.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| proposta_id | uuid | sim |  | sistema | A versão da proposta. |
+| item_id | uuid | sim |  | sistema | O item do catálogo. |
+| nome | text | sim |  | empresa | Nome do item quando entrou na proposta. |
+| descricao | text | não |  | empresa | Descrição do item quando entrou na proposta. |
+| quantidade | numeric(10,2) | sim |  | empresa | Quantidade. |
+| preco_centavos | bigint | sim |  | empresa | Preço unitário quando entrou na proposta. |
+| desconto_porcento | numeric(5,2) | sim | `0` | empresa | Desconto em porcentagem. |
+| ordem | smallint | sim | `0` | empresa | Ordem do item. |
 
 ### itens_de_checklist
 
@@ -3078,6 +3212,42 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | fim | date | não |  | empresa | Dia de fim previsto, se houver. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o projeto foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança no projeto (inclui membros). |
+
+### propostas
+
+Propostas comerciais dos negócios (cada versão é uma linha; a anterior fica substituída). Nada se apaga.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da versão (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| negocio_id | uuid | sim |  | sistema | O negócio da proposta. |
+| numero | integer | sim |  | sistema | Número da proposta na empresa (o mesmo em todas as versões). |
+| versao | integer | sim | `1` | sistema | Versão, a partir de 1. |
+| titulo | text | sim |  | empresa | Título. |
+| situacao | text | sim | `'rascunho'::text` | sistema | rascunho, enviada, vista, aceita, recusada, vencida ou substituida. |
+| valor_centavos | bigint | sim | `0` | empresa | Total dos itens com os descontos, em centavos. |
+| moeda | text | sim | `'BRL'::text` | empresa | Moeda. |
+| condicoes | text | sim | `''::text` | empresa | Condições (prazo, pagamento, garantia). |
+| valida_ate | date | sim |  | empresa | Último dia em que vale (o link também). |
+| token_hash | text | não |  | sensivel | Resumo SHA-256 do código do link público (o código não fica guardado). |
+| conversa_id | uuid | não |  | sistema | A conversa por onde foi enviada (e por onde vai o código do aceite). |
+| pdf_caminho | text | não |  | sistema | Onde o PDF desta versão está no depósito. |
+| pdf_sha256 | text | não |  | sistema | Impressão digital SHA-256 do PDF. |
+| enviada_em | timestamp with time zone | não |  | sistema | Quando foi enviada. |
+| enviada_por | uuid | não |  | sistema | Quem enviou (pessoa), ou em nome de quem o agente enviou. |
+| enviada_por_agente_id | uuid | não |  | sistema | Agente que enviou. |
+| vista_em | timestamp with time zone | não |  | sistema | Quando o contato abriu o link pela primeira vez. |
+| recusada_em | timestamp with time zone | não |  | sistema | Quando o contato recusou. |
+| motivo_da_recusa | text | não |  | pessoal | O motivo que o contato escreveu ao recusar. |
+| aceite_travado_ate | timestamp with time zone | não |  | sistema | Depois de 5 códigos errados, o aceite fica travado até esta hora. |
+| projeto_id | uuid | não |  | sistema | O projeto criado pelo aceite. |
+| criada_por | uuid | não |  | sistema | Quem criou (pessoa), ou em nome de quem o agente criou. |
+| criada_por_agente_id | uuid | não |  | sistema | Agente que criou. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a versão foi criada. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### regras_de_agente
 

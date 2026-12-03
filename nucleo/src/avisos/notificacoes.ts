@@ -58,6 +58,8 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   conversa_passou_do_prazo: "Um cliente espera uma pessoa há mais tempo que o prazo",
   midia_vencendo: "Uma mídia comercial vai vencer",
   lead_quente: "Um lead ficou quente",
+  proposta_aceita: "Uma proposta foi aceita",
+  proposta_recusada: "Uma proposta foi recusada",
 };
 
 /**

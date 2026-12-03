@@ -5,7 +5,7 @@
  * permissões e as ações de alto risco) chega na M4-04; as aprovações, na M4-03.
  */
 
-import type { FiltroDeMidias } from "@mago-os/contratos";
+import type { FiltroDeMidias, PedidoDeProposta } from "@mago-os/contratos";
 import {
   type AcaoDeRotina,
   conferir,
@@ -91,6 +91,7 @@ import {
 } from "../tarefas/servico.ts";
 import { eFerramentaDeVendas, executarFerramentaDeVendas } from "../vendas/ferramentas.ts";
 import { listarMidias } from "../vendas/midias.ts";
+import { buscarProposta, criarProposta, enviarProposta } from "../vendas/propostas.ts";
 import {
   abrirNegocioDoCliente,
   atualizarNegocioDoCliente,
@@ -241,6 +242,10 @@ function fontesDaFerramenta(
     case "atualizar_negocio":
     case "mover_negocio":
     case "fechar_negocio":
+    // Propostas (M9-08): itens, valores e condições escritas pela empresa.
+    case "criar_proposta":
+    case "ver_proposta":
+    case "enviar_proposta":
       return null;
     // Mídias (M9-05): nome e descrição escritos pelo administrador (dado de referência, como o catálogo).
     case "listar_midias":
@@ -624,6 +629,99 @@ async function executarSemMarca(
           entrada,
         );
         return { conteudo };
+      } catch (erro) {
+        if (erro instanceof RecusaDeVendas) throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
+    }
+    // Propostas (M9-08, decisão 0076): com o alcance de vendas de quem pediu e o do responsável (o menor). Enviar
+    // sai da empresa e chega aqui já aprovado (a regra padrão pede aprovação).
+    case "criar_proposta":
+    case "ver_proposta":
+    case "enviar_proposta": {
+      const acao: AcaoEmVendas =
+        nome === "ver_proposta" ? "ver" : nome === "criar_proposta" ? "criar" : "editar";
+      const olhamPara = (a: AcaoEmVendas) => [
+        quemOlhaNegocios(ctx.permissoes, pessoaId, a),
+        ...(responsavel ? [quemOlhaNegocios(responsavel.permissoes, responsavel.pessoaId, a)] : []),
+      ];
+      const olham = acao === "ver" ? olhamPara("ver") : [...olhamPara(acao), ...olhamPara("ver")];
+      if (naoAlcanca(olham)) throw new RecusaDaFerramenta("Sem permissão para as propostas deste negócio.");
+      const segredo = ctx.opcoesMcp.segredoDosLinks;
+      const links = segredo ? { segredo, urlPublica: ctx.opcoesMcp.urlPublica } : null;
+      const registrar = (acaoDeAuditoria: string, id: string, detalhes = {}) =>
+        auditar(
+          ctx.poolApp,
+          {
+            empresaId: ctx.empresaId,
+            ator: { tipo: "agente", agenteId: ctx.agente.id },
+            acao: acaoDeAuditoria,
+            alvo: { tipo: "proposta", id },
+            origem: ctx.opcoesMcp.origem,
+            rastreio: null,
+            detalhes: { execucaoId, pedidoPor: pessoaId, ...detalhes },
+          },
+          ctx.log,
+        );
+      try {
+        if (nome === "ver_proposta") {
+          const proposta = await naEmpresa((c) =>
+            buscarProposta(c, links, olham, entrada.propostaId as string),
+          );
+          if (!proposta) throw new RecusaDaFerramenta("Proposta não encontrada entre as que quem pediu vê.");
+          return { conteudo: { proposta } };
+        }
+        if (nome === "criar_proposta") {
+          const proposta = await naEmpresa((c) =>
+            criarProposta(c, olham, { pessoaId, agenteId: ctx.agente.id }, entrada as PedidoDeProposta),
+          );
+          if (!proposta)
+            throw new RecusaDaFerramenta("Negócio não encontrado entre os que quem pediu pode editar.");
+          await registrar("proposta.criou", proposta.id, { numero: proposta.numero });
+          return {
+            conteudo: {
+              propostaId: proposta.id,
+              numero: proposta.numero,
+              valorCentavos: proposta.valorCentavos,
+              mensagem: "Rascunho criado. Para mandar ao contato, use enviar_proposta.",
+            },
+          };
+        }
+        if (!segredo || !ctx.opcoesMcp.enviarAoContato)
+          throw new RecusaDaFerramenta("O envio de propostas não está ligado neste ambiente.");
+        const enviar = ctx.opcoesMcp.enviarAoContato;
+        const feito = await naEmpresa((c) =>
+          enviarProposta(
+            c,
+            {
+              poolApp: ctx.poolApp,
+              arquivos: ctx.opcoesMcp.anexos ?? null,
+              segredo,
+              urlPublica: ctx.opcoesMcp.urlPublica,
+              enviar,
+            },
+            ctx.empresaId,
+            olham,
+            [
+              quemOlhaConversas(ctx.permissoes, pessoaId, "criar"),
+              ...(responsavel
+                ? [quemOlhaConversas(responsavel.permissoes, responsavel.pessoaId, "criar")]
+                : []),
+            ],
+            { pessoaId, agenteId: ctx.agente.id },
+            entrada.propostaId as string,
+            {
+              meio: "conversa",
+              conversaId: entrada.conversaId as string,
+              ...(typeof entrada.mensagem === "string" ? { mensagem: entrada.mensagem } : {}),
+            },
+          ),
+        );
+        if (!feito)
+          throw new RecusaDaFerramenta("Proposta não encontrada entre as que quem pediu pode editar.");
+        if (feito.mensagemId) await enviar(ctx.empresaId, feito.mensagemId);
+        await registrar("proposta.enviou", feito.proposta.id, { meio: "conversa" });
+        return { conteudo: { link: feito.link, mensagem: "Proposta enviada ao contato pela conversa." } };
       } catch (erro) {
         if (erro instanceof RecusaDeVendas) throw new RecusaDaFerramenta(erro.message);
         throw erro;

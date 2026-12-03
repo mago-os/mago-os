@@ -541,3 +541,17 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   vazio quando uma pessoa devolve a conversa, quando ela é resolvida e quando o especialista sai do canal.
   `passagens_entre_agentes` conta as passagens seguidas sem resposta ao cliente (na quarta, vai para uma pessoa).
 - `agentes.modelo_pronto` aceita `negociacao` (o agente Negociação, um por empresa).
+
+## 77. Propostas com aceite simples (02/12/2026, M9-08)
+
+- `propostas` ([decisão 0076](../decisoes/0076-propostas-com-aceite-simples.md)): cada versão é uma linha (o mesmo
+  número; a anterior fica `substituida` e perde o resumo do link). Sem política de `DELETE`. Enviada, tem o PDF no
+  depósito e a impressão digital. O código do link não fica no banco: é derivado do segredo do servidor, e o banco
+  guarda só o resumo SHA-256 (`token_hash`), que a função `proposta_do_link` (dono, só ids) usa na página pública.
+- `itens_da_proposta`: os itens como estavam quando a proposta foi feita (nome, descrição, preço).
+- `confirmacoes_de_identidade`: cada código mandado pela conversa (meio, destino, nome informado, resumo do código,
+  validade, tentativas, confirmado em, IP, aparelho e a impressão digital do PDF). É o formato que a assinatura
+  avançada do M14 vai reaproveitar com outros meios.
+- `aceites_de_proposta`: um por proposta, com a confirmação usada, as provas e o comprovante (PDF e impressão digital).
+- `funis.espaco_para_projeto_id`: o espaço onde nasce o projeto no aceite. Os webhooks `proposta.*` saem por gatilho
+  (só ids) e os avisos `proposta_aceita` e `proposta_recusada` entram na lista.

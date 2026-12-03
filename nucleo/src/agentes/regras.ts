@@ -265,6 +265,29 @@ export async function resumoDaAcao(
     else if (acao === "atribuir_conversa")
       frase = `Passar a conversa com ${contato} para ${await nome({ tipo: "pessoa", pessoaId: p.pessoaId })}`;
     else frase = `Resolver a conversa com ${contato}`;
+  } else if (acao === "enviar_proposta") {
+    // M9-08: o número, o valor e o contato da proposta que vai sair.
+    const id = typeof p.propostaId === "string" && FORMATO_UUID.test(p.propostaId) ? p.propostaId : null;
+    const r = id
+      ? await c.query<{
+          numero: number;
+          versao: number;
+          titulo: string;
+          valor: string;
+          moeda: string;
+          nome: string;
+        }>(
+          `select p.numero, p.versao, p.titulo, p.valor_centavos as valor, p.moeda, k.nome
+             from propostas p join negocios n on n.id = p.negocio_id and n.empresa_id = p.empresa_id
+             join contatos k on k.id = n.contato_id and k.empresa_id = n.empresa_id
+            where p.id = $1 and p.empresa_id = empresa_ativa()`,
+          [id],
+        )
+      : null;
+    const l = r?.rows[0];
+    frase = l
+      ? `Mandar a proposta Nº ${l.numero} (versão ${l.versao}, “${l.titulo.slice(0, 80)}”, ${(Number(l.valor) / 100).toLocaleString("pt-BR", { style: "currency", currency: l.moeda }).replace(/\s/g, " ")}) a “${l.nome.slice(0, 80)}”`
+      : nomeDaAcao;
   } else if (acao === "oferecer_desconto")
     // M9-07: o resumo completo (contato e valores) vem pronto do núcleo; este é o do pedido editado.
     frase = `Desconto de ${Number(p.descontoPorcento).toLocaleString("pt-BR")}% no negócio do cliente da conversa`;

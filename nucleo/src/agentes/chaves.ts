@@ -139,6 +139,8 @@ export interface OpcoesDaChave {
   telegram?: { baixar(idNoTelegram: string): Promise<Buffer>; acordarAnexos(): void } | null;
   /** Conversas (M8-11): põe a mensagem do agente ao contato na fila de envio. Sem ela, mandar mensagem recusa. */
   enviarAoContato?: (empresaId: string, mensagemId: string) => Promise<void>;
+  /** Propostas (M9-08): o segredo de que o link público é derivado. Sem ele, enviar_proposta recusa. */
+  segredoDosLinks?: string;
 }
 
 /** Pausa o agente que passou do limite, avisa o responsável e registra. Roda na transação da empresa. */

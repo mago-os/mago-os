@@ -64,6 +64,7 @@ import { AvisoDaParada } from "./telas/Parada";
 import { MeuPerfil } from "./telas/Perfil";
 import { CentralDePrioridades, Prioridades } from "./telas/Prioridades";
 import { PaginaDoProjeto, Projetos } from "./telas/Projetos";
+import { PropostaPublica } from "./telas/PropostaPublica";
 import { PAGINAS_PUBLICAS, Privacidade, Sobre, Termos } from "./telas/Publicas";
 import { ListaDeRotinas, PaginaDaRotina } from "./telas/Rotinas";
 import { Skills } from "./telas/Skills";
@@ -238,6 +239,15 @@ export function App() {
       <div className="min-h-dvh">
         <TopoSimples tema={tema} aoTrocarTema={setTema} />
         {caminho === "/sobre" ? <Sobre /> : caminho === "/termos" ? <Termos /> : <Privacidade />}
+      </div>
+    );
+  }
+
+  // A página pública da proposta (M9-08): pelo link, sem login e sem a casca.
+  if (caminho.startsWith("/p/")) {
+    return (
+      <div className="min-h-dvh">
+        <PropostaPublica codigo={caminho.slice(3)} />
       </div>
     );
   }

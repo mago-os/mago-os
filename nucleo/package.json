@@ -79,6 +79,7 @@
     "better-auth": "catalog:",
     "fastify": "catalog:",
     "node-pg-migrate": "catalog:",
+    "pdf-lib": "catalog:",
     "pg": "catalog:",
     "pg-boss": "catalog:",
     "typebox": "catalog:",

@@ -215,4 +215,97 @@ test.describe("vendas", () => {
         .getByLabel("Desconto máximo sem aprovação (%)"),
     ).toHaveValue("10");
   });
+
+  test("propostas (M9-08): o rascunho do negócio, o link e o aceite com o código pela conversa", async ({
+    page,
+  }) => {
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    const item = (
+      await c.query<{ id: string }>(
+        "insert into itens_do_catalogo (empresa_id, tipo, nome, preco_centavos) values ($1, 'servico', 'Site institucional', 500000) returning id",
+        [admin.empresaId],
+      )
+    ).rows[0]?.id;
+    const canal = (
+      await c.query<{ id: string }>(
+        `insert into canais_de_contato (empresa_id, nome, provedor, situacao, criado_por)
+         select $1, 'WhatsApp da loja', 'evolution', 'conectado', id from pessoas where email = $2 returning id`,
+        [admin.empresaId, admin.email],
+      )
+    ).rows[0]?.id;
+    const telefone = test.info().project.name === "celular" ? "+5511955551111" : "+5511955552222";
+    await c.query(
+      `insert into conversas_com_contatos (empresa_id, canal_id, contato_id, identificador, situacao)
+       values ($1, $2, $3, $4, 'aberta')`,
+      [admin.empresaId, canal, contatoId, telefone],
+    );
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Vera!$/ })).toBeVisible();
+    const negocioId = await page.evaluate(
+      async ([contato, itemId]) => {
+        const r = await fetch("/api/vendas/negocios", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            titulo: "Site novo",
+            contatoId: contato,
+            itens: [{ itemId, quantidade: 1 }],
+          }),
+        });
+        return (await r.json()).negocio.id as string;
+      },
+      [contatoId, item],
+    );
+
+    await page.goto(`/vendas/${negocioId}`);
+    const propostas = page.getByRole("region", { name: "Propostas" });
+    await propostas.getByRole("button", { name: "Nova proposta" }).click();
+    await expect(page.getByText(/Rascunho da proposta Nº \d+ criado\./)).toBeVisible();
+    await propostas.getByRole("button", { name: "Gerar o link para copiar" }).click();
+    await expect(page.getByText("Link da proposta pronto para copiar.")).toBeVisible();
+    await expect(propostas.getByRole("link", { name: "Baixar o PDF" })).toBeVisible();
+    await expect(propostas.getByRole("button", { name: "Copiar o link" })).toBeVisible();
+    const link = await page.evaluate(async (id) => {
+      const r = await fetch(`/api/vendas/negocios/${id}/propostas`);
+      return (await r.json()).propostas[0].link as string;
+    }, negocioId);
+
+    // O contato abre o link (sem login) e aceita com o código que chega pela conversa.
+    await page.goto(new URL(link).pathname);
+    await expect(page.getByRole("heading", { name: /^Proposta Nº \d+$/ })).toBeVisible();
+    await expect(page.getByText("Total: R$ 5.000,00")).toBeVisible();
+    await page.getByLabel("Seu nome completo").fill("Lucas Lead");
+    await page.getByRole("button", { name: "Receber o código" }).click();
+    await expect(
+      page.getByText(`Mandamos o código para o WhatsApp terminado em ${telefone.slice(-4)}.`),
+    ).toBeVisible();
+    const c2 = new pg.Client({ connectionString: BANCO_DONO });
+    await c2.connect();
+    const texto = (
+      await c2.query<{ texto: string }>(
+        `select m.texto from mensagens_com_contatos m join conversas_com_contatos cv on cv.id = m.conversa_id
+          where cv.identificador = $1 and m.autor = 'sistema' order by m.enviada_em desc limit 1`,
+        [telefone],
+      )
+    ).rows[0]?.texto;
+    await c2.end();
+    const codigo = texto?.match(/: (\d{6})\./)?.[1] as string;
+    await page.getByLabel("Código que chegou na conversa").fill(codigo);
+    await page.getByRole("button", { name: "Aceitar a proposta" }).click();
+    await expect(page.getByText("Proposta aceita. Obrigado! A empresa já foi avisada.")).toBeVisible();
+
+    await page.goto(`/vendas/${negocioId}`);
+    await expect(
+      page.getByRole("region", { name: "Propostas" }).getByText(/Aceita por Lucas Lead/),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Baixar o comprovante" })).toBeVisible();
+    await c.end();
+  });
 });

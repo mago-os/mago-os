@@ -50,6 +50,21 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
 const FORA: Record<string, string> = {
   "GET /vendas/midias/:id/arquivo":
     "redireciona para o link do depósito (não JSON); midias.test.ts confere que a outra empresa recebe 404",
+  "GET /vendas/propostas/:id/pdf":
+    "devolve o PDF, não JSON; propostas.test.ts confere que a outra empresa recebe 404",
+  "GET /vendas/propostas/:id/comprovante":
+    "devolve o PDF, não JSON; propostas.test.ts confere que a outra empresa recebe 404",
+  "GET /publico/propostas/:codigo":
+    "pública, pelo código do link da proposta (derivado do segredo do servidor); propostas.test.ts confere o link inventado, o de outra empresa, o vencido e o substituído",
+  "GET /publico/propostas/:codigo/pdf":
+    "pública, pelo código do link: só o PDF dessa proposta (propostas.test.ts)",
+  "GET /publico/propostas/:codigo/logo":
+    "pública, pelo código do link: só o logo da empresa dela (propostas.test.ts)",
+  "POST /publico/propostas/:codigo/codigo":
+    "pública, pelo código do link: o código do aceite vai pela conversa do contato, com limites (propostas.test.ts)",
+  "POST /publico/propostas/:codigo/aceitar":
+    "pública, pelo código do link e o código da conversa, com a trava de 5 erros (propostas.test.ts)",
+  "POST /publico/propostas/:codigo/recusar": "pública, pelo código do link (propostas.test.ts)",
   "GET /conta/empresas/:id/logo":
     "devolve a imagem, não JSON; marca-da-empresa.test.ts confere que quem não tem vínculo recebe 404",
   "GET /saude": "pública, sem dado de empresa (a saúde da API e do banco)",
@@ -951,6 +966,17 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       duracaoDaReuniao: 30,
     });
     await usar(x, admin, "POST", `/canais/${ids.canal}/sdr`);
+    // Propostas (M9-08): o rascunho do negócio, mudar, enviar pelo link (cria o PDF), a versão nova e a lista.
+    const proposta = (
+      await usar(x, admin, "POST", "/vendas/propostas", { negocioId: ids.negocio, condicoes: `Entrega ${M}` })
+    ).proposta;
+    await usar(x, admin, "POST", `/vendas/propostas/${proposta.id}`, { titulo: `Proposta ${M}` });
+    await usar(x, admin, "POST", `/vendas/propostas/${proposta.id}/enviar`, { meio: "link" });
+    await usar(x, admin, "GET", `/vendas/propostas/${proposta.id}`);
+    await usar(x, admin, "POST", `/vendas/propostas/${proposta.id}`, {
+      condicoes: `Entrega em 30 dias ${M}`,
+    });
+    await usar(x, admin, "GET", `/vendas/negocios/${ids.negocio}/propostas`);
     // Especialistas (M9-07): o agente Negociação no canal, a lista e um especialista em branco.
     const negociacao = await usar(x, admin, "POST", `/canais/${ids.canal}/especialistas/novo`, {
       modelo: "negociacao",
