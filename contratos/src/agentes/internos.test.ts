@@ -98,6 +98,10 @@ const ASSINATURAS: Record<string, string> = {
   criar_proposta: "407d2b023ecb4ab3",
   enviar_proposta: "3c6bd8bd7e6b20ef",
   ver_proposta: "97d662b5b0e50a7b",
+  // M9-09: as cadências (decisão 0077).
+  colocar_cliente_na_cadencia: "38e8877183ad230a",
+  colocar_na_cadencia: "f002b42b8fc8252c",
+  listar_cadencias: "20e6142876c17452",
 };
 
 function assinatura(f: (typeof FERRAMENTAS_INTERNAS)[number]): string {

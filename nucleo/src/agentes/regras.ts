@@ -288,6 +288,24 @@ export async function resumoDaAcao(
     frase = l
       ? `Mandar a proposta Nº ${l.numero} (versão ${l.versao}, “${l.titulo.slice(0, 80)}”, ${(Number(l.valor) / 100).toLocaleString("pt-BR", { style: "currency", currency: l.moeda }).replace(/\s/g, " ")}) a “${l.nome.slice(0, 80)}”`
       : nomeDaAcao;
+  } else if (acao === "colocar_na_cadencia") {
+    // M9-09: o negócio, o contato e a cadência em que ele vai entrar.
+    const negocioId = typeof p.negocioId === "string" && FORMATO_UUID.test(p.negocioId) ? p.negocioId : null;
+    const cadenciaId =
+      typeof p.cadenciaId === "string" && FORMATO_UUID.test(p.cadenciaId) ? p.cadenciaId : null;
+    const r =
+      negocioId && cadenciaId
+        ? await c.query<{ titulo: string; contato: string; cadencia: string }>(
+            `select n.titulo, k.nome as contato, (select nome from cadencias where id = $2 and empresa_id = empresa_ativa()) as cadencia
+               from negocios n join contatos k on k.id = n.contato_id and k.empresa_id = n.empresa_id
+              where n.id = $1 and n.empresa_id = empresa_ativa()`,
+            [negocioId, cadenciaId],
+          )
+        : null;
+    const l = r?.rows[0];
+    frase = l
+      ? `Colocar o negócio “${l.titulo.slice(0, 80)}” (${l.contato.slice(0, 60)}) na cadência “${(l.cadencia ?? "?").slice(0, 80)}”: as mensagens saem sozinhas para o contato`
+      : nomeDaAcao;
   } else if (acao === "oferecer_desconto")
     // M9-07: o resumo completo (contato e valores) vem pronto do núcleo; este é o do pedido editado.
     frase = `Desconto de ${Number(p.descontoPorcento).toLocaleString("pt-BR")}% no negócio do cliente da conversa`;

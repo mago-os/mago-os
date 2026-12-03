@@ -249,7 +249,11 @@ async function depoisDoAtendimento(o: OpcoesDoMotor, empresaId: string, execucao
   await comEmpresa(o.poolApp, empresaId, async (c) => {
     const e = await buscarExecucao(c, execucaoId);
     if (e?.origem !== "atendimento" || !e.conversaComContatoId) return;
-    if (e.situacao === "falhou" || e.situacao === "parada")
+    // O passo da cadência que falhou não tira a conversa de ninguém (M9-09): o envio fica sem mensagem.
+    if (
+      (e.situacao === "falhou" || e.situacao === "parada") &&
+      (await tipoDoAtendimento(c, e.id)) !== "cadencia"
+    )
       await atendimentoNaoTerminou(c, e.conversaComContatoId);
   });
 }
@@ -406,7 +410,9 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     if (
       agente.papel !== "atendimento" ||
       !conversaDoCliente ||
-      !(await naEmpresa((c) => conversaAindaComOAgente(c, conversaDoCliente, tipoNoAtendimento, agente.id)))
+      !(await naEmpresa((c) =>
+        conversaAindaComOAgente(c, conversaDoCliente, tipoNoAtendimento, agente.id, execucaoId),
+      ))
     ) {
       await naEmpresa((c) =>
         terminarExecucao(c, execucaoId, {
@@ -641,6 +647,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
                 agente.nome,
                 tipoNoAtendimento,
                 agente.id,
+                tipoNoAtendimento === "cadencia" ? execucao.instrucoes : null,
               ),
             )
           : instrucoesDoPapel(agente.papel, agente.nome, preparo.especialistas)
@@ -1208,7 +1215,7 @@ async function montarPartes(
   return comEmpresa(o.poolApp, empresaId, async (c) => {
     // Atendimento (M8-05): a conversa com o cliente, toda como dado de fora.
     if (execucao.origem === "atendimento" && execucao.conversaComContatoId)
-      return partesDoAtendimento(c, execucao.conversaComContatoId);
+      return partesDoAtendimento(c, execucao.conversaComContatoId, await tipoDoAtendimento(c, execucao.id));
     if (execucao.origem === "conversa" && execucao.conversaId) {
       const partes = partesDaConversa(await listarMensagens(c, execucao.conversaId, 40));
       if (partes.length === 0) throw new ErroDoModelo("A conversa está vazia.");

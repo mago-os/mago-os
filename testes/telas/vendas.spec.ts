@@ -308,4 +308,65 @@ test.describe("vendas", () => {
     await expect(page.getByRole("link", { name: "Baixar o comprovante" })).toBeVisible();
     await c.end();
   });
+  test("cadências (M9-09): cria a cadência, as regras, liga numa etapa e põe o negócio na ficha", async ({
+    page,
+  }) => {
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Vera!$/ })).toBeVisible();
+
+    await page.goto("/vendas");
+    await page.getByRole("button", { name: "Cadências" }).click();
+    await expect(page.getByRole("heading", { name: "Cadências de follow-up" })).toBeVisible();
+    await expect(page.getByText("Nenhuma cadência ainda")).toBeVisible();
+    await page.getByRole("button", { name: "Nova cadência" }).click();
+    await page.getByLabel("Nome da cadência").fill("Lead que sumiu");
+    await page.getByLabel("Texto do passo 1").fill("Oi! Ficou alguma dúvida sobre o site?");
+    await page.getByLabel("Texto do passo 2").fill("Posso te mandar alguns exemplos de sites que fizemos?");
+    await page
+      .getByLabel("Texto do passo 3")
+      .fill("Lembre da proposta com educação e ofereça uma conversa rápida.");
+    await page.getByRole("button", { name: "Salvar cadência" }).click();
+    await expect(page.getByText("Cadência criada.")).toBeVisible();
+    const cartao = page.getByRole("region", { name: "Lead que sumiu" });
+    await expect(cartao.getByText("1 dia depois de entrar · Texto pronto:")).toBeVisible();
+    await expect(cartao.getByText("4 dias depois · O agente escreve:")).toBeVisible();
+    await expect(cartao.getByText("Entraram")).toBeVisible();
+
+    await page.goto("/vendas/configuracoes");
+    const regras = page.getByRole("region", { name: "Regras das cadências" });
+    await regras.getByLabel("Mensagens por contato por semana").fill("2");
+    await regras.getByRole("button", { name: "Salvar as regras" }).click();
+    await expect(page.getByText("Regras das cadências salvas.")).toBeVisible();
+    await page.getByRole("button", { name: "Editar" }).first().click();
+    await page.getByLabel("Cadência da etapa 4").selectOption({ label: "Lead que sumiu" });
+    await page.getByRole("button", { name: "Salvar funil" }).click();
+    await expect(page.getByText("Funil salvo.")).toBeVisible();
+
+    // O negócio que chega à etapa Proposta entra na cadência; na ficha, para e entra de novo à mão.
+    await page.goto("/vendas");
+    await page.getByRole("button", { name: "Novo negócio" }).click();
+    await page.getByLabel("O que está sendo vendido").fill("Site com cadência");
+    await page.getByLabel("Contato").fill("Lucas");
+    await page.getByRole("button", { name: "Lucas Lead" }).click();
+    await page.getByRole("button", { name: "Criar negócio" }).click();
+    await page.getByLabel("Mover Site com cadência").selectOption({ label: "Proposta" });
+    await expect(page.getByText("Site com cadência: Proposta.")).toBeVisible();
+    await page.getByRole("link", { name: "Site com cadência" }).click();
+    const naFicha = page.getByRole("region", { name: "Cadência de follow-up" });
+    await expect(naFicha.getByText("Lead que sumiu")).toBeVisible();
+    await expect(naFicha.getByText(/passo 1 de 3 · entrou pela etapa do funil/)).toBeVisible();
+    await expect(naFicha.getByText(/^O próximo passo sai em /)).toBeVisible();
+    await naFicha.getByRole("button", { name: "Parar a cadência" }).click();
+    await expect(page.getByText("Cadência parada.")).toBeVisible();
+    await expect(naFicha.getByText("O negócio não está em nenhuma cadência.")).toBeVisible();
+    await naFicha.getByRole("button", { name: "Colocar na cadência" }).click();
+    await expect(page.getByText("O negócio entrou na cadência.")).toBeVisible();
+    await expect(naFicha.getByText(/entrou por uma pessoa/)).toBeVisible();
+  });
 });

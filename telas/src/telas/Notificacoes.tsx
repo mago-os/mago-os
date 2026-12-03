@@ -58,6 +58,7 @@ const NOMES: Record<TipoDeAviso, string> = {
   lead_quente: "Lead quente num negócio meu",
   proposta_aceita: "Proposta aceita pelo cliente",
   proposta_recusada: "Proposta recusada pelo cliente",
+  cadencia_respondida: "Cliente respondeu ao follow-up",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

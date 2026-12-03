@@ -63,6 +63,8 @@ export const Etapa = Type.Object(
     nome: Texto(60, "Nome da etapa."),
     tipo: TipoDeEtapa,
     ordem: Type.Integer({ minimum: 0 }),
+    /** M9-09: o negócio que chega a esta etapa entra nesta cadência de follow-up (nulo: nenhuma). */
+    cadenciaId: Type.Optional(OuNulo(Id)),
   },
   { additionalProperties: false },
 );
@@ -93,7 +95,12 @@ export const PedidoDeFunil = Type.Object(
     espacoParaProjetoId: Type.Optional(OuNulo(Id)),
     etapas: Type.Array(
       Type.Object(
-        { id: Type.Optional(Id), nome: Texto(60, "Nome da etapa."), tipo: TipoDeEtapa },
+        {
+          id: Type.Optional(Id),
+          nome: Texto(60, "Nome da etapa."),
+          tipo: TipoDeEtapa,
+          cadenciaId: Type.Optional(OuNulo(Id)),
+        },
         { additionalProperties: false },
       ),
       { minItems: 3, maxItems: MAXIMO_DE_ETAPAS },

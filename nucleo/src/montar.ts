@@ -95,8 +95,10 @@ import {
 import { type BotLigado, registrarRotasDoTelegram } from "./telegram/rotas.ts";
 import { COMANDOS_LIGADOS, type OpcoesDoTelegram, tratarAtualizacao } from "./telegram/servico.ts";
 import { registrarTempoReal } from "./tempo-real/index.ts";
+import { cuidarDasCadencias } from "./vendas/cadencias.ts";
 import { avisarMidiasVencendo, registrarRotasDasMidias } from "./vendas/midias.ts";
 import { registrarRotasDeVendas } from "./vendas/rotas.ts";
+import { registrarRotasDasCadencias } from "./vendas/rotas-das-cadencias.ts";
 import { registrarRotasDasPropostas } from "./vendas/rotas-das-propostas.ts";
 import {
   cuidarDosWebhooks,
@@ -142,6 +144,8 @@ const FILA_EVOLUTION_ENVIOS = "evolution-envios";
 const FILA_PRAZO_DAS_CONVERSAS = "conversas-prazo";
 /** O prazo para assumir a conversa que o agente passou para a equipe (M8-06), a cada minuto. */
 const FILA_PASSAGENS_DAS_CONVERSAS = "conversas-passagens";
+/** As cadências de follow-up (M9-09): a cada minuto, quem respondeu para e o passo da vez sai. */
+const FILA_CADENCIAS = "vendas-cadencias";
 /** O balão do site (M8-07): os visitantes vencidos, os pedidos antigos e as conversas sem contato de 90 dias. */
 const FILA_VISITANTES_DO_SITE = "balao-visitantes";
 /** A transcrição dos áudios das conversas (M8-08): na chegada e no "transcrever de novo". */
@@ -539,6 +543,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosContatos(app, verificador, banco.pool);
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDeVendas(app, verificador, banco.pool);
+    registrarRotasDasCadencias(app, verificador, banco.pool);
     registrarRotasDasMidias(app, verificador, banco.pool, servicosDosAnexos);
     // As propostas (M9-08, decisão 0076): na empresa e a página pública do link (sem login).
     registrarRotasDasPropostas(app, {
@@ -698,6 +703,23 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
               { evento: "conversas.passagens_vencidas", n },
               "Conversas passadas sem ninguém assumir: gestor avisado",
             );
+        }),
+      );
+    });
+    // As cadências de follow-up (M9-09, decisão 0077): a verificação a cada minuto.
+    trabalhos.push(async () => {
+      await fila.createQueue(FILA_CADENCIAS);
+      await fila.schedule(FILA_CADENCIAS, "* * * * *");
+      await fila.work(FILA_CADENCIAS, () =>
+        continuarRastreio(null, FILA_CADENCIAS, async () => {
+          const r = await cuidarDasCadencias({
+            poolApp: banco.pool,
+            enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+            acordar: (empresaId, execucaoId) => acordarAgente(empresaId, execucaoId),
+            log: app.log,
+          });
+          if (r.enviados + r.responderam + r.sairam > 0)
+            app.log.info({ evento: "vendas.cadencias", ...r }, "Cadências de follow-up: passos e respostas");
         }),
       );
     });

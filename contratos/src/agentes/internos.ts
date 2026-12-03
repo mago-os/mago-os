@@ -32,6 +32,7 @@ import {
 import { PedidoDeRotina } from "../rotinas/rotinas.ts";
 import { PedidoDePrazo, Prioridade } from "../tarefas/prazos.ts";
 import { Responsavel, StatusTarefa } from "../tarefas/tarefa.ts";
+import { EntradaDeColocarClienteNaCadencia, EntradaDeColocarNaCadencia } from "../vendas/cadencias.ts";
 import { PedidoDeEnviarMidia } from "../vendas/midias.ts";
 import { FiltroDeNegocios, PedidoDeMudarNegocio, PedidoDeNegocio } from "../vendas/negocios.ts";
 import {
@@ -591,6 +592,28 @@ export const FERRAMENTAS_INTERNAS = [
       { additionalProperties: false },
     ),
     papeis: ["coordenador", "especialista"],
+  },
+  // M9-09 (decisão 0077): as cadências de follow-up.
+  {
+    nome: "listar_cadencias",
+    descricao:
+      "Lista as cadências de follow-up ligadas da empresa (sequências de mensagens com espera entre elas), com o nome e os passos.",
+    entrada: Type.Object({}, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista", "atendimento"],
+  },
+  {
+    nome: "colocar_na_cadencia",
+    descricao:
+      "Põe um negócio que quem pediu pode editar numa cadência de follow-up: as mensagens saem sozinhas pela conversa do contato, nos dias da cadência, até ele responder. Por padrão, uma pessoa aprova antes.",
+    entrada: EntradaDeColocarNaCadencia,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "colocar_cliente_na_cadencia",
+    descricao:
+      "Põe o negócio aberto do cliente desta conversa numa cadência de follow-up (veja listar_cadencias), quando ele parou de responder ou pediu um tempo. A cadência para sozinha quando ele responder.",
+    entrada: EntradaDeColocarClienteNaCadencia,
+    papeis: ["atendimento"],
   },
   // M9-08 (decisão 0076): as propostas do negócio.
   {

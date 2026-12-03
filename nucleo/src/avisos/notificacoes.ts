@@ -60,6 +60,7 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   lead_quente: "Um lead ficou quente",
   proposta_aceita: "Uma proposta foi aceita",
   proposta_recusada: "Uma proposta foi recusada",
+  cadencia_respondida: "Um cliente respondeu ao follow-up",
 };
 
 /**

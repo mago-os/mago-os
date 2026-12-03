@@ -977,6 +977,27 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       condicoes: `Entrega em 30 dias ${M}`,
     });
     await usar(x, admin, "GET", `/vendas/negocios/${ids.negocio}/propostas`);
+    // Cadências (M9-09): criar e mudar, as regras, pôr o negócio na ficha, a lista dele e parar.
+    const cadencia = (
+      await usar(x, admin, "POST", "/vendas/cadencias", {
+        nome: `Follow-up ${M}`,
+        passos: [{ esperaEmDias: 1, modo: "texto", texto: `Oi de novo ${M}` }],
+      })
+    ).cadencia;
+    await usar(x, admin, "POST", `/vendas/cadencias/${cadencia.id}`, {
+      nome: `Follow-up ${M}`,
+      passos: [{ esperaEmDias: 2, modo: "agente", texto: `Lembre da proposta ${M}` }],
+    });
+    await usar(x, func, "GET", "/vendas/cadencias");
+    await usar(x, admin, "POST", "/vendas/regras-das-cadencias", {
+      silencioInicio: "22:00",
+      silencioFim: "07:00",
+      limitePorSemana: 2,
+    });
+    await usar(x, func, "GET", "/vendas/regras-das-cadencias");
+    await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}/cadencias`, { cadenciaId: cadencia.id });
+    await usar(x, admin, "GET", `/vendas/negocios/${ids.negocio}/cadencias`);
+    await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}/cadencias/parar`, {});
     // Especialistas (M9-07): o agente Negociação no canal, a lista e um especialista em branco.
     const negociacao = await usar(x, admin, "POST", `/canais/${ids.canal}/especialistas/novo`, {
       modelo: "negociacao",

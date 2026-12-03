@@ -112,6 +112,8 @@ export const AVISOS_URGENTES_NO_TELEGRAM = [
   // M9-08: o aceite ou a recusa de uma proposta.
   "proposta_aceita",
   "proposta_recusada",
+  // M9-09: o cliente respondeu à cadência (é hora de uma pessoa falar com ele).
+  "cadencia_respondida",
 ] as const satisfies readonly TipoDeAviso[];
 
 /**

@@ -23,9 +23,10 @@ import {
 import type pg from "pg";
 import { condicaoDosContatos, type QuemOlhaContatos } from "../contatos/servico.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
+import { cadenciaDaEtapa, pararCadenciaDoNegocio } from "./cadencias.ts";
+import { RecusaDeVendas } from "./recusa.ts";
 
-/** Recusa com uma mensagem que a tela e o agente mostram. */
-export class RecusaDeVendas extends Error {}
+export { RecusaDeVendas };
 
 export type AcaoEmVendas = "ver" | "criar" | "editar" | "aprovar";
 
@@ -108,7 +109,8 @@ export async function listarFunis(c: pg.PoolClient, comArquivados = false): Prom
     espaco: string | null;
   }>(
     `select f.id, f.nome, f.padrao, f.arquivado, f.espaco_para_projeto_id as espaco,
-            coalesce((select json_agg(json_build_object('id', e.id, 'nome', e.nome, 'tipo', e.tipo, 'ordem', e.ordem)
+            coalesce((select json_agg(json_build_object('id', e.id, 'nome', e.nome, 'tipo', e.tipo, 'ordem', e.ordem,
+                                                    'cadenciaId', e.cadencia_id)
                                  order by e.ordem, e.nome)
                         from etapas_de_funil e where e.funil_id = f.id and e.empresa_id = f.empresa_id), '[]') as etapas
        from funis f where f.empresa_id = empresa_ativa() ${comArquivados ? "" : "and not f.arquivado"}
@@ -165,16 +167,47 @@ export async function salvarFunil(c: pg.PoolClient, id: string | null, p: Pedido
       saem.map((e) => e.id),
     ]);
   }
+  // M9-09: a cadência de cada etapa aberta (ganho e perdido não têm). A cadência nova numa etapa precisa estar ligada
+  // nesta empresa; a que já estava pode ficar (a tela mostra "desligada").
+  const atuais = new Map(
+    (
+      await c.query<{ id: string; cadencia_id: string | null }>(
+        "select id, cadencia_id from etapas_de_funil where funil_id = $1 and empresa_id = empresa_ativa()",
+        [funilId],
+      )
+    ).rows.map((l) => [l.id, l.cadencia_id]),
+  );
+  const novas = [
+    ...new Set(
+      p.etapas.flatMap((e) =>
+        e.tipo === "aberta" && e.cadenciaId && (!e.id || atuais.get(e.id) !== e.cadenciaId)
+          ? [e.cadenciaId]
+          : [],
+      ),
+    ),
+  ];
+  if (novas.length > 0) {
+    const n = await c.query<{ n: number }>(
+      "select count(*)::int as n from cadencias where empresa_id = empresa_ativa() and id = any($1::uuid[]) and ativa",
+      [novas],
+    );
+    if ((n.rows[0]?.n ?? 0) !== novas.length)
+      throw new RecusaDeVendas("Alguma cadência não existe nesta empresa ou está desligada.");
+  }
   for (const [ordem, e] of p.etapas.entries()) {
+    const cadencia = e.tipo === "aberta" ? (e.cadenciaId ?? null) : null;
     if (e.id)
       await c.query(
-        "update etapas_de_funil set nome = $2, ordem = $3 where id = $1 and empresa_id = empresa_ativa()",
-        [e.id, e.nome.trim(), ordem],
+        `update etapas_de_funil set nome = $2, ordem = $3,
+                cadencia_id = case when $4::boolean then $5 else cadencia_id end
+          where id = $1 and empresa_id = empresa_ativa()`,
+        [e.id, e.nome.trim(), ordem, e.tipo !== "aberta" || e.cadenciaId !== undefined, cadencia],
       );
     else
       await c.query(
-        "insert into etapas_de_funil (empresa_id, funil_id, nome, tipo, ordem) values (empresa_ativa(), $1, $2, $3, $4)",
-        [funilId, e.nome.trim(), e.tipo, ordem],
+        `insert into etapas_de_funil (empresa_id, funil_id, nome, tipo, ordem, cadencia_id)
+         values (empresa_ativa(), $1, $2, $3, $4, $5)`,
+        [funilId, e.nome.trim(), e.tipo, ordem, cadencia],
       );
   }
   // M9-08: o espaço onde nasce o projeto quando uma proposta é aceita (um espaço ativo desta empresa).
@@ -593,6 +626,8 @@ export async function criarNegocio(
   const id = r.rows[0]?.id as string;
   await gravarItens(c, id, itens);
   await registrarAcontecimento(c, id, "criou", autor, { para: etapaId });
+  // M9-09: a etapa com cadência põe o negócio nela (sem travar o cadastro).
+  await cadenciaDaEtapa(c, id, etapaId, autor);
   return (await buscarNegocio(c, [{ pessoaId: "", alcance: "tudo", areas: [] }], id)) as Negocio;
 }
 
@@ -711,6 +746,9 @@ export async function moverNegocio(
     para: etapa.id,
     ...(motivo ? { detalhes: { motivoDaPerdaId: motivo } } : {}),
   });
+  // M9-09: fechado, a cadência para; numa etapa aberta com cadência, o negócio entra nela.
+  if (etapa.tipo === "aberta") await cadenciaDaEtapa(c, id, etapa.id, autor);
+  else await pararCadenciaDoNegocio(c, id, "o negócio foi fechado");
   return {
     negocio: (await buscarNegocio(c, [{ pessoaId: "", alcance: "tudo", areas: [] }], id)) as Negocio,
     deEtapaId: antes.etapaId,
