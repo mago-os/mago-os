@@ -290,7 +290,7 @@ test.describe("vendas", () => {
     await c2.connect();
     const texto = (
       await c2.query<{ texto: string }>(
-        `select m.texto from mensagens_com_contatos m join conversas_com_contatos cv on cv.id = m.conversa_id
+        `select m.texto_para_o_contato as texto from mensagens_com_contatos m join conversas_com_contatos cv on cv.id = m.conversa_id
           where cv.identificador = $1 and m.autor = 'sistema' order by m.enviada_em desc limit 1`,
         [telefone],
       )

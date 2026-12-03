@@ -254,7 +254,8 @@ async function mensagensDoVisitante(
     empresa: string;
     nomes: NomesNoBalao;
   }>(
-    `select m.id, m.autor, m.texto, m.tipo, m.enviada_em, a.nome as agente, split_part(p.nome, ' ', 1) as pessoa,
+    `select m.id, m.autor, coalesce(m.texto_para_o_contato, m.texto) as texto, m.tipo, m.enviada_em, a.nome as agente,
+            split_part(p.nome, ' ', 1) as pessoa,
             cn.nome as canal, e.nome as empresa, cn.nomes_no_balao as nomes
        from mensagens_com_contatos m
        join conversas_com_contatos cv on cv.id = m.conversa_id and cv.empresa_id = m.empresa_id

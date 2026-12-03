@@ -222,6 +222,13 @@ COMMENT ON FUNCTION public.proposta_do_link(text) IS 'Para a página pública da
 REVOKE EXECUTE ON FUNCTION public.proposta_do_link(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.proposta_do_link(text) TO mago_app;
 
+-- O texto que vai ao contato quando difere do que a equipe vê: o código do aceite sai inteiro ao contato, mas a caixa
+-- (e a API) mostram o código escondido, para ninguém da equipe aceitar no lugar do contato.
+ALTER TABLE public.mensagens_com_contatos
+  ADD COLUMN texto_para_o_contato text CHECK (length(texto_para_o_contato) <= 20000);
+COMMENT ON COLUMN public.mensagens_com_contatos.texto_para_o_contato IS
+  '[sensivel] O texto que sai ao contato quando a equipe vê outro (o código do aceite da proposta, M9-08).';
+
 -- O espaço do funil onde nasce o projeto no aceite.
 ALTER TABLE public.funis
   ADD COLUMN espaco_para_projeto_id uuid,
@@ -311,6 +318,7 @@ ALTER TABLE public.avisos ADD CONSTRAINT avisos_tipo_check CHECK (tipo IN (
   'mencao_em_conversa', 'agente_pronto_para_responder', 'conversa_precisa_de_pessoa', 'conversa_passou_do_prazo',
   'whatsapp_desvinculado', 'midia_vencendo', 'lead_quente'));
 ALTER TABLE public.funis DROP CONSTRAINT funis_espaco_para_projeto, DROP COLUMN espaco_para_projeto_id;
+ALTER TABLE public.mensagens_com_contatos DROP COLUMN texto_para_o_contato;
 DROP FUNCTION public.proposta_do_link(text);
 DROP TABLE public.aceites_de_proposta;
 DROP TABLE public.confirmacoes_de_identidade;

@@ -553,5 +553,7 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   validade, tentativas, confirmado em, IP, aparelho e a impressão digital do PDF). É o formato que a assinatura
   avançada do M14 vai reaproveitar com outros meios.
 - `aceites_de_proposta`: um por proposta, com a confirmação usada, as provas e o comprovante (PDF e impressão digital).
+- `mensagens_com_contatos.texto_para_o_contato`: o texto que sai ao contato quando a equipe vê outro (o código do
+  aceite fica escondido na caixa e na API; o envio pelo WhatsApp e o balão do site usam esta coluna).
 - `funis.espaco_para_projeto_id`: o espaço onde nasce o projeto no aceite. Os webhooks `proposta.*` saem por gatilho
   (só ids) e os avisos `proposta_aceita` e `proposta_recusada` entram na lista.

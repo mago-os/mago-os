@@ -865,7 +865,9 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
                   ? "por um agente"
                   : a.pessoaId
                     ? `por ${pessoas.find((p) => p.id === a.pessoaId)?.nome ?? "alguém"}`
-                    : "pelo canal"}
+                    : a.tipo === "ganhou"
+                      ? "pelo aceite da proposta"
+                      : "pelo canal"}
               </span>
             </li>
           ))}

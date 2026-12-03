@@ -67,6 +67,14 @@ para a maioria das vendas) e a decisão 5 deixou a assinatura avançada do próp
 - **O aviso da proposta aceita ou recusada** vai à pessoa responsável pelo negócio, a quem enviou e a quem criou.
 - **A proposta aparece** na ficha do negócio (Propostas); a página pública fica em `/p/<código>`; o espaço do projeto
   fica no editor do funil (Vendas > Configurações).
+- **O código escondido da equipe:** a mensagem com o código fica na conversa com o código escondido (`******`); só o
+  contato recebe o código inteiro (coluna própria, que a caixa e a API não mostram). Assim ninguém da equipe aceita no
+  lugar do contato pelo Mago OS. (No WhatsApp do próprio número da empresa a mensagem continua visível: é o limite do
+  aceite simples, que a assinatura avançada do M14 resolve.)
+- **Negócio fechado:** a proposta enviada de um negócio que foi fechado (ganho por outra proposta, ou perdido) vence e
+  perde o link; aceitar exige o negócio aberto. O código vai só por conversa de canal conectado (ou o chat do site).
+- **Os efeitos do aceite** (o negócio ganho e o projeto) não travam o aceite: se um deles falhar, o aceite fica
+  registrado e o aviso diz o que fazer pela tela.
 - **Os agentes** usam o segredo do servidor nas opções do motor para mandar o link (`enviar_proposta`, com aprovação);
   o pedido de aprovação mostra o número, a versão, o valor e o contato.
 

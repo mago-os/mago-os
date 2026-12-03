@@ -438,7 +438,7 @@ export async function enviarPendente(
       `select m.canal_id, cn.nome as canal_nome, cn.situacao as canal_situacao, cn.limite_por_minuto, cn.limite_por_hora,
               cn.provedor, cn.assinatura_no_whatsapp as assinatura, m.autor, ag.nome as agente,
               split_part(p.nome, ' ', 1) as pessoa, e.nome as empresa,
-              cv.identificador, m.tipo, m.texto, m.tentativas,
+              cv.identificador, m.tipo, coalesce(m.texto_para_o_contato, m.texto) as texto, m.tentativas,
               a.nome as arquivo_nome, a.tipo as arquivo_tipo, a.caminho as arquivo_caminho,
               (select count(*)::int from mensagens_com_contatos x where x.canal_id = m.canal_id and x.empresa_id = m.empresa_id
                   and x.enviada_ao_provedor_em > now() - interval '1 minute') as no_minuto,

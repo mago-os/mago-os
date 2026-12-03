@@ -112,12 +112,17 @@ const DE = `propostas p
   left join aceites_de_proposta a on a.proposta_id = p.id and a.empresa_id = p.empresa_id
   left join confirmacoes_de_identidade ci on ci.id = a.confirmacao_id and ci.empresa_id = a.empresa_id`;
 
-/** As enviadas que passaram da validade (no fuso da empresa) viram vencidas. */
+/**
+ * As enviadas que passaram da validade (no fuso da empresa), ou cujo negócio já foi fechado (ganho por outra proposta,
+ * ou perdido), viram vencidas e perdem o link.
+ */
 async function vencerAsAntigas(c: pg.PoolClient): Promise<void> {
   await c.query(
-    `update propostas set situacao = 'vencida', atualizada_em = now()
-      where empresa_id = empresa_ativa() and situacao in ('enviada', 'vista')
-        and valida_ate < (now() at time zone (select fuso_horario from empresas where id = empresa_ativa()))::date`,
+    `update propostas p set situacao = 'vencida', token_hash = null, atualizada_em = now()
+      where p.empresa_id = empresa_ativa() and p.situacao in ('enviada', 'vista')
+        and (p.valida_ate < (now() at time zone (select fuso_horario from empresas where id = empresa_ativa()))::date
+             or exists (select 1 from negocios n where n.id = p.negocio_id and n.empresa_id = p.empresa_id
+                          and n.situacao <> 'aberto'))`,
   );
 }
 
@@ -275,6 +280,12 @@ async function itensDoCatalogo(
 const somaDos = (itens: Proposta["itens"]) =>
   Math.round(itens.reduce((s, i) => s + i.precoCentavos * i.quantidade * (1 - i.descontoPorcento / 100), 0));
 
+/** O total cabe no limite do banco (R$ 1 bilhão). */
+function conferirTotal(itens: Proposta["itens"]) {
+  if (somaDos(itens) > 100_000_000_000)
+    throw new RecusaDeVendas("O total passa de R$ 1 bilhão: confira as quantidades.");
+}
+
 async function gravarItens(c: pg.PoolClient, propostaId: string, itens: Proposta["itens"]) {
   await c.query("delete from itens_da_proposta where proposta_id = $1 and empresa_id = empresa_ativa()", [
     propostaId,
@@ -320,6 +331,7 @@ export async function criarProposta(
       descontoPorcento: i.descontoPorcento,
     }));
   const itens = await itensDoCatalogo(c, pedidos, negocio.moeda);
+  conferirTotal(itens);
   const dia = await hoje(c);
   const validaAte = p.validaAte ?? somarDias(dia, DIAS_DE_VALIDADE_DA_PROPOSTA);
   if (validaAte < dia) throw new RecusaDeVendas("A validade precisa ser de hoje em diante.");
@@ -379,7 +391,9 @@ export async function mudarProposta(
     throw new RecusaDeVendas("Há uma versão mais nova desta proposta: mude a mais nova.");
   if (m.validaAte && m.validaAte < (await hoje(c)))
     throw new RecusaDeVendas("A validade precisa ser de hoje em diante.");
+  if (negocio.situacao !== "aberto") throw new RecusaDeVendas("O negócio já foi fechado.");
   const itens = m.itens ? await itensDoCatalogo(c, m.itens, l.moeda) : await itensDa(c, l.id);
+  conferirTotal(itens);
   if (l.situacao === "rascunho") {
     await c.query(
       `update propostas set titulo = $2, condicoes = $3, valida_ate = $4, valor_centavos = $5, atualizada_em = now()
@@ -397,7 +411,6 @@ export async function mudarProposta(
   }
   if (l.situacao !== "enviada" && l.situacao !== "vista")
     throw new RecusaDeVendas("Esta proposta não muda mais: faça uma proposta nova.");
-  if (negocio.situacao !== "aberto") throw new RecusaDeVendas("O negócio já foi fechado.");
   await c.query(
     `update propostas set situacao = 'substituida', token_hash = null, atualizada_em = now()
       where id = $1 and empresa_id = empresa_ativa()`,
@@ -567,7 +580,7 @@ async function conversaDoCodigo(c: pg.PoolClient, l: LinhaDaProposta) {
   const r = await c.query<{ id: string; identificador: string; provedor: string; canal_id: string }>(
     `select cv.id, cv.identificador, cn.provedor, cn.id as canal_id from conversas_com_contatos cv
        join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
-      where cv.empresa_id = empresa_ativa() and cv.contato_id = $1
+      where cv.empresa_id = empresa_ativa() and cv.contato_id = $1 and (cn.provedor = 'site' or cn.situacao = 'conectado')
       order by (cv.id = $2) desc, coalesce(cv.ultima_mensagem_em, cv.aberta_em) desc limit 1`,
     [l.contato_id, l.conversa_id],
   );
@@ -680,14 +693,15 @@ export async function pedirCodigoDoAceite(
       l.pdf_sha256,
     ],
   );
+  // O contato recebe o código; a equipe vê a mensagem com o código escondido (ninguém aceita no lugar dele).
+  const texto = (c6: string) =>
+    `Código para aceitar a proposta Nº ${l.numero} de ${empresa}: ${c6}. Vale por ${MINUTOS_DO_CODIGO} minutos. Se não foi você que pediu, ignore esta mensagem.`;
+  const empresa = await nomeDaEmpresa(c);
   const m = await c.query<{ id: string }>(
-    `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto, entrega)
-     values (empresa_ativa(), $1, $2, 'saiu', 'sistema', 'texto', $3, 'pendente') returning id`,
-    [
-      conversa.id,
-      conversa.canal_id,
-      `Código para aceitar a proposta Nº ${l.numero} de ${await nomeDaEmpresa(c)}: ${codigo}. Vale por ${MINUTOS_DO_CODIGO} minutos. Se não foi você que pediu, ignore esta mensagem.`,
-    ],
+    `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto,
+       texto_para_o_contato, entrega)
+     values (empresa_ativa(), $1, $2, 'saiu', 'sistema', 'texto', $3, $4, 'pendente') returning id`,
+    [conversa.id, conversa.canal_id, texto("******"), texto(codigo)],
   );
   return { mensagemId: m.rows[0]?.id as string, por: mascarar(conversa.provedor, conversa.identificador) };
 }
@@ -727,6 +741,9 @@ export async function aceitarProposta(
     throw new RecusaDeVendas("Esta proposta não pode mais ser aceita.");
   if (l.aceite_travado_ate && l.aceite_travado_ate > new Date())
     throw new RecusaDeVendas("Muitos códigos errados. Tente de novo daqui a meia hora.");
+  const negocio = await buscarNegocio(c, TODOS, l.negocio_id, true);
+  if (!negocio || negocio.situacao !== "aberto")
+    throw new RecusaDeVendas("Esta proposta não vale mais: o negócio já foi fechado.");
   const r = await c.query<{
     id: string;
     codigo_hash: string;
@@ -786,17 +803,28 @@ export async function aceitarProposta(
     "update propostas set situacao = 'aceita', atualizada_em = now() where id = $1 and empresa_id = empresa_ativa()",
     [l.id],
   );
-  // O negócio vai para ganho (pela proposta), se ainda está aberto.
-  const negocio = await buscarNegocio(c, TODOS, l.negocio_id, true);
+  // Os efeitos do aceite (o negócio ganho e o projeto) não travam o aceite: se falharem, ele fica registrado e quem
+  // cuida é avisado para fazer pela tela.
   const quem: AutorDoNegocio = { pessoaId: null, agenteId: null };
-  if (negocio && negocio.situacao === "aberto") {
+  const faltou: string[] = [];
+  const semTravar = async (nome: string, trabalho: () => Promise<void>) => {
+    await c.query("savepoint efeito_do_aceite");
+    try {
+      await trabalho();
+      await c.query("release savepoint efeito_do_aceite");
+    } catch {
+      await c.query("rollback to savepoint efeito_do_aceite");
+      faltou.push(nome);
+    }
+  };
+  await semTravar("marcar o negócio como ganho", async () => {
     const ganho = await etapaDeFechamento(c, negocio.funilId, "ganho");
     await moverNegocio(c, TODOS, quem, negocio.id, { etapaId: ganho });
-  }
+  });
   // O projeto, se o funil tem um espaço para projetos (o diretor: a pessoa responsável, quem enviou ou quem criou).
-  const responsavel = negocio?.responsavel?.tipo === "pessoa" ? negocio.responsavel.pessoaId : null;
+  const responsavel = negocio.responsavel?.tipo === "pessoa" ? negocio.responsavel.pessoaId : null;
   const cuidam = await quemCuida(c, l, responsavel);
-  if (negocio) {
+  await semTravar("criar o projeto", async () => {
     const f = await c.query<{ espaco: string | null }>(
       `select f.espaco_para_projeto_id as espaco from funis f
          join espacos e on e.id = f.espaco_para_projeto_id and e.empresa_id = f.empresa_id and e.situacao = 'ativo'
@@ -827,7 +855,7 @@ export async function aceitarProposta(
         projeto.id,
       ]);
     }
-  }
+  });
   // O comprovante (PDF), com as provas.
   if (o.arquivos) {
     const fuso = await fusoDaEmpresa(c);
@@ -866,7 +894,7 @@ export async function aceitarProposta(
   }
   await avisarPessoas(c, {
     tipo: "proposta_aceita",
-    texto: `${l.contato_nome} aceitou a proposta Nº ${l.numero} (“${l.titulo}”).`,
+    texto: `${l.contato_nome} aceitou a proposta Nº ${l.numero} (“${l.titulo}”).${faltou.length ? ` Não deu para ${faltou.join(" nem ")}: faça pela tela.` : ""}`,
     link: `/vendas/${l.negocio_id}`,
     para: cuidam,
   });

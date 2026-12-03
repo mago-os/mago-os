@@ -832,6 +832,7 @@ erDiagram
     text transcricao_situacao
     timestamp_with_time_zone transcrita_em
     uuid chave_de_api_id
+    text texto_para_o_contato
   }
   mensagens_de_conversa {
     uuid id PK
@@ -2886,6 +2887,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | transcricao_situacao | text | não |  | sistema | transcrevendo, pronta, sem_conta, longa_demais, no_teto ou falhou. |
 | transcrita_em | timestamp with time zone | não |  | sistema | Quando a transcrição terminou. |
 | chave_de_api_id | uuid | não |  | sistema | A chave de API que mandou a mensagem pela API pública (M8-11). Nula: pela caixa, pelo agente ou pelo celular. |
+| texto_para_o_contato | text | não |  | sensivel | O texto que sai ao contato quando a equipe vê outro (o código do aceite da proposta, M9-08). |
 
 ### mensagens_de_conversa
 

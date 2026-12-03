@@ -178,7 +178,13 @@ export async function salvarFunil(c: pg.PoolClient, id: string | null, p: Pedido
       );
   }
   // M9-08: o espaço onde nasce o projeto quando uma proposta é aceita (um espaço ativo desta empresa).
-  if (p.espacoParaProjetoId !== undefined) {
+  const espacoAntes = (
+    await c.query<{ espaco: string | null }>(
+      "select espaco_para_projeto_id as espaco from funis where id = $1 and empresa_id = empresa_ativa()",
+      [funilId],
+    )
+  ).rows[0]?.espaco;
+  if (p.espacoParaProjetoId !== undefined && p.espacoParaProjetoId !== espacoAntes) {
     if (p.espacoParaProjetoId) {
       const e = await c.query(
         "select 1 from espacos where id = $1 and empresa_id = empresa_ativa() and situacao = 'ativo'",

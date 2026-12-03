@@ -128,13 +128,18 @@ describe.skipIf(!bancoDisponivel)("propostas com aceite simples", () => {
 
   const codigoDo = (link: string) => link.split("/p/")[1] as string;
   /** O código de 6 dígitos da última mensagem do sistema na conversa (o contato leu no WhatsApp). */
-  const ultimoCodigo = async () =>
-    (
-      await dono.query<{ texto: string }>(
-        "select texto from mensagens_com_contatos where conversa_id = $1 and autor = 'sistema' order by enviada_em desc, id desc limit 1",
+  const ultimoCodigo = async () => {
+    const m = (
+      await dono.query<{ texto: string; para: string }>(
+        `select texto, texto_para_o_contato as para from mensagens_com_contatos
+          where conversa_id = $1 and autor = 'sistema' order by enviada_em desc, id desc limit 1`,
         [ids.conversa],
       )
-    ).rows[0]?.texto.match(/: (\d{6})\./)?.[1] as string;
+    ).rows[0];
+    // A equipe vê o código escondido; só o contato recebe o código.
+    expect(m?.texto).toContain(": ******.");
+    return m?.para.match(/: (\d{6})\./)?.[1] as string;
+  };
 
   beforeAll(async () => {
     banco = await criarBancoTemporario();
@@ -198,6 +203,7 @@ describe.skipIf(!bancoDisponivel)("propostas com aceite simples", () => {
       }),
     );
     ids.conversa = r.conversaId;
+    await dono.query("update canais_de_contato set situacao = 'conectado' where id = $1", [ids.canal]);
     ids.contato = (
       await dono.query<{ contato_id: string }>(
         "select contato_id from conversas_com_contatos where id = $1",
@@ -453,6 +459,13 @@ describe.skipIf(!bancoDisponivel)("propostas com aceite simples", () => {
     expect(salvo.statusCode, salvo.body).toBe(200);
     expect(salvo.json().funil.espacoParaProjetoId).toBe(ids.espaco);
 
+    // Outra proposta do mesmo negócio, enviada: com o aceite (negócio ganho), ela vence e o link para.
+    const outra = (
+      await pedir("POST", "/vendas/propostas", "ana@prop.invalid", { negocioId: ids.negocio })
+    ).json().proposta as Proposta;
+    const linkDaOutra = (
+      await pedir("POST", `/vendas/propostas/${outra.id}/enviar`, "ana@prop.invalid", { meio: "link" })
+    ).json().link as string;
     const codigo = codigoDo(v2.link as string);
     const certo = await ultimoCodigo();
     // O nome precisa ser o mesmo de quando pediu o código.
@@ -510,8 +523,13 @@ describe.skipIf(!bancoDisponivel)("propostas com aceite simples", () => {
     });
     expect(deNovo.statusCode).toBe(400);
     expect(deNovo.json().message).toMatch(/já foi aceita/);
-    // A página mostra que foi aceita.
+    // A página mostra que foi aceita; a outra proposta do negócio venceu.
     expect((await publico("GET", `/publico/propostas/${codigo}`)).json().proposta.situacao).toBe("aceita");
+    expect((await publico("GET", `/publico/propostas/${codigoDo(linkDaOutra)}`)).statusCode).toBe(404);
+    expect((await publico("GET", `/publico/propostas/${codigoDo(linkDaOutra)}/pdf`)).statusCode).toBe(404);
+    expect(
+      (await pedir("GET", `/vendas/propostas/${outra.id}`, "ana@prop.invalid")).json().proposta.situacao,
+    ).toBe("vencida");
   });
 
   it("recusar com o motivo avisa quem cuida; o link vencido é não encontrado", async () => {
@@ -524,7 +542,7 @@ describe.skipIf(!bancoDisponivel)("propostas com aceite simples", () => {
     const p = (
       await pedir("POST", "/vendas/propostas", "ana@prop.invalid", { negocioId: negocio.json().negocio.id })
     ).json().proposta as Proposta;
-    expect(p.numero).toBe(2);
+    expect(p.numero).toBe(3);
     const enviada = (
       await pedir("POST", `/vendas/propostas/${p.id}/enviar`, "ana@prop.invalid", { meio: "link" })
     ).json();
