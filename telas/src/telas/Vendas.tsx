@@ -3,6 +3,7 @@
  * lista, com o total por etapa; a ficha do negócio (dados, itens do catálogo, etapa, ganho ou perdido e a linha do
  * tempo); os negócios na ficha do contato e na caixa de conversas; e as configurações (funis e motivos de perda).
  * M9-06: a nota do lead (no cartão, na lista e na ficha, onde uma pessoa também dá a nota) e o perfil de cliente ideal.
+ * M9-09: as cadências de follow-up (a página fica em Cadencias.tsx; aqui, o botão, a etapa e o cartão na ficha).
  */
 import {
   type Funil,
@@ -31,6 +32,7 @@ import {
   Flame,
   Images,
   Plus,
+  Repeat,
   Settings,
   Trash2,
   Trophy,
@@ -45,6 +47,7 @@ import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { CadenciaDoNegocio, RegrasDasCadencias, useCadencias } from "./Cadencias";
 import { centavosDoTexto } from "./Catalogo";
 import { usePessoas } from "./Tarefas";
 
@@ -381,6 +384,10 @@ export function Vendas({
           <Button variant="contorno" onClick={() => window.location.assign("/vendas/midias")}>
             <Images />
             Mídias
+          </Button>
+          <Button variant="contorno" onClick={() => window.location.assign("/vendas/cadencias")}>
+            <Repeat />
+            Cadências
           </Button>
           {podeConfigurar && (
             <Button variant="contorno" onClick={() => window.location.assign("/vendas/configuracoes")}>
@@ -847,6 +854,7 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
           void carregar();
         }}
       />
+      <CadenciaDoNegocio key={`${n.id}-${n.situacao}`} n={n} podeEditar={podeEditar} aoMudar={setMensagem} />
       <Card className="gap-2">
         <CardTitulo>Linha do tempo</CardTitulo>
         <ul className="grid gap-1 text-sm">
@@ -1342,6 +1350,7 @@ export function ConfigDeVendas() {
       </Card>
       <EditorDeMotivos />
       <PerfilDoClienteIdeal />
+      <RegrasDasCadencias />
     </main>
   );
 }
@@ -1515,8 +1524,17 @@ function EditorDeFunil({
       setEspacos(r.dados?.espacos ?? []),
     );
   }, []);
-  const [etapas, setEtapas] = useState<{ id?: string; nome: string; tipo: TipoDeEtapa }[]>(
-    funil?.etapas.map((e) => ({ id: e.id, nome: e.nome, tipo: e.tipo })) ?? [
+  // M9-09: a cadência em que o negócio entra ao chegar à etapa aberta.
+  const { cadencias } = useCadencias(true);
+  const [etapas, setEtapas] = useState<
+    { id?: string; nome: string; tipo: TipoDeEtapa; cadenciaId?: string | null }[]
+  >(
+    funil?.etapas.map((e) => ({
+      id: e.id,
+      nome: e.nome,
+      tipo: e.tipo,
+      cadenciaId: e.cadenciaId ?? null,
+    })) ?? [
       { nome: "Novo lead", tipo: "aberta" },
       { nome: "Ganho", tipo: "ganho" },
       { nome: "Perdido", tipo: "perdido" },
@@ -1534,7 +1552,12 @@ function EditorDeFunil({
       nome: nome.trim(),
       padrao,
       espacoParaProjetoId: espaco || null,
-      etapas: etapas.map((e) => ({ ...(e.id ? { id: e.id } : {}), nome: e.nome.trim(), tipo: e.tipo })),
+      etapas: etapas.map((e) => ({
+        ...(e.id ? { id: e.id } : {}),
+        nome: e.nome.trim(),
+        tipo: e.tipo,
+        ...(e.tipo === "aberta" ? { cadenciaId: e.cadenciaId ?? null } : {}),
+      })),
     });
     if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
     aoSalvar(funil ? "Funil salvo." : "Funil criado.");
@@ -1590,6 +1613,28 @@ function EditorDeFunil({
               }
             />
             <span className="w-16 text-xs text-texto-2">{NOMES_DOS_TIPOS[e.tipo]}</span>
+            {e.tipo === "aberta" && cadencias && (cadencias.length > 0 || e.cadenciaId) && (
+              <select
+                aria-label={`Cadência da etapa ${i + 1}`}
+                className="h-11 max-w-44 rounded-md border border-linha bg-cartao px-2 text-sm"
+                value={e.cadenciaId ?? ""}
+                onChange={(ev) =>
+                  setEtapas((l) =>
+                    l.map((x, j) => (j === i ? { ...x, cadenciaId: ev.target.value || null } : x)),
+                  )
+                }
+              >
+                <option value="">Sem cadência</option>
+                {e.cadenciaId && !cadencias.some((k) => k.id === e.cadenciaId) && (
+                  <option value={e.cadenciaId}>Cadência desligada</option>
+                )}
+                {cadencias.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.nome}
+                  </option>
+                ))}
+              </select>
+            )}
             <Button
               size="icone"
               variant="fantasma"

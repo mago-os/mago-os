@@ -89,6 +89,7 @@ import {
   type Quem,
   trocarResponsavel,
 } from "../tarefas/servico.ts";
+import { entrarNaCadencia, listarCadencias } from "../vendas/cadencias.ts";
 import { eFerramentaDeVendas, executarFerramentaDeVendas } from "../vendas/ferramentas.ts";
 import { listarMidias } from "../vendas/midias.ts";
 import { buscarProposta, criarProposta, enviarProposta } from "../vendas/propostas.ts";
@@ -96,6 +97,7 @@ import {
   abrirNegocioDoCliente,
   atualizarNegocioDoCliente,
   avaliarLeadDoCliente,
+  colocarClienteNaCadencia,
   horariosLivres,
   itensDoNegocioDoCliente,
   marcarReuniao,
@@ -103,7 +105,13 @@ import {
   oferecerDesconto,
   verNegocioDoCliente,
 } from "../vendas/sdr.ts";
-import { type AcaoEmVendas, naoAlcanca, quemOlhaNegocios, RecusaDeVendas } from "../vendas/servico.ts";
+import {
+  type AcaoEmVendas,
+  buscarNegocio,
+  naoAlcanca,
+  quemOlhaNegocios,
+  RecusaDeVendas,
+} from "../vendas/servico.ts";
 import { criarExecucao, type ExecucaoComInstrucoes } from "./dados.ts";
 import { entregarAoAgenteInterno } from "./tarefa-atribuida.ts";
 import {
@@ -246,6 +254,10 @@ function fontesDaFerramenta(
     case "criar_proposta":
     case "ver_proposta":
     case "enviar_proposta":
+    // Cadências (M9-09): nomes e passos escritos pelo administrador; colocar devolve só ids e datas.
+    case "listar_cadencias":
+    case "colocar_na_cadencia":
+    case "colocar_cliente_na_cadencia":
       return null;
     // Mídias (M9-05): nome e descrição escritos pelo administrador (dado de referência, como o catálogo).
     case "listar_midias":
@@ -792,6 +804,96 @@ async function executarSemMarca(
         return { conteudo };
       } catch (erro) {
         if (erro instanceof RecusaDosContatos) throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
+    }
+    // Cadências de follow-up (M9-09, decisão 0077): a lista para quem vê vendas; pôr o negócio numa cadência pede o
+    // alcance de editar de quem pediu e o do responsável (o menor). Nos agentes internos, colocar chega aqui já
+    // aprovado (a regra padrão pede aprovação); o atendimento só põe o cliente da própria conversa.
+    case "listar_cadencias":
+    case "colocar_na_cadencia":
+    case "colocar_cliente_na_cadencia": {
+      const conversaId = ctx.execucao.conversaComContatoId;
+      if (ctx.agente.papel === "atendimento") {
+        if (nome === "colocar_na_cadencia" || !conversaId)
+          throw new RecusaDaFerramenta(
+            "No atendimento, use colocar_cliente_na_cadencia (o cliente da conversa).",
+          );
+        const tipo = await naEmpresa((c) => tipoDoAtendimento(c, ctx.execucao.id));
+        if (!FERRAMENTAS_DO_ATENDIMENTO[tipo].includes(nome))
+          throw new RecusaDaFerramenta(
+            "Esta ferramenta não vale agora: uma pessoa da equipe cuida da conversa.",
+          );
+      } else if (nome === "colocar_cliente_na_cadencia")
+        throw new RecusaDaFerramenta("Esta ferramenta é só do atendimento, numa conversa com cliente.");
+      const acao: AcaoEmVendas = nome === "listar_cadencias" ? "ver" : "editar";
+      const olhamPara = (a: AcaoEmVendas) => [
+        quemOlhaNegocios(ctx.permissoes, pessoaId, a),
+        ...(responsavel ? [quemOlhaNegocios(responsavel.permissoes, responsavel.pessoaId, a)] : []),
+      ];
+      const olham = acao === "ver" ? olhamPara("ver") : [...olhamPara("editar"), ...olhamPara("ver")];
+      if (naoAlcanca(olham))
+        throw new RecusaDaFerramenta(
+          `Quem responde por este agente não pode ${acao === "ver" ? "ver as cadências" : "mudar negócios"}.`,
+        );
+      try {
+        if (nome === "listar_cadencias") {
+          const lista = await naEmpresa((c) => listarCadencias(c, true));
+          return {
+            conteudo: {
+              cadencias: lista.map((k) => ({
+                id: k.id,
+                nome: k.nome,
+                passos: k.passos.map((p) => ({
+                  esperaEmDias: p.esperaEmDias,
+                  modo: p.modo,
+                  texto: p.texto.slice(0, 200),
+                })),
+              })),
+            },
+          };
+        }
+        const autor = { pessoaId, agenteId: ctx.agente.id };
+        const cadenciaId = entrada.cadenciaId as string;
+        const feito = await naEmpresa(async (c) => {
+          if (nome === "colocar_cliente_na_cadencia")
+            return colocarClienteNaCadencia(c, olham, autor, conversaId as string, cadenciaId);
+          const negocio = await buscarNegocio(c, olham, entrada.negocioId as string);
+          if (!negocio) return null;
+          return { negocio, inscricao: await entrarNaCadencia(c, negocio.id, cadenciaId, "agente", autor) };
+        });
+        if (!feito)
+          throw new RecusaDaFerramenta("Negócio não encontrado entre os que quem pediu pode mudar.");
+        await auditar(
+          ctx.poolApp,
+          {
+            empresaId: ctx.empresaId,
+            ator: { tipo: "agente", agenteId: ctx.agente.id },
+            acao: "negocio.entrou_na_cadencia",
+            alvo: { tipo: "negocio", id: feito.negocio.id },
+            origem: ctx.opcoesMcp.origem,
+            rastreio: null,
+            detalhes: {
+              execucaoId,
+              pedidoPor: pessoaId,
+              cadenciaId,
+              inscricaoId: feito.inscricao.id,
+              ...(conversaId ? { conversaId } : {}),
+            },
+          },
+          ctx.log,
+        );
+        return {
+          conteudo: {
+            inscricaoId: feito.inscricao.id,
+            cadencia: feito.inscricao.cadencia.nome,
+            proximoEm: feito.inscricao.proximoEm,
+            mensagem:
+              "O negócio entrou na cadência: as mensagens saem sozinhas e param quando o cliente responder.",
+          },
+        };
+      } catch (erro) {
+        if (erro instanceof RecusaDeVendas) throw new RecusaDaFerramenta(erro.message);
         throw erro;
       }
     }

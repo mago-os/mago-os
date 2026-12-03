@@ -225,6 +225,15 @@ erDiagram
     integer nivel PK
     timestamp_with_time_zone mandado_em
   }
+  cadencias {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    boolean ativa
+    uuid criada_por
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone atualizada_em
+  }
   canais_de_contato {
     uuid id PK
     uuid empresa_id FK
@@ -435,6 +444,7 @@ erDiagram
     timestamp_with_time_zone atualizado_em
     boolean identificado
     uuid origem_canal_id
+    timestamp_with_time_zone sem_mensagens_automaticas_em
   }
   contatos_de_projeto {
     uuid empresa_id FK
@@ -524,6 +534,16 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone entregue_em
   }
+  envios_de_cadencia {
+    uuid id PK
+    uuid empresa_id FK
+    uuid inscricao_id
+    uuid contato_id
+    smallint passo
+    uuid mensagem_id
+    uuid execucao_id
+    timestamp_with_time_zone enviado_em
+  }
   espacos {
     uuid id PK
     uuid empresa_id FK
@@ -560,6 +580,7 @@ erDiagram
     text nome
     text tipo
     smallint ordem
+    uuid cadencia_id
   }
   etapas_do_especialista {
     uuid empresa_id FK
@@ -699,6 +720,22 @@ erDiagram
     boolean whatsapp
     text rotulo
     integer ordem
+  }
+  inscricoes_em_cadencia {
+    uuid id PK
+    uuid empresa_id FK
+    uuid cadencia_id
+    uuid negocio_id
+    uuid contato_id
+    text situacao
+    text origem
+    smallint proximo_passo
+    timestamp_with_time_zone proximo_em
+    text motivo
+    uuid entrou_por
+    uuid entrou_por_agente_id
+    timestamp_with_time_zone entrou_em
+    timestamp_with_time_zone terminou_em
   }
   itens_da_midia {
     uuid empresa_id FK
@@ -948,6 +985,14 @@ erDiagram
     text resposta
     timestamp_with_time_zone respondeu_em
   }
+  passos_de_cadencia {
+    uuid empresa_id FK
+    uuid cadencia_id PK
+    smallint ordem PK
+    smallint espera_em_dias
+    text modo
+    text texto
+  }
   passos_de_execucao {
     uuid id PK
     uuid empresa_id FK
@@ -1078,6 +1123,13 @@ erDiagram
     integer aprovadas_sem_edicao
     uuid mudada_por
     timestamp_with_time_zone mudada_em
+  }
+  regras_de_cadencia {
+    uuid empresa_id PK
+    time_without_time_zone silencio_inicio
+    time_without_time_zone silencio_fim
+    smallint limite_por_semana
+    timestamp_with_time_zone atualizado_em
   }
   respostas_prontas {
     uuid id PK
@@ -1469,6 +1521,7 @@ erDiagram
   acesso_aparelhos ||--o{ assinaturas_de_push : "aparelho_id"
   empresas ||--o{ avisos : "empresa_id"
   empresas ||--o{ avisos_de_gasto : "empresa_id"
+  empresas ||--o{ cadencias : "empresa_id"
   empresas ||--o{ canais_de_contato : "empresa_id"
   empresas ||--o{ chaves_de_agente : "empresa_id"
   empresas ||--o{ chaves_de_api : "empresa_id"
@@ -1491,6 +1544,7 @@ erDiagram
   empresas ||--o{ conversas : "empresa_id"
   empresas ||--o{ conversas_com_contatos : "empresa_id"
   empresas ||--o{ entregas_de_webhook : "empresa_id"
+  empresas ||--o{ envios_de_cadencia : "empresa_id"
   empresas ||--o{ espacos : "empresa_id"
   empresas ||--o{ especialistas_do_canal : "empresa_id"
   empresas ||--o{ estados_de_prioridade : "empresa_id"
@@ -1507,6 +1561,7 @@ erDiagram
   empresas ||--o{ execucoes_de_rotina : "empresa_id"
   empresas ||--o{ funis : "empresa_id"
   empresas ||--o{ identificadores_de_contato : "empresa_id"
+  empresas ||--o{ inscricoes_em_cadencia : "empresa_id"
   empresas ||--o{ itens_da_midia : "empresa_id"
   empresas ||--o{ itens_da_proposta : "empresa_id"
   empresas ||--o{ itens_de_checklist : "empresa_id"
@@ -1531,6 +1586,7 @@ erDiagram
   pessoas ||--o{ papeis_plataforma : "pessoa_id"
   empresas ||--o{ paradas_de_agentes : "empresa_id"
   empresas ||--o{ participantes_de_evento : "empresa_id"
+  empresas ||--o{ passos_de_cadencia : "empresa_id"
   empresas ||--o{ passos_de_execucao : "empresa_id"
   consumo_de_ia ||--o{ passos_de_execucao : "consumo_id"
   empresas ||--o{ pedidos_de_codigo_no_telegram : "empresa_id"
@@ -1542,6 +1598,7 @@ erDiagram
   empresas ||--o{ projetos : "empresa_id"
   empresas ||--o{ propostas : "empresa_id"
   empresas ||--o{ regras_de_agente : "empresa_id"
+  empresas ||--o{ regras_de_cadencia : "empresa_id"
   empresas ||--o{ respostas_prontas : "empresa_id"
   empresas ||--o{ rotinas : "empresa_id"
   empresas ||--o{ seguidores_de_tarefa : "empresa_id"
@@ -1937,6 +1994,22 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | nivel | integer | sim |  | sistema | 80 ou 100 (%). Chave primária. |
 | mandado_em | timestamp with time zone | sim | `now()` | sistema | Quando o aviso saiu. |
 
+### cadencias
+
+As cadências de follow-up da empresa (sequências de mensagens com espera). Nada se apaga.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | Nome da cadência. |
+| ativa | boolean | sim | `true` | empresa | Ligada (desligada, ninguém entra e as inscrições param). |
+| criada_por | uuid | não |  | sistema | Quem criou. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
 ### canais_de_contato
 
 Canais de conversa com quem é de fora (M8-01): um número de WhatsApp (Evolution ou oficial da Meta) ou um balão de site.
@@ -2245,6 +2318,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
 | identificado | boolean | sim | `true` | sistema | Falso no contato criado sozinho por uma conversa, até alguém confirmar o nome (M8-01). |
 | origem_canal_id | uuid | não |  | sistema | O canal da conversa que criou o contato, se foi assim. |
+| sem_mensagens_automaticas_em | timestamp with time zone | não |  | sistema | Quando o contato pediu para não receber mensagens automáticas (as cadências não mandam mais nada). |
 
 ### contatos_de_projeto
 
@@ -2383,6 +2457,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando o evento aconteceu. |
 | entregue_em | timestamp with time zone | não |  | sistema | Quando foi entregue. |
 
+### envios_de_cadencia
+
+Cada passo que saiu (a mensagem, ou a execução do agente que escreve).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| inscricao_id | uuid | sim |  | sistema | A inscrição. |
+| contato_id | uuid | sim |  | sistema | O contato (para o limite por semana). |
+| passo | smallint | sim |  | sistema | O passo (a partir de 0). |
+| mensagem_id | uuid | não |  | sistema | A mensagem que saiu. |
+| execucao_id | uuid | não |  | sistema | A execução do agente que escreve o passo. |
+| enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando saiu. |
+
 ### espacos
 
 Espaços da empresa: agrupam projetos de uma área ou frente (ex.: Operações).
@@ -2447,6 +2538,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | nome | text | sim |  | empresa | Nome da etapa. |
 | tipo | text | sim |  | empresa | aberta, ganho ou perdido (não muda depois de criada). |
 | ordem | smallint | sim | `0` | empresa | Posição da etapa no funil. |
+| cadencia_id | uuid | não |  | empresa | O negócio que chega a esta etapa entra nesta cadência. |
 
 ### etapas_do_especialista
 
@@ -2670,6 +2762,29 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | whatsapp | boolean | sim | `false` | empresa | No telefone: tem WhatsApp. |
 | rotulo | text | não |  | empresa | No telefone: de onde é (celular, recepção). |
 | ordem | integer | sim | `0` | sistema | Posição na ficha. |
+
+### inscricoes_em_cadencia
+
+Os negócios nas cadências: o próximo passo, quando sai e como terminou.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| cadencia_id | uuid | sim |  | sistema | A cadência. |
+| negocio_id | uuid | sim |  | sistema | O negócio. |
+| contato_id | uuid | sim |  | sistema | O contato do negócio (quem recebe). |
+| situacao | text | sim | `'ativa'::text` | sistema | ativa, respondeu, saiu, concluida ou parada. |
+| origem | text | sim |  | sistema | Como entrou: manual, agente ou etapa. |
+| proximo_passo | smallint | não |  | sistema | O próximo passo (a partir de 0). |
+| proximo_em | timestamp with time zone | não |  | sistema | Quando sai o próximo passo. |
+| motivo | text | não |  | sistema | Por que parou (sem texto do contato). |
+| entrou_por | uuid | não |  | sistema | Quem pôs (pessoa), ou em nome de quem o agente pôs. |
+| entrou_por_agente_id | uuid | não |  | sistema | Agente que pôs. |
+| entrou_em | timestamp with time zone | sim | `now()` | sistema | Quando entrou. |
+| terminou_em | timestamp with time zone | não |  | sistema | Quando terminou. |
 
 ### itens_da_midia
 
@@ -3066,6 +3181,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | resposta | text | sim | `'pendente'::text` | pessoal | pendente, vou, nao_vou ou talvez. |
 | respondeu_em | timestamp with time zone | não |  | sistema | Quando respondeu. |
 
+### passos_de_cadencia
+
+Os passos de cada cadência, em ordem.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| cadencia_id | uuid | sim |  | sistema | A cadência. Chave primária. |
+| ordem | smallint | sim |  | empresa | Ordem do passo (a partir de 0). Chave primária. |
+| espera_em_dias | smallint | sim |  | empresa | Dias depois do passo anterior (no primeiro, depois de entrar). |
+| modo | text | sim |  | empresa | texto (sai como está) ou agente (o agente escreve pela orientação). |
+| texto | text | sim |  | empresa | O texto da mensagem, ou a orientação para o agente. |
+
 ### passos_de_execucao
 
 Passo a passo de cada execução (resposta do modelo, ferramenta, aviso) e o que os externos fizeram pelo MCP. 90 dias.
@@ -3266,6 +3396,20 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | aprovadas_sem_edicao | integer | sim | `0` | sistema | Aprovações seguidas sem edição (aos 20, a tela sugere liberar). |
 | mudada_por | uuid | não |  | sistema | Quem mudou o modo por último. |
 | mudada_em | timestamp with time zone | não |  | sistema | Quando o modo mudou. |
+
+### regras_de_cadencia
+
+As regras da empresa para todas as cadências (uma linha por empresa; sem ela, o padrão).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Chave primária. |
+| silencio_inicio | time without time zone | sim | `'21:00:00'::time without time zone` | empresa | Começo do horário de silêncio (no fuso da empresa). |
+| silencio_fim | time without time zone | sim | `'08:00:00'::time without time zone` | empresa | Fim do horário de silêncio. |
+| limite_por_semana | smallint | sim | `3` | empresa | Mensagens automáticas por contato em 7 dias. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### respostas_prontas
 

@@ -1,7 +1,7 @@
 # 0077 Cadências de follow-up
 
 - **Data:** 03/12/2026
-- **Situação:** proposta (spec do M9 aprovada pelo Sandro em 02/12/2026; contratos e esta nota esperam o "aprovado" dele)
+- **Situação:** aceita (contratos e esta nota aprovados pelo Sandro em 03/12/2026)
 - **Tarefa:** M9-09, cartão #296
 
 ## Contexto
@@ -45,6 +45,31 @@ protegem o cliente e o número da empresa. A decisão 1 da spec do M9 tirou o e-
 `contratos/src/vendas/cadencias.ts` (`Cadencia`, `PassoDaCadencia`, `PedidoDeCadencia`, `RegrasDeCadencia`,
 `InscricaoNaCadencia`, os limites e as entradas das ferramentas); `Etapa.cadenciaId` (e no pedido do funil); o aviso
 `cadencia_respondida`; as três ferramentas com as regras.
+
+## Ajustes ao construir
+
+- **Responder** é qualquer mensagem do contato que o Mago OS gravou depois de ele entrar na cadência, em qualquer
+  conversa dele (pela hora em que chegou ao Mago OS, não a do provedor). As palavras de sair são a mensagem inteira
+  ("sair", "parar", "stop", "cancelar"...) ou uma frase clara ("não quero mais receber", "parem de me mandar", "me
+  tire da lista"); "vou sair agora" não conta.
+- **O passo "agente"** é uma execução do agente que atende a conversa (o especialista ativo, senão o agente do canal),
+  com o tipo novo `cadencia`: ele lê a conversa, recebe a orientação como instrução da empresa e só tem as ferramentas
+  de leitura e `responder_ao_cliente`. A mensagem sai direto, em qualquer modo do canal (a empresa ligou a cadência e
+  escreveu a orientação). Se a execução falhar, a conversa não muda de mãos e o envio fica sem mensagem.
+- **O cliente escreve com o passo do agente na fila:** a execução vira o atendimento normal da mensagem dele (e a
+  orientação da cadência sai dela); a cadência para como "respondeu" na verificação seguinte. Com uma execução já na
+  fila para a conversa, o passo espera uma hora.
+- **Sem agente ligado no canal**, o passo "agente" para a inscrição com o motivo; com os agentes parados, ele espera
+  uma hora e o passo "texto" sai normalmente.
+- **A etapa do funil** põe o negócio na cadência ao criar o negócio nela, ao mover e ao reabrir; ganho ou perdido para
+  a cadência na hora (e a verificação a cada minuto também confere). Uma recusa (contato que pediu para sair,
+  cadência desligada) nunca impede mover o negócio.
+- **Mudar os passos** de uma cadência vale para quem já está nela, a partir do passo seguinte; quem já passou do último
+  passo da lista nova termina como concluída.
+- **Rotas:** `GET` e `POST /vendas/cadencias` (e `/vendas/cadencias/:id`), `GET` e `POST /vendas/regras-das-cadencias`,
+  `GET` e `POST /vendas/negocios/:id/cadencias` e `POST /vendas/negocios/:id/cadencias/parar`. A tela fica em Vendas >
+  Cadências; as regras, em Vendas > Configurações; o cartão, na ficha do negócio; a cadência da etapa, no editor do
+  funil.
 
 ## O que fica de fora
 

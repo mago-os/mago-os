@@ -19,6 +19,7 @@ import { avisarPessoas, criarEvento, listarAgenda, quandoEmTexto } from "../agen
 import { definirSkillsDoAgente, salvarInstrucoes } from "../instrucoes/servico.ts";
 import { diaNoFuso, momentoNoFuso } from "../rotinas/horarios.ts";
 import { fusoDaEmpresa } from "../tarefas/planejamento.ts";
+import { entrarNaCadencia } from "./cadencias.ts";
 import {
   type AutorDoNegocio,
   buscarNegocio,
@@ -401,6 +402,18 @@ export async function avaliarLeadDoCliente(
 ) {
   const { negocio } = await exigirNegocio(c, olham, conversaId);
   return darNota(c, olham, autor, negocio.id, nota);
+}
+
+/** M9-09: o cliente da conversa (o negócio aberto dele) entra numa cadência de follow-up. */
+export async function colocarClienteNaCadencia(
+  c: pg.PoolClient,
+  olham: QuemOlhaNegocios[],
+  autor: AutorDoNegocio,
+  conversaId: string,
+  cadenciaId: string,
+) {
+  const { negocio } = await exigirNegocio(c, olham, conversaId);
+  return { negocio, inscricao: await entrarNaCadencia(c, negocio.id, cadenciaId, "agente", autor) };
 }
 
 export async function moverNegocioDoCliente(

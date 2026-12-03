@@ -44,6 +44,7 @@ import { Agentes, PaginaDoAgente } from "./telas/Agentes";
 import { AvisosDeAcesso, MeusAparelhos } from "./telas/Aparelhos";
 import { ListaDeAprovacoes, PaginaDaAprovacao } from "./telas/Aprovacoes";
 import { AvisosDoMago } from "./telas/Avisos";
+import { Cadencias } from "./telas/Cadencias";
 import { CaixaDeConversas, ContarConversas } from "./telas/CaixaDeConversas";
 import { Canais } from "./telas/Canais";
 import { Catalogo } from "./telas/Catalogo";
@@ -389,6 +390,8 @@ export function App() {
     conteudo = <ConfigDeVendas />;
   else if (caminho === "/vendas/midias" && temEmpresaAtiva && pode("vendas", "ver"))
     conteudo = <Midias podeEnviar={pode("vendas", "aprovar")} />;
+  else if (caminho === "/vendas/cadencias" && temEmpresaAtiva && pode("vendas", "ver"))
+    conteudo = <Cadencias podeConfigurar={pode("vendas", "aprovar")} />;
   else if (negocioAberto && temEmpresaAtiva && pode("vendas", "ver"))
     conteudo = <PaginaDoNegocio id={negocioAberto} podeEditar={pode("vendas", "editar")} />;
   else if (caminho === "/catalogo" && temEmpresaAtiva && pode("catalogo", "ver"))

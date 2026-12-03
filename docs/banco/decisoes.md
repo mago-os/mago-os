@@ -557,3 +557,21 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   aceite fica escondido na caixa e na API; o envio pelo WhatsApp e o balão do site usam esta coluna).
 - `funis.espaco_para_projeto_id`: o espaço onde nasce o projeto no aceite. Os webhooks `proposta.*` saem por gatilho
   (só ids) e os avisos `proposta_aceita` e `proposta_recusada` entram na lista.
+
+## 78. Cadências de follow-up (03/12/2026, M9-09)
+
+- `cadencias` ([decisão 0077](../decisoes/0077-cadencias-de-follow-up.md)): até 30 por empresa, nome único (sem
+  diferença de maiúsculas). Sem política de `DELETE`: desligar para as inscrições e guarda os números.
+- `passos_de_cadencia`: até 10 por cadência (ordem 0 a 9), com a espera em dias (0 a 60), o modo (`texto` ou `agente`)
+  e o texto (a mensagem pronta ou a orientação para o agente). Salvar a cadência troca a lista inteira.
+- `regras_de_cadencia`: uma linha por empresa (silêncio e limite por contato por semana); sem a linha, vale o padrão
+  (21h às 8h, 3 por semana).
+- `inscricoes_em_cadencia`: o negócio numa cadência (manual, agente ou etapa), com o próximo passo e quando ele sai.
+  Uma ativa por negócio (índice parcial); ativa tem o próximo passo e não tem fim, e as outras têm o fim e não têm
+  próximo. Guarda o contato para a verificação achar as respostas por qualquer canal.
+- `envios_de_cadencia`: cada passo que saiu, com a mensagem (texto pronto, ou a que o agente escreveu) e a execução do
+  agente; é o que conta o limite por semana.
+- `etapas_de_funil.cadencia_id`: a cadência em que o negócio entra ao chegar à etapa (some se a cadência sumir).
+  `contatos.sem_mensagens_automaticas_em`: o contato pediu para sair e não recebe mais nenhuma mensagem automática.
+- `execucoes_de_agente.tipo_de_atendimento` aceita `cadencia`, e `avisos.tipo` aceita `cadencia_respondida`. A função
+  `empresas_com_cadencias()` (dono, só ids) dá a lista das empresas com inscrição ativa para a verificação a cada minuto.

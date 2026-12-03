@@ -357,6 +357,9 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
         "devolver_ao_agente_geral",
         "itens_do_negocio_do_cliente",
         "oferecer_desconto",
+        // M9-09: as cadências de follow-up (o cliente da conversa).
+        "listar_cadencias",
+        "colocar_cliente_na_cadencia",
       ].sort(),
     );
     const parte = ultimo.partes[0];
