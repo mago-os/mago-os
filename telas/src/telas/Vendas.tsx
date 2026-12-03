@@ -14,7 +14,9 @@ import {
   type PerfilDeClienteIdeal,
   PORTES_DE_EMPRESA,
   type PorteDeEmpresa,
+  type Proposta,
   precoParaMostrar,
+  type ResumoDaConversa,
   type ResumoDoCatalogo,
   type ResumoDoContato,
   type ResumoDoNegocio,
@@ -39,6 +41,7 @@ import type { PessoaDaEmpresa } from "@/acesso";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
+import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
@@ -836,6 +839,14 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
         }}
       />
       <ItensDoNegocio n={n} catalogo={catalogo} podeEditar={podeEditar} aoMudar={(l) => void mudarItens(l)} />
+      <PropostasDoNegocio
+        n={n}
+        podeEditar={podeEditar}
+        aoMudar={(m) => {
+          setMensagem(m);
+          void carregar();
+        }}
+      />
       <Card className="gap-2">
         <CardTitulo>Linha do tempo</CardTitulo>
         <ul className="grid gap-1 text-sm">
@@ -854,13 +865,256 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
                   ? "por um agente"
                   : a.pessoaId
                     ? `por ${pessoas.find((p) => p.id === a.pessoaId)?.nome ?? "alguém"}`
-                    : "pelo canal"}
+                    : a.tipo === "ganhou"
+                      ? "pelo aceite da proposta"
+                      : "pelo canal"}
               </span>
             </li>
           ))}
         </ul>
       </Card>
     </main>
+  );
+}
+
+const NOMES_DAS_SITUACOES_DA_PROPOSTA: Record<Proposta["situacao"], string> = {
+  rascunho: "Rascunho",
+  enviada: "Enviada",
+  vista: "Vista pelo cliente",
+  aceita: "Aceita",
+  recusada: "Recusada",
+  vencida: "Vencida",
+  substituida: "Substituída por uma versão nova",
+};
+
+/**
+ * As propostas do negócio (M9-08, decisão 0076): o rascunho a partir dos itens, mudar (a enviada vira versão nova),
+ * enviar pela conversa ou gerar o link, o PDF e, depois do aceite, quem aceitou e o comprovante.
+ */
+function PropostasDoNegocio({
+  n,
+  podeEditar,
+  aoMudar,
+}: {
+  n: Negocio;
+  podeEditar: boolean;
+  aoMudar: (m: Mensagem) => void;
+}) {
+  const [propostas, setPropostas] = useState<Proposta[]>([]);
+  const [conversas, setConversas] = useState<ResumoDaConversa[]>([]);
+  const [editando, setEditando] = useState<string | null>(null);
+  const [link, setLink] = useState<{ id: string; link: string } | null>(null);
+  const carregar = useCallback(async () => {
+    const r = await pedir<{ propostas: Proposta[] }>("GET", `/vendas/negocios/${n.id}/propostas`);
+    setPropostas(r.dados?.propostas ?? []);
+  }, [n.id]);
+  useEffect(() => {
+    void carregar();
+    void pedir<{ conversas: ResumoDaConversa[] }>(
+      "GET",
+      `/conversas-com-contatos?contatoId=${n.contato.id}`,
+    ).then((r) =>
+      setConversas((r.dados?.conversas ?? []).filter((c) => c.conversa.situacao !== "resolvida")),
+    );
+  }, [carregar, n.contato.id]);
+
+  async function nova() {
+    const r = await pedir<{ proposta: Proposta }>("POST", "/vendas/propostas", { negocioId: n.id });
+    aoMudar(
+      r.ok
+        ? { tipo: "ok", texto: `Rascunho da proposta Nº ${r.dados?.proposta.numero} criado.` }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    void carregar();
+  }
+  async function salvar(p: Proposta, e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const r = await pedir<{ proposta: Proposta }>("POST", `/vendas/propostas/${p.id}`, {
+      titulo: String(f.get("titulo")).trim(),
+      condicoes: String(f.get("condicoes")),
+      validaAte: String(f.get("validaAte")),
+    });
+    if (r.ok) setEditando(null);
+    aoMudar(
+      r.ok
+        ? {
+            tipo: "ok",
+            texto:
+              r.dados?.proposta.versao !== p.versao
+                ? `Versão ${r.dados?.proposta.versao} criada; a anterior foi substituída.`
+                : "Proposta salva.",
+          }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    void carregar();
+  }
+  async function enviar(p: Proposta, conversaId: string | null) {
+    const r = await pedir<{ link: string }>(
+      "POST",
+      `/vendas/propostas/${p.id}/enviar`,
+      conversaId ? { meio: "conversa", conversaId } : { meio: "link" },
+    );
+    if (r.ok && r.dados) setLink({ id: p.id, link: r.dados.link });
+    aoMudar(
+      r.ok
+        ? {
+            tipo: "ok",
+            texto: conversaId ? "Proposta enviada pela conversa." : "Link da proposta pronto para copiar.",
+          }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    void carregar();
+  }
+
+  const aberto = n.situacao === "aberto";
+  return (
+    <Card className="gap-3" role="region" aria-label="Propostas">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitulo>Propostas</CardTitulo>
+        {podeEditar && aberto && (
+          <Button size="pequeno" variant="contorno" onClick={() => void nova()}>
+            <Plus />
+            Nova proposta
+          </Button>
+        )}
+      </div>
+      {propostas.length === 0 && (
+        <p className="text-sm text-texto-2">
+          Nenhuma proposta. A proposta usa os itens do catálogo do negócio.
+        </p>
+      )}
+      <ul className="grid gap-3">
+        {propostas.map((p) => (
+          <li
+            key={p.id}
+            className="grid gap-2 border-t border-linha pt-3 text-sm first:border-t-0 first:pt-0"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">
+                Proposta Nº {p.numero}
+                {p.versao > 1 ? ` · versão ${p.versao}` : ""}
+              </span>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-xs",
+                  p.situacao === "aceita" ? "bg-ok/10 text-ok-texto" : "bg-suave text-texto-2",
+                  p.situacao === "recusada" && "bg-perigo/10 text-perigo",
+                )}
+              >
+                {NOMES_DAS_SITUACOES_DA_PROPOSTA[p.situacao]}
+              </span>
+              <span className="ml-auto">{precoParaMostrar(p.valorCentavos, p.moeda, "avulso")}</span>
+            </div>
+            <span className="text-xs text-texto-2">
+              {p.titulo} · válida até {dia(p.validaAte)}
+              {p.vistaEm ? ` · vista em ${new Date(p.vistaEm).toLocaleString("pt-BR")}` : ""}
+            </span>
+            {p.aceite && (
+              <p className="text-ok-texto">
+                Aceita por {p.aceite.nome} em {new Date(p.aceite.em).toLocaleString("pt-BR")}, com o código
+                pelo {p.aceite.meio === "whatsapp" ? "WhatsApp" : "chat do site"}.
+              </p>
+            )}
+            {p.motivoDaRecusa && <p className="text-texto-2">Motivo da recusa: {p.motivoDaRecusa}</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              {p.pdfSha256 && (
+                <a
+                  className="text-sm underline-offset-2 hover:underline"
+                  href={`/api/vendas/propostas/${p.id}/pdf`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Baixar o PDF
+                </a>
+              )}
+              {p.aceite && (
+                <a
+                  className="text-sm underline-offset-2 hover:underline"
+                  href={`/api/vendas/propostas/${p.id}/comprovante`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Baixar o comprovante
+                </a>
+              )}
+              {(p.link ?? (link?.id === p.id ? link.link : null)) &&
+                (p.situacao === "enviada" || p.situacao === "vista") && (
+                  <BotaoDeCopiar texto={(p.link ?? link?.link) as string} rotulo="Copiar o link" />
+                )}
+              {podeEditar &&
+                aberto &&
+                (p.situacao === "rascunho" || p.situacao === "enviada" || p.situacao === "vista") && (
+                  <Button
+                    size="pequeno"
+                    variant="fantasma"
+                    onClick={() => setEditando(editando === p.id ? null : p.id)}
+                  >
+                    {p.situacao === "rascunho" ? "Editar" : "Fazer versão nova"}
+                  </Button>
+                )}
+            </div>
+            {podeEditar && aberto && p.situacao === "rascunho" && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label={`Enviar a proposta Nº ${p.numero} pela conversa`}
+                  className="h-9 rounded-md border border-linha bg-cartao px-2 text-sm"
+                  value=""
+                  onChange={(e) => e.target.value && void enviar(p, e.target.value)}
+                >
+                  <option value="">Enviar pela conversa...</option>
+                  {conversas.map((c) => (
+                    <option key={c.conversa.id} value={c.conversa.id}>
+                      {c.conversa.canal.nome} ({c.conversa.identificador})
+                    </option>
+                  ))}
+                </select>
+                <Button size="pequeno" variant="contorno" onClick={() => void enviar(p, null)}>
+                  Gerar o link para copiar
+                </Button>
+              </div>
+            )}
+            {editando === p.id && (
+              <form key={p.id} className="grid gap-2" onSubmit={(e) => void salvar(p, e)}>
+                <Campo
+                  id={`proposta-titulo-${p.id}`}
+                  name="titulo"
+                  rotulo="Título"
+                  required
+                  defaultValue={p.titulo}
+                />
+                <label className="grid gap-1.5 text-sm">
+                  <span className="font-medium">Condições (prazo, pagamento, garantia)</span>
+                  <textarea
+                    name="condicoes"
+                    className="rounded-md border border-linha bg-cartao p-2 text-base"
+                    rows={3}
+                    maxLength={5000}
+                    defaultValue={p.condicoes}
+                  />
+                </label>
+                <Campo
+                  id={`proposta-validade-${p.id}`}
+                  name="validaAte"
+                  type="date"
+                  rotulo="Válida até"
+                  required
+                  defaultValue={p.validaAte}
+                />
+                <div className="flex gap-2">
+                  <Button type="submit">
+                    {p.situacao === "rascunho" ? "Salvar" : "Criar a versão nova"}
+                  </Button>
+                  <Button type="button" variant="fantasma" onClick={() => setEditando(null)}>
+                    Cancelar
+                  </Button>
+                </div>
+              </form>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -1253,6 +1507,14 @@ function EditorDeFunil({
 }) {
   const [nome, setNome] = useState(funil?.nome ?? "");
   const [padrao, setPadrao] = useState(funil?.padrao ?? false);
+  // M9-08: o espaço onde nasce o projeto quando uma proposta deste funil é aceita.
+  const [espaco, setEspaco] = useState(funil?.espacoParaProjetoId ?? "");
+  const [espacos, setEspacos] = useState<{ id: string; nome: string }[]>([]);
+  useEffect(() => {
+    void pedir<{ espacos: { id: string; nome: string }[] }>("GET", "/espacos").then((r) =>
+      setEspacos(r.dados?.espacos ?? []),
+    );
+  }, []);
   const [etapas, setEtapas] = useState<{ id?: string; nome: string; tipo: TipoDeEtapa }[]>(
     funil?.etapas.map((e) => ({ id: e.id, nome: e.nome, tipo: e.tipo })) ?? [
       { nome: "Novo lead", tipo: "aberta" },
@@ -1271,6 +1533,7 @@ function EditorDeFunil({
     const r = await pedir("POST", funil ? `/vendas/funis/${funil.id}` : "/vendas/funis", {
       nome: nome.trim(),
       padrao,
+      espacoParaProjetoId: espaco || null,
       etapas: etapas.map((e) => ({ ...(e.id ? { id: e.id } : {}), nome: e.nome.trim(), tipo: e.tipo })),
     });
     if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
@@ -1296,6 +1559,24 @@ function EditorDeFunil({
           ? "Funil padrão (para trocar, marque outro funil como padrão)"
           : "Funil padrão (usado quando ninguém escolhe outro)"}
       </label>
+      <div className="grid gap-1.5">
+        <label htmlFor="funil-espaco" className="text-sm font-medium">
+          Ao aceitar uma proposta, criar o projeto no espaço
+        </label>
+        <select
+          id="funil-espaco"
+          className={seletor}
+          value={espaco}
+          onChange={(e) => setEspaco(e.target.value)}
+        >
+          <option value="">Não criar projeto</option>
+          {espacos.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.nome}
+            </option>
+          ))}
+        </select>
+      </div>
       <ol className="grid gap-2">
         {etapas.map((e, i) => (
           <li key={e.id ?? `nova-${i}`} className="flex flex-wrap items-center gap-2">

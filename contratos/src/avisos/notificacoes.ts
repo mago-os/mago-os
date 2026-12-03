@@ -109,6 +109,9 @@ export const AVISOS_URGENTES_NO_TELEGRAM = [
   "conversa_passou_do_prazo",
   // M9-06: o lead quente é o cliente pronto para o vendedor (decisão 0074).
   "lead_quente",
+  // M9-08: o aceite ou a recusa de uma proposta.
+  "proposta_aceita",
+  "proposta_recusada",
 ] as const satisfies readonly TipoDeAviso[];
 
 /**

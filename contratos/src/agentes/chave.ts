@@ -172,6 +172,9 @@ export const TIPOS_DE_AVISO = [
   // M9-06: a nota do lead chegou a 70 (vai ao responsável pelo negócio ou ao vendedor padrão, na central de
   // prioridades).
   "lead_quente",
+  // M9-08: o contato aceitou ou recusou uma proposta (vai ao responsável pelo negócio e a quem enviou).
+  "proposta_aceita",
+  "proposta_recusada",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

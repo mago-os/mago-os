@@ -94,6 +94,10 @@ const ASSINATURAS: Record<string, string> = {
   itens_do_negocio_do_cliente: "e263062f4176decc",
   oferecer_desconto: "17eb956b5a1f3294",
   passar_para_especialista: "bec1eb0e575c3e24",
+  // M9-08: as propostas (decisão 0076).
+  criar_proposta: "407d2b023ecb4ab3",
+  enviar_proposta: "3c6bd8bd7e6b20ef",
+  ver_proposta: "97d662b5b0e50a7b",
 };
 
 function assinatura(f: (typeof FERRAMENTAS_INTERNAS)[number]): string {

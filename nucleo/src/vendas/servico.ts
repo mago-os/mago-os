@@ -105,15 +105,16 @@ export async function listarFunis(c: pg.PoolClient, comArquivados = false): Prom
     padrao: boolean;
     arquivado: boolean;
     etapas: Funil["etapas"];
+    espaco: string | null;
   }>(
-    `select f.id, f.nome, f.padrao, f.arquivado,
+    `select f.id, f.nome, f.padrao, f.arquivado, f.espaco_para_projeto_id as espaco,
             coalesce((select json_agg(json_build_object('id', e.id, 'nome', e.nome, 'tipo', e.tipo, 'ordem', e.ordem)
                                  order by e.ordem, e.nome)
                         from etapas_de_funil e where e.funil_id = f.id and e.empresa_id = f.empresa_id), '[]') as etapas
        from funis f where f.empresa_id = empresa_ativa() ${comArquivados ? "" : "and not f.arquivado"}
       order by f.padrao desc, f.ordem, f.nome`,
   );
-  return r.rows;
+  return r.rows.map(({ espaco, ...f }) => ({ ...f, espacoParaProjetoId: espaco }));
 }
 
 /** Cria (id nulo) ou muda um funil, com a lista completa das etapas. */
@@ -175,6 +176,26 @@ export async function salvarFunil(c: pg.PoolClient, id: string | null, p: Pedido
         "insert into etapas_de_funil (empresa_id, funil_id, nome, tipo, ordem) values (empresa_ativa(), $1, $2, $3, $4)",
         [funilId, e.nome.trim(), e.tipo, ordem],
       );
+  }
+  // M9-08: o espaço onde nasce o projeto quando uma proposta é aceita (um espaço ativo desta empresa).
+  const espacoAntes = (
+    await c.query<{ espaco: string | null }>(
+      "select espaco_para_projeto_id as espaco from funis where id = $1 and empresa_id = empresa_ativa()",
+      [funilId],
+    )
+  ).rows[0]?.espaco;
+  if (p.espacoParaProjetoId !== undefined && p.espacoParaProjetoId !== espacoAntes) {
+    if (p.espacoParaProjetoId) {
+      const e = await c.query(
+        "select 1 from espacos where id = $1 and empresa_id = empresa_ativa() and situacao = 'ativo'",
+        [p.espacoParaProjetoId],
+      );
+      if (!e.rowCount) throw new RecusaDeVendas("Escolha um espaço ativo desta empresa para os projetos.");
+    }
+    await c.query(
+      "update funis set espaco_para_projeto_id = $2 where id = $1 and empresa_id = empresa_ativa()",
+      [funilId, p.espacoParaProjetoId],
+    );
   }
   if (p.padrao) {
     await c.query(
