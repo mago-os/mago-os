@@ -13,48 +13,48 @@ catalog:
   fastify: 5.12.8
   react: 19.3.1
   react-dom: 19.3.1
-  vite: 8.3.8
-  vitest: 5.1.0
-  "@biomejs/biome": 2.6.7
-  "@types/node": 26.6.6
+  vite: 8.4.1
+  vitest: 5.1.2
+  "@biomejs/biome": 2.6.10
+  "@types/node": 26.6.11
   pg: 8.23.1
   "@types/pg": 8.23.1
-  pg-boss: 12.38.2
-  node-pg-migrate: 9.0.0
+  pg-boss: 12.41.0
+  node-pg-migrate: 9.0.1
   "@opentelemetry/api": 1.10.0
-  "@opentelemetry/sdk-node": 0.301.2
-  "@opentelemetry/instrumentation-http": 0.301.2
-  "@opentelemetry/instrumentation-pg": 0.78.0
-  "@opentelemetry/instrumentation-pino": 0.71.0
-  "@opentelemetry/instrumentation-undici": 0.35.1
-  "@opentelemetry/sdk-trace": 3.1.1
-  "@opentelemetry/exporter-trace-otlp-proto": 0.301.2
-  "@fastify/otel": 1.0.1
-  "@vitejs/plugin-react": 6.3.0
+  "@opentelemetry/sdk-node": 0.302.0
+  "@opentelemetry/instrumentation-http": 0.302.0
+  "@opentelemetry/instrumentation-pg": 0.79.1
+  "@opentelemetry/instrumentation-pino": 0.72.1
+  "@opentelemetry/instrumentation-undici": 0.36.1
+  "@opentelemetry/sdk-trace": 3.1.2
+  "@opentelemetry/exporter-trace-otlp-proto": 0.302.0
+  "@fastify/otel": 1.0.2
+  "@vitejs/plugin-react": 6.3.1
   tailwindcss: 4.3.5
   "@tailwindcss/vite": 4.3.5
   vite-plugin-pwa: 2.0.0
   clsx: 2.1.1
-  tailwind-merge: 3.7.0
+  tailwind-merge: 3.7.3
   class-variance-authority: 0.7.1
-  dockview-react: 8.9.0
-  lucide-react: 1.73.0
+  dockview-react: 8.11.1
+  lucide-react: 1.87.0
   "@fontsource-variable/geist": 5.3.0
   "@fontsource-variable/geist-mono": 5.3.0
-  "@types/react": 19.3.0
+  "@types/react": 19.3.3
   "@types/react-dom": 19.3.0
   radix-ui: 1.8.1
-  "@playwright/test": 1.65.1
+  "@playwright/test": 1.65.2
   typebox: 1.4.7
-  better-auth: 1.7.25
-  "@better-auth/passkey": 1.7.25
+  better-auth: 1.7.29
+  "@better-auth/passkey": 1.7.29
   "@simplewebauthn/browser": 13.3.0
   qrcode: 1.5.4
   "@types/qrcode": 1.5.6
-  "@fastify/websocket": 11.3.7
+  "@fastify/websocket": 11.3.8
   "@modelcontextprotocol/sdk": 1.32.2
   # M4-10: o Claude Code oficial, para os agentes internos usarem o plano de assinatura da Anthropic.
-  "@anthropic-ai/claude-agent-sdk": 0.3.329
+  "@anthropic-ai/claude-agent-sdk": 0.3.336
   web-push: 4.0.0
   "@types/web-push": 3.6.4
   # M9-08 (decisão 0076): o PDF da proposta e o comprovante do aceite (JavaScript puro, licença MIT).
