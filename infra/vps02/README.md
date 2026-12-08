@@ -16,6 +16,7 @@ Explicação completa: Wiki do cliente MagoOS, páginas `infraestrutura.md` e `b
 | `bin/segredos.sh` | `/opt/mago-os/bin/segredos.sh` (busca todos os segredos no Infisical) |
 | `bin/segredos-backup.sh` | `/opt/mago-os/bin/segredos-backup.sh` (nome antigo, chama o `segredos.sh`) |
 | `bin/backup.sh` | `/opt/mago-os/bin/backup.sh` (backup diário, semanal e mensal) |
+| `ambiente.conf` | `/opt/mago-os/ambiente.conf` (o que o teste muda nos scripts: backup só no repo1, decisão 0078) |
 | `bin/backup-diario.sh` | `/opt/mago-os/bin/backup-diario.sh` (nome antigo, chama o `backup.sh`) |
 | `bin/restauracao-teste.sh` | `/opt/mago-os/bin/restauracao-teste.sh` (teste de restauração mensal) |
 | `bin/avisar.sh` | `/opt/mago-os/bin/avisar.sh` (avisa o monitoramento) |
