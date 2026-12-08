@@ -40,11 +40,11 @@ import {
   EntradaDeEnviarProposta,
   EntradaDeVerProposta,
 } from "../vendas/propostas.ts";
+import { EntradaDeAvaliarLead } from "../vendas/qualificacao.ts";
 import {
   EntradaDeAbrirNegocioDoCliente,
   EntradaDeAtualizarNegocioDoCliente,
   EntradaDeMarcarReuniao,
-  NotaDoLead,
 } from "../vendas/sdr.ts";
 import { ModeloEscolhido } from "./contas-de-ia.ts";
 
@@ -451,8 +451,8 @@ export const FERRAMENTAS_INTERNAS = [
   {
     nome: "avaliar_lead",
     descricao:
-      "Dá ao negócio aberto do cliente desta conversa uma nota de 0 a 100, pelo perfil de cliente ideal da empresa, com o motivo em uma ou duas frases. Atualize quando aprender algo novo (segmento, porte, cidade, orçamento, urgência).",
-    entrada: NotaDoLead,
+      "Marca os critérios de qualificação do funil (veja-os em ver_negocio_do_cliente) no negócio aberto do cliente desta conversa: sim, não ou ainda não sei, com o trecho da conversa que justifica. O sistema soma a nota. Marque de novo quando aprender algo novo; pergunte o que ainda está como 'ainda não sei'.",
+    entrada: EntradaDeAvaliarLead,
     papeis: ["atendimento"],
   },
   {
