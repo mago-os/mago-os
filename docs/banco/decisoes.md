@@ -607,3 +607,22 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `inscricoes_em_cadencia.de_nutricao`: a inscrição foi pela regra do lead frio; depois do último passo, ela espera
   uma semana pela resposta (o próximo passo pode ir até 10) e, sem resposta, o negócio vira perdido se o funil pedir.
 - `perfis_de_cliente_ideal.nota_de_lead_quente` (50 a 95, padrão 70): a nota a partir da qual o lead é quente.
+
+## 82. Times de vendas por funil (08/12/2026)
+
+- `times_de_vendas`: o time de cada funil (um por funil), com o agente geral. O agente apagado deixa o time sem geral;
+  o time sem geral não atende. Sai junto com o funil.
+- `especialistas_do_canal` passa a ser de um canal **ou** de um time (`time_id`, conferido por `num_nonnulls`), com
+  um agente só uma vez em cada time. O canal sem funil (ou com o time próprio) continua com a lista dele.
+- `canais_de_contato.funil_para_contato_novo` passa a ser "o funil por que o canal vende", mesmo com a criação de
+  negócio desligada. `time_proprio`: o canal que a migração deixou com o próprio time (outro canal do mesmo funil já
+  tinha um time diferente), até alguém escolher "Usar o time do funil".
+- `agentes.copia_do_modelo` (`sdr` ou `negociacao`, só agentes de atendimento): a cópia de um agente pronto, para
+  "Voltar ao original". O modelo pronto continua um por empresa; as cópias não contam.
+- As funções `time_do_canal` e `agente_geral_do_canal` (SQL, estáveis, com a empresa ativa) e a visão
+  `especialistas_por_canal` (com a permissão de quem consulta) dão quem atende cada canal: o time do funil do canal,
+  senão o do funil padrão (só os não arquivados), senão o agente e a lista do canal.
+- A migração 0079 leva a configuração de hoje para os times: cada canal de vendas (com o SDR ou com especialistas
+  que têm etapas), do mais antigo para o mais novo, dá o time dele ao funil (o de contato novo ou o padrão) que ainda
+  não tem; o canal igual passa a usar o time, e o diferente fica com o time próprio. A volta devolve a cada canal os
+  especialistas, as etapas e o agente geral do time que ele usava.

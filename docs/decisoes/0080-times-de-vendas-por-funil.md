@@ -1,8 +1,7 @@
 # 0080 Times de vendas por funil e agentes personalizáveis
 
 - **Data:** 08/12/2026
-- **Situação:** proposta (spec aprovada pelo Sandro em 08/12/2026, decisão 8 do M9; contratos e esta nota esperam o
-  "aprovado" dele)
+- **Situação:** aceita (aprovada pelo Sandro em 08/12/2026, com as opções recomendadas nas perguntas A e B)
 - **Tarefa:** M9-13, cartão #313
 
 ## Contexto
@@ -40,11 +39,11 @@ seja totalmente personalizável.
     pediu). O canal de vendas cujo time ficar sem agente geral (o agente foi desligado ou apagado) avisa o
     administrador.
 
-## Perguntas para o Sandro
+## Perguntas para o Sandro (respondidas: as duas recomendadas)
 
-- **A. Canal sem funil:** (recomendada) fica como hoje, com o agente e os especialistas do canal; ou todo canal passa a
+- **A. Canal sem funil:** (recomendada, escolhida) fica como hoje, com o agente e os especialistas do canal; ou todo canal passa a
   escolher um funil, e os especialistas só existem nos times.
-- **B. Conflito na migração** (dois canais do mesmo funil com times diferentes): (recomendada) o mais antigo vira o time
+- **B. Conflito na migração** (dois canais do mesmo funil com times diferentes): (recomendada, escolhida) o mais antigo vira o time
   do funil e os outros mantêm o time no canal até alguém escolher; ou cada canal diferente ganha um funil novo, cópia do
   original, com o time dele.
 
@@ -53,6 +52,30 @@ seja totalmente personalizável.
 `contratos/src/vendas/times.ts`: `TimeDeVendas`, `PedidoDeTimeDeVendas` e a conferência (sem agente repetido, o geral
 não é especialista, especialista só com geral), `PedidoDeDuplicarAgente` e `PedidoDeDuplicarSkill`. "Voltar ao
 original" não tem corpo. As ferramentas dos agentes não mudam.
+
+## Ajustes ao construir
+
+- **Quem atende é decidido no banco.** As funções `time_do_canal` e `agente_geral_do_canal` e a visão
+  `especialistas_por_canal` dão o time, o agente geral e os especialistas de cada canal, e o atendimento, a passagem,
+  a caixa, a transcrição e as cadências passaram a olhar só para elas. Assim não há dois lugares para a mesma regra.
+- **O funil arquivado não atende:** o canal cujo funil foi arquivado usa o time do funil padrão.
+- **O time sem agente geral não atende.** Salvar sem geral e sem especialistas apaga o time; desligar o agente geral
+  deixa o time sem geral (os canais voltam ao time do funil padrão ou ao agente deles) e avisa todos os
+  administradores com o aviso "agente desligado" (nada sem dono). Os especialistas desligados saem dos times.
+- **A cópia guarda o modelo numa coluna nova**, `agentes.copia_do_modelo`, porque o modelo pronto continua um por
+  empresa (`agentes_um_por_modelo_pronto`): "Usar o agente SDR" segue achando o original, e o "Usar o agente
+  Atendimento" não pega uma cópia do SDR. A cópia também leva o teto de gasto do agente.
+- **"Usar o time do funil"** (rota `POST /canais/:id/time/usar-do-funil`) tira o canal do time próprio que a migração
+  deixou e apaga a lista do canal. A lista própria do canal que usa um time é recusada (`/canais/:id/especialistas`),
+  com o caminho para mudar no funil.
+- **Rotas de leitura a mais, sem contrato novo:** `GET /canais/:id/time` (o funil, se é atendido por time, de que funil
+  e o agente geral de agora) e `GET /agentes/:id/modelo-de-origem` (`sdr`, `negociacao` ou nada), para as telas.
+- **Permissões:** o time do funil muda com "aprovar" de vendas; o canal, com "editar" de canais; duplicar o agente,
+  com "criar" de agentes; voltar ao original, com "editar" de instruções; duplicar a skill pronta, com "aprovar" de
+  instruções (a cópia já nasce publicada).
+- **Na tela:** o time fica no editor do funil (Vendas › Configurações); o canal com time mostra "Atendido pelo time do
+  funil" no lugar da lista de especialistas; a página do agente de atendimento ganha o quadro "Personalizar". Os
+  campos de cada especialista foram para um componente único (`Especialistas.tsx`), usado no canal e no time.
 
 ## O que fica de fora
 

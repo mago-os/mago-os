@@ -75,7 +75,7 @@ export async function transcreverMensagem(
       tamanho: number | null;
       segundos: number | null;
     }>(
-      `select m.conversa_id, cn.agente_id, a.situacao, a.caminho, a.tipo, a.nome, a.tamanho, a.segundos
+      `select m.conversa_id, agente_geral_do_canal(cn.id) as agente_id, a.situacao, a.caminho, a.tipo, a.nome, a.tamanho, a.segundos
          from mensagens_com_contatos m
          join canais_de_contato cn on cn.id = m.canal_id and cn.empresa_id = m.empresa_id
          left join arquivos_de_conversa a on a.mensagem_id = m.id and a.empresa_id = m.empresa_id

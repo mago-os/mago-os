@@ -53,7 +53,7 @@ export async function sinalDoSistema(c: pg.PoolClient, conversaId: string): Prom
   // Um assunto que um especialista ligado do canal atende (M9-07) vai a ele, não sozinho para uma pessoa.
   const r = await c.query<{ assuntos: string[]; dos_especialistas: string[]; desde: Date }>(
     `select cn.assuntos_para_pessoas as assuntos, cv.com_agente_desde as desde,
-            coalesce((select array_agg(x) from especialistas_do_canal e
+            coalesce((select array_agg(x) from especialistas_por_canal e
                         join agentes a on a.id = e.agente_id and a.empresa_id = e.empresa_id and a.situacao = 'ativo',
                         unnest(e.assuntos) x
                        where e.canal_id = cn.id and e.empresa_id = cn.empresa_id), '{}') as dos_especialistas

@@ -45,6 +45,15 @@ export async function listarEspecialistas(c: pg.PoolClient, canalId: string): Pr
   }));
 }
 
+/** O canal usa um time de funil (M9-13): a lista do próprio canal não vale, e o time se muda em Vendas. */
+async function recusarSeUsaTime(c: pg.PoolClient, canalId: string): Promise<void> {
+  const r = await c.query<{ usa: boolean }>("select time_do_canal($1) is not null as usa", [canalId]);
+  if (r.rows[0]?.usa)
+    throw new RecusaDasConversas(
+      "Este canal é atendido pelo time do funil. Mude os especialistas em Vendas › Configurações, no funil.",
+    );
+}
+
 /**
  * Troca a lista do canal. Cada especialista é um agente de atendimento ativo ou pausado desta empresa, diferente do
  * agente geral do canal; as etapas existem. As conversas com um especialista que saiu voltam ao agente geral.
@@ -59,6 +68,7 @@ export async function salvarEspecialistas(
     [canalId],
   );
   if (!canal.rows[0]) return null;
+  await recusarSeUsaTime(c, canalId);
   const geral = canal.rows[0].agente_id;
   if (lista.length > MAXIMO_DE_ESPECIALISTAS)
     throw new RecusaDasConversas(`No máximo ${MAXIMO_DE_ESPECIALISTAS} especialistas por canal.`);
@@ -157,6 +167,7 @@ export async function novoEspecialista(
     [canalId],
   );
   if (!canal.rows[0]) return null;
+  await recusarSeUsaTime(c, canalId);
   const atuais = await listarEspecialistas(c, canalId);
   await c.query(
     "select pg_advisory_xact_lock(hashtextextended(empresa_ativa()::text || ':agente-especialista', 0))",
@@ -244,7 +255,7 @@ async function quemAtende(c: pg.PoolClient, conversaId: string): Promise<QuemAte
     com_agente: boolean;
     situacao: string;
   }>(
-    `select cv.canal_id, cn.agente_id as geral, cv.agente_atual_id as atual, cv.passagens_entre_agentes as passagens,
+    `select cv.canal_id, agente_geral_do_canal(cn.id) as geral, cv.agente_atual_id as atual, cv.passagens_entre_agentes as passagens,
             cv.com_agente, cv.situacao
        from conversas_com_contatos cv
        join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
@@ -300,7 +311,7 @@ export async function passarEntreAgentes(
   } else {
     if (paraAgenteId === deAgenteId) throw new RecusaDasConversas("Você já atende esta conversa.");
     const e = await c.query<{ nome: string; situacao: string }>(
-      `select a.nome, a.situacao from especialistas_do_canal e join agentes a on a.id = e.agente_id and a.empresa_id = e.empresa_id
+      `select a.nome, a.situacao from especialistas_por_canal e join agentes a on a.id = e.agente_id and a.empresa_id = e.empresa_id
         where e.canal_id = $1 and e.agente_id = $2 and e.empresa_id = empresa_ativa()`,
       [q.canalId, paraAgenteId],
     );
@@ -358,7 +369,7 @@ export async function limitesDoAgente(
   const r = await c.query<{ desconto: string | null; minimo: string | null }>(
     `select e.desconto_maximo_porcento as desconto, e.valor_minimo_centavos as minimo
        from conversas_com_contatos cv
-       join especialistas_do_canal e on e.canal_id = cv.canal_id and e.empresa_id = cv.empresa_id and e.agente_id = $2
+       join especialistas_por_canal e on e.canal_id = cv.canal_id and e.empresa_id = cv.empresa_id and e.agente_id = $2
       where cv.id = $1 and cv.empresa_id = empresa_ativa() and cv.agente_atual_id = $2`,
     [conversaId, agenteId],
   );
@@ -401,7 +412,7 @@ export async function especialistasNasInstrucoes(
             coalesce((select array_agg(t.etapa_id::text) from etapas_do_especialista t
                        where t.especialista_id = e.id and t.empresa_id = e.empresa_id), '{}') as ids_das_etapas
        from conversas_com_contatos cv
-       join especialistas_do_canal e on e.canal_id = cv.canal_id and e.empresa_id = cv.empresa_id
+       join especialistas_por_canal e on e.canal_id = cv.canal_id and e.empresa_id = cv.empresa_id
        join agentes a on a.id = e.agente_id and a.empresa_id = e.empresa_id
       where cv.id = $1 and cv.empresa_id = empresa_ativa()
       order by e.ordem, e.criado_em`,
@@ -455,7 +466,7 @@ export async function especialistaDaEtapa(
 ): Promise<{ agenteId: string; nome: string } | null> {
   const r = await c.query<{ agente_id: string; nome: string }>(
     `select e.agente_id, a.nome from conversas_com_contatos cv
-       join especialistas_do_canal e on e.canal_id = cv.canal_id and e.empresa_id = cv.empresa_id
+       join especialistas_por_canal e on e.canal_id = cv.canal_id and e.empresa_id = cv.empresa_id
        join etapas_do_especialista t on t.especialista_id = e.id and t.empresa_id = e.empresa_id
        join agentes a on a.id = e.agente_id and a.empresa_id = e.empresa_id
       where cv.id = $1 and cv.empresa_id = empresa_ativa() and t.etapa_id = $2 and a.situacao = 'ativo'

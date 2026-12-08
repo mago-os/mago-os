@@ -57,6 +57,7 @@ import {
   useNotaDeLeadQuente,
 } from "./Qualificacao";
 import { usePessoas } from "./Tarefas";
+import { TimeDoFunil } from "./TimeDeVendas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 const seletor = "h-11 rounded-md border border-linha bg-cartao px-3 text-base";
@@ -1637,11 +1638,15 @@ function EditorDeFunil({
       </div>
       {/* M9-12: os critérios de qualificação e a regra do lead frio (só de um funil que já existe). */}
       {funil ? (
-        <CriteriosDoFunil funil={funil} />
+        <>
+          {/* M9-13: o time de vendas do funil (o agente geral e os especialistas). */}
+          <TimeDoFunil funil={funil} />
+          <CriteriosDoFunil funil={funil} />
+        </>
       ) : (
         <p className="text-sm text-texto-2">
-          Depois de criar o funil, os critérios de qualificação aparecem aqui (ele nasce com os critérios
-          padrão).
+          Depois de criar o funil, o time de vendas e os critérios de qualificação aparecem aqui (ele nasce
+          com os critérios padrão).
         </p>
       )}
     </Card>

@@ -290,14 +290,14 @@ marco, antes ou junto da M9-11 (a venda sem humano usa a nota para seguir para a
 
 Pedida pelo Sandro em 08/12/2026 (decisão 8, cartão #313). Começa depois da M9-12.
 
-- [ ] **Time de vendas por funil:** um agente geral (SDR) e até 5 especialistas, cada um nas etapas daquele funil; o
+- [x] **Time de vendas por funil:** um agente geral (SDR) e até 5 especialistas, cada um nas etapas daquele funil; o
   canal escolhe o funil e o time vem junto; funil sem time próprio usa o time padrão da empresa; a configuração atual
   por canal (agente geral e especialistas) migra sozinha
-- [ ] **"Criar outro SDR":** cópia do SDR com o nome escolhido (por exemplo "SDR Tráfego"), para ajustar instruções,
+- [x] **"Criar outro SDR":** cópia do SDR com o nome escolhido (por exemplo "SDR Tráfego"), para ajustar instruções,
   skills, modelo e regras sem mexer no primeiro
-- [ ] **SDR padrão totalmente personalizável:** instruções editáveis com "voltar ao original"; skills prontas da
+- [x] **SDR padrão totalmente personalizável:** instruções editáveis com "voltar ao original"; skills prontas da
   plataforma com "Duplicar e editar" (viram skills da empresa); modelo, limites e regras por agente (já existem)
-- [ ] Testes: time por funil, funil sem time, migração, cópia do SDR e isolamento
+- [x] Testes: time por funil, funil sem time, migração, cópia do SDR e isolamento
 
 ### M9-14 Base de conhecimento dos agentes
 

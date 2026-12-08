@@ -119,7 +119,7 @@ const COLUNAS = `cv.id, cv.empresa_id, cv.canal_id, cn.nome as canal_nome, cn.pr
 const DE = `conversas_com_contatos cv
   join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
   join contatos k on k.id = cv.contato_id and k.empresa_id = cv.empresa_id
-  left join agentes ag on ag.id = coalesce(cv.agente_atual_id, cn.agente_id) and ag.empresa_id = cv.empresa_id`;
+  left join agentes ag on ag.id = coalesce(cv.agente_atual_id, agente_geral_do_canal(cn.id)) and ag.empresa_id = cv.empresa_id`;
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -672,7 +672,7 @@ export async function receberMensagem(c: pg.PoolClient, m: MensagemQueChegou): P
         // A conversa nova num canal com agente (e fora de "só pessoas") nasce com o agente (M8-05).
         `insert into conversas_com_contatos (empresa_id, canal_id, contato_id, identificador, mais_de_um_contato, com_agente)
          select empresa_ativa(), $1, $2, $3, $4,
-                (cn.agente_id is not null and cn.modo <> 'so_pessoas' and not coalesce($5, false))
+                (agente_geral_do_canal(cn.id) is not null and cn.modo <> 'so_pessoas' and not coalesce($5, false))
            from canais_de_contato cn where cn.id = $1 and cn.empresa_id = empresa_ativa()
          returning id`,
         [m.canalId, contatoId, identificador, achado?.varios ?? false, m.doCelular ?? false],

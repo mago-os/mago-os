@@ -179,7 +179,7 @@ export async function pedirAoAtendente(
     }>(
       `select cv.com_agente, cv.situacao, cn.id as canal_id,
               -- O especialista que atende (M9-07), se ainda ligado; senão, o agente geral do canal.
-              case when ea.situacao = 'ativo' then cv.agente_atual_id else cn.agente_id end as agente_id,
+              case when ea.situacao = 'ativo' then cv.agente_atual_id else agente_geral_do_canal(cn.id) end as agente_id,
               (cv.agente_atual_id is not null and ea.situacao is distinct from 'ativo') as especialista_parado,
               cn.modo, cn.horario,
               cn.sugerir_com_pessoa as sugerir,
@@ -189,7 +189,7 @@ export async function pedirAoAtendente(
          from conversas_com_contatos cv
          join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
          left join agentes ea on ea.id = cv.agente_atual_id and ea.empresa_id = cv.empresa_id
-         left join agentes a on a.id = case when ea.situacao = 'ativo' then cv.agente_atual_id else cn.agente_id end
+         left join agentes a on a.id = case when ea.situacao = 'ativo' then cv.agente_atual_id else agente_geral_do_canal(cn.id) end
                             and a.empresa_id = cn.empresa_id
         where cv.id = $1 and cv.empresa_id = empresa_ativa() for update of cv`,
       [conversaId, HORAS_ENTRE_AVISOS_DE_FORA_DO_HORARIO],
@@ -283,11 +283,11 @@ export async function anotarEAcordar(
     situacao: string | null;
     no_agente: boolean;
   }>(
-    `select cv.canal_id, coalesce(cv.agente_atual_id, cn.agente_id) as agente_id, a.responsavel_id, a.situacao,
+    `select cv.canal_id, coalesce(cv.agente_atual_id, agente_geral_do_canal(cn.id)) as agente_id, a.responsavel_id, a.situacao,
             (cv.com_agente and cv.situacao <> 'resolvida' and cn.modo <> 'so_pessoas') as no_agente
        from conversas_com_contatos cv
        join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
-       left join agentes a on a.id = coalesce(cv.agente_atual_id, cn.agente_id) and a.empresa_id = cv.empresa_id
+       left join agentes a on a.id = coalesce(cv.agente_atual_id, agente_geral_do_canal(cn.id)) and a.empresa_id = cv.empresa_id
       where cv.id = $1 and cv.empresa_id = empresa_ativa() for update of cv`,
     [conversaId],
   );
@@ -337,7 +337,7 @@ export async function conversaAindaComOAgente(
   const r = await c.query(
     `select 1 from conversas_com_contatos cv join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
       where cv.id = $1 and cv.empresa_id = empresa_ativa() and ${condicao} and cv.situacao <> 'resolvida'
-        and cn.modo <> 'so_pessoas' and ($2::uuid is null or coalesce(cv.agente_atual_id, cn.agente_id) = $2)`,
+        and cn.modo <> 'so_pessoas' and ($2::uuid is null or coalesce(cv.agente_atual_id, agente_geral_do_canal(cn.id)) = $2)`,
     [conversaId, agenteId],
   );
   return (r.rowCount ?? 0) > 0;

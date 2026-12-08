@@ -967,7 +967,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       vendedorPadraoId: admin.id,
       duracaoDaReuniao: 30,
     });
-    await usar(x, admin, "POST", `/canais/${ids.canal}/sdr`);
+    ids.sdr = (await usar(x, admin, "POST", `/canais/${ids.canal}/sdr`)).agenteId;
     // Qualificação por critérios (M9-12): os critérios do funil, mudar (com a regra do lead frio) e marcar na ficha.
     const qualificacao = (await usar(x, func, "GET", `/vendas/funis/${ids.funil}/qualificacao`)).qualificacao;
     await usar(x, admin, "POST", `/vendas/funis/${ids.funil}/qualificacao`, {
@@ -1051,6 +1051,32 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/canais/${ids.canal}/negocio`, {
       criarParaContatoNovo: true,
       funilId: ids.funil2,
+    });
+    // Times de vendas (M9-13): o time do funil do canal, o canal atendido por ele, a cópia do SDR, voltar ao
+    // original e duplicar a skill pronta.
+    await usar(x, func, "GET", `/vendas/funis/${ids.funil2}/time`);
+    await usar(x, admin, "POST", `/vendas/funis/${ids.funil2}/time`, {
+      agenteGeralId: ids.sdr,
+      especialistas: [
+        {
+          agenteId: negociacao.agenteId,
+          assuntos: [`Time ${M}`],
+          etapas: [],
+          descontoMaximoPorcento: 5,
+          valorMinimoCentavos: null,
+        },
+      ],
+    });
+    await usar(x, admin, "GET", `/canais/${ids.canal}/time`);
+    await usar(x, admin, "POST", `/canais/${ids.canal}/time/usar-do-funil`);
+    await usar(x, admin, "GET", `/agentes/${ids.sdr}/modelo-de-origem`);
+    ids.copiaDoSdr = (
+      await usar(x, admin, "POST", `/agentes/${ids.sdr}/duplicar`, { nome: `SDR ${M} 2` })
+    ).agenteId;
+    await usar(x, admin, "POST", `/agentes/${ids.copiaDoSdr}/voltar-ao-original`);
+    await usar(x, admin, "POST", `/agentes/${ids.copiaDoSdr}/skills/duplicar`, {
+      skillDaPlataforma: "qualificar-lead",
+      nome: `qualificar-${m}zq`,
     });
 
     // API pública (M7-02): a chave da empresa, os endereços /v1 e a troca.

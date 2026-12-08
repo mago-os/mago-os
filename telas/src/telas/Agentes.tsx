@@ -32,6 +32,7 @@ import { ExecucoesDoAgente } from "./Execucoes";
 import { LimitesDoAgente } from "./LimitesDoAgente";
 import { ModeloDoAgente } from "./ModeloDoAgente";
 import { PararTodosOsAgentes } from "./Parada";
+import { PersonalizarAgente } from "./PersonalizarAgente";
 import { RegrasDoAgente } from "./RegrasDoAgente";
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
@@ -439,6 +440,10 @@ export function PaginaDoAgente({
         <AvisoDoAgente agenteId={agente.id} />
       )}
       {!desligado && !editando && <RegrasDoAgente agenteId={agente.id} />}
+      {/* M9-13: criar outro SDR, voltar ao original e duplicar as skills prontas (agentes de atendimento). */}
+      {podeEditar && agente.papel === "atendimento" && !desligado && !editando && (
+        <PersonalizarAgente agenteId={agente.id} nome={agente.nome} />
+      )}
       {agente.tipo === "interno" && !desligado && !editando && (
         <LimitesDoAgente agenteId={agente.id} podeEditar={podeEditar} />
       )}

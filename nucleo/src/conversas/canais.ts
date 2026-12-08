@@ -587,7 +587,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
         if (!canal) return null;
         const existente = await c.query<{ id: string }>(
           `select id from agentes where empresa_id = empresa_ativa() and papel = 'atendimento' and situacao <> 'desligado'
-              and modelo_pronto is null
+              and modelo_pronto is null and copia_do_modelo is null
             order by criado_em limit 1`,
         );
         let agenteId = existente.rows[0]?.id ?? null;

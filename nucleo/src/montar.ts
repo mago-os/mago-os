@@ -101,6 +101,7 @@ import { registrarRotasDeVendas } from "./vendas/rotas.ts";
 import { registrarRotasDaQualificacao } from "./vendas/rotas-da-qualificacao.ts";
 import { registrarRotasDasCadencias } from "./vendas/rotas-das-cadencias.ts";
 import { registrarRotasDasPropostas } from "./vendas/rotas-das-propostas.ts";
+import { registrarRotasDosTimes } from "./vendas/rotas-dos-times.ts";
 import {
   cuidarDosWebhooks,
   type Enviar,
@@ -545,6 +546,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDeVendas(app, verificador, banco.pool);
     registrarRotasDasCadencias(app, verificador, banco.pool);
+    // Os times de vendas por funil e os agentes personalizáveis (M9-13).
+    registrarRotasDosTimes(app, verificador, banco.pool);
     // A qualificação por critérios (M9-12): a sugestão usa a IA do coordenador (o mesmo cofre e os modelos do motor).
     registrarRotasDaQualificacao(app, {
       verificador,
