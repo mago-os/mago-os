@@ -551,13 +551,21 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
       // M9-12: a nutrição terminou sem resposta; se o funil pede, o negócio vira perdido ("Parou de responder").
       if (i.de_nutricao) {
         const f = await c.query<{ perder: boolean }>(
-          `select f.perder_sem_resposta as perder from negocios n join funis f on f.id = n.funil_id
-              and f.empresa_id = n.empresa_id where n.id = $1 and n.empresa_id = empresa_ativa()`,
+          `select f.perder_sem_resposta and f.lead_frio = 'nutrir' as perder from negocios n join funis f
+              on f.id = n.funil_id and f.empresa_id = n.empresa_id where n.id = $1 and n.empresa_id = empresa_ativa()`,
           [i.negocio_id],
         );
         if (f.rows[0]?.perder) {
+          // Uma recusa ao fechar não segura as cadências das outras inscrições da empresa.
           const { perderPelaRegra } = await import("./qualificacao.ts");
-          await perderPelaRegra(c, i.negocio_id, "sem_resposta", { pessoaId: null, agenteId: null });
+          await c.query("savepoint perder_sem_resposta");
+          try {
+            await perderPelaRegra(c, i.negocio_id, "sem_resposta", { pessoaId: null, agenteId: null });
+            await c.query("release savepoint perder_sem_resposta");
+          } catch (erro) {
+            await c.query("rollback to savepoint perder_sem_resposta");
+            if (!(erro instanceof RecusaDeVendas)) throw erro;
+          }
         }
       }
       continue;

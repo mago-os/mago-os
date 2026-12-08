@@ -66,6 +66,19 @@ quente configurável e uma regra para o lead que não chega à nota.
   não só estar na etapa: a etapa de nutrição pode ser a primeira do funil. Esquentando, a nutrição para (motivo "o lead
   esquentou") e, se o negócio ainda está na etapa de nutrição, ele volta para a primeira etapa aberta depois de
   "Novo lead".
+- **A regra do lead frio vale uma vez**, na revisão automática: só na primeira etapa aberta do funil (a da
+  qualificação), quando o lead acaba de ficar abaixo da nota com tudo respondido e nunca passou pela nutrição. Um
+  negócio já adiante (por exemplo na Proposta) que esfria, ou um lead que respondeu à nutrição e continua frio, fica
+  com uma pessoa. "Voltou da nutrição" vale com a nutrição ativa ou, depois de o cliente responder, enquanto o negócio
+  está na etapa de nutrição.
+- **Nada sem dono no lead frio:** com "deixar" (ou se a nutrição não começa, por exemplo porque o contato pediu para
+  não receber mensagens automáticas, e aí o negócio fica onde estava), quem cuida do negócio (`pessoaQueCuida`)
+  recebe o aviso `negocio_para_voce` para decidir o próximo passo. Sem tipo de aviso novo, para não mexer no contrato
+  das notificações.
+- **A nutrição que termina sem resposta** fecha o negócio dentro de um ponto de salvamento: uma recusa ao fechar não
+  segura as cadências das outras inscrições da empresa. Só fecha se o funil ainda está em "nutrir".
+- **O trecho** de uma marca fica quando uma pessoa confirma a mesma marca sem trecho novo; mudando a marca, o trecho
+  de antes sai.
 - **Quem marcou:** quando um agente marca, a ficha mostra o agente (a pessoa responsável por ele fica gravada junto).
   A marca de uma pessoa sem resumo deixa o resumo da nota como "Soma dos critérios marcados na ficha.".
 - **A rota antiga da nota** (`POST /vendas/negocios/:id/nota`) continua para a API; a ficha passou a usar as marcas.

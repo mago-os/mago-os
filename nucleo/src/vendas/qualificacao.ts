@@ -12,7 +12,9 @@ import {
   type QualificacaoDoNegocio,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { avisarPessoas } from "../agenda/servico.ts";
 import { entrarNaCadencia } from "./cadencias.ts";
+import { pessoaQueCuida } from "./quem-cuida.ts";
 import { RecusaDeVendas } from "./recusa.ts";
 import { avisarSeFicouQuente, buscarPerfil, exigirNegocio } from "./sdr.ts";
 import {
@@ -276,11 +278,15 @@ export async function marcarCriterios(
     throw new RecusaDeVendas(
       "Algum critério não é do funil deste negócio: veja os critérios em ver_negocio_do_cliente.",
     );
+  const qAntes = await qualificacaoDoNegocio(c, negocioId);
   for (const m of marcas)
     await c.query(
       `insert into marcas_de_criterio (empresa_id, negocio_id, criterio_id, marca, trecho, pessoa_id, agente_id, marcada_em)
        values (empresa_ativa(), $1, $2, $3, $4, $5, $6, now())
-       on conflict (negocio_id, criterio_id) do update set marca = excluded.marca, trecho = excluded.trecho,
+       on conflict (negocio_id, criterio_id) do update set marca = excluded.marca,
+         -- Sem trecho novo, o trecho de antes fica se a marca não mudou (uma pessoa confirmando o que o agente viu).
+         trecho = case when excluded.trecho is not null then excluded.trecho
+                       when marcas_de_criterio.marca = excluded.marca then marcas_de_criterio.trecho end,
          pessoa_id = excluded.pessoa_id, agente_id = excluded.agente_id, marcada_em = now()`,
       [
         negocioId,
@@ -306,18 +312,26 @@ export async function marcarCriterios(
   const ficouQuente = await avisarSeFicouQuente(c, negocio, notaAntes, q.nota);
   const regra = await qualificacaoDoFunil(c, negocio.funilId);
   let leadFrio: string | null = null;
-  // Em nutrição: o negócio tem uma inscrição de nutrição ativa (a etapa de nutrição pode ser a primeira do funil).
-  const emNutricao =
-    ((
-      await c.query(
-        `select 1 from inscricoes_em_cadencia where empresa_id = empresa_ativa() and negocio_id = $1
-            and situacao = 'ativa' and de_nutricao`,
-        [negocioId],
-      )
-    ).rowCount ?? 0) > 0;
-  if (q.quente && emNutricao) {
+  // A nutrição do negócio: ativa agora, ou já houve (o cliente respondeu e a verificação parou a cadência).
+  const nutricao = (
+    await c.query<{ ativa: boolean }>(
+      `select situacao = 'ativa' as ativa from inscricoes_em_cadencia
+        where empresa_id = empresa_ativa() and negocio_id = $1 and de_nutricao`,
+      [negocioId],
+    )
+  ).rows;
+  const nutrindo = nutricao.some((x) => x.ativa);
+  const naEtapaDeNutricao = regra?.leadFrio.etapaDeNutricaoId === negocio.etapaId;
+  const etapasAbertas = (
+    await c.query<{ id: string }>(
+      `select id from etapas_de_funil where funil_id = $1 and empresa_id = empresa_ativa() and tipo = 'aberta'
+        order by ordem`,
+      [negocio.funilId],
+    )
+  ).rows.map((e) => e.id);
+  if (q.quente && (nutrindo || (nutricao.length > 0 && naEtapaDeNutricao))) {
     // Voltou a esquentar: a nutrição para e, se ainda está na etapa de nutrição, o negócio volta para a primeira etapa
-    // aberta depois de "Novo lead" (sem ser a de nutrição).
+    // aberta depois de "Novo lead" (sem ser a de nutrição). O aviso de lead quente já foi acima.
     await c.query(
       `update inscricoes_em_cadencia set situacao = 'parada', motivo = 'o lead esquentou', terminou_em = now(),
               proximo_em = null, proximo_passo = null
@@ -325,29 +339,43 @@ export async function marcarCriterios(
       [negocioId],
     );
     leadFrio = "voltou da nutrição";
-    if (regra?.leadFrio.etapaDeNutricaoId === negocio.etapaId) {
-      const etapas = await c.query<{ id: string }>(
-        `select id from etapas_de_funil where funil_id = $1 and empresa_id = empresa_ativa() and tipo = 'aberta'
-          order by ordem`,
-        [negocio.funilId],
-      );
-      const destino = etapas.rows.slice(1).find((e) => e.id !== negocio.etapaId)?.id;
-      if (destino) await moverNegocio(c, TODOS, autor, negocioId, { etapaId: destino });
-    }
-  } else if (q.completa && !q.quente && regra && !emNutricao) {
-    if (regra.leadFrio.regra === "perder") {
+    const destino = etapasAbertas.slice(1).find((id) => id !== negocio.etapaId);
+    if (naEtapaDeNutricao && destino) await moverNegocio(c, TODOS, autor, negocioId, { etapaId: destino });
+  } else if (
+    // A regra do lead frio vale uma vez: na primeira etapa aberta (a qualificação), quando o lead acaba de ficar
+    // abaixo da nota com tudo respondido, e só se ele nunca passou pela nutrição. Depois disso, uma pessoa decide.
+    regra &&
+    q.completa &&
+    !q.quente &&
+    !(qAntes.completa && !qAntes.quente) &&
+    nutricao.length === 0 &&
+    negocio.etapaId === etapasAbertas[0]
+  ) {
+    const avisar = async (texto: string) => {
+      const para = await pessoaQueCuida(c, {
+        responsavelPessoaId: negocio.responsavel?.tipo === "pessoa" ? negocio.responsavel.pessoaId : null,
+        canalId: negocio.canalId ?? null,
+      });
+      if (para)
+        await avisarPessoas(c, {
+          tipo: "negocio_para_voce",
+          texto,
+          link: `/vendas/${negocio.id}`,
+          para: [para],
+        });
+    };
+    const frio = `Lead abaixo da nota: ${negocio.contato.nome} (nota ${q.nota}) no negócio "${negocio.titulo}"`;
+    const nutrir = regra.leadFrio;
+    if (nutrir.regra === "perder") {
       await perderPelaRegra(c, negocioId, "fora_do_perfil", autor);
       leadFrio = "perdido: fora do perfil";
-    } else if (
-      regra.leadFrio.regra === "nutrir" &&
-      regra.leadFrio.etapaDeNutricaoId &&
-      regra.leadFrio.cadenciaDeNutricaoId
-    ) {
-      if (negocio.etapaId !== regra.leadFrio.etapaDeNutricaoId)
-        await moverNegocio(c, TODOS, autor, negocioId, { etapaId: regra.leadFrio.etapaDeNutricaoId });
+    } else if (nutrir.regra === "nutrir" && nutrir.etapaDeNutricaoId && nutrir.cadenciaDeNutricaoId) {
+      const etapaDeNutricao = nutrir.etapaDeNutricaoId;
       await c.query("savepoint nutricao");
       try {
-        const i = await entrarNaCadencia(c, negocioId, regra.leadFrio.cadenciaDeNutricaoId, "etapa", autor);
+        if (negocio.etapaId !== etapaDeNutricao)
+          await moverNegocio(c, TODOS, autor, negocioId, { etapaId: etapaDeNutricao });
+        const i = await entrarNaCadencia(c, negocioId, nutrir.cadenciaDeNutricaoId, "etapa", autor);
         await c.query(
           "update inscricoes_em_cadencia set de_nutricao = true where id = $1 and empresa_id = empresa_ativa()",
           [i.id],
@@ -357,8 +385,14 @@ export async function marcarCriterios(
       } catch (erro) {
         await c.query("rollback to savepoint nutricao");
         if (!(erro instanceof RecusaDeVendas)) throw erro;
-        leadFrio = `nutrição sem cadência: ${erro.message}`;
+        // Nada sem dono: sem a nutrição, o negócio fica onde está e quem cuida decide.
+        leadFrio = `nutrição não começou: ${erro.message}`;
+        await avisar(`${frio}. A nutrição não começou (${erro.message}): decida o próximo passo.`);
       }
+    } else {
+      // "Deixar" (ou nutrir sem a etapa e a cadência): quem cuida do negócio decide, e é avisado.
+      leadFrio = "uma pessoa decide";
+      await avisar(`${frio}, com todos os critérios respondidos: decida o próximo passo.`);
     }
   }
   return { qualificacao: await qualificacaoDoNegocio(c, negocioId), ficouQuente, leadFrio };

@@ -129,6 +129,7 @@ export function registrarRotasDaQualificacao(app: FastifyInstance, o: OpcoesDasR
         const criterios = await sugerirCriterios(
           o,
           acessoDo(pedido).sessao.empresaId,
+          acessoDo(pedido).sessao.pessoa.id,
           id,
           r.valor.objetivo ?? null,
         );

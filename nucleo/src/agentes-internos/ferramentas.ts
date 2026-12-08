@@ -987,9 +987,12 @@ async function executarSemMarca(
                     ? "Nota guardada. O lead ficou abaixo da nota: o negócio foi para a nutrição. Despeça-se com educação, sem prometer nada."
                     : feito.leadFrio === "perdido: fora do perfil"
                       ? "Nota guardada. O lead ficou abaixo da nota e o negócio foi fechado como fora do perfil. Agradeça com educação."
-                      : faltam.length > 0
-                        ? "Nota guardada. Ainda falta descobrir o que está em 'faltam', uma pergunta por vez."
-                        : "Nota guardada.",
+                      : feito.leadFrio === "uma pessoa decide" ||
+                          feito.leadFrio?.startsWith("nutrição não começou")
+                        ? "Nota guardada. O lead ficou abaixo da nota: quem cuida do negócio foi avisado e decide. Continue atendendo com educação, sem prometer nada."
+                        : faltam.length > 0
+                          ? "Nota guardada. Ainda falta descobrir o que está em 'faltam', uma pergunta por vez."
+                          : "Nota guardada.",
               },
             };
           }

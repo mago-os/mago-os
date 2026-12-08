@@ -496,9 +496,17 @@ describe.skipIf(!bancoDisponivel)("qualificação por critérios", () => {
     const r = await marcar(deixado, frioCompleto);
     expect(r.json()).toMatchObject({
       qualificacao: { nota: 35, quente: false, completa: true },
-      leadFrio: null,
+      leadFrio: "uma pessoa decide",
     });
     expect(await negocio(deixado)).toMatchObject({ situacao: "aberto", etapa_id: antes?.etapa_id });
+    // Nada sem dono: quem cuida do negócio é avisado para decidir, uma vez.
+    const avisoDoFrio =
+      "select pessoa_id, link from avisos where tipo = 'negocio_para_voce' and texto like 'Lead abaixo da nota%'";
+    expect((await dono.query(avisoDoFrio)).rows).toEqual([
+      { pessoa_id: ids.rita, link: `/vendas/${deixado}` },
+    ]);
+    await marcar(deixado, { Região: "nao" });
+    expect((await dono.query(avisoDoFrio)).rowCount).toBe(1);
 
     const funil = (await pedir("GET", `/vendas/funis/${ids.funil}/qualificacao`, "ana@qua.invalid")).json()
       .qualificacao as QualificacaoDoFunil;
@@ -513,6 +521,11 @@ describe.skipIf(!bancoDisponivel)("qualificação por critérios", () => {
     const p = await marcar(perdido, frioCompleto);
     expect(p.json().leadFrio).toBe("perdido: fora do perfil");
     expect(await negocio(perdido)).toMatchObject({ situacao: "perdido", motivo: "Não era o perfil" });
+    // Um negócio que já passou da qualificação (na Proposta) não é fechado pela regra: uma pessoa decide.
+    const adiante = await novoNegocio("Já na proposta");
+    await dono.query("update negocios set etapa_id = $2 where id = $1", [adiante, etapas.Proposta]);
+    expect((await marcar(adiante, frioCompleto)).json().leadFrio).toBeNull();
+    expect((await negocio(adiante))?.situacao).toBe("aberto");
   });
 
   it("nutrir: vai para a etapa e a cadência de nutrição; esquentando volta ao fluxo; sem resposta vira perdido", async () => {
@@ -552,7 +565,6 @@ describe.skipIf(!bancoDisponivel)("qualificação por critérios", () => {
 
     // Um negócio frio que esquenta na nutrição volta para a segunda etapa aberta.
     const volta = await novoNegocio("Esquenta depois");
-    await dono.query("update negocios set etapa_id = $2 where id = $1", [volta, etapas.Qualificado]);
     expect((await marcar(volta, frioCompleto)).json().leadFrio).toBe("nutrição");
     expect((await negocio(volta))?.etapa_id).toBe(etapaDeNutricao);
     const inscricao = await dono.query(
@@ -560,18 +572,44 @@ describe.skipIf(!bancoDisponivel)("qualificação por critérios", () => {
       [volta],
     );
     expect(inscricao.rows).toEqual([{ situacao: "ativa", de_nutricao: true }]);
-    const voltou = await marcar(volta, { Região: "sim", Orçamento: "sim" });
+    // O cliente respondeu (a verificação para a cadência); marcar de novo, ainda frio, não põe na nutrição outra vez.
+    await dono.query(
+      `update inscricoes_em_cadencia set situacao = 'respondeu', terminou_em = now(), proximo_em = null,
+              proximo_passo = null where negocio_id = $1`,
+      [volta],
+    );
+    expect((await marcar(volta, { Região: "sim" })).json()).toMatchObject({
+      qualificacao: { nota: 45 },
+      leadFrio: null,
+    });
+    expect(
+      (await dono.query("select 1 from inscricoes_em_cadencia where negocio_id = $1", [volta])).rowCount,
+    ).toBe(1);
+    const voltou = await marcar(volta, { Orçamento: "sim" });
     expect(voltou.json()).toMatchObject({
       qualificacao: { nota: 70, quente: true },
       leadFrio: "voltou da nutrição",
     });
     // Volta para a primeira etapa aberta depois de "Novo lead" (que é a de nutrição aqui).
     expect((await negocio(volta))?.etapa_id).toBe(etapas.Qualificado);
-    // Esquentou: a nutrição para.
     expect(
-      (await dono.query("select situacao, motivo from inscricoes_em_cadencia where negocio_id = $1", [volta]))
-        .rows,
+      (await dono.query("select situacao from inscricoes_em_cadencia where negocio_id = $1", [volta])).rows,
+    ).toEqual([{ situacao: "respondeu" }]);
+
+    // Esquentando com a nutrição ativa (sem resposta à cadência), a nutrição para.
+    const direto = await novoNegocio("Esquenta na nutrição");
+    expect((await marcar(direto, frioCompleto)).json().leadFrio).toBe("nutrição");
+    expect((await marcar(direto, { Região: "sim", Orçamento: "sim" })).json().leadFrio).toBe(
+      "voltou da nutrição",
+    );
+    expect(
+      (
+        await dono.query("select situacao, motivo from inscricoes_em_cadencia where negocio_id = $1", [
+          direto,
+        ])
+      ).rows,
     ).toEqual([{ situacao: "parada", motivo: "o lead esquentou" }]);
+    expect((await negocio(direto))?.etapa_id).toBe(etapas.Qualificado);
 
     // Outro negócio frio: a nutrição manda o passo, espera uma semana e, sem resposta, o negócio vira perdido.
     const sumiu = await novoNegocio("Não respondeu");

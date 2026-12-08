@@ -10,7 +10,7 @@ import type { Cofre } from "../contas-de-ia/cofre.ts";
 import type { Modelos } from "../contas-de-ia/conversa.ts";
 import { buscarConta, chaveCifradaDaConta, modelosDoAgente } from "../contas-de-ia/servico.ts";
 import { conferirTetos, registrarConsumo } from "../custos/servico.ts";
-import { comEmpresa } from "../empresa.ts";
+import { comEmpresa, comPessoa } from "../empresa.ts";
 import { RecusaDeVendas } from "./recusa.ts";
 import { buscarPerfil, perfilComoInstrucao } from "./sdr.ts";
 
@@ -102,12 +102,14 @@ export function ajustarCriterios(brutos: unknown): CriterioSugerido[] {
 export async function sugerirCriterios(
   o: OpcoesDaSugestao,
   empresaId: string,
+  pessoaId: string,
   funilId: string,
   objetivo: string | null,
 ): Promise<CriterioSugerido[]> {
   if (!o.cofre) throw new RecusaDeVendas("As contas de IA não estão ligadas neste ambiente.");
   const cofre = o.cofre;
-  const preparo = await comEmpresa(o.poolApp, empresaId, async (c) => {
+  // O pedido é de uma pessoa (quem aprova vendas); o consumo de IA, depois, é registro do sistema.
+  const preparo = await comPessoa(o.poolApp, pessoaId, empresaId, async (c) => {
     const f = await c.query<{ nome: string; etapas: string[] }>(
       `select f.nome, array(select e.nome from etapas_de_funil e where e.funil_id = f.id and e.empresa_id = f.empresa_id
                               order by e.ordem) as etapas
