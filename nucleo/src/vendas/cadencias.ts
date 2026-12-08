@@ -19,6 +19,7 @@ import { normalizar } from "../conversas/passagem.ts";
 import { comEmpresa } from "../empresa.ts";
 import { diaNoFuso, momentoNoFuso } from "../rotinas/horarios.ts";
 import { fusoDaEmpresa } from "../tarefas/planejamento.ts";
+import { pessoaQueCuida } from "./quem-cuida.ts";
 import { RecusaDeVendas } from "./recusa.ts";
 
 const DIA_MS = 86_400_000;
@@ -427,10 +428,11 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
     titulo: string;
     cadencia: string;
     responsavel: string | null;
+    canal_id: string | null;
     textos: string[];
   }>(
     `select i.id, i.contato_id, i.negocio_id, k.nome as contato, n.titulo, cd.nome as cadencia,
-            n.responsavel_pessoa_id as responsavel,
+            n.responsavel_pessoa_id as responsavel, n.canal_id,
             array(select coalesce(m.texto, '') from mensagens_com_contatos m
                     join conversas_com_contatos cv on cv.id = m.conversa_id and cv.empresa_id = m.empresa_id
                    where cv.contato_id = i.contato_id and cv.empresa_id = i.empresa_id and m.direcao = 'chegou'
@@ -446,9 +448,6 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
                        and m.recebida_em > i.entrou_em)
       for update of i skip locked`,
   );
-  const padrao = await c.query<{ vendedor: string | null }>(
-    "select vendedor_padrao_id as vendedor from perfis_de_cliente_ideal where empresa_id = empresa_ativa()",
-  );
   for (const r of respostas.rows) {
     if (r.textos.some(pediuParaSair)) {
       await marcarSaida(r.contato_id);
@@ -458,7 +457,8 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
     }
     await terminar(r.id, "respondeu", null);
     responderam += 1;
-    const para = r.responsavel ?? padrao.rows[0]?.vendedor ?? null;
+    // Nada sem dono: o responsável, o vendedor padrão, o gestor da área do canal ou o administrador.
+    const para = await pessoaQueCuida(c, { responsavelPessoaId: r.responsavel, canalId: r.canal_id });
     if (para)
       await avisarPessoas(c, {
         tipo: "cadencia_respondida",

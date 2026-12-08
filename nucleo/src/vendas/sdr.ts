@@ -26,6 +26,7 @@ import {
   criarNegocio,
   moverNegocio,
   mudarNegocio,
+  pessoaQueCuida,
   type QuemOlhaNegocios,
   RecusaDeVendas,
   registrarAcontecimento,
@@ -138,12 +139,15 @@ async function ativa(c: pg.PoolClient, pessoaId: string | null): Promise<boolean
   return (r.rowCount ?? 0) > 0;
 }
 
-/** Quem recebe o lead quente: a pessoa responsável pelo negócio ou, sem ela (ou fora da empresa), o vendedor padrão. */
+/**
+ * Quem recebe o lead quente: a regra "nada sem dono" (o responsável, o vendedor padrão, o gestor da área do canal ou
+ * o administrador), para o aviso sempre chegar a alguém.
+ */
 async function quemCuidaDoNegocio(c: pg.PoolClient, n: Negocio): Promise<string | null> {
-  if (n.responsavel?.tipo === "pessoa" && (await ativa(c, n.responsavel.pessoaId)))
-    return n.responsavel.pessoaId;
-  const padrao = (await buscarPerfil(c)).vendedorPadraoId;
-  return (await ativa(c, padrao)) ? padrao : null;
+  return pessoaQueCuida(c, {
+    responsavelPessoaId: n.responsavel?.tipo === "pessoa" ? n.responsavel.pessoaId : null,
+    canalId: n.canalId ?? null,
+  });
 }
 
 /** A nota de um negócio aberto, na ficha e na linha do tempo. Passou para 70 ou mais: vira aviso de lead quente. */

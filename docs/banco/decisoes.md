@@ -584,3 +584,10 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   detalhes. Achado no teste do marco do M9: a tarefa nascia sem responsável e sem prazo, e ninguém era avisado. Agora
   ela vai ao responsável pelo negócio (ou o vendedor padrão, o gestor da área do canal ou o administrador), com o
   prazo combinado e o aviso.
+
+## 80. Nada sem dono em vendas (08/12/2026)
+
+- `avisos.tipo` aceita `negocio_para_voce`: o negócio novo do canal ("Criar negócio para contato novo") ou de um agente
+  nasce com uma pessoa responsável (o vendedor padrão ou o administrador, pela função `pessoaQueCuida` do
+  núcleo), que recebe este aviso. O aviso de lead quente e o da resposta à cadência seguem a mesma
+  ordem, e o resumo do dia de quem configura vendas conta os negócios abertos sem responsável. Regra 13 do CLAUDE.md.

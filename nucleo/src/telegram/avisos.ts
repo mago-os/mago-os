@@ -20,6 +20,7 @@ import { agoraNoFuso, emSilencio, preferenciasDe } from "../avisos/notificacoes.
 import { comEmpresa, comPessoa } from "../empresa.ts";
 import { permissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { listarPrioridades } from "../tarefas/prioridades.ts";
+import { linhaDosNegociosSemDono } from "../vendas/servico.ts";
 import type { BotaoDoTelegram } from "./carteiro.ts";
 import { partesDoTexto, textoDasPrioridades } from "./conversa.ts";
 import type { OpcoesDoTelegram } from "./servico.ts";
@@ -153,13 +154,15 @@ export async function resumoDoDiaNoTelegram(
     try {
       const permissoes = await permissoesNaEmpresa(o.poolApp, d.pessoaId, empresaId, catalogo);
       const quem = permissoes ? quemPediu(permissoes, d.pessoaId, "ver") : null;
-      const { itens, naoLidos } = await comPessoa(o.poolApp, d.pessoaId, empresaId, async (c) => {
+      const { itens, naoLidos, semDono } = await comPessoa(o.poolApp, d.pessoaId, empresaId, async (c) => {
         const lista = quem?.tipo === "pessoa" ? await listarPrioridades(c, quem, agora) : [];
         const n = await c.query<{ n: number }>(
           "select count(*)::int as n from avisos where empresa_id = empresa_ativa() and pessoa_id = $1 and lido_em is null",
           [d.pessoaId],
         );
-        return { itens: lista, naoLidos: n.rows[0]?.n ?? 0 };
+        // Nada sem dono (08/12/2026): quem configura vendas vê os negócios abertos sem responsável.
+        const semDono = await linhaDosNegociosSemDono(c, permissoes);
+        return { itens: lista, naoLidos: n.rows[0]?.n ?? 0, semDono };
       });
       const avisos =
         naoLidos === 0
@@ -167,10 +170,11 @@ export async function resumoDoDiaNoTelegram(
           : naoLidos === 1
             ? "\n\n1 aviso por ler no app."
             : `\n\n${naoLidos} avisos por ler no app.`;
+      const avisosDeVendas = semDono;
       const texto =
         itens.length === 0
-          ? `Resumo do dia: nada pedindo a sua atenção hoje.${avisos}`
-          : `Resumo do dia. Prioridades de hoje:\n\n${textoDasPrioridades(itens, conv.urlPublica)}${avisos}`;
+          ? `Resumo do dia: nada pedindo a sua atenção hoje.${avisos}${avisosDeVendas}`
+          : `Resumo do dia. Prioridades de hoje:\n\n${textoDasPrioridades(itens, conv.urlPublica)}${avisos}${avisosDeVendas}`;
       for (const parte of partesDoTexto(texto)) await o.carteiro.enviar(d.chatId, parte);
       enviados++;
     } catch (erro) {
