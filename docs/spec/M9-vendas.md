@@ -35,9 +35,10 @@ responder recebe os lembretes da cadência até responder, quando ela para sozin
 | M9-12 | Qualificação por critérios com pontos, por funil (#312, pedida pelo Sandro em 08/12/2026) | M9-06, teste do marco | M |
 | M9-13 | Times de vendas por funil e agentes personalizáveis (#313, pedida pelo Sandro em 08/12/2026) | M9-12 | G |
 | M9-14 | Base de conhecimento dos agentes (#314, pedida pelo Sandro em 08/12/2026) | M9-13 | G |
+| M9-15 | Cadências mais flexíveis: tempo, IA e funil (#317, pedida pelo Sandro em 08/12/2026) | M9-09, M9-13 | M |
 
 A ordem da tabela é a de construção (decisão 4), com uma exceção decidida em 08/12/2026: depois do teste do marco,
-M9-12, M9-13 e M9-14 vêm antes da M9-11 (a venda sem humano usa as três). A M9-10 entra em qualquer ponto da fila, assim que a Meta aprovar o
+M9-12, M9-13, M9-14 e M9-15 vêm antes da M9-11 (a venda sem humano usa todas). A M9-10 entra em qualquer ponto da fila, assim que a Meta aprovar o
 app (análise enviada em 29/11/2026); se a aprovação não chegar até o fim das outras tarefas, ela não segura o marco.
 Cada tarefa G é quebrada em dois PRs quando passar de um dia.
 
@@ -312,6 +313,23 @@ Pedida pelo Sandro em 08/12/2026 (decisão 9, cartão #314). Começa depois da M
 - [ ] Arquivos pelo antivírus e no depósito; atualizar um documento vale para todos os agentes que o veem
 - [ ] Testes: busca, etiquetas por agente, documento fora do alcance e isolamento
 
+### M9-15 Cadências mais flexíveis (tempo, IA e funil)
+
+Pedida pelo Sandro em 08/12/2026, depois do teste do marco (decisão 10, cartão #317). Começa depois da M9-14.
+
+- [ ] **Espera em dias, horas e minutos** em cada passo, com o mínimo de 15 minutos entre passos (mensagem automática
+  seguida irrita o cliente e aumenta o risco de bloqueio do número na Evolution); o silêncio e o limite por semana
+  continuam valendo
+- [ ] **"Criar cadência com IA":** a pessoa diz o objetivo (por exemplo "lead que pediu orçamento de site e sumiu") e o
+  agente propõe a cadência inteira (quantos passos, as esperas, o que cada passo diz e quais ele escreve com o contexto
+  da conversa), a partir do funil, do perfil de cliente ideal e do catálogo; a pessoa revisa e salva. O agente não muda
+  a cadência sozinho no meio do caminho
+- [ ] **Cadência por funil:** cada funil tem uma cadência padrão, usada nas etapas sem cadência própria; a tela de
+  Cadências mostra em que funis e etapas cada uma é usada, com filtro por funil; com a M9-13, as cadências aparecem
+  junto com o time do funil. Uma cadência continua podendo servir a mais de um funil
+- [ ] Testes: esperas em minutos e horas, o mínimo, a cadência padrão do funil, a sugestão pela IA (modelo falso) e o
+  isolamento
+
 ## Decisões do Sandro (escopo aprovado em 02/12/2026)
 
 1. **Cadência sem e-mail no M9.** Aprovado: a cadência usa só o WhatsApp e o chat do site. O e-mail comercial depende
@@ -345,3 +363,6 @@ Pedida pelo Sandro em 08/12/2026 (decisão 9, cartão #314). Começa depois da M
 9. **Base de conhecimento** (pedida pelo Sandro em 08/12/2026). Uma biblioteca única da empresa, com etiquetas, e em
    cada agente a escolha do que ele pode consultar (opção recomendada e aprovada, para não repetir documentos e manter
    documentos internos longe dos agentes que falam com clientes). Vira a M9-14.
+10. **Cadências mais flexíveis** (pedida pelo Sandro em 08/12/2026, depois do teste do marco, "do jeito que achar
+    melhor"). Espera em dias, horas e minutos (mínimo de 15 minutos), cadência criada pela IA e revisada pela pessoa, e
+    cadência padrão por funil, com a tela mostrando onde cada uma é usada. Vira a M9-15.
