@@ -107,8 +107,11 @@ export async function timeDoFunil(c: pg.PoolClient, funilId: string): Promise<Ti
   };
 }
 
-/** Volta ao agente geral as conversas cujo especialista não atende mais o canal delas (o time mudou). */
-async function devolverConversasAoGeral(c: pg.PoolClient): Promise<void> {
+/**
+ * Volta ao agente geral as conversas cujo especialista não atende mais o canal delas (o time mudou, o canal trocou de
+ * funil, o funil foi arquivado ou o funil padrão mudou).
+ */
+export async function devolverConversasAoGeral(c: pg.PoolClient): Promise<void> {
   await c.query(
     `update conversas_com_contatos cv set agente_atual_id = null, passagens_entre_agentes = 0
       where cv.empresa_id = empresa_ativa() and cv.agente_atual_id is not null
@@ -289,13 +292,25 @@ export async function tirarDosTimes(c: pg.PoolClient, agenteId: string, agenteNo
     `select pessoa_id from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo' and perfil = 'administrador'`,
   );
   let avisados = 0;
-  for (const t of sem.rows)
-    avisados += await avisarPessoas(c, {
+  for (const t of sem.rows) {
+    const texto = `O agente ${agenteNome} foi desligado e o time do funil ${t.nome} ficou sem agente geral. Escolha outro em Vendas › Configurações.`;
+    const n = await avisarPessoas(c, {
       tipo: "agente_desligado",
-      texto: `O agente ${agenteNome} foi desligado e o time do funil ${t.nome} ficou sem agente geral. Escolha outro em Vendas › Configurações.`,
+      texto,
       link: "/vendas/configuracoes",
       para: admins.rows.map((l) => l.pessoa_id),
     });
+    // Nada sem dono: se todos desligaram este aviso, ele chega na tela do administrador mais antigo mesmo assim.
+    if (n === 0)
+      await c.query(
+        `insert into avisos (empresa_id, pessoa_id, tipo, texto, link, push_pendente, lido_em, telegram_pendente)
+         select empresa_ativa(), v.pessoa_id, 'agente_desligado', $1, '/vendas/configuracoes', false, null, false
+           from vinculos v where v.empresa_id = empresa_ativa() and v.situacao = 'ativo' and v.perfil = 'administrador'
+          order by v.entrou_em limit 1`,
+        [texto.slice(0, 500)],
+      );
+    avisados += Math.max(n, 1);
+  }
   return avisados;
 }
 
@@ -342,6 +357,9 @@ export async function duplicarAgente(
       "Só os agentes de atendimento (Atendimento, SDR e especialistas) podem ser duplicados.",
     );
   const limpo = nome.trim();
+  await c.query(
+    "select pg_advisory_xact_lock(hashtextextended(empresa_ativa()::text || ':duplicar-agente', 0))",
+  );
   const usado = await c.query(
     "select 1 from agentes where empresa_id = empresa_ativa() and situacao <> 'desligado' and lower(nome) = lower($1)",
     [limpo],

@@ -468,6 +468,39 @@ describe.skipIf(!bancoDisponivel)("times de vendas por funil", () => {
     expect(proprios.rowCount).toBe(0);
   });
 
+  it("trocar o funil do canal devolve ao geral a conversa com o especialista do time antigo", async () => {
+    const canal = ids["WhatsApp tráfego"];
+    await pedir("POST", `/vendas/funis/${ids.trafego}/time`, ANA, {
+      agenteGeralId: ids.sdr,
+      especialistas: [
+        {
+          agenteId: ids.negociacao,
+          assuntos: [],
+          etapas: [],
+          descontoMaximoPorcento: null,
+          valorMinimoCentavos: null,
+        },
+      ],
+    });
+    const { conversaId } = await quemAtende(canal, "5511900000008");
+    await dono.query("update conversas_com_contatos set agente_atual_id = $2 where id = $1", [
+      conversaId,
+      ids.negociacao,
+    ]);
+    await pedir("POST", `/canais/${canal}/negocio`, ANA, {
+      criarParaContatoNovo: false,
+      funilId: ids.indicacao,
+    });
+    const cv = await dono.query("select agente_atual_id from conversas_com_contatos where id = $1", [
+      conversaId,
+    ]);
+    expect(cv.rows[0].agente_atual_id).toBeNull();
+    await pedir("POST", `/canais/${canal}/negocio`, ANA, {
+      criarParaContatoNovo: false,
+      funilId: ids.trafego,
+    });
+  });
+
   it("Criar outro SDR: a cópia leva instruções, skills, modelo, regras e teto, nasce pausada e com dono", async () => {
     await comEmpresa(poolApp, ids.empresa, async (c) => {
       await c.query(
@@ -713,6 +746,7 @@ describe.skipIf(!bancoDisponivel)("migração dos times de vendas", () => {
       return { f, etapa };
     };
     const principal = await funil("Principal", true);
+    const indicacao = await funil("Indicação", false);
     const agente = async (nome: string, modelo: string | null) =>
       (
         await um<{ id: string }>(
@@ -751,11 +785,18 @@ describe.skipIf(!bancoDisponivel)("migração dos times de vendas", () => {
     };
     const a = await canal("A", sdr, null); // o mais antigo: o time dele vira o do funil padrão
     await especialista(a, neg, principal.etapa);
+    // Uma etapa de outro funil (a tela do canal mostrava todos) não vai para o time.
+    await dono.query(
+      `insert into etapas_do_especialista (empresa_id, especialista_id, etapa_id)
+       select $1, id, $2 from especialistas_do_canal where canal_id = $3`,
+      [empresa, indicacao.etapa, a],
+    );
     const b = await canal("B", sdr, null); // igual ao A: passa a usar o time
     await especialista(b, neg, principal.etapa);
     const c = await canal("C", sdr, principal.f); // diferente: fica com o time próprio
     await especialista(c, sup, principal.etapa);
     const d = await canal("D", atend, null); // não é de vendas: nada muda
+    const e = await canal("E", atend, principal.f); // cria negócio no funil, mas não é de vendas: segue com o agente dele
 
     await migrar(banco.urlDono, "up");
 
@@ -787,6 +828,7 @@ describe.skipIf(!bancoDisponivel)("migração dos times de vendas", () => {
       { nome: "B", funil: principal.f, proprio: false, geral: sdr, time: time.id },
       { nome: "C", funil: principal.f, proprio: true, geral: sdr, time: null },
       { nome: "D", funil: null, proprio: false, geral: atend, time: null },
+      { nome: "E", funil: principal.f, proprio: true, geral: atend, time: null },
     ]);
     expect((await dono.query("select 1 from especialistas_do_canal where canal_id = $1", [b])).rowCount).toBe(
       0,
@@ -797,7 +839,7 @@ describe.skipIf(!bancoDisponivel)("migração dos times de vendas", () => {
     );
     const de = (canalId: string) =>
       porCanal.rows.filter((l) => l.canal_id === canalId).map((l) => l.agente_id);
-    expect([de(a), de(b), de(c), de(d)]).toEqual([[neg], [neg], [sup], []]);
+    expect([de(a), de(b), de(c), de(d), de(e)]).toEqual([[neg], [neg], [sup], [], []]);
 
     await migrar(banco.urlDono, "down", 1);
     const volta = await dono.query<{ canal_id: string; agente_id: string; etapas: string[] | null }>(

@@ -1742,29 +1742,33 @@ export function NegocioDoCanal({ canalId }: { canalId: string }) {
   }
   return (
     <div className="grid gap-2 border-t border-linha pt-3">
+      {/* M9-13: o funil por que o canal vende; o time de vendas dele atende o canal, mesmo sem criar negócio. */}
+      <label className="grid gap-1 text-sm">
+        <span>Vende pelo funil</span>
+        <select
+          aria-label="Funil por que o canal vende"
+          className={cn(seletor, "w-full min-w-0")}
+          value={opcao.funilId ?? ""}
+          onChange={(e) => void salvar({ ...opcao, funilId: e.target.value || null })}
+        >
+          <option value="">Nenhum (o canal atende com o agente dele)</option>
+          {funis.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.padrao ? `${f.nome} (padrão)` : f.nome}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={opcao.criarParaContatoNovo}
           onChange={(e) => void salvar({ ...opcao, criarParaContatoNovo: e.target.checked })}
         />
-        Criar negócio para contato novo
+        {opcao.funilId
+          ? "Criar negócio para contato novo neste funil"
+          : "Criar negócio para contato novo (no funil padrão)"}
       </label>
-      {opcao.criarParaContatoNovo && funis.length > 1 && (
-        <select
-          aria-label="Funil do negócio do contato novo"
-          className={seletor}
-          value={opcao.funilId ?? ""}
-          onChange={(e) => void salvar({ ...opcao, funilId: e.target.value || null })}
-        >
-          <option value="">Funil padrão</option>
-          {funis.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.nome}
-            </option>
-          ))}
-        </select>
-      )}
       {mensagem && <Aviso {...mensagem} />}
     </div>
   );

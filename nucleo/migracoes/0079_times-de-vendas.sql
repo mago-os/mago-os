@@ -109,6 +109,7 @@ DECLARE
   v_time uuid;
   v_geral uuid;
   v_igual boolean;
+  v_vistos uuid[] := '{}';
 BEGIN
   FOR cn IN
     SELECT c.id, c.empresa_id, c.agente_id, c.funil_para_contato_novo
@@ -123,10 +124,14 @@ BEGIN
     v_funil := coalesce(cn.funil_para_contato_novo,
       (SELECT f.id FROM public.funis f WHERE f.empresa_id = cn.empresa_id AND f.padrao));
     CONTINUE WHEN v_funil IS NULL;
+    v_vistos := v_vistos || cn.id;
     SELECT t.id, t.agente_geral_id INTO v_time, v_geral FROM public.times_de_vendas t WHERE t.funil_id = v_funil;
     IF v_time IS NULL THEN
       INSERT INTO public.times_de_vendas (empresa_id, funil_id, agente_geral_id)
         VALUES (cn.empresa_id, v_funil, cn.agente_id) RETURNING id INTO v_time;
+      -- Uma etapa de outro funil (a tela do canal mostrava todos) não vale no time deste funil.
+      DELETE FROM public.etapas_do_especialista ee USING public.especialistas_do_canal e, public.etapas_de_funil et
+       WHERE ee.especialista_id = e.id AND e.canal_id = cn.id AND et.id = ee.etapa_id AND et.funil_id <> v_funil;
       UPDATE public.especialistas_do_canal SET time_id = v_time, canal_id = NULL WHERE canal_id = cn.id;
       UPDATE public.canais_de_contato SET funil_para_contato_novo = v_funil WHERE id = cn.id;
     ELSE
@@ -141,12 +146,20 @@ BEGIN
       END IF;
     END IF;
   END LOOP;
+  -- Os outros canais com funil (não eram de vendas: o agente comum, sem especialistas com etapas) continuam com o
+  -- agente deles, em vez de passar ao time novo do funil padrão.
+  UPDATE public.canais_de_contato c SET time_proprio = true
+   WHERE c.funil_para_contato_novo IS NOT NULL AND NOT (c.id = ANY (v_vistos))
+     AND public.time_do_canal(c.id) IS NOT NULL;
 END
 $$;
 
 -- Down Migration
 
--- Os especialistas dos times voltam para cada canal que usava o time.
+-- Os especialistas dos times voltam para cada canal que usava o time (a lista antiga do canal, que não valia, sai).
+-- O funil que a migração pôs nos canais sem funil fica (é o padrão, o mesmo de antes para criar o negócio).
+DELETE FROM public.especialistas_do_canal e
+ WHERE e.canal_id IS NOT NULL AND public.time_do_canal(e.canal_id) IS NOT NULL;
 INSERT INTO public.especialistas_do_canal (empresa_id, canal_id, agente_id, assuntos, desconto_maximo_porcento,
                                            valor_minimo_centavos, ordem)
   SELECT p.empresa_id, p.canal_id, p.agente_id, p.assuntos, p.desconto_maximo_porcento, p.valor_minimo_centavos, p.ordem

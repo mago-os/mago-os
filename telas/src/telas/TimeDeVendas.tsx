@@ -26,6 +26,8 @@ export function TimeDoFunil({ funil }: { funil: Funil }) {
   const [mudou, setMudou] = useState(false);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
 
+  // As etapas como texto: o objeto do funil pode mudar a cada desenho, e a lista recarregaria sem parar.
+  const etapasDoFunil = funil.etapas.map((e) => e.id).join(",");
   const carregar = useCallback(async () => {
     const [t, a] = await Promise.all([
       pedir<{ time: TimeDeVendas }>("GET", `/vendas/funis/${funil.id}/time`),
@@ -37,9 +39,18 @@ export function TimeDoFunil({ funil }: { funil: Funil }) {
     // O funil que usa o time padrão começa vazio: montar aqui cria o time próprio dele.
     const proprio = doFunil && !doFunil.usaOTimePadrao;
     setGeral(proprio ? (doFunil.agenteGeralId ?? "") : "");
-    setLista(proprio ? doFunil.especialistas.map(paraEdicao) : []);
+    // Só as etapas deste funil (uma etapa de outro funil, de antes dos times, sai ao salvar).
+    const doFunilIds = new Set(etapasDoFunil.split(","));
+    setLista(
+      proprio
+        ? doFunil.especialistas.map((e) => ({
+            ...paraEdicao(e),
+            etapas: e.etapas.filter((x) => doFunilIds.has(x)),
+          }))
+        : [],
+    );
     setMudou(false);
-  }, [funil.id]);
+  }, [funil.id, etapasDoFunil]);
   useEffect(() => {
     void carregar();
   }, [carregar]);
@@ -53,13 +64,18 @@ export function TimeDoFunil({ funil }: { funil: Funil }) {
     if ("erro" in lidos) return setMensagem({ tipo: "erro", texto: lidos.erro });
     const r = await pedir("POST", `/vendas/funis/${funil.id}/time`, {
       agenteGeralId: geral || null,
-      especialistas: lidos.especialistas,
+      // Sem agente geral, o time sai inteiro (os especialistas escondidos não vão junto).
+      especialistas: geral ? lidos.especialistas : [],
     });
     setMensagem(
       r.ok
         ? {
             tipo: "ok",
-            texto: geral ? "Time do funil salvo." : "O funil ficou sem time próprio e usa o do funil padrão.",
+            texto: geral
+              ? "Time do funil salvo."
+              : funil.padrao
+                ? "O funil padrão ficou sem time: cada canal atende com o agente dele."
+                : "O funil ficou sem time próprio e usa o do funil padrão.",
           }
         : { tipo: "erro", texto: r.mensagem ?? "" },
     );
@@ -99,7 +115,11 @@ export function TimeDoFunil({ funil }: { funil: Funil }) {
             setLista((l) => l.filter((e) => e.agenteId !== ev.target.value));
           }}
         >
-          <option value="">Nenhum (usa o time do funil padrão)</option>
+          <option value="">
+            {funil.padrao
+              ? "Nenhum (cada canal atende com o agente dele)"
+              : "Nenhum (usa o time do funil padrão)"}
+          </option>
           {agentes.map((a) => (
             <option key={a.id} value={a.id}>
               {a.nome}

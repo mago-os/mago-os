@@ -26,7 +26,15 @@ export function nomeDeSkill(texto: string): string {
     .slice(0, 64);
 }
 
-export function PersonalizarAgente({ agenteId, nome }: { agenteId: string; nome: string }) {
+export function PersonalizarAgente({
+  agenteId,
+  nome,
+  pode,
+}: {
+  agenteId: string;
+  nome: string;
+  pode: { duplicar: boolean; voltar: boolean; duplicarSkill: boolean };
+}) {
   const [modelo, setModelo] = useState<Modelo | undefined>(undefined);
   const [prontas, setProntas] = useState<string[]>([]);
   const [nomeDaCopia, setNomeDaCopia] = useState("");
@@ -105,30 +113,32 @@ export function PersonalizarAgente({ agenteId, nome }: { agenteId: string; nome:
             : "Crie uma cópia deste agente para outro funil, com as mesmas instruções, skills, modelo e limites."}
         </CardDescricao>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          aria-label="Nome do novo agente"
-          className="h-9 min-w-0 flex-1 rounded-md border border-linha bg-cartao px-3"
-          placeholder={modelo === "sdr" ? "Nome do novo SDR, ex.: SDR Tráfego" : "Nome da cópia"}
-          maxLength={80}
-          value={nomeDaCopia}
-          onChange={(e) => setNomeDaCopia(e.target.value)}
-        />
-        <Button
-          size="pequeno"
-          variant="contorno"
-          disabled={!nomeDaCopia.trim()}
-          onClick={() => void duplicar()}
-        >
-          {modelo === "sdr" ? "Criar outro SDR" : "Duplicar agente"}
-        </Button>
-      </div>
-      {modelo && (
+      {pode.duplicar && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            aria-label="Nome do novo agente"
+            className="h-9 min-w-0 flex-1 rounded-md border border-linha bg-cartao px-3"
+            placeholder={modelo === "sdr" ? "Nome do novo SDR, ex.: SDR Tráfego" : "Nome da cópia"}
+            maxLength={80}
+            value={nomeDaCopia}
+            onChange={(e) => setNomeDaCopia(e.target.value)}
+          />
+          <Button
+            size="pequeno"
+            variant="contorno"
+            disabled={!nomeDaCopia.trim()}
+            onClick={() => void duplicar()}
+          >
+            {modelo === "sdr" ? "Criar outro SDR" : "Duplicar agente"}
+          </Button>
+        </div>
+      )}
+      {modelo && pode.voltar && (
         <Button size="pequeno" variant="contorno" className="self-start" onClick={() => void voltar()}>
           Voltar ao original
         </Button>
       )}
-      {prontas.length > 0 && (
+      {prontas.length > 0 && pode.duplicarSkill && (
         <div className="grid gap-2">
           <span className="font-medium">Skills prontas deste agente</span>
           {prontas.map((p) => (

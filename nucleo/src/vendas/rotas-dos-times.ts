@@ -174,7 +174,14 @@ export function registrarRotasDosTimes(
       const r = conferir(PedidoDeDuplicarAgente, pedido.body);
       if (!r.ok) return invalido(resposta, r.problemas);
       return comRecusa(resposta, async () => {
-        const feito = await naEmpresa(pedido, (c) => duplicarAgente(c, quem(pedido), id, r.valor.nome));
+        const feito = await naEmpresa(pedido, (c) => duplicarAgente(c, quem(pedido), id, r.valor.nome)).catch(
+          (erro: unknown) => {
+            // Outro agente com o mesmo nome nasceu ao mesmo tempo (índice agentes_nome_unico).
+            if ((erro as { constraint?: string }).constraint === "agentes_nome_unico")
+              return "nome_em_uso" as const;
+            throw erro;
+          },
+        );
         if (!feito) return naoEncontrado(resposta, "Agente");
         if (feito === "nome_em_uso")
           return resposta
