@@ -920,7 +920,7 @@ function PropostasDoNegocio({
     void carregar();
     void pedir<{ conversas: ResumoDaConversa[] }>(
       "GET",
-      `/conversas-com-contatos?contatoId=${n.contato.id}`,
+      `/conversas-com-contatos?contato=${n.contato.id}`,
     ).then((r) =>
       setConversas((r.dados?.conversas ?? []).filter((c) => c.conversa.situacao !== "resolvida")),
     );

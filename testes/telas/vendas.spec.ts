@@ -240,6 +240,19 @@ test.describe("vendas", () => {
        values ($1, $2, $3, $4, 'aberta')`,
       [admin.empresaId, canal, contatoId, telefone],
     );
+    // A conversa de outro contato não aparece entre as opções de envio da proposta.
+    const outro = (
+      await c.query<{ id: string }>(
+        "insert into contatos (empresa_id, tipo, nome, criado_por) select $1, 'pessoa', 'Outra Pessoa', id from pessoas where email = $2 returning id",
+        [admin.empresaId, admin.email],
+      )
+    ).rows[0]?.id;
+    const telefoneDoOutro = test.info().project.name === "celular" ? "+5511944441111" : "+5511944442222";
+    await c.query(
+      `insert into conversas_com_contatos (empresa_id, canal_id, contato_id, identificador, situacao)
+       values ($1, $2, $3, $4, 'aberta')`,
+      [admin.empresaId, canal, outro, telefoneDoOutro],
+    );
     await autenticadorVirtual(page);
     await ipProprio(page);
     await page.goto("/entrar");
@@ -268,6 +281,9 @@ test.describe("vendas", () => {
     const propostas = page.getByRole("region", { name: "Propostas" });
     await propostas.getByRole("button", { name: "Nova proposta" }).click();
     await expect(page.getByText(/Rascunho da proposta Nº \d+ criado\./)).toBeVisible();
+    const opcoes = await propostas.locator("select option").allTextContents();
+    expect(opcoes.some((o) => o.includes(telefone))).toBe(true);
+    expect(opcoes.some((o) => o.includes(telefoneDoOutro))).toBe(false);
     await propostas.getByRole("button", { name: "Gerar o link para copiar" }).click();
     await expect(page.getByText("Link da proposta pronto para copiar.")).toBeVisible();
     await expect(propostas.getByRole("link", { name: "Baixar o PDF" })).toBeVisible();
