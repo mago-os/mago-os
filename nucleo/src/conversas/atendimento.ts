@@ -10,6 +10,7 @@ import { haParadaAtiva } from "../agentes/parada.ts";
 import { avisarSobreTarefa } from "../avisos/eventos.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa } from "../empresa.ts";
+import { diaNoFuso } from "../rotinas/horarios.ts";
 import { fusoDaEmpresa, planejar } from "../tarefas/planejamento.ts";
 import { criarTarefa } from "../tarefas/servico.ts";
 import { buscarPerfil, perfilComoInstrucao } from "../vendas/sdr.ts";
@@ -646,9 +647,10 @@ async function marcarPodeSer(
 
 /**
  * A tarefa para a equipe, ligada ao cliente e ao negócio aberto dele, criada pelo agente (M8-05; responsável, prazo e
- * aviso desde 08/12/2026). Responsável: o do negócio, senão o vendedor padrão, senão o gestor da área do canal, senão
- * o administrador mais antigo (sempre uma pessoa ativa: tarefa sem responsável ninguém vê nem é avisado). O prazo
- * combinado com o cliente vai para a tarefa, e a linha do tempo do negócio registra a tarefa.
+ * aviso desde 08/12/2026). Responsável: o do negócio; com negócio aberto e sem dono, o vendedor padrão; senão o gestor
+ * da área do canal (um pedido de suporte não vai ao vendedor), depois o vendedor padrão e, por último, o administrador
+ * mais antigo (tarefa sem responsável ninguém vê nem é avisado). O prazo combinado com o cliente (nunca no passado)
+ * vai para a tarefa, e a linha do tempo do negócio registra a tarefa.
  */
 export async function criarTarefaParaAEquipe(
   c: pg.PoolClient,
@@ -676,7 +678,8 @@ export async function criarTarefaParaAEquipe(
                 and p.empresa_id = v.empresa_id where v.empresa_id = cv.empresa_id and v.situacao = 'ativo') as vendedor,
             (select v.pessoa_id from vinculos v where v.empresa_id = cv.empresa_id and v.situacao = 'ativo'
                 and v.perfil = 'gestor_area' and cn.area is not null and exists (select 1 from areas_do_vinculo av
-                  where av.vinculo_id = v.id and av.area = cn.area) order by v.entrou_em limit 1) as gestor,
+                  where av.vinculo_id = v.id and av.area = cn.area and av.papel = 'gestor')
+              order by v.entrou_em limit 1) as gestor,
             (select v.pessoa_id from vinculos v where v.empresa_id = cv.empresa_id and v.situacao = 'ativo'
                 and v.perfil = 'administrador' order by v.entrou_em limit 1) as administrador
        from conversas_com_contatos cv
@@ -689,7 +692,16 @@ export async function criarTarefaParaAEquipe(
     [conversaId],
   );
   const l = info.rows[0];
-  const pessoa = l?.responsavel ?? l?.vendedor ?? l?.gestor ?? l?.administrador ?? null;
+  const pessoa =
+    l?.responsavel ??
+    (l?.negocio_id ? l.vendedor : null) ??
+    l?.gestor ??
+    l?.vendedor ??
+    l?.administrador ??
+    null;
+  const fuso = await fusoDaEmpresa(c);
+  if (d.prazo && d.prazo.dia < diaNoFuso(new Date(), fuso))
+    throw new RecusaDasConversas("Esse prazo já passou: confira o dia (e o ano) combinado com o cliente.");
   const partes = [
     d.descricao?.trim() ?? "",
     `Da conversa com o cliente: /conversas/${conversaId}`,
@@ -708,13 +720,7 @@ export async function criarTarefaParaAEquipe(
     "insert into contatos_de_tarefa (empresa_id, tarefa_id, contato_id) values (empresa_ativa(), $1, $2) on conflict do nothing",
     [criada.id, contato_id],
   );
-  if (d.prazo)
-    await planejar(
-      c,
-      criada,
-      { prazo: { dia: d.prazo.dia, hora: d.prazo.hora ?? null } },
-      await fusoDaEmpresa(c),
-    );
+  if (d.prazo) await planejar(c, criada, { prazo: { dia: d.prazo.dia, hora: d.prazo.hora ?? null } }, fuso);
   const tarefa = criada;
   if (l?.negocio_id)
     await registrarAcontecimento(

@@ -639,6 +639,8 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
   it("a tarefa que o agente cria para a equipe vai ao responsável do negócio, com o prazo, o aviso e a linha do tempo", async () => {
     await dono.query("update conversas_com_contatos set com_agente = true where id = $1", [ids.conversa]);
     roteiro = [
+      // Um prazo no passado (o ano errado) é recusado.
+      chama("criar_tarefa_para_a_equipe", { titulo: "Prazo errado", prazo: { dia: "2020-01-15" } }),
       chama("criar_tarefa_para_a_equipe", {
         titulo: "Ligar para a Dra. Clara sobre o site",
         descricao: "Ela pediu uma ligação amanhã de manhã.",
@@ -676,6 +678,7 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
       [ids.negocio],
     );
     expect(linha.rows[0]?.detalhes.titulo).toBe("Ligar para a Dra. Clara sobre o site");
+    expect((await dono.query("select 1 from tarefas where titulo = 'Prazo errado'")).rowCount).toBe(0);
   });
 
   it("o negócio fechado e a cadência desligada param as inscrições", async () => {

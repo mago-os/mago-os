@@ -1288,11 +1288,31 @@ async function executarSemMarca(
             entrada as { titulo: string; descricao?: string; prazo?: { dia: string; hora?: string } },
           ),
         );
+        await auditar(
+          ctx.poolApp,
+          {
+            empresaId: ctx.empresaId,
+            ator: { tipo: "agente", agenteId: ctx.agente.id },
+            acao: "tarefa.criou",
+            alvo: { tipo: "tarefa", id: feito.tarefaId },
+            origem: ctx.opcoesMcp.origem,
+            rastreio: null,
+            detalhes: {
+              execucaoId,
+              conversaId,
+              responsavelId: feito.responsavel,
+              comPrazo: feito.prazo !== null,
+            },
+          },
+          ctx.log,
+        );
         return {
           conteudo: {
             tarefaId: feito.tarefaId,
             prazo: feito.prazo,
-            mensagem: "Tarefa criada; a pessoa responsável foi avisada.",
+            mensagem: feito.responsavel
+              ? "Tarefa criada para a pessoa responsável, que recebe o aviso."
+              : "Tarefa criada, mas sem responsável: diga ao cliente que a equipe vai ver o pedido, sem prometer horário.",
           },
         };
       } catch (erro) {
