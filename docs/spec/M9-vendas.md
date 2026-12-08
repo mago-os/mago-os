@@ -32,6 +32,7 @@ responder recebe os lembretes da cadência até responder, quando ela para sozin
 | M9-09 | Cadência de follow-up pelo WhatsApp e pelo chat do site | M9-04 | M |
 | M9-10 | WhatsApp oficial para os números das empresas (era M8-10, #226) | aprovação da Meta | M |
 | M9-11 | Venda sem humano, opção por canal (#310, pedida pelo Sandro em 08/12/2026) | M9-06 a M9-09, teste do marco | M |
+| M9-12 | Qualificação por critérios com pontos, por funil (#312, pedida pelo Sandro em 08/12/2026) | M9-06, teste do marco | M |
 
 A ordem da tabela é a de construção (decisão 4). A M9-10 entra em qualquer ponto da fila, assim que a Meta aprovar o
 app (análise enviada em 29/11/2026); se a aprovação não chegar até o fim das outras tarefas, ela não segura o marco.
@@ -249,6 +250,28 @@ aprovação do Sandro (mensagens e documentos enviados para fora sem uma pessoa 
 
 A cobrança gerada pelo aceite continua no M10: até lá, o pagamento fica com uma pessoa.
 
+### M9-12 Qualificação por critérios com pontos, por funil
+
+Pedida pelo Sandro em 08/12/2026, durante o teste do marco (decisão 7, cartão #312). Hoje o SDR dá a nota de 0 a 100 pela leitura
+geral do perfil de cliente ideal; a nota passa a ser a soma de critérios que a empresa define. Começa depois do teste do
+marco, antes ou junto da M9-11 (a venda sem humano usa a nota para seguir para a proposta).
+
+- [ ] **Critérios por funil:** cada funil tem a lista de critérios de qualificação (até 12), cada um com o nome, a
+  pergunta que o agente precisa responder (por exemplo "o orçamento é de pelo menos R$ 3.000?") e os pontos; o total
+  dos pontos é 100. Só o administrador muda, em Vendas › Configurações, no editor do funil
+- [ ] **Sugestão do sistema:** o botão "Sugerir critérios" usa a conta de IA da empresa para propor os critérios e os
+  pontos a partir do funil (nome e etapas), do perfil de cliente ideal e do catálogo; a pessoa edita, tira ou
+  acrescenta antes de salvar. Funil novo nasce com uma sugestão padrão (segmento, porte, região, orçamento, prazo e
+  quem decide)
+- [ ] **O agente marca, o sistema soma:** em cada critério, o SDR marca sim, não ou ainda não sei (com o trecho da
+  conversa que justifica), e a nota é a soma dos pontos dos "sim"; a nota muda sozinha quando ele aprende algo novo.
+  Uma pessoa também marca ou corrige na ficha
+- [ ] Na ficha do negócio, a conta da nota (cada critério, a marca e os pontos); no Kanban, a nota como hoje
+- [ ] **Nota para lead quente configurável** por empresa, de 50 a 95 (padrão 70), no perfil de cliente ideal: o aviso
+  ao vendedor, o selo de lead quente e as instruções do SDR usam esse número
+- [ ] Os negócios que já têm nota continuam com ela até o agente ou uma pessoa avaliar de novo
+- [ ] Testes com o modelo falso: soma, critério sem resposta, mudança de critérios, corte configurável e isolamento
+
 ## Decisões do Sandro (escopo aprovado em 02/12/2026)
 
 1. **Cadência sem e-mail no M9.** Aprovado: a cadência usa só o WhatsApp e o chat do site. O e-mail comercial depende
@@ -272,3 +295,6 @@ A cobrança gerada pelo aceite continua no M10: até lá, o pagamento fica com u
    fim pelos agentes, onde o canal ligar a opção (desligada por padrão), com limites da empresa: valor máximo por
    negócio, desconto só até o limite, o cliente sempre pode pedir uma pessoa e um resumo diário ao dono do canal. Vira
    a M9-11, feita depois do teste do marco.
+7. **Qualificação por critérios** (pedida pelo Sandro em 08/12/2026, no teste do marco). A nota do lead passa a ser a
+   soma de critérios com pontos, configuráveis por funil, com a sugestão do sistema (pela IA da empresa) que a pessoa
+   edita; e a nota para lead quente passa a ser configurável por empresa. Vira a M9-12.
