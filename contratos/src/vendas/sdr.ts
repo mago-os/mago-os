@@ -43,6 +43,8 @@ export const PerfilDeClienteIdeal = Type.Object(
     duracaoDaReuniao: Type.Union([Type.Literal(30), Type.Literal(45), Type.Literal(60)], {
       description: "Duração da reunião, em minutos.",
     }),
+    /** M9-12: a nota a partir da qual o lead é quente (50 a 95; sem ela, 70). */
+    notaDeLeadQuente: Type.Optional(Type.Integer({ minimum: 50, maximum: 95 })),
   },
   { additionalProperties: false },
 );

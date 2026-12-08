@@ -25,6 +25,7 @@ import { avisarPessoas } from "../agenda/servico.ts";
 import { condicaoDosContatos, type QuemOlhaContatos } from "../contatos/servico.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { cadenciaDaEtapa, pararCadenciaDoNegocio } from "./cadencias.ts";
+import { inserirCriteriosPadrao } from "./criterios-padrao.ts";
 import { pessoaQueCuida } from "./quem-cuida.ts";
 import { RecusaDeVendas } from "./recusa.ts";
 
@@ -92,6 +93,7 @@ export async function garantirFunilPadrao(c: pg.PoolClient): Promise<void> {
        from unnest($2::text[], $3::text[]) with ordinality as x(nome, tipo, ordem)`,
     [funilId, FUNIL_PADRAO.etapas.map((e) => e.nome), FUNIL_PADRAO.etapas.map((e) => e.tipo)],
   );
+  await inserirCriteriosPadrao(c, funilId);
   if (!(await c.query("select 1 from motivos_de_perda where empresa_id = empresa_ativa() limit 1")).rowCount)
     await c.query(
       `insert into motivos_de_perda (empresa_id, nome, ordem)
@@ -135,6 +137,7 @@ export async function salvarFunil(c: pg.PoolClient, id: string | null, p: Pedido
       [p.nome.trim(), n.rows[0]?.n ?? 0],
     );
     funilId = f.rows[0]?.id as string;
+    await inserirCriteriosPadrao(c, funilId);
   } else {
     const f = await c.query(
       "update funis set nome = $2, atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()",

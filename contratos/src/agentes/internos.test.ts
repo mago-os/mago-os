@@ -84,7 +84,7 @@ const ASSINATURAS: Record<string, string> = {
   // M9-06: o agente SDR (decisão 0074).
   abrir_negocio_do_cliente: "eddd7865c3e88e98",
   atualizar_negocio_do_cliente: "d57fe0a7ec5506db",
-  avaliar_lead: "39b2cb14e8a26486",
+  avaliar_lead: "8a4f4465451c8e5b", // M9-12: marca os critérios do funil
   horarios_livres: "8d40d2b323793311",
   marcar_reuniao: "93d9be24854636a3",
   mover_negocio_do_cliente: "e356ae14ec3fef2c",

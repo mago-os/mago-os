@@ -493,10 +493,13 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
     id: string;
     cadencia_id: string;
     contato_id: string;
+    negocio_id: string;
     proximo_passo: number;
     sem: Date | null;
+    de_nutricao: boolean;
   }>(
-    `select i.id, i.cadencia_id, i.contato_id, i.proximo_passo, k.sem_mensagens_automaticas_em as sem
+    `select i.id, i.cadencia_id, i.contato_id, i.negocio_id, i.proximo_passo, k.sem_mensagens_automaticas_em as sem,
+            i.de_nutricao
        from inscricoes_em_cadencia i join contatos k on k.id = i.contato_id and k.empresa_id = i.empresa_id
       where i.empresa_id = empresa_ativa() and i.situacao = 'ativa' and i.proximo_em <= $1
       order by i.proximo_em limit 200
@@ -545,6 +548,26 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
     const passo = passos.rows.find((p) => p.ordem === i.proximo_passo);
     if (!passo) {
       await terminar(i.id, "concluida", null);
+      // M9-12: a nutrição terminou sem resposta; se o funil pede, o negócio vira perdido ("Parou de responder").
+      if (i.de_nutricao) {
+        const f = await c.query<{ perder: boolean }>(
+          `select f.perder_sem_resposta and f.lead_frio = 'nutrir' as perder from negocios n join funis f
+              on f.id = n.funil_id and f.empresa_id = n.empresa_id where n.id = $1 and n.empresa_id = empresa_ativa()`,
+          [i.negocio_id],
+        );
+        if (f.rows[0]?.perder) {
+          // Uma recusa ao fechar não segura as cadências das outras inscrições da empresa.
+          const { perderPelaRegra } = await import("./qualificacao.ts");
+          await c.query("savepoint perder_sem_resposta");
+          try {
+            await perderPelaRegra(c, i.negocio_id, "sem_resposta", { pessoaId: null, agenteId: null });
+            await c.query("release savepoint perder_sem_resposta");
+          } catch (erro) {
+            await c.query("rollback to savepoint perder_sem_resposta");
+            if (!(erro instanceof RecusaDeVendas)) throw erro;
+          }
+        }
+      }
       continue;
     }
     // A conversa mais recente do contato num canal ligado (WhatsApp conectado) ou no chat do site.
@@ -629,6 +652,12 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
       await c.query(
         `update inscricoes_em_cadencia set proximo_passo = $2, proximo_em = $3 where id = $1 and empresa_id = empresa_ativa()`,
         [i.id, seguinte.ordem, new Date(agora.getTime() + seguinte.espera * DIA_MS)],
+      );
+    // Na nutrição (M9-12), depois do último passo a inscrição ainda espera uma semana pela resposta antes de concluir.
+    else if (i.de_nutricao)
+      await c.query(
+        `update inscricoes_em_cadencia set proximo_passo = $2, proximo_em = $3 where id = $1 and empresa_id = empresa_ativa()`,
+        [i.id, passo.ordem + 1, new Date(agora.getTime() + 7 * DIA_MS)],
       );
     else await terminar(i.id, "concluida", null);
   }

@@ -502,6 +502,15 @@ erDiagram
     uuid agente_atual_id
     smallint passagens_entre_agentes
   }
+  criterios_de_qualificacao {
+    uuid id PK
+    uuid empresa_id FK
+    uuid funil_id
+    smallint ordem
+    text nome
+    text pergunta
+    smallint pontos
+  }
   empresas {
     uuid id PK
     text nome
@@ -708,6 +717,10 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
     uuid espaco_para_projeto_id
+    text lead_frio
+    uuid etapa_de_nutricao_id
+    uuid cadencia_de_nutricao_id
+    boolean perder_sem_resposta
   }
   identificadores_de_contato {
     uuid id PK
@@ -736,6 +749,7 @@ erDiagram
     uuid entrou_por_agente_id
     timestamp_with_time_zone entrou_em
     timestamp_with_time_zone terminou_em
+    boolean de_nutricao
   }
   itens_da_midia {
     uuid empresa_id FK
@@ -827,6 +841,16 @@ erDiagram
     text versao
     uuid enviado_por_pessoa_id FK
     timestamp_with_time_zone atualizado_em
+  }
+  marcas_de_criterio {
+    uuid empresa_id FK
+    uuid negocio_id PK
+    uuid criterio_id PK
+    text marca
+    text trecho
+    uuid pessoa_id
+    uuid agente_id
+    timestamp_with_time_zone marcada_em
   }
   membros_de_projeto {
     uuid id PK
@@ -1048,6 +1072,7 @@ erDiagram
     smallint duracao_da_reuniao
     uuid atualizado_por
     timestamp_with_time_zone atualizado_em
+    smallint nota_de_lead_quente
   }
   pessoas {
     uuid id PK
@@ -1543,6 +1568,7 @@ erDiagram
   empresas ||--o{ contatos_em_organizacoes : "empresa_id"
   empresas ||--o{ conversas : "empresa_id"
   empresas ||--o{ conversas_com_contatos : "empresa_id"
+  empresas ||--o{ criterios_de_qualificacao : "empresa_id"
   empresas ||--o{ entregas_de_webhook : "empresa_id"
   empresas ||--o{ envios_de_cadencia : "empresa_id"
   empresas ||--o{ espacos : "empresa_id"
@@ -1572,6 +1598,7 @@ erDiagram
   empresas ||--o{ listas : "empresa_id"
   empresas ||--o{ logos_de_empresa : "empresa_id"
   pessoas ||--o{ logos_de_empresa : "enviado_por_pessoa_id"
+  empresas ||--o{ marcas_de_criterio : "empresa_id"
   empresas ||--o{ membros_de_projeto : "empresa_id"
   empresas ||--o{ mencoes_de_comentario : "empresa_id"
   comentarios_de_tarefa ||--o{ mencoes_de_comentario : "comentario_id"
@@ -2411,6 +2438,22 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | agente_atual_id | uuid | não |  | sistema | O especialista que atende agora (vazio: o agente geral do canal). |
 | passagens_entre_agentes | smallint | sim | `0` | sistema | Passagens seguidas entre agentes sem uma resposta ao cliente (na quarta, vai para uma pessoa). |
 
+### criterios_de_qualificacao
+
+Os critérios de qualificação de cada funil (até 12, somando 100 pontos): a nota do lead é a soma dos "sim".
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| funil_id | uuid | sim |  | sistema | O funil. |
+| ordem | smallint | sim |  | empresa | Ordem do critério (a partir de 0). |
+| nome | text | sim |  | empresa | Nome curto, ex.: Orçamento. |
+| pergunta | text | sim |  | empresa | O que o agente precisa descobrir. |
+| pontos | smallint | sim |  | empresa | Pontos que o "sim" soma na nota. |
+
 ### empresas
 
 Empresas que usam o Mago OS. Cada empresa só enxerga a própria linha; todas as outras tabelas de negócio apontam para cá pela coluna empresa_id.
@@ -2743,6 +2786,10 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 | espaco_para_projeto_id | uuid | não |  | empresa | O espaço onde nasce o projeto quando uma proposta de um negócio deste funil é aceita (vazio: não cria). |
+| lead_frio | text | sim | `'deixar'::text` | empresa | O lead abaixo da nota, com todos os critérios respondidos: nutrir, perder ou deixar (uma pessoa decide). |
+| etapa_de_nutricao_id | uuid | não |  | empresa | Nutrir: a etapa aberta para onde o negócio vai. |
+| cadencia_de_nutricao_id | uuid | não |  | empresa | Nutrir: a cadência em que o negócio entra. |
+| perder_sem_resposta | boolean | sim | `false` | empresa | Nutrir: sem resposta até o fim da cadência, o negócio vira perdido (motivo "Parou de responder"). |
 
 ### identificadores_de_contato
 
@@ -2785,6 +2832,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | entrou_por_agente_id | uuid | não |  | sistema | Agente que pôs. |
 | entrou_em | timestamp with time zone | sim | `now()` | sistema | Quando entrou. |
 | terminou_em | timestamp with time zone | não |  | sistema | Quando terminou. |
+| de_nutricao | boolean | sim | `false` | sistema | A inscrição veio da regra do lead frio (nutrir): depois do último passo espera uma semana pela resposta, e no fim sem resposta o funil pode marcar perdido. |
 
 ### itens_da_midia
 
@@ -2939,6 +2987,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | versao | text | sim |  | sistema | Começo da impressão digital SHA-256 da imagem; muda o endereço quando o logo muda (cache do navegador). |
 | enviado_por_pessoa_id | uuid | não |  | sistema | Quem enviou o logo. Aponta para pessoas.id. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Quando o logo foi enviado. |
+
+### marcas_de_criterio
+
+A marca de cada critério em cada negócio (a última vale): sim, não ou ainda não sei, com o trecho e quem marcou.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| negocio_id | uuid | sim |  | sistema | O negócio. Chave primária. |
+| criterio_id | uuid | sim |  | sistema | O critério do funil. Chave primária. |
+| marca | text | sim |  | empresa | sim, nao ou nao_sei. |
+| trecho | text | não |  | pessoal | O que o cliente disse que justifica a marca. |
+| pessoa_id | uuid | não |  | sistema | A pessoa que marcou (ou nulo). |
+| agente_id | uuid | não |  | sistema | O agente que marcou (ou nulo). |
+| marcada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi marcada. |
 
 ### membros_de_projeto
 
@@ -3286,6 +3351,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | duracao_da_reuniao | smallint | sim | `30` | empresa | Duração da reunião, em minutos (30, 45 ou 60). |
 | atualizado_por | uuid | não |  | sistema | Quem salvou por último. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi salvo por último. |
+| nota_de_lead_quente | smallint | sim | `70` | empresa | A nota a partir da qual o lead é quente (50 a 95). |
 
 ### pessoas
 

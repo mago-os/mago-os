@@ -28,7 +28,12 @@ import {
 } from "@mago-os/nucleo/conversas";
 import { comEmpresa } from "@mago-os/nucleo/empresa";
 import { catalogoDeModulos, criarVerificador } from "@mago-os/nucleo/permissoes";
-import { horariosLivres, INSTRUCOES_DO_SDR, registrarRotasDeVendas } from "@mago-os/nucleo/vendas";
+import {
+  horariosLivres,
+  INSTRUCOES_DO_SDR,
+  registrarRotasDaQualificacao,
+  registrarRotasDeVendas,
+} from "@mago-os/nucleo/vendas";
 import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -189,6 +194,8 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
     ).rows;
 
   const etapa = (nome: string) => funil.etapas.find((e) => e.nome === nome)?.id as string;
+  const criterios: Record<string, string> = {};
+  const criterio = (nome: string) => criterios[nome] as string;
 
   beforeAll(async () => {
     banco = await criarBancoTemporario();
@@ -243,6 +250,12 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
     registrarRotasDaCaixa(app, { verificador, poolApp });
     registrarRotasDosCanais(app, { verificador, poolApp, evolution: null, receber: async () => {} });
     registrarRotasDeVendas(app, verificador, poolApp);
+    registrarRotasDaQualificacao(app, {
+      verificador,
+      poolApp,
+      cofre,
+      modelos: modelosFalsos([]),
+    });
     motor = {
       poolApp,
       cofre,
@@ -272,6 +285,13 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
       )
     ).id;
     funil = (await (await pedir("GET", "/vendas/funis", "ana@sdr.invalid")).json()).funis[0];
+    for (const c of (
+      await dono.query<{ id: string; nome: string }>(
+        "select id, nome from criterios_de_qualificacao where funil_id = $1",
+        [funil.id],
+      )
+    ).rows)
+      criterios[c.nome] = c.id;
   });
 
   afterAll(async () => {
@@ -392,9 +412,22 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
       chama("ver_negocio_do_cliente"),
       chama("abrir_negocio_do_cliente", { titulo: "Site novo para clínica" }),
       chama("abrir_negocio_do_cliente", { titulo: "De novo" }),
-      chama("avaliar_lead", {
-        valor: 85,
-        motivo: "Clínica pequena em São Paulo, orçamento acima do mínimo.",
+      () => ({
+        chamadas: [
+          {
+            id: "av1",
+            nome: "avaliar_lead",
+            entrada: {
+              marcas: [
+                { criterioId: criterio("Segmento"), marca: "sim", trecho: "Tenho uma clínica" },
+                { criterioId: criterio("Porte"), marca: "sim" },
+                { criterioId: criterio("Região"), marca: "sim", trecho: "em São Paulo" },
+                { criterioId: criterio("Orçamento"), marca: "sim", trecho: "uns 5 mil" },
+              ],
+              resumo: "Clínica pequena em São Paulo, orçamento acima do mínimo.",
+            },
+          },
+        ],
       }),
       chama("mover_negocio_do_cliente", { etapaId: etapa("Qualificado") }),
       chama("mover_negocio_do_cliente", { etapaId: etapa("Ganho") }),
@@ -432,7 +465,9 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
       origem: "agente",
       canal_id: ids.canal,
       criado_por_agente_id: ids.sdr,
-      nota: 85,
+      // Segmento 20 + Porte 15 + Região 10 + Orçamento 25: a soma dos critérios marcados com "sim".
+      nota: 70,
+      motivo_da_nota: "Clínica pequena em São Paulo, orçamento acima do mínimo.",
       etapa_id: etapa("Qualificado"),
       valor_centavos: "500000",
       // Nada sem dono: o negócio aberto pelo agente fica com o vendedor padrão, que é avisado.
@@ -453,12 +488,32 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
     expect(new Set(linha.rows.map((l) => l.agente_id))).toEqual(new Set([ids.sdr]));
     // O lead quente vai ao vendedor padrão (o negócio está sem responsável), uma vez.
     const avisos = await dono.query("select pessoa_id, link from avisos where tipo = 'lead_quente'");
-    expect(avisos.rows).toEqual([{ pessoa_id: ids.rita, link: `/vendas/negocios/${ids.negocio}` }]);
+    expect(avisos.rows).toEqual([{ pessoa_id: ids.rita, link: `/vendas/${ids.negocio}` }]);
     // Uma nota nova, ainda quente, não avisa de novo.
-    roteiro = [chama("avaliar_lead", { valor: 90, motivo: "Quer começar este mês." }), responde("Perfeito!")];
+    roteiro = [
+      chama("avaliar_lead", {
+        marcas: [{ criterioId: criterio("Prazo"), marca: "sim", trecho: "Quero começar este mês." }],
+        resumo: "Quer começar este mês.",
+      }),
+      responde("Perfeito!"),
+    ];
     await clienteEscreve("Quero começar este mês.");
     await rodarFila();
     expect((await dono.query("select 1 from avisos where tipo = 'lead_quente'")).rowCount).toBe(1);
+    expect((await dono.query("select nota from negocios where id = $1", [ids.negocio])).rows[0].nota).toBe(
+      85,
+    );
+    // A conta da nota na ficha: quem marcou cada critério e o trecho.
+    const conta = (
+      await pedir("GET", `/vendas/negocios/${ids.negocio}/qualificacao`, "rita@sdr.invalid")
+    ).json().qualificacao;
+    expect(conta).toMatchObject({ nota: 85, quente: true, completa: false });
+    expect(conta.criterios.find((x: { nome: string }) => x.nome === "Região")).toMatchObject({
+      marca: "sim",
+      trecho: "em São Paulo",
+      por: { tipo: "agente", id: ids.sdr, nome: "SDR" },
+    });
+    expect(conta.criterios.find((x: { nome: string }) => x.nome === "Quem decide").marca).toBe("nao_sei");
   });
 
   it("horários livres do vendedor: dentro do horário do canal, sem o que já está na agenda, com uma hora de antecedência", async () => {

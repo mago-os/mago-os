@@ -50,6 +50,8 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
 const FORA: Record<string, string> = {
   "GET /vendas/midias/:id/arquivo":
     "redireciona para o link do depósito (não JSON); midias.test.ts confere que a outra empresa recebe 404",
+  "POST /vendas/funis/:id/qualificacao/sugerir":
+    "chama a IA pela conta do coordenador; qualificacao.test.ts confere que a outra empresa não acha o funil",
   "GET /vendas/propostas/:id/pdf":
     "devolve o PDF, não JSON; propostas.test.ts confere que a outra empresa recebe 404",
   "GET /vendas/propostas/:id/comprovante":
@@ -966,6 +968,25 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       duracaoDaReuniao: 30,
     });
     await usar(x, admin, "POST", `/canais/${ids.canal}/sdr`);
+    // Qualificação por critérios (M9-12): os critérios do funil, mudar (com a regra do lead frio) e marcar na ficha.
+    const qualificacao = (await usar(x, func, "GET", `/vendas/funis/${ids.funil}/qualificacao`)).qualificacao;
+    await usar(x, admin, "POST", `/vendas/funis/${ids.funil}/qualificacao`, {
+      criterios: qualificacao.criterios.map((k: { nome: string }, i: number) =>
+        i === 0 ? { ...k, nome: `Segmento ${M}` } : k,
+      ),
+      leadFrio: {
+        regra: "deixar",
+        etapaDeNutricaoId: null,
+        cadenciaDeNutricaoId: null,
+        perderSemResposta: false,
+      },
+    });
+    await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}/qualificacao`, {
+      marcas: [
+        { criterioId: qualificacao.criterios[0].id, marca: "sim", trecho: `Disse que é clínica ${M}` },
+      ],
+    });
+    await usar(x, admin, "GET", `/vendas/negocios/${ids.negocio}/qualificacao`);
     // Propostas (M9-08): o rascunho do negócio, mudar, enviar pelo link (cria o PDF), a versão nova e a lista.
     const proposta = (
       await usar(x, admin, "POST", "/vendas/propostas", { negocioId: ids.negocio, condicoes: `Entrega ${M}` })
