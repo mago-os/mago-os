@@ -269,6 +269,16 @@ marco, antes ou junto da M9-11 (a venda sem humano usa a nota para seguir para a
 - [ ] Na ficha do negócio, a conta da nota (cada critério, a marca e os pontos); no Kanban, a nota como hoje
 - [ ] **Nota para lead quente configurável** por empresa, de 50 a 95 (padrão 70), no perfil de cliente ideal: o aviso
   ao vendedor, o selo de lead quente e as instruções do SDR usam esse número
+- [ ] **Lead abaixo da nota mínima**, depois de responder todos os critérios (com critério sem resposta, o agente
+  continua perguntando): regra por funil, escolhida pela empresa entre
+  - **nutrir** (padrão): o SDR encerra a conversa com educação, o negócio vai para uma etapa "Nutrição" do funil e
+    entra na cadência de nutrição escolhida (esperas longas, de semanas, com dicas, cases e ofertas escritos pelo
+    agente e mídias da biblioteca); se o lead responder, a cadência para, o SDR reavalia os critérios e, passando da
+    nota, o negócio volta ao fluxo normal e o vendedor é avisado; sem resposta até o fim, perdido com o motivo "sem
+    resposta" ou parado em Nutrição (escolha da empresa);
+  - **fechar como perdido** com o motivo "fora do perfil", depois de o agente agradecer;
+  - **deixar como está**, para uma pessoa decidir.
+  Em todas, o cliente que pede uma pessoa continua sendo atendido, e as proteções da cadência valem igual
 - [ ] Os negócios que já têm nota continuam com ela até o agente ou uma pessoa avaliar de novo
 - [ ] Testes com o modelo falso: soma, critério sem resposta, mudança de critérios, corte configurável e isolamento
 
@@ -297,4 +307,5 @@ marco, antes ou junto da M9-11 (a venda sem humano usa a nota para seguir para a
    a M9-11, feita depois do teste do marco.
 7. **Qualificação por critérios** (pedida pelo Sandro em 08/12/2026, no teste do marco). A nota do lead passa a ser a
    soma de critérios com pontos, configuráveis por funil, com a sugestão do sistema (pela IA da empresa) que a pessoa
-   edita; e a nota para lead quente passa a ser configurável por empresa. Vira a M9-12.
+   edita; a nota para lead quente passa a ser configurável por empresa; e o lead que fica abaixo da nota segue a regra
+   do funil (nutrir, que é o padrão, fechar como perdido ou deixar para uma pessoa). Vira a M9-12.
