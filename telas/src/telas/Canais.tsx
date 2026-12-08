@@ -20,7 +20,7 @@ import {
   type QrDoCanal,
   type SituacaoDeCanal,
 } from "@mago-os/contratos";
-import { Globe, MessageCircle, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { Globe, MessageCircle, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { type AgenteNaLista, listarAgentes } from "@/agentes";
 import { Button } from "@/componentes/ui/button";
@@ -30,7 +30,12 @@ import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
-import { centavosDoTexto } from "./Catalogo";
+import {
+  CamposDoEspecialista,
+  type EspecialistaEmEdicao,
+  lerEspecialistas,
+  paraEdicao,
+} from "./Especialistas";
 import { usePessoas } from "./Tarefas";
 import { NegocioDoCanal } from "./Vendas";
 
@@ -385,30 +390,103 @@ function AgenteDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensage
           </div>
         </form>
       )}
-      {aberto && <EspecialistasDoCanal canal={canal} aoMudar={aoMudar} />}
+      {aberto && <TimeOuEspecialistas canal={canal} aoMudar={aoMudar} />}
     </div>
   );
 }
 
-/** Um especialista como a tela edita: os assuntos e os valores em texto. */
-interface EspecialistaEmEdicao {
-  agenteId: string;
-  assuntos: string;
-  etapas: string[];
-  desconto: string;
-  minimo: string;
+/** O time de vendas que atende o canal, como o núcleo responde (M9-13). */
+interface TimeDoCanal {
+  funilId: string | null;
+  atendidoPorTime: boolean;
+  funilDoTimeId: string | null;
+  timeProprio: boolean;
+  agenteGeralId: string | null;
 }
 
-const paraEdicao = (e: EspecialistaDoCanal): EspecialistaEmEdicao => ({
-  agenteId: e.agenteId,
-  assuntos: e.assuntos.join(", "),
-  etapas: e.etapas,
-  desconto: e.descontoMaximoPorcento === null ? "" : String(e.descontoMaximoPorcento).replace(".", ","),
-  minimo:
-    e.valorMinimoCentavos === null
-      ? ""
-      : (e.valorMinimoCentavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
-});
+/**
+ * O canal que vende por um funil é atendido pelo time dele (M9-13, decisão 0080): mostra o time e onde mudar. O canal
+ * sem funil, ou com o time próprio que ficou da migração, edita os especialistas aqui, como antes.
+ */
+function TimeOuEspecialistas({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensagem) => void }) {
+  const [time, setTime] = useState<TimeDoCanal | null>(null);
+  const [funis, setFunis] = useState<Funil[]>([]);
+  const [agentes, setAgentes] = useState<AgenteNaLista[]>([]);
+  const [especialistas, setEspecialistas] = useState(0);
+  const carregar = useCallback(async () => {
+    const [t, f, a] = await Promise.all([
+      pedir<{ time: TimeDoCanal }>("GET", `/canais/${canal.id}/time`),
+      pedir<{ funis: Funil[] }>("GET", "/vendas/funis"),
+      listarAgentes(),
+    ]);
+    const doCanal = t.dados?.time ?? null;
+    setTime(doCanal);
+    setFunis(f.dados?.funis ?? []);
+    setAgentes(a.dados ?? []);
+    if (doCanal?.funilDoTimeId) {
+      const doFunil = await pedir<{ time: { especialistas: unknown[] } }>(
+        "GET",
+        `/vendas/funis/${doCanal.funilDoTimeId}/time`,
+      );
+      setEspecialistas(doFunil.dados?.time.especialistas.length ?? 0);
+    }
+  }, [canal.id]);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+  if (!time) return null;
+  const nomeDoFunil = (id: string | null) => funis.find((f) => f.id === id)?.nome ?? "do funil";
+  const nomeDoAgente = (id: string | null) => agentes.find((a) => a.id === id)?.nome ?? "o agente";
+
+  if (time.atendidoPorTime)
+    return (
+      <section className="grid gap-2 rounded-md border border-linha p-3" aria-label="Time de vendas do canal">
+        <h3 className="font-medium">Atendido pelo time do funil {nomeDoFunil(time.funilDoTimeId)}</h3>
+        <p className="text-texto-2">
+          {nomeDoAgente(time.agenteGeralId)} atende as conversas
+          {especialistas > 0
+            ? ` e passa ${especialistas === 1 ? "ao especialista" : `aos ${especialistas} especialistas`} do time.`
+            : "."}{" "}
+          {time.funilDoTimeId !== time.funilId &&
+            `O funil ${nomeDoFunil(time.funilId)} ainda não tem time e usa o do funil padrão. `}
+          Para mudar o agente geral ou os especialistas, abra o funil em Vendas › Configurações.
+        </p>
+      </section>
+    );
+
+  async function usarODoFunil() {
+    const r = await pedir<{ time: TimeDoCanal }>("POST", `/canais/${canal.id}/time/usar-do-funil`);
+    aoMudar(
+      r.ok
+        ? { tipo: "ok", texto: "O canal passou a usar o time do funil." }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    if (r.ok) void carregar();
+  }
+
+  return (
+    <>
+      {time.timeProprio && (
+        <section className="grid gap-2 rounded-md border border-linha p-3" aria-label="Time próprio do canal">
+          <p className="text-texto-2">
+            Este canal vende pelo funil {nomeDoFunil(time.funilId)}, mas ficou com o próprio agente e os
+            próprios especialistas porque outro canal do mesmo funil já tinha um time diferente.
+          </p>
+          <Button
+            type="button"
+            size="pequeno"
+            variant="contorno"
+            className="justify-self-start"
+            onClick={() => void usarODoFunil()}
+          >
+            Usar o time do funil
+          </Button>
+        </section>
+      )}
+      <EspecialistasDoCanal canal={canal} aoMudar={aoMudar} />
+    </>
+  );
+}
 
 /**
  * Os agentes especialistas do canal (M9-07, decisão 0075): os assuntos, as etapas do funil em que entram e os limites
@@ -446,33 +524,11 @@ function EspecialistasDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
 
   async function salvar() {
     if (!lista) return;
-    const especialistas: EspecialistaDoCanal[] = [];
-    for (const e of lista) {
-      const desconto = e.desconto.trim() ? Number(e.desconto.replace(",", ".")) : null;
-      if (desconto !== null && (!Number.isFinite(desconto) || desconto < 0 || desconto > 100))
-        return aoMudar({ tipo: "erro", texto: `O desconto máximo de ${nomeDo(e.agenteId)} vai de 0 a 100.` });
-      const minimo = e.minimo.trim() ? centavosDoTexto(e.minimo) : null;
-      if (e.minimo.trim() && minimo === null)
-        return aoMudar({
-          tipo: "erro",
-          texto: `Escreva o valor mínimo de ${nomeDo(e.agenteId)}, por exemplo 1.500,00.`,
-        });
-      especialistas.push({
-        agenteId: e.agenteId,
-        assuntos: [
-          ...new Set(
-            e.assuntos
-              .split(",")
-              .map((x) => x.trim().slice(0, 60))
-              .filter((x) => x.length > 0),
-          ),
-        ].slice(0, 20),
-        etapas: e.etapas,
-        descontoMaximoPorcento: desconto === null ? null : Math.round(desconto * 100) / 100,
-        valorMinimoCentavos: minimo,
-      });
-    }
-    const r = await pedir("POST", `/canais/${canal.id}/especialistas`, { especialistas });
+    const lidos = lerEspecialistas(lista, nomeDo);
+    if ("erro" in lidos) return aoMudar({ tipo: "erro", texto: lidos.erro });
+    const r = await pedir("POST", `/canais/${canal.id}/especialistas`, {
+      especialistas: lidos.especialistas,
+    });
     aoMudar(
       r.ok
         ? { tipo: "ok", texto: "Especialistas do canal salvos." }
@@ -518,79 +574,18 @@ function EspecialistasDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
         <p className="text-texto-2">Nenhum especialista neste canal.</p>
       )}
       {lista.map((e, i) => (
-        <fieldset key={e.agenteId} className="grid gap-2 rounded-md border border-linha p-3">
-          <legend className="px-1 font-medium">{nomeDo(e.agenteId)}</legend>
-          <label className="grid gap-1">
-            <span>Assuntos que atende (separados por vírgula)</span>
-            <input
-              className="h-10 rounded-md border border-linha bg-cartao px-3"
-              placeholder="desconto, prazo de pagamento"
-              value={e.assuntos}
-              onChange={(ev) => mudar(i, { assuntos: ev.target.value })}
-            />
-          </label>
-          <div className="grid gap-1">
-            <span>Etapas do funil em que entra</span>
-            {funis.map((f) => (
-              <div key={f.id} className="flex flex-wrap items-center gap-3">
-                {funis.length > 1 && <span className="text-texto-2">{f.nome}:</span>}
-                {f.etapas
-                  .filter((et) => et.tipo === "aberta")
-                  .map((et) => (
-                    <label key={et.id} className="inline-flex items-center gap-1">
-                      <input
-                        type="checkbox"
-                        checked={e.etapas.includes(et.id)}
-                        onChange={(ev) =>
-                          mudar(i, {
-                            etapas: ev.target.checked
-                              ? [...e.etapas, et.id]
-                              : e.etapas.filter((x) => x !== et.id),
-                          })
-                        }
-                      />
-                      {et.nome}
-                    </label>
-                  ))}
-              </div>
-            ))}
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="grid gap-1">
-              <span>Desconto máximo sem aprovação (%)</span>
-              <input
-                className="h-10 rounded-md border border-linha bg-cartao px-3"
-                inputMode="decimal"
-                placeholder="vazio: sempre pede aprovação"
-                value={e.desconto}
-                onChange={(ev) => mudar(i, { desconto: ev.target.value })}
-              />
-            </label>
-            <label className="grid gap-1">
-              <span>Valor mínimo do negócio (BRL)</span>
-              <input
-                className="h-10 rounded-md border border-linha bg-cartao px-3"
-                inputMode="decimal"
-                placeholder="vazio: sem valor mínimo"
-                value={e.minimo}
-                onChange={(ev) => mudar(i, { minimo: ev.target.value })}
-              />
-            </label>
-          </div>
-          <Button
-            type="button"
-            size="pequeno"
-            variant="fantasma"
-            className="justify-self-start"
-            onClick={() => {
-              setMudou(true);
-              setLista((l) => (l ? l.filter((_, j) => j !== i) : l));
-            }}
-          >
-            <Trash2 />
-            Tirar do canal
-          </Button>
-        </fieldset>
+        <CamposDoEspecialista
+          key={e.agenteId}
+          e={e}
+          nome={nomeDo(e.agenteId)}
+          funis={funis}
+          mudar={(m) => mudar(i, m)}
+          tirar={() => {
+            setMudou(true);
+            setLista((l) => (l ? l.filter((_, j) => j !== i) : l));
+          }}
+          rotuloDeTirar="Tirar do canal"
+        />
       ))}
       {canal.agenteId && lista.length < MAXIMO_DE_ESPECIALISTAS && (
         <div className="grid gap-2">

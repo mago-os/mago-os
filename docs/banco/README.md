@@ -66,6 +66,7 @@ erDiagram
     integer limite_de_minutos
     text canais
     text modelo_pronto
+    text copia_do_modelo
   }
   agentes_da_parada {
     uuid empresa_id PK
@@ -273,6 +274,7 @@ erDiagram
     jsonb assinatura_no_whatsapp
     boolean negocio_para_contato_novo
     uuid funil_para_contato_novo
+    boolean time_proprio
   }
   chaves_de_agente {
     uuid id PK
@@ -573,6 +575,7 @@ erDiagram
     bigint valor_minimo_centavos
     smallint ordem
     timestamp_with_time_zone criado_em
+    uuid time_id
   }
   estados_de_prioridade {
     uuid empresa_id PK
@@ -1270,6 +1273,14 @@ erDiagram
     uuid mudado_por
     timestamp_with_time_zone mudado_em
   }
+  times_de_vendas {
+    uuid id PK
+    uuid empresa_id FK
+    uuid funil_id
+    uuid agente_geral_id
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+  }
   versoes_de_instrucoes {
     uuid id PK
     uuid empresa_id FK
@@ -1635,6 +1646,7 @@ erDiagram
   empresas ||--o{ sugestoes_de_resposta : "empresa_id"
   empresas ||--o{ tarefas : "empresa_id"
   empresas ||--o{ tetos_de_gasto : "empresa_id"
+  empresas ||--o{ times_de_vendas : "empresa_id"
   empresas ||--o{ versoes_de_instrucoes : "empresa_id"
   empresas ||--o{ versoes_de_skills : "empresa_id"
   empresas ||--o{ vinculos : "empresa_id"
@@ -1764,6 +1776,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | limite_de_minutos | integer | não |  | empresa | Agente interno: minutos por execução (vazio: o padrão, 10). |
 | canais | text | sim | `'os_dois'::text` | empresa | Por onde a chave do agente externo entra: mcp, api ou os_dois. |
 | modelo_pronto | text | não |  | sistema | De que modelo pronto o agente nasceu (sdr, M9-06; negociacao, M9-07); vazio nos outros, inclusive no Atendimento. |
+| copia_do_modelo | text | não |  | empresa | O modelo pronto de que o agente é cópia (sdr ou negociacao), para voltar ao texto original. |
 
 ### agentes_da_parada
 
@@ -2082,7 +2095,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | nomes_no_balao | jsonb | sim | `'{"agente": null, "equipe": "primeiro_nome", "marcaDeIa": true, "equipeFixo": null, "automaticas": null, "textoDaMarca": "assistente virtual"}'::jsonb` | empresa | Os nomes que o visitante vê no balão do site (decisão 0063): agente, equipe (primeiro_nome, primeiro_nome_e_empresa ou fixo, com equipeFixo), automaticas, marcaDeIa e textoDaMarca. Nulo em agente, equipeFixo e automaticas mantém o nome de sempre. Só vale para o balão. |
 | assinatura_no_whatsapp | jsonb | sim | `'{"equipe": "nenhuma", "marcaDeIa": true, "equipeFixo": null, "automaticas": null, "nomeDoAgente": null, "textoDaMarca": "IA", "assinarAgente": false}'::jsonb` | empresa | A assinatura das mensagens no WhatsApp (decisão 0065): nomeDoAgente (também o nome com que o agente se apresenta), assinarAgente, marcaDeIa, textoDaMarca, equipe (nenhuma, primeiro_nome, primeiro_nome_e_empresa ou fixo, com equipeFixo) e automaticas (nulo: sem assinatura). O padrão não assina nada. Só vale para os números de WhatsApp, nas conversas com clientes. |
 | negocio_para_contato_novo | boolean | sim | `false` | empresa | O primeiro contato de alguém novo neste canal já cria um negócio (M9-04). |
-| funil_para_contato_novo | uuid | não |  | empresa | O funil desse negócio (vazio: o padrão). |
+| funil_para_contato_novo | uuid | não |  | empresa | O funil por que o canal vende: o time dele atende e, com a opção ligada, o contato novo vira negócio nele. |
+| time_proprio | boolean | sim | `false` | empresa | Usa o agente e os especialistas do próprio canal mesmo vendendo por um funil (até alguém escolher o time do funil). |
 
 ### chaves_de_agente
 
@@ -2536,7 +2550,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 
 ### especialistas_do_canal
 
-Os agentes especialistas de cada canal (até 5): os assuntos que atendem e os limites de negociação.
+Os agentes especialistas (até 5) de um canal ou de um time de funil: os assuntos e os limites de negociação.
 
 Isolamento por empresa (Row Level Security): ligado e forçado.
 
@@ -2544,13 +2558,14 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | --- | --- | --- | --- | --- | --- |
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
-| canal_id | uuid | sim |  | sistema | Canal. |
+| canal_id | uuid | não |  | sistema | Canal (vazio quando é de um time). |
 | agente_id | uuid | sim |  | sistema | O agente de atendimento que é especialista. |
 | assuntos | text[] | sim | `'{}'::text[]` | empresa | Os assuntos que ele atende (ex.: desconto). |
 | desconto_maximo_porcento | numeric(5,2) | não |  | empresa | Desconto que ele dá sem pedir aprovação (vazio: todo desconto pede aprovação). |
 | valor_minimo_centavos | bigint | não |  | empresa | Valor mínimo do negócio depois do desconto (vazio: sem piso). |
 | ordem | smallint | sim | `0` | empresa | Ordem na lista do canal. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando entrou no canal. |
+| time_id | uuid | não |  | sistema | Time do funil (vazio quando é de um canal). |
 
 ### estados_de_prioridade
 
@@ -3653,6 +3668,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | teto | integer | não |  | empresa | Centavos de dólar por mês; vazio: sem teto. |
 | mudado_por | uuid | não |  | sistema | Quem mudou. |
 | mudado_em | timestamp with time zone | sim | `now()` | sistema | Quando mudou. |
+
+### times_de_vendas
+
+O time de vendas de cada funil: o agente geral (o SDR) e, em especialistas_do_canal, os especialistas.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| funil_id | uuid | sim |  | sistema | O funil do time (um time por funil). |
+| agente_geral_id | uuid | não |  | sistema | O agente geral (vazio: o funil usa o time do funil padrão, e o canal, o agente dele). |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### versoes_de_instrucoes
 

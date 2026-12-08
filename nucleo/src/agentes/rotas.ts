@@ -26,6 +26,7 @@ import { avisarResponsavel } from "../avisos/index.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { pessoaAtivaNaEmpresa } from "../tarefas/servico.ts";
+import { tirarDosTimes } from "../vendas/times.ts";
 import { autenticarAgente, criarChave, listarChaves, revogarChave } from "./chaves.ts";
 import { entrarNaParada, haParadaAtiva, paradaDoAgente, retomarDaParada } from "./parada.ts";
 import { auditarRetomada, pedeConfirmacao, respostaDaRetomada } from "./rotas-da-parada.ts";
@@ -268,6 +269,8 @@ export function registrarRotasDosAgentes(app: FastifyInstance, o: OpcoesDosAgent
         if (!atual) return null;
         if (atual.situacao === "desligado") return "desligado" as const;
         const agente: Agente = await mudarSituacao(c, id, "desligado");
+        // M9-13: sai dos times de vendas; o time sem agente geral avisa o administrador (nada sem dono).
+        await tirarDosTimes(c, id, agente.nome);
         const devolvidas = await devolverTarefasPegadas(
           c,
           id,

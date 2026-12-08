@@ -32,6 +32,7 @@ import { ExecucoesDoAgente } from "./Execucoes";
 import { LimitesDoAgente } from "./LimitesDoAgente";
 import { ModeloDoAgente } from "./ModeloDoAgente";
 import { PararTodosOsAgentes } from "./Parada";
+import { PersonalizarAgente } from "./PersonalizarAgente";
 import { RegrasDoAgente } from "./RegrasDoAgente";
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
@@ -310,11 +311,14 @@ export function PaginaDoAgente({
   id,
   podeEditar,
   podeDesligar,
+  personalizar = { duplicar: false, voltar: false, duplicarSkill: false },
   euId,
 }: {
   id: string;
   podeEditar: boolean;
   podeDesligar: boolean;
+  /** M9-13: o que a pessoa pode no quadro "Personalizar" (cada botão tem a própria permissão na API). */
+  personalizar?: { duplicar: boolean; voltar: boolean; duplicarSkill: boolean };
   euId: string;
 }) {
   const [agente, setAgente] = useState<AgenteNaLista | null | undefined>(undefined);
@@ -439,6 +443,13 @@ export function PaginaDoAgente({
         <AvisoDoAgente agenteId={agente.id} />
       )}
       {!desligado && !editando && <RegrasDoAgente agenteId={agente.id} />}
+      {/* M9-13: criar outro SDR, voltar ao original e duplicar as skills prontas (agentes de atendimento). */}
+      {agente.papel === "atendimento" &&
+        !desligado &&
+        !editando &&
+        (personalizar.duplicar || personalizar.voltar || personalizar.duplicarSkill) && (
+          <PersonalizarAgente agenteId={agente.id} nome={agente.nome} pode={personalizar} />
+        )}
       {agente.tipo === "interno" && !desligado && !editando && (
         <LimitesDoAgente agenteId={agente.id} podeEditar={podeEditar} />
       )}

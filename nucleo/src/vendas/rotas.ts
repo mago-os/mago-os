@@ -43,6 +43,7 @@ import {
   salvarFunil,
   salvarMotivos,
 } from "./servico.ts";
+import { devolverConversasAoGeral } from "./times.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -127,7 +128,12 @@ export function registrarRotasDeVendas(
       const r = conferirPedidoDeFunil(pedido.body);
       if (!r.ok) return invalido(resposta, r.problemas);
       return comRecusa(resposta, async () => {
-        const funil = await naEmpresa(pedido, (c) => salvarFunil(c, null, r.valor));
+        // M9-13: um funil padrão novo muda o time de quem usa o padrão.
+        const funil = await naEmpresa(pedido, async (c) => {
+          const f = await salvarFunil(c, null, r.valor);
+          await devolverConversasAoGeral(c);
+          return f;
+        });
         await registrar(pedido, "funil.mudou", { tipo: "funil", id: funil.id }, { criou: true });
         return resposta.code(201).send({ funil });
       });
@@ -142,14 +148,21 @@ export function registrarRotasDeVendas(
       const corpo = (pedido.body ?? {}) as { arquivado?: unknown };
       if (typeof corpo.arquivado === "boolean" && Object.keys(corpo).length === 1)
         return comRecusa(resposta, async () => {
-          await naEmpresa(pedido, (c) => arquivarFunil(c, id, corpo.arquivado as boolean));
+          await naEmpresa(pedido, async (c) => {
+            await arquivarFunil(c, id, corpo.arquivado as boolean);
+            await devolverConversasAoGeral(c);
+          });
           await registrar(pedido, "funil.mudou", { tipo: "funil", id }, { arquivado: corpo.arquivado });
           return { ok: true };
         });
       const r = conferirPedidoDeFunil(pedido.body);
       if (!r.ok) return invalido(resposta, r.problemas);
       return comRecusa(resposta, async () => {
-        const funil = await naEmpresa(pedido, (c) => salvarFunil(c, id, r.valor));
+        const funil = await naEmpresa(pedido, async (c) => {
+          const f = await salvarFunil(c, id, r.valor);
+          await devolverConversasAoGeral(c);
+          return f;
+        });
         await registrar(pedido, "funil.mudou", { tipo: "funil", id });
         return { funil };
       });
@@ -373,6 +386,8 @@ export function registrarRotasDeVendas(
           where id = $1 and empresa_id = empresa_ativa()`,
           [id, r.valor.criarParaContatoNovo, r.valor.funilId],
         );
+        // M9-13: o funil do canal escolhe o time; o especialista de outro time devolve a conversa ao geral.
+        if (u.rowCount) await devolverConversasAoGeral(c);
         return u.rowCount ? "ok" : null;
       });
       if (feito === "funil")

@@ -7,6 +7,8 @@ export * from "./rotas.ts";
 export * from "./rotas-da-qualificacao.ts";
 export * from "./rotas-das-cadencias.ts";
 export * from "./rotas-das-propostas.ts";
+export * from "./rotas-dos-times.ts";
 export * from "./sdr.ts";
 export * from "./servico.ts";
 export * from "./sugestao-de-criterios.ts";
+export * from "./times.ts";

@@ -400,3 +400,95 @@ test.describe("vendas", () => {
     await expect(naFicha.getByText(/entrou por uma pessoa/)).toBeVisible();
   });
 });
+
+/** Times de vendas por funil (M9-13): o time no editor do funil, o canal atendido por ele e o SDR personalizável. */
+test.describe("times de vendas", () => {
+  let admin: PessoaDeTeste;
+
+  test.beforeAll(async () => {
+    admin = await criarPessoaDeTeste(`times-${test.info().project.name}`, {
+      nome: "Tina Times",
+      perfil: "administrador",
+    });
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    await c.query(
+      `insert into canais_de_contato (empresa_id, nome, provedor, criado_por)
+       select $1, 'Balão do tráfego', 'site', id from pessoas where email = $2`,
+      [admin.empresaId, admin.email],
+    );
+    await c.end();
+  });
+
+  test.afterAll(async () => {
+    await admin.limpar();
+  });
+
+  test("monta o time do funil, o canal passa a ser atendido por ele e o SDR ganha uma cópia", async ({
+    page,
+  }) => {
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Tina!$/ })).toBeVisible();
+
+    // O canal sem funil: o SDR e o Negociação no próprio canal, como antes.
+    await page.goto("/canais");
+    await page.getByRole("button", { name: "Usar o agente SDR" }).click();
+    await expect(page.getByText("Agente SDR ligado ao canal.")).toBeVisible();
+    await page.getByRole("button", { name: "Configurar o agente" }).click();
+    await page
+      .getByRole("region", { name: "Agentes especialistas" })
+      .getByRole("button", { name: "Adicionar o agente Negociação" })
+      .click();
+    await expect(page.getByText("Agente Negociação no canal.")).toBeVisible();
+
+    // O time do funil Vendas: o SDR como agente geral e o Negociação na etapa Proposta.
+    await page.goto("/vendas");
+    await page.getByRole("button", { name: "Configurações" }).click();
+    await page.getByRole("button", { name: "Editar" }).first().click();
+    const time = page.getByRole("region", { name: "Time de vendas do funil" });
+    await expect(time.getByText(/Nenhum canal vende por este funil ainda/)).toBeVisible();
+    await time.getByLabel("Agente geral do time").selectOption({ label: "SDR" });
+    await time.getByLabel("Adicionar especialista ao time").selectOption({ label: "Negociação" });
+    await time.getByRole("group", { name: "Negociação" }).getByLabel("Proposta").check();
+    await time.getByLabel("Desconto máximo sem aprovação (%)").fill("8");
+    await time.getByRole("button", { name: "Salvar time" }).click();
+    await expect(page.getByText("Time do funil salvo.")).toBeVisible();
+
+    // O canal passa a vender pelo funil Vendas: quem atende é o time.
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    await c.query(
+      `update canais_de_contato set funil_para_contato_novo = (select id from funis where empresa_id = $1 and padrao)
+        where empresa_id = $1`,
+      [admin.empresaId],
+    );
+    await c.end();
+    await page.goto("/canais");
+    await page.getByRole("button", { name: "Configurar o agente" }).click();
+    const doCanal = page.getByRole("region", { name: "Time de vendas do canal" });
+    await expect(doCanal.getByRole("heading", { name: "Atendido pelo time do funil Vendas" })).toBeVisible();
+    await expect(doCanal.getByText(/SDR atende as conversas e passa ao especialista do time/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Agentes especialistas" })).toHaveCount(0);
+
+    // Criar outro SDR, voltar ao original e duplicar uma skill pronta.
+    await page.goto("/agentes");
+    await page.getByRole("link", { name: /^SDR Pausado/ }).click();
+    const personalizar = page.getByLabel("Personalizar o agente");
+    await personalizar.getByLabel("Nome do novo agente").fill("SDR Indicação");
+    await personalizar.getByRole("button", { name: "Criar outro SDR" }).click();
+    await expect(page.getByText(/Cópia criada, pausada/)).toBeVisible();
+    page.once("dialog", (d) => void d.accept());
+    await personalizar.getByRole("button", { name: "Voltar ao original" }).click();
+    await expect(page.getByText("Instruções de volta ao original (versão 2).")).toBeVisible();
+    await personalizar.getByLabel("Nome da cópia de qualificar-lead").fill("qualificar-lead-tina");
+    await personalizar.getByRole("button", { name: "Duplicar e editar qualificar-lead" }).click();
+    await expect(page.getByText("Skill copiada para a empresa e trocada só neste agente.")).toBeVisible();
+    await expect(personalizar.getByLabel("Nome da cópia de qualificar-lead")).toHaveCount(0);
+  });
+});

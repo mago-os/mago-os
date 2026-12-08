@@ -186,7 +186,7 @@ export async function montarInstrucoes(
 // Skills ---------------------------------------------------------------------------------------------------------
 
 const PREFIXO = "plataforma:";
-const daPlataforma = (nome: string) => SKILLS_DA_PLATAFORMA.find((s) => s.nome === nome);
+export const daPlataforma = (nome: string) => SKILLS_DA_PLATAFORMA.find((s) => s.nome === nome);
 
 interface LinhaDaVersaoDeSkill {
   skill_id: string;

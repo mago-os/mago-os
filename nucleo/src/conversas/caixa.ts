@@ -157,7 +157,7 @@ export function registrarRotasDaCaixa(
     "conversa.devolveu",
     async (c, conversa) => {
       const canal = await c.query<{ agente_id: string | null }>(
-        "select agente_id from canais_de_contato where id = $1 and empresa_id = empresa_ativa()",
+        "select agente_geral_do_canal(id) as agente_id from canais_de_contato where id = $1 and empresa_id = empresa_ativa()",
         [conversa.canal.id],
       );
       if (!canal.rows[0]?.agente_id) throw new RecusaDasConversas("Este canal ainda não tem um agente.");

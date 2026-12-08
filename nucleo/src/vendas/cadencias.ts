@@ -583,7 +583,7 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
          from conversas_com_contatos cv
          join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
          left join agentes ea on ea.id = cv.agente_atual_id and ea.empresa_id = cv.empresa_id
-         left join agentes a on a.id = case when ea.situacao = 'ativo' then cv.agente_atual_id else cn.agente_id end
+         left join agentes a on a.id = case when ea.situacao = 'ativo' then cv.agente_atual_id else agente_geral_do_canal(cn.id) end
                             and a.empresa_id = cn.empresa_id
         where cv.empresa_id = empresa_ativa() and cv.contato_id = $1 and (cn.provedor = 'site' or cn.situacao = 'conectado')
         order by coalesce(cv.ultima_mensagem_em, cv.aberta_em) desc limit 1`,

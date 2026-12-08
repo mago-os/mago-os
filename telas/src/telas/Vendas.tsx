@@ -57,6 +57,7 @@ import {
   useNotaDeLeadQuente,
 } from "./Qualificacao";
 import { usePessoas } from "./Tarefas";
+import { TimeDoFunil } from "./TimeDeVendas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 const seletor = "h-11 rounded-md border border-linha bg-cartao px-3 text-base";
@@ -1637,11 +1638,15 @@ function EditorDeFunil({
       </div>
       {/* M9-12: os critérios de qualificação e a regra do lead frio (só de um funil que já existe). */}
       {funil ? (
-        <CriteriosDoFunil funil={funil} />
+        <>
+          {/* M9-13: o time de vendas do funil (o agente geral e os especialistas). */}
+          <TimeDoFunil funil={funil} />
+          <CriteriosDoFunil funil={funil} />
+        </>
       ) : (
         <p className="text-sm text-texto-2">
-          Depois de criar o funil, os critérios de qualificação aparecem aqui (ele nasce com os critérios
-          padrão).
+          Depois de criar o funil, o time de vendas e os critérios de qualificação aparecem aqui (ele nasce
+          com os critérios padrão).
         </p>
       )}
     </Card>
@@ -1737,29 +1742,33 @@ export function NegocioDoCanal({ canalId }: { canalId: string }) {
   }
   return (
     <div className="grid gap-2 border-t border-linha pt-3">
+      {/* M9-13: o funil por que o canal vende; o time de vendas dele atende o canal, mesmo sem criar negócio. */}
+      <label className="grid gap-1 text-sm">
+        <span>Vende pelo funil</span>
+        <select
+          aria-label="Funil por que o canal vende"
+          className={cn(seletor, "w-full min-w-0")}
+          value={opcao.funilId ?? ""}
+          onChange={(e) => void salvar({ ...opcao, funilId: e.target.value || null })}
+        >
+          <option value="">Nenhum (o canal atende com o agente dele)</option>
+          {funis.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.padrao ? `${f.nome} (padrão)` : f.nome}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={opcao.criarParaContatoNovo}
           onChange={(e) => void salvar({ ...opcao, criarParaContatoNovo: e.target.checked })}
         />
-        Criar negócio para contato novo
+        {opcao.funilId
+          ? "Criar negócio para contato novo neste funil"
+          : "Criar negócio para contato novo (no funil padrão)"}
       </label>
-      {opcao.criarParaContatoNovo && funis.length > 1 && (
-        <select
-          aria-label="Funil do negócio do contato novo"
-          className={seletor}
-          value={opcao.funilId ?? ""}
-          onChange={(e) => void salvar({ ...opcao, funilId: e.target.value || null })}
-        >
-          <option value="">Funil padrão</option>
-          {funis.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.nome}
-            </option>
-          ))}
-        </select>
-      )}
       {mensagem && <Aviso {...mensagem} />}
     </div>
   );
