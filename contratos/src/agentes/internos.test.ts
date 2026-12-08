@@ -44,7 +44,7 @@ const ASSINATURAS: Record<string, string> = {
   listar_conversas: "7aefabfa5a5f22a7",
   ver_ficha_do_cliente: "86ab10a5ea80c4ac",
   completar_cliente: "0209be05422281d1",
-  criar_tarefa_para_a_equipe: "d9fc43003ddd69f5",
+  criar_tarefa_para_a_equipe: "414f4dc5d0bb9580", // 08/12/2026: prazo e responsável automático
   responder_ao_cliente: "f2e572ed02376369",
   // M9-06: o motivo lead_qualificado.
   passar_para_uma_pessoa: "a1963a3308db8dd8",

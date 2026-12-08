@@ -576,3 +576,11 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `execucoes_de_agente.tipo_de_atendimento` aceita `cadencia`, e `avisos.tipo` aceita `cadencia_respondida`. A função
   `empresas_com_cadencias()` (dono, só ids) dá a lista das empresas com inscrição ativa ou respondida nos últimos 30
   dias (o pedido de sair que vem depois da resposta) para a verificação a cada minuto.
+
+## 79. Tarefa do atendimento na linha do tempo do negócio (08/12/2026)
+
+- `acontecimentos_de_negocio.tipo` aceita `criou_tarefa`: a tarefa que o agente de atendimento cria para a equipe
+  (`criar_tarefa_para_a_equipe`) entra na linha do tempo do negócio aberto do cliente, com o título e o prazo nos
+  detalhes. Achado no teste do marco do M9: a tarefa nascia sem responsável e sem prazo, e ninguém era avisado. Agora
+  ela vai ao responsável pelo negócio (ou o vendedor padrão, o gestor da área do canal ou o administrador), com o
+  prazo combinado e o aviso.
