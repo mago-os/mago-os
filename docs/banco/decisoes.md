@@ -591,3 +591,19 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   nasce com uma pessoa responsável (o vendedor padrão ou o administrador, pela função `pessoaQueCuida` do
   núcleo), que recebe este aviso. O aviso de lead quente e o da resposta à cadência seguem a mesma
   ordem, e o resumo do dia de quem configura vendas conta os negócios abertos sem responsável. Regra 13 do CLAUDE.md.
+
+## 81. Qualificação por critérios (08/12/2026)
+
+- `criterios_de_qualificacao`: os critérios de cada funil (até 12, ordem 0 a 11), com o nome (único no funil, sem
+  diferença de maiúsculas), a pergunta de sim ou não e os pontos. A soma de 100 é conferida no contrato e no núcleo
+  (salvar troca a lista inteira, mantendo os ids). Todo funil nasce com os seis critérios padrão; a migração 0078
+  põe os padrões nos funis que já existiam.
+- `marcas_de_criterio`: a marca de cada critério no negócio (`sim`, `nao` ou `nao_sei`), uma por negócio e critério
+  (a última vale), com o trecho da conversa que justifica, quem marcou (a pessoa e, quando foi um agente, o agente) e
+  quando. Sai junto com o critério ou com o negócio. A nota de `negocios.nota` é a soma dos pontos dos "sim".
+- `funis.lead_frio` (`nutrir`, `perder` ou `deixar`, padrão `deixar`), `etapa_de_nutricao_id`,
+  `cadencia_de_nutricao_id` e `perder_sem_resposta`: o que o funil faz com o lead abaixo da nota de lead quente que
+  respondeu todos os critérios. Nutrir pede a etapa e a cadência (somem se elas sumirem; sem as duas, o funil não nutre).
+- `inscricoes_em_cadencia.de_nutricao`: a inscrição foi pela regra do lead frio; depois do último passo, ela espera
+  uma semana pela resposta (o próximo passo pode ir até 10) e, sem resposta, o negócio vira perdido se o funil pedir.
+- `perfis_de_cliente_ideal.nota_de_lead_quente` (50 a 95, padrão 70): a nota a partir da qual o lead é quente.

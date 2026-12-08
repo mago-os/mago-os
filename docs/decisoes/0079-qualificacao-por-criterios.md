@@ -1,8 +1,8 @@
 # 0079 Qualificação por critérios com pontos, por funil
 
 - **Data:** 08/12/2026
-- **Situação:** proposta (spec aprovada pelo Sandro em 08/12/2026, decisão 7 do M9; contratos e esta nota esperam o
-  "aprovado" dele)
+- **Situação:** aceita (contratos e esta nota aprovados pelo Sandro em 08/12/2026, com a opção A: a nutrição só vale
+  depois de escolhidas a etapa e a cadência; até lá, o funil fica em "deixar")
 - **Tarefa:** M9-12, cartão #312
 
 ## Contexto
@@ -53,6 +53,24 @@ quente configurável e uma regra para o lead que não chega à nota.
 `PedidoDeQualificacaoDoFunil` e a conferência da soma, `PedidoDeSugestaoDeCriterios`, `MarcaDoCriterio`,
 `PedidoDeMarcarCriterios`, `QualificacaoDoNegocio`, `EntradaDeAvaliarLead`, os critérios padrão e os limites);
 `PerfilDeClienteIdeal.notaDeLeadQuente`; a ferramenta `avaliar_lead` com a entrada nova (assinatura atualizada).
+
+## Ajustes ao construir
+
+- **Os motivos de perda** são os padrões que já existiam: "Não era o perfil" (fora do perfil) e "Parou de responder"
+  (sem resposta). Se a empresa tirou ou arquivou um deles, a regra cria ou desarquiva.
+- **A sugestão da IA** usa a conta e o modelo do coordenador da empresa (com os tetos de gasto e o consumo
+  registrado). Sem coordenador ligado, ou com a assinatura da Anthropic (que só roda pelo Claude Code), a tela explica.
+  Os pontos que a IA devolve são ajustados para somar 100; a sugestão só entra no funil quando a pessoa salva.
+- **A nutrição** espera uma semana depois do último passo da cadência antes de concluir, para dar tempo de o cliente
+  responder; só então o negócio vira perdido (se o funil pedir). "Em nutrição" é ter a inscrição de nutrição ativa, e
+  não só estar na etapa: a etapa de nutrição pode ser a primeira do funil. Esquentando, a nutrição para (motivo "o lead
+  esquentou") e, se o negócio ainda está na etapa de nutrição, ele volta para a primeira etapa aberta depois de
+  "Novo lead".
+- **Quem marcou:** quando um agente marca, a ficha mostra o agente (a pessoa responsável por ele fica gravada junto).
+  A marca de uma pessoa sem resumo deixa o resumo da nota como "Soma dos critérios marcados na ficha.".
+- **A rota antiga da nota** (`POST /vendas/negocios/:id/nota`) continua para a API; a ficha passou a usar as marcas.
+- **O link do aviso de lead quente** passou a abrir a ficha do negócio (`/vendas/<id>`), como os outros avisos de
+  vendas.
 
 ## O que fica de fora
 

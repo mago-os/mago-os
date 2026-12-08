@@ -49,6 +49,13 @@ import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { CadenciaDoNegocio, RegrasDasCadencias, useCadencias } from "./Cadencias";
 import { centavosDoTexto } from "./Catalogo";
+import {
+  CampoDaNotaQuente,
+  CriteriosDoFunil,
+  esquecerNotaDeLeadQuente,
+  QualificacaoNaFicha,
+  useNotaDeLeadQuente,
+} from "./Qualificacao";
 import { usePessoas } from "./Tarefas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -88,10 +95,11 @@ const nomeDoResponsavel = (r: Negocio["responsavel"], pessoas: PessoaDaEmpresa[]
       ? (pessoas.find((p) => p.id === r.pessoaId)?.nome ?? "Pessoa")
       : "Agente";
 
-/** A nota do lead (M9-06): de 70 para cima, lead quente. */
+/** A nota do lead (M9-06): a partir da nota de lead quente da empresa (M9-12), lead quente. */
 function SeloDaNota({ nota }: { nota: number | null }) {
+  const limite = useNotaDeLeadQuente();
   if (nota === null) return null;
-  const quente = nota >= NOTA_DE_LEAD_QUENTE;
+  const quente = nota >= limite;
   return (
     <span
       title={quente ? "Lead quente" : "Nota do lead"}
@@ -575,83 +583,6 @@ function detalheDoAcontecimento(
   return "";
 }
 
-/** Dar ou corrigir a nota do lead na ficha (M9-06). */
-function NotaNaFicha({
-  n,
-  podeEditar,
-  aoSalvar,
-}: {
-  n: Negocio;
-  podeEditar: boolean;
-  aoSalvar: (m: Mensagem) => void;
-}) {
-  const [editando, setEditando] = useState(false);
-  const [nota, setNota] = useState(String(n.nota?.valor ?? ""));
-  const [motivo, setMotivo] = useState(n.nota?.motivo ?? "");
-  async function salvar(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const valor = Number(nota);
-    if (!Number.isInteger(valor) || valor < 0 || valor > 100)
-      return aoSalvar({ tipo: "erro", texto: "A nota vai de 0 a 100." });
-    const r = await pedir("POST", `/vendas/negocios/${n.id}/nota`, { valor, motivo: motivo.trim() });
-    if (r.ok) setEditando(false);
-    aoSalvar(r.ok ? { tipo: "ok", texto: "Nota salva." } : { tipo: "erro", texto: r.mensagem ?? "" });
-  }
-  return (
-    <Card className="gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <CardTitulo>Nota do lead</CardTitulo>
-        {podeEditar && n.situacao === "aberto" && !editando && (
-          <Button size="pequeno" variant="contorno" onClick={() => setEditando(true)}>
-            {n.nota ? "Corrigir a nota" : "Dar a nota"}
-          </Button>
-        )}
-      </div>
-      {n.nota ? (
-        <div className="grid gap-1 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <SeloDaNota nota={n.nota.valor} />
-            <span className="text-texto-2">em {new Date(n.nota.em).toLocaleString("pt-BR")}</span>
-          </div>
-          <p>{n.nota.motivo}</p>
-        </div>
-      ) : (
-        <p className="text-sm text-texto-2">
-          Sem nota ainda. O agente SDR dá a nota pelo perfil de cliente ideal, ou você dá aqui.
-        </p>
-      )}
-      {editando && (
-        <form className="grid gap-3" onSubmit={(e) => void salvar(e)}>
-          <Campo
-            id="nota-do-lead"
-            rotulo="Nota (de 0 a 100)"
-            type="number"
-            min={0}
-            max={100}
-            required
-            value={nota}
-            onChange={(e) => setNota(e.target.value)}
-          />
-          <Campo
-            id="motivo-da-nota"
-            rotulo="Motivo"
-            required
-            maxLength={500}
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-          />
-          <div className="flex gap-2">
-            <Button type="submit">Salvar a nota</Button>
-            <Button type="button" variant="fantasma" onClick={() => setEditando(false)}>
-              Cancelar
-            </Button>
-          </div>
-        </form>
-      )}
-    </Card>
-  );
-}
-
 export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: boolean }) {
   const [ficha, setFicha] = useState<FichaDoNegocio | null | undefined>(undefined);
   const { funis } = useFunis(true);
@@ -848,7 +779,7 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
           )}
         </form>
       </Card>
-      <NotaNaFicha
+      <QualificacaoNaFicha
         key={n.nota?.em ?? "sem-nota"}
         n={n}
         podeEditar={podeEditar}
@@ -1403,9 +1334,11 @@ function PerfilDoClienteIdeal() {
       orcamentoMinimoCentavos: centavos,
       vendedorPadraoId: String(f.get("vendedor")) || null,
       duracaoDaReuniao: Number(f.get("duracao")) as PerfilDeClienteIdeal["duracaoDaReuniao"],
+      notaDeLeadQuente: Math.max(50, Math.min(95, Number(f.get("notaQuente")) || NOTA_DE_LEAD_QUENTE)),
     };
     const r = await pedir<{ perfil: PerfilDeClienteIdeal }>("POST", "/vendas/perfil", novo);
     if (r.ok && r.dados) setPerfil(r.dados.perfil);
+    esquecerNotaDeLeadQuente();
     setMensagem(
       r.ok
         ? { tipo: "ok", texto: "Perfil de cliente ideal salvo." }
@@ -1417,9 +1350,8 @@ function PerfilDoClienteIdeal() {
     <Card className="gap-3">
       <CardTitulo>Perfil de cliente ideal</CardTitulo>
       <CardDescricao>
-        O agente SDR lê este perfil para dar a nota de cada lead (de {NOTA_DE_LEAD_QUENTE} para cima é lead
-        quente). O vendedor padrão recebe os leads quentes e as reuniões quando o negócio ainda não tem
-        responsável.
+        O agente SDR lê este perfil para qualificar cada lead pelos critérios do funil. O vendedor padrão
+        recebe os leads quentes e as reuniões quando o negócio ainda não tem responsável.
       </CardDescricao>
       {mensagem && <Aviso {...mensagem} />}
       <form className="grid gap-3" onSubmit={(e) => void salvar(e)}>
@@ -1507,6 +1439,7 @@ function PerfilDoClienteIdeal() {
             ))}
           </select>
         </div>
+        <CampoDaNotaQuente valor={perfil.notaDeLeadQuente ?? NOTA_DE_LEAD_QUENTE} />
         <Button type="submit" className="justify-self-start">
           Salvar o perfil
         </Button>
@@ -1702,6 +1635,15 @@ function EditorDeFunil({
           Cancelar
         </Button>
       </div>
+      {/* M9-12: os critérios de qualificação e a regra do lead frio (só de um funil que já existe). */}
+      {funil ? (
+        <CriteriosDoFunil funil={funil} />
+      ) : (
+        <p className="text-sm text-texto-2">
+          Depois de criar o funil, os critérios de qualificação aparecem aqui (ele nasce com os critérios
+          padrão).
+        </p>
+      )}
     </Card>
   );
 }

@@ -98,6 +98,7 @@ import { registrarTempoReal } from "./tempo-real/index.ts";
 import { cuidarDasCadencias } from "./vendas/cadencias.ts";
 import { avisarMidiasVencendo, registrarRotasDasMidias } from "./vendas/midias.ts";
 import { registrarRotasDeVendas } from "./vendas/rotas.ts";
+import { registrarRotasDaQualificacao } from "./vendas/rotas-da-qualificacao.ts";
 import { registrarRotasDasCadencias } from "./vendas/rotas-das-cadencias.ts";
 import { registrarRotasDasPropostas } from "./vendas/rotas-das-propostas.ts";
 import {
@@ -544,6 +545,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDeVendas(app, verificador, banco.pool);
     registrarRotasDasCadencias(app, verificador, banco.pool);
+    // A qualificação por critérios (M9-12): a sugestão usa a IA do coordenador (o mesmo cofre e os modelos do motor).
+    registrarRotasDaQualificacao(app, {
+      verificador,
+      poolApp: banco.pool,
+      cofre,
+      modelos: opcoesDoMotor.modelos,
+    });
     registrarRotasDasMidias(app, verificador, banco.pool, servicosDosAnexos);
     // As propostas (M9-08, decisão 0076): na empresa e a página pública do link (sem login).
     registrarRotasDasPropostas(app, {

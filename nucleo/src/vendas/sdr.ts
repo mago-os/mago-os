@@ -45,6 +45,7 @@ export const PERFIL_VAZIO: PerfilDeClienteIdeal = {
   orcamentoMinimoCentavos: null,
   vendedorPadraoId: null,
   duracaoDaReuniao: 30,
+  notaDeLeadQuente: NOTA_DE_LEAD_QUENTE,
 };
 
 export async function buscarPerfil(c: pg.PoolClient): Promise<PerfilDeClienteIdeal> {
@@ -56,9 +57,10 @@ export async function buscarPerfil(c: pg.PoolClient): Promise<PerfilDeClienteIde
     orcamento: string | null;
     vendedor: string | null;
     duracao: number;
+    quente: number;
   }>(
     `select texto, segmentos, portes, regioes, orcamento_minimo_centavos as orcamento, vendedor_padrao_id as vendedor,
-            duracao_da_reuniao as duracao
+            duracao_da_reuniao as duracao, nota_de_lead_quente as quente
        from perfis_de_cliente_ideal where empresa_id = empresa_ativa()`,
   );
   const l = r.rows[0];
@@ -71,6 +73,7 @@ export async function buscarPerfil(c: pg.PoolClient): Promise<PerfilDeClienteIde
     orcamentoMinimoCentavos: l.orcamento === null ? null : Number(l.orcamento),
     vendedorPadraoId: l.vendedor,
     duracaoDaReuniao: l.duracao as PerfilDeClienteIdeal["duracaoDaReuniao"],
+    notaDeLeadQuente: l.quente,
   };
 }
 
@@ -91,12 +94,13 @@ export async function salvarPerfil(
   }
   await c.query(
     `insert into perfis_de_cliente_ideal (empresa_id, texto, segmentos, portes, regioes, orcamento_minimo_centavos,
-       vendedor_padrao_id, duracao_da_reuniao, atualizado_por, atualizado_em)
-     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, now())
+       vendedor_padrao_id, duracao_da_reuniao, atualizado_por, atualizado_em, nota_de_lead_quente)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, now(), coalesce($9, 70))
      on conflict (empresa_id) do update set texto = excluded.texto, segmentos = excluded.segmentos,
        portes = excluded.portes, regioes = excluded.regioes, orcamento_minimo_centavos = excluded.orcamento_minimo_centavos,
        vendedor_padrao_id = excluded.vendedor_padrao_id, duracao_da_reuniao = excluded.duracao_da_reuniao,
-       atualizado_por = excluded.atualizado_por, atualizado_em = now()`,
+       atualizado_por = excluded.atualizado_por, atualizado_em = now(),
+       nota_de_lead_quente = coalesce($9, perfis_de_cliente_ideal.nota_de_lead_quente)`,
     [
       p.texto.trim(),
       semRepetir(p.segmentos),
@@ -106,6 +110,7 @@ export async function salvarPerfil(
       p.vendedorPadraoId,
       p.duracaoDaReuniao,
       pessoaId,
+      p.notaDeLeadQuente ?? null,
     ],
   );
   return buscarPerfil(c);
@@ -124,7 +129,7 @@ export function perfilComoInstrucao(p: PerfilDeClienteIdeal): string {
   if (p.orcamentoMinimoCentavos !== null)
     linhas.push(`- Orçamento mínimo: ${reais(p.orcamentoMinimoCentavos)}.`);
   if (linhas.length === 0) return "";
-  return `${linhas.join("\n")}\n- Reunião com o vendedor: ${p.duracaoDaReuniao} minutos. Nota de ${NOTA_DE_LEAD_QUENTE} para cima é lead quente.`;
+  return `${linhas.join("\n")}\n- Reunião com o vendedor: ${p.duracaoDaReuniao} minutos. Nota de ${p.notaDeLeadQuente ?? NOTA_DE_LEAD_QUENTE} para cima é lead quente.`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -172,19 +177,29 @@ export async function darNota(
     detalhes: { nota: nota.valor, ...(notaAntes !== null ? { antes: notaAntes } : {}) },
   });
   const negocio = (await buscarNegocio(c, TODOS, id)) as Negocio;
-  const ficouQuente =
-    (notaAntes === null || notaAntes < NOTA_DE_LEAD_QUENTE) && nota.valor >= NOTA_DE_LEAD_QUENTE;
-  if (ficouQuente) {
-    const para = await quemCuidaDoNegocio(c, negocio);
-    if (para)
-      await avisarPessoas(c, {
-        tipo: "lead_quente",
-        texto: `Lead quente: ${negocio.contato.nome} (nota ${nota.valor}) no negócio "${negocio.titulo}".`,
-        link: `/vendas/negocios/${id}`,
-        para: [para],
-      });
-  }
+  const ficouQuente = await avisarSeFicouQuente(c, negocio, notaAntes, nota.valor);
   return { negocio, antes: notaAntes, ficouQuente };
+}
+
+/** A nota que passou da nota de lead quente da empresa vira aviso a quem cuida do negócio (nada sem dono). */
+export async function avisarSeFicouQuente(
+  c: pg.PoolClient,
+  negocio: Negocio,
+  antes: number | null,
+  agora: number,
+): Promise<boolean> {
+  const quente = (await buscarPerfil(c)).notaDeLeadQuente ?? NOTA_DE_LEAD_QUENTE;
+  const ficouQuente = (antes === null || antes < quente) && agora >= quente;
+  if (!ficouQuente) return false;
+  const para = await quemCuidaDoNegocio(c, negocio);
+  if (para)
+    await avisarPessoas(c, {
+      tipo: "lead_quente",
+      texto: `Lead quente: ${negocio.contato.nome} (nota ${agora}) no negócio "${negocio.titulo}".`,
+      link: `/vendas/${negocio.id}`,
+      para: [para],
+    });
+  return true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -193,9 +208,9 @@ export async function darNota(
 export const INSTRUCOES_DO_SDR = `Você é o SDR da empresa: conversa com quem chega pelos canais, entende o que a pessoa procura, qualifica pelo perfil de cliente ideal e leva o lead pronto ao vendedor.
 
 1. Responda primeiro ao que o cliente perguntou. Depois, uma pergunta por vez, entenda o que ele precisa, o prazo, o orçamento e quem decide.
-2. Quando houver interesse de compra, abra o negócio (abrir_negocio_do_cliente) e dê a nota pelo perfil de cliente ideal (avaliar_lead). Atualize a nota quando aprender algo novo.
+2. Quando houver interesse de compra, abra o negócio (abrir_negocio_do_cliente). Veja os critérios de qualificação do funil (ver_negocio_do_cliente) e marque cada um com avaliar_lead (sim, não ou ainda não sei, com o que o cliente disse); o sistema soma a nota. Pergunte o que falta, uma coisa por vez, e marque de novo quando aprender algo.
 3. Preço só do catálogo (procurar_no_catalogo). Mande a mídia certa quando ajudar (listar_midias e enviar_midia_ao_cliente).
-4. Lead com nota de 70 para cima e interesse: mova o negócio para a etapa certa e ofereça a reunião com o vendedor (horarios_livres e marcar_reuniao), ou passe a conversa ao vendedor (passar_para_uma_pessoa, motivo lead_qualificado) com um resumo.
+4. Lead quente (a nota passou da nota de lead quente da empresa) e com interesse: mova o negócio para a etapa certa e ofereça a reunião com o vendedor (horarios_livres e marcar_reuniao), ou passe a conversa ao vendedor (passar_para_uma_pessoa, motivo lead_qualificado) com um resumo.
 5. Desconto, condição especial, contrato e dúvida técnica vão para uma pessoa da equipe.`;
 
 const SKILLS_DO_SDR = [
@@ -364,6 +379,20 @@ export async function verNegocioDoCliente(c: pg.PoolClient, olham: QuemOlhaNegoc
       previsaoDeFechamento: n.previsaoDeFechamento,
     },
     etapas: etapas.rows,
+    // M9-12: os critérios de qualificação do funil, com a marca de cada um (sem marca: ainda não sei), e a nota de
+    // lead quente. O agente marca com avaliar_lead e pergunta o que falta, uma coisa por vez.
+    qualificacao: {
+      notaDeLeadQuente: (await buscarPerfil(c)).notaDeLeadQuente ?? NOTA_DE_LEAD_QUENTE,
+      criterios: (
+        await c.query<{ criterioId: string; nome: string; pergunta: string; pontos: number; marca: string }>(
+          `select k.id as "criterioId", k.nome, k.pergunta, k.pontos, coalesce(m.marca, 'nao_sei') as marca
+             from criterios_de_qualificacao k
+             left join marcas_de_criterio m on m.criterio_id = k.id and m.negocio_id = $2 and m.empresa_id = k.empresa_id
+            where k.funil_id = $1 and k.empresa_id = empresa_ativa() order by k.ordem`,
+          [n.funilId, n.id],
+        )
+      ).rows,
+    },
   };
 }
 
@@ -390,22 +419,11 @@ export async function abrirNegocioDoCliente(
 }
 
 /** O negócio aberto do cliente, ou a recusa que manda abrir antes. */
-async function exigirNegocio(c: pg.PoolClient, olham: QuemOlhaNegocios[], conversaId: string) {
+export async function exigirNegocio(c: pg.PoolClient, olham: QuemOlhaNegocios[], conversaId: string) {
   const cliente = await clienteDaConversa(c, conversaId);
   const n = await negocioAberto(c, olham, cliente, true);
   if (!n) throw new RecusaDeVendas(SEM_NEGOCIO);
   return { cliente, negocio: n };
-}
-
-export async function avaliarLeadDoCliente(
-  c: pg.PoolClient,
-  olham: QuemOlhaNegocios[],
-  autor: AutorDoNegocio,
-  conversaId: string,
-  nota: NotaDoLead,
-) {
-  const { negocio } = await exigirNegocio(c, olham, conversaId);
-  return darNota(c, olham, autor, negocio.id, nota);
 }
 
 /** M9-09: o cliente da conversa (o negócio aberto dele) entra numa cadência de follow-up. */

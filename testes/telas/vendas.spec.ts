@@ -126,7 +126,7 @@ test.describe("vendas", () => {
     await expect(page.getByText(/arquivada/).first()).toBeVisible();
   });
 
-  test("agente SDR (M9-06): o perfil de cliente ideal, a nota do lead na ficha e o lead quente no funil", async ({
+  test("agente SDR (M9-06, M9-12): o perfil, os critérios do funil, as marcas na ficha e o lead quente no funil", async ({
     page,
   }) => {
     await autenticadorVirtual(page);
@@ -152,6 +152,18 @@ test.describe("vendas", () => {
     await page.reload();
     await expect(page.getByLabel("Segmentos (separados por vírgula)")).toHaveValue("clínicas, consultórios");
 
+    // M9-12: o funil nasce com os critérios padrão; mudar os pontos mostra a soma, e só salva com 100.
+    await page.getByRole("button", { name: "Editar" }).first().click();
+    const qualificacao = page.getByRole("region", { name: "Qualificação do funil" });
+    await expect(qualificacao.getByLabel("Nome do critério 1")).toHaveValue("Segmento");
+    await expect(qualificacao.getByText("Soma: 100 de 100")).toBeVisible();
+    await qualificacao.getByLabel("Pontos do critério 1").fill("30");
+    await expect(qualificacao.getByText("Soma: 110 de 100")).toBeVisible();
+    await qualificacao.getByLabel("Pontos do critério 6").fill("5");
+    await expect(qualificacao.getByText("Soma: 100 de 100")).toBeVisible();
+    await qualificacao.getByRole("button", { name: "Salvar a qualificação" }).click();
+    await expect(page.getByText("Qualificação do funil salva.")).toBeVisible();
+
     await page.goto("/vendas");
     await page.getByRole("button", { name: "Novo negócio" }).click();
     await page.getByLabel("O que está sendo vendido").fill("Site da clínica");
@@ -159,18 +171,20 @@ test.describe("vendas", () => {
     await page.getByRole("button", { name: "Lucas Lead" }).click();
     await page.getByRole("button", { name: "Criar negócio" }).click();
     await page.getByRole("link", { name: "Site da clínica" }).click();
-    await expect(page.getByText("Sem nota ainda.")).toBeVisible();
-    await page.getByRole("button", { name: "Dar a nota" }).click();
-    await page.getByLabel("Nota (de 0 a 100)").fill("85");
-    await page.getByLabel("Motivo").fill("Clínica pequena em São Paulo, orçamento bom.");
-    await page.getByRole("button", { name: "Salvar a nota" }).click();
-    await expect(page.getByText("Nota salva.")).toBeVisible();
-    await expect(page.getByText("Clínica pequena em São Paulo, orçamento bom.")).toBeVisible();
-    await expect(page.getByText("Deu a nota 85")).toBeVisible();
+    // As marcas na ficha: Segmento 30 + Porte 15 + Região 10 + Orçamento 25 + Prazo 15 = 95.
+    const ficha = page.getByRole("region", { name: "Qualificação do lead" });
+    await expect(ficha.getByText("Nota 0 de 100")).toBeVisible();
+    for (const nome of ["Segmento", "Porte", "Região", "Orçamento", "Prazo"])
+      await ficha.getByLabel(`Marca de ${nome}`).selectOption({ label: "Sim" });
+    await ficha.getByRole("button", { name: "Salvar as marcas" }).click();
+    await expect(page.getByText("Marcas salvas.")).toBeVisible();
+    await expect(ficha.getByText("Nota 95 de 100 · lead quente")).toBeVisible();
+    await expect(ficha.getByText(/por Vera Vendas/).first()).toBeVisible();
+    await expect(page.getByText("Deu a nota 95")).toBeVisible();
 
     await page.goto("/vendas");
     await expect(page.getByRole("region", { name: "Novo lead" }).getByTitle("Lead quente")).toHaveText(
-      "Nota 85",
+      "Nota 95",
     );
   });
 

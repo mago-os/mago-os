@@ -172,8 +172,8 @@ export const SKILLS_DA_PLATAFORMA: readonly { nome: string; descricao: string; t
 
 1. Entenda o que o cliente quer antes de falar de preço: o problema, o prazo e quem decide.
 2. Pergunte uma coisa por vez, de forma natural; nunca faça um questionário.
-3. Compare com o perfil de cliente ideal da empresa (segmento, porte, cidade, orçamento) e dê a nota com avaliar_lead, com o motivo.
-4. Abra o negócio (abrir_negocio_do_cliente) assim que houver interesse de compra; mova para Qualificado quando a nota passar de 70 e o cliente quiser seguir.
+3. Abra o negócio (abrir_negocio_do_cliente) assim que houver interesse de compra e veja os critérios de qualificação do funil (ver_negocio_do_cliente).
+4. Marque cada critério com avaliar_lead (sim, não ou ainda não sei, com o que o cliente disse): o sistema soma a nota. Pergunte o que ainda está como "ainda não sei" e mova para Qualificado quando o lead ficar quente e quiser seguir.
 5. Preço só do catálogo (procurar_no_catalogo). Desconto, condição especial e dúvida técnica vão para uma pessoa.
 6. Lead qualificado e com interesse: ofereça a reunião (skill agendar-reuniao) ou passe ao vendedor com passar_para_uma_pessoa (motivo lead_qualificado) e um resumo.`,
   },

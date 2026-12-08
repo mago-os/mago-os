@@ -5,7 +5,7 @@
  * permissões e as ações de alto risco) chega na M4-04; as aprovações, na M4-03.
  */
 
-import type { FiltroDeMidias, PedidoDeProposta } from "@mago-os/contratos";
+import type { EntradaDeAvaliarLead, FiltroDeMidias, PedidoDeProposta } from "@mago-os/contratos";
 import {
   type AcaoDeRotina,
   conferir,
@@ -93,10 +93,10 @@ import { entrarNaCadencia, listarCadencias } from "../vendas/cadencias.ts";
 import { eFerramentaDeVendas, executarFerramentaDeVendas } from "../vendas/ferramentas.ts";
 import { listarMidias } from "../vendas/midias.ts";
 import { buscarProposta, criarProposta, enviarProposta } from "../vendas/propostas.ts";
+import { avaliarLeadDoCliente } from "../vendas/qualificacao.ts";
 import {
   abrirNegocioDoCliente,
   atualizarNegocioDoCliente,
-  avaliarLeadDoCliente,
   colocarClienteNaCadencia,
   horariosLivres,
   itensDoNegocioDoCliente,
@@ -966,20 +966,30 @@ async function executarSemMarca(
           }
           case "avaliar_lead": {
             const feito = await naEmpresa((c) =>
-              avaliarLeadDoCliente(c, olham, autor, conversaId, entrada as { valor: number; motivo: string }),
+              avaliarLeadDoCliente(c, olham, autor, conversaId, entrada as EntradaDeAvaliarLead),
             );
             if (!feito) throw new RecusaDaFerramenta("O negócio do cliente não está mais ao seu alcance.");
+            const q = feito.qualificacao;
             await registrar(
               "negocio.avaliou",
-              { tipo: "negocio", id: feito.negocio.id },
-              { nota: entrada.valor, quente: feito.ficouQuente },
+              { tipo: "negocio", id: feito.negocioId },
+              { nota: q.nota, quente: feito.ficouQuente, completa: q.completa, leadFrio: feito.leadFrio },
             );
+            const faltam = q.criterios.filter((k) => k.marca === "nao_sei").map((k) => k.pergunta);
             return {
               conteudo: {
-                nota: entrada.valor,
+                nota: q.nota,
+                quente: q.quente,
+                faltam,
                 mensagem: feito.ficouQuente
-                  ? "Nota guardada. Lead quente: o vendedor foi avisado."
-                  : "Nota guardada.",
+                  ? "Nota guardada. Lead quente: quem cuida do negócio foi avisado."
+                  : feito.leadFrio === "nutrição"
+                    ? "Nota guardada. O lead ficou abaixo da nota: o negócio foi para a nutrição. Despeça-se com educação, sem prometer nada."
+                    : feito.leadFrio === "perdido: fora do perfil"
+                      ? "Nota guardada. O lead ficou abaixo da nota e o negócio foi fechado como fora do perfil. Agradeça com educação."
+                      : faltam.length > 0
+                        ? "Nota guardada. Ainda falta descobrir o que está em 'faltam', uma pergunta por vez."
+                        : "Nota guardada.",
               },
             };
           }
