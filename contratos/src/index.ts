@@ -56,3 +56,4 @@ export * from "./vendas/negocios.ts";
 export * from "./vendas/propostas.ts";
 export * from "./vendas/qualificacao.ts";
 export * from "./vendas/sdr.ts";
+export * from "./vendas/times.ts";

@@ -260,20 +260,20 @@ Pedida pelo Sandro em 08/12/2026, durante o teste do marco (decisão 7, cartão 
 geral do perfil de cliente ideal; a nota passa a ser a soma de critérios que a empresa define. Começa depois do teste do
 marco, antes ou junto da M9-11 (a venda sem humano usa a nota para seguir para a proposta).
 
-- [ ] **Critérios por funil:** cada funil tem a lista de critérios de qualificação (até 12), cada um com o nome, a
+- [x] **Critérios por funil:** cada funil tem a lista de critérios de qualificação (até 12), cada um com o nome, a
   pergunta que o agente precisa responder (por exemplo "o orçamento é de pelo menos R$ 3.000?") e os pontos; o total
   dos pontos é 100. Só o administrador muda, em Vendas › Configurações, no editor do funil
-- [ ] **Sugestão do sistema:** o botão "Sugerir critérios" usa a conta de IA da empresa para propor os critérios e os
+- [x] **Sugestão do sistema:** o botão "Sugerir critérios" usa a conta de IA da empresa para propor os critérios e os
   pontos a partir do funil (nome e etapas), do perfil de cliente ideal e do catálogo; a pessoa edita, tira ou
   acrescenta antes de salvar. Funil novo nasce com uma sugestão padrão (segmento, porte, região, orçamento, prazo e
   quem decide)
-- [ ] **O agente marca, o sistema soma:** em cada critério, o SDR marca sim, não ou ainda não sei (com o trecho da
+- [x] **O agente marca, o sistema soma:** em cada critério, o SDR marca sim, não ou ainda não sei (com o trecho da
   conversa que justifica), e a nota é a soma dos pontos dos "sim"; a nota muda sozinha quando ele aprende algo novo.
   Uma pessoa também marca ou corrige na ficha
-- [ ] Na ficha do negócio, a conta da nota (cada critério, a marca e os pontos); no Kanban, a nota como hoje
-- [ ] **Nota para lead quente configurável** por empresa, de 50 a 95 (padrão 70), no perfil de cliente ideal: o aviso
+- [x] Na ficha do negócio, a conta da nota (cada critério, a marca e os pontos); no Kanban, a nota como hoje
+- [x] **Nota para lead quente configurável** por empresa, de 50 a 95 (padrão 70), no perfil de cliente ideal: o aviso
   ao vendedor, o selo de lead quente e as instruções do SDR usam esse número
-- [ ] **Lead abaixo da nota mínima**, depois de responder todos os critérios (com critério sem resposta, o agente
+- [x] **Lead abaixo da nota mínima**, depois de responder todos os critérios (com critério sem resposta, o agente
   continua perguntando): regra por funil, escolhida pela empresa entre
   - **nutrir** (padrão): o SDR encerra a conversa com educação, o negócio vai para uma etapa "Nutrição" do funil e
     entra na cadência de nutrição escolhida (esperas longas, de semanas, com dicas, cases e ofertas escritos pelo
@@ -283,8 +283,8 @@ marco, antes ou junto da M9-11 (a venda sem humano usa a nota para seguir para a
   - **fechar como perdido** com o motivo "fora do perfil", depois de o agente agradecer;
   - **deixar como está**, para uma pessoa decidir.
   Em todas, o cliente que pede uma pessoa continua sendo atendido, e as proteções da cadência valem igual
-- [ ] Os negócios que já têm nota continuam com ela até o agente ou uma pessoa avaliar de novo
-- [ ] Testes com o modelo falso: soma, critério sem resposta, mudança de critérios, corte configurável e isolamento
+- [x] Os negócios que já têm nota continuam com ela até o agente ou uma pessoa avaliar de novo
+- [x] Testes com o modelo falso: soma, critério sem resposta, mudança de critérios, corte configurável e isolamento
 
 ### M9-13 Times de vendas por funil e agentes personalizáveis
 
