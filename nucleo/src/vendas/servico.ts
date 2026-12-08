@@ -21,12 +21,14 @@ import {
   type ResumoDoNegocio,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { avisarPessoas } from "../agenda/servico.ts";
 import { condicaoDosContatos, type QuemOlhaContatos } from "../contatos/servico.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { cadenciaDaEtapa, pararCadenciaDoNegocio } from "./cadencias.ts";
+import { pessoaQueCuida } from "./quem-cuida.ts";
 import { RecusaDeVendas } from "./recusa.ts";
 
-export { RecusaDeVendas };
+export { pessoaQueCuida, RecusaDeVendas };
 
 export type AcaoEmVendas = "ver" | "criar" | "editar" | "aprovar";
 
@@ -577,6 +579,15 @@ async function funilEEtapa(c: pg.PoolClient, funilId?: string, etapaId?: string)
   return { funilId: funil, etapaId: etapa.id };
 }
 
+/** Quantos negócios abertos estão sem responsável (no resumo do dia de quem configura vendas). */
+export async function negociosSemResponsavel(c: pg.PoolClient): Promise<number> {
+  const r = await c.query<{ n: number }>(
+    `select count(*)::int as n from negocios where empresa_id = empresa_ativa() and situacao = 'aberto'
+        and responsavel_pessoa_id is null and responsavel_agente_id is null`,
+  );
+  return r.rows[0]?.n ?? 0;
+}
+
 export async function criarNegocio(
   c: pg.PoolClient,
   olham: QuemOlhaNegocios[],
@@ -600,12 +611,19 @@ export async function criarNegocio(
   const moeda = p.moeda ?? "BRL";
   const itens = await itensDoCatalogo(c, p.itens ?? [], moeda);
   // Quem só alcança "os meus" e cadastra sem responsável fica como responsável (senão não veria o próprio negócio).
-  const responsavel =
+  let responsavel =
     p.responsavel !== undefined
       ? p.responsavel
       : autor.pessoaId && olham.some((q) => q.alcance !== "tudo")
         ? { tipo: "pessoa" as const, pessoaId: autor.pessoaId }
         : null;
+  // Nada sem dono (08/12/2026): o negócio que nasce pelo canal ou por um agente, sem responsável, fica com quem cuida
+  // (vendedor padrão, gestor da área do canal ou administrador), que é avisado. Uma pessoa que cadastra à mão escolhe.
+  let avisar: string | null = null;
+  if (!responsavel && (origem === "canal" || autor.agenteId)) {
+    avisar = await pessoaQueCuida(c, { responsavelPessoaId: null, canalId });
+    if (avisar) responsavel = { tipo: "pessoa", pessoaId: avisar };
+  }
   const valor =
     p.valorCentavos !== undefined && p.valorCentavos !== null
       ? p.valorCentavos
@@ -635,6 +653,13 @@ export async function criarNegocio(
   const id = r.rows[0]?.id as string;
   await gravarItens(c, id, itens);
   await registrarAcontecimento(c, id, "criou", autor, { para: etapaId });
+  if (avisar)
+    await avisarPessoas(c, {
+      tipo: "negocio_para_voce",
+      texto: `O negócio novo "${p.titulo.trim().slice(0, 120)}" ficou com você.`,
+      link: `/vendas/${id}`,
+      para: [avisar],
+    });
   // M9-09: a etapa com cadência põe o negócio nela (sem travar o cadastro).
   await cadenciaDaEtapa(c, id, etapaId, autor);
   return (await buscarNegocio(c, [{ pessoaId: "", alcance: "tudo", areas: [] }], id)) as Negocio;

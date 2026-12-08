@@ -792,6 +792,22 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     expect(m.rowCount).toBe(0);
   });
 
+  it("nada sem dono: sem responsável nem vendedor padrão, a resposta à cadência avisa o administrador", async () => {
+    await dono.query("update negocios set responsavel_pessoa_id = null where id = $1", [ids.negocio]);
+    await dono.query(
+      "update inscricoes_em_cadencia set situacao = 'parada', terminou_em = now(), proximo_em = null, proximo_passo = null where negocio_id = $1 and situacao = 'ativa'",
+      [ids.negocio],
+    );
+    await entrar(ids.curta);
+    await clienteEscreve("Oi, voltei a pensar no site.");
+    expect(await cuidar(new Date())).toMatchObject({ responderam: 1 });
+    const aviso = await dono.query(
+      "select 1 from avisos where pessoa_id = $1 and tipo = 'cadencia_respondida'",
+      [ids.ana],
+    );
+    expect(aviso.rowCount).toBe(1);
+  });
+
   it("isolamento: a outra empresa não vê nem mexe nas cadências, nas regras nem nas inscrições", async () => {
     expect((await pedir("GET", "/vendas/cadencias", "olga@cad.invalid")).json().cadencias).toEqual([]);
     expect((await pedir("GET", "/vendas/regras-das-cadencias", "olga@cad.invalid")).json().regras).toEqual({

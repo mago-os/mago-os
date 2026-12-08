@@ -435,8 +435,16 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
       nota: 85,
       etapa_id: etapa("Qualificado"),
       valor_centavos: "500000",
-      responsavel_pessoa_id: null,
+      // Nada sem dono: o negócio aberto pelo agente fica com o vendedor padrão, que é avisado.
+      responsavel_pessoa_id: ids.rita,
     });
+    expect(
+      (
+        await dono.query("select 1 from avisos where pessoa_id = $1 and tipo = 'negocio_para_voce'", [
+          ids.rita,
+        ])
+      ).rowCount,
+    ).toBe(1);
     const linha = await dono.query<{ tipo: string; agente_id: string }>(
       "select tipo, agente_id from acontecimentos_de_negocio where negocio_id = $1 order by criado_em, id",
       [ids.negocio],

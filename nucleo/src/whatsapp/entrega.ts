@@ -29,6 +29,7 @@ import { comEmpresa, comPessoa } from "../empresa.ts";
 import { permissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { listarPrioridades } from "../tarefas/prioridades.ts";
 import { partesDoTexto, textoDasPrioridades } from "../telegram/conversa.ts";
+import { negociosSemResponsavel } from "../vendas/servico.ts";
 import { type CarteiroDaEquipe, ErroDaMeta } from "./carteiro.ts";
 import { dentroDaJanela, type OpcoesDoWhatsapp } from "./servico.ts";
 
@@ -487,13 +488,16 @@ export async function resumoDoDiaNoWhatsapp(
     try {
       const permissoes = await permissoesNaEmpresa(o.poolApp, d.pessoaId, empresaId, conv.catalogo);
       const quem = permissoes ? quemPediu(permissoes, d.pessoaId, "ver") : null;
-      const { itens, naoLidos } = await comPessoa(o.poolApp, d.pessoaId, empresaId, async (c) => {
+      const { itens, naoLidos, semDono } = await comPessoa(o.poolApp, d.pessoaId, empresaId, async (c) => {
         const lista = quem?.tipo === "pessoa" ? await listarPrioridades(c, quem, agora) : [];
         const n = await c.query<{ n: number }>(
           "select count(*)::int as n from avisos where empresa_id = empresa_ativa() and pessoa_id = $1 and lido_em is null",
           [d.pessoaId],
         );
-        return { itens: lista, naoLidos: n.rows[0]?.n ?? 0 };
+        // Nada sem dono (08/12/2026): quem configura vendas vê os negócios abertos sem responsável.
+        const configuraVendas = (permissoes?.modulos.get("vendas")?.acoes.aprovar ?? "nada") !== "nada";
+        const semDono = configuraVendas ? await negociosSemResponsavel(c) : 0;
+        return { itens: lista, naoLidos: n.rows[0]?.n ?? 0, semDono };
       });
       const avisos =
         naoLidos === 0
@@ -501,10 +505,16 @@ export async function resumoDoDiaNoWhatsapp(
           : naoLidos === 1
             ? "\n\n1 aviso por ler no app."
             : `\n\n${naoLidos} avisos por ler no app.`;
+      const avisosDeVendas =
+        semDono === 0
+          ? ""
+          : semDono === 1
+            ? "\n\n1 negócio aberto sem responsável em Vendas."
+            : `\n\n${semDono} negócios abertos sem responsável em Vendas.`;
       const texto =
         itens.length === 0
-          ? `Resumo do dia: nada pedindo a sua atenção hoje.${avisos}`
-          : `Resumo do dia. Prioridades de hoje:\n\n${textoDasPrioridades(itens, conv.urlPublica)}${avisos}`;
+          ? `Resumo do dia: nada pedindo a sua atenção hoje.${avisos}${avisosDeVendas}`
+          : `Resumo do dia. Prioridades de hoje:\n\n${textoDasPrioridades(itens, conv.urlPublica)}${avisos}${avisosDeVendas}`;
       const carteiro = await carteiroDoVinculo(o, empresaId, d.canalId);
       if (!carteiro) continue;
       for (const parte of partesDoTexto(texto, MAXIMO_DA_MENSAGEM_DO_WHATSAPP))

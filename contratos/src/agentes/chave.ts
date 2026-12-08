@@ -177,6 +177,8 @@ export const TIPOS_DE_AVISO = [
   "proposta_recusada",
   // M9-09: o contato respondeu durante uma cadência de follow-up (vai ao responsável pelo negócio).
   "cadencia_respondida",
+  // 08/12/2026: um negócio novo (do canal ou de um agente) ficou com esta pessoa, para nunca nascer sem dono.
+  "negocio_para_voce",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

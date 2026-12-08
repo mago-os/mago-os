@@ -244,6 +244,10 @@ describe.skipIf(!bancoDisponivel)("funis e negócios", () => {
     await poolApp.end();
     const negocios = (await pedir("GET", `/vendas/negocios?contatoId=${r.contatoId}`, fabio)).json().negocios;
     expect(negocios).toHaveLength(1);
-    expect(negocios[0]).toMatchObject({ titulo: "Contato pelo WhatsApp comercial", responsavel: null });
+    // Nada sem dono: sem vendedor padrão nem gestor da área, o negócio do canal fica com o administrador.
+    expect(negocios[0]).toMatchObject({
+      titulo: "Contato pelo WhatsApp comercial",
+      responsavel: { tipo: "pessoa" },
+    });
   });
 });

@@ -61,6 +61,7 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   proposta_aceita: "Uma proposta foi aceita",
   proposta_recusada: "Uma proposta foi recusada",
   cadencia_respondida: "Um cliente respondeu ao follow-up",
+  negocio_para_voce: "Um negócio novo ficou com você",
 };
 
 /**

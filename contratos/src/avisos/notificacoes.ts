@@ -114,6 +114,8 @@ export const AVISOS_URGENTES_NO_TELEGRAM = [
   "proposta_recusada",
   // M9-09: o cliente respondeu à cadência (é hora de uma pessoa falar com ele).
   "cadencia_respondida",
+  // 08/12/2026: um negócio novo do canal ou de um agente ficou com você (nada nasce sem dono).
+  "negocio_para_voce",
 ] as const satisfies readonly TipoDeAviso[];
 
 /**
