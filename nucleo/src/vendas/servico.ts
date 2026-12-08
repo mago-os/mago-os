@@ -579,13 +579,25 @@ async function funilEEtapa(c: pg.PoolClient, funilId?: string, etapaId?: string)
   return { funilId: funil, etapaId: etapa.id };
 }
 
-/** Quantos negócios abertos estão sem responsável (no resumo do dia de quem configura vendas). */
-export async function negociosSemResponsavel(c: pg.PoolClient): Promise<number> {
+/**
+ * A linha do resumo do dia com os negócios abertos sem responsável (nada sem dono), só para quem configura vendas da
+ * empresa inteira (alcance "tudo" em "aprovar"): quem vê só a própria área não recebe números de outras áreas.
+ */
+export async function linhaDosNegociosSemDono(
+  c: pg.PoolClient,
+  p: PermissoesNaEmpresa | null,
+): Promise<string> {
+  if ((p?.modulos.get("vendas")?.acoes.aprovar ?? "nada") !== "tudo") return "";
   const r = await c.query<{ n: number }>(
     `select count(*)::int as n from negocios where empresa_id = empresa_ativa() and situacao = 'aberto'
         and responsavel_pessoa_id is null and responsavel_agente_id is null`,
   );
-  return r.rows[0]?.n ?? 0;
+  const n = r.rows[0]?.n ?? 0;
+  return n === 0
+    ? ""
+    : n === 1
+      ? "\n\n1 negócio aberto sem responsável em Vendas."
+      : `\n\n${n} negócios abertos sem responsável em Vendas.`;
 }
 
 export async function criarNegocio(
@@ -617,10 +629,10 @@ export async function criarNegocio(
       : autor.pessoaId && olham.some((q) => q.alcance !== "tudo")
         ? { tipo: "pessoa" as const, pessoaId: autor.pessoaId }
         : null;
-  // Nada sem dono (08/12/2026): o negócio que nasce pelo canal ou por um agente, sem responsável, fica com quem cuida
-  // (vendedor padrão, gestor da área do canal ou administrador), que é avisado. Uma pessoa que cadastra à mão escolhe.
+  // Nada sem dono (08/12/2026): o negócio que nasce pelo canal, ou por um agente que não escolheu o responsável, fica
+  // com quem cuida (vendedor padrão ou administrador), que é avisado. Uma pessoa que cadastra à mão escolhe.
   let avisar: string | null = null;
-  if (!responsavel && (origem === "canal" || autor.agenteId)) {
+  if (!responsavel && (origem === "canal" || (autor.agenteId && p.responsavel === undefined))) {
     avisar = await pessoaQueCuida(c, { responsavelPessoaId: null, canalId });
     if (avisar) responsavel = { tipo: "pessoa", pessoaId: avisar };
   }

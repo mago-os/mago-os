@@ -20,7 +20,7 @@ import { agoraNoFuso, emSilencio, preferenciasDe } from "../avisos/notificacoes.
 import { comEmpresa, comPessoa } from "../empresa.ts";
 import { permissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { listarPrioridades } from "../tarefas/prioridades.ts";
-import { negociosSemResponsavel } from "../vendas/servico.ts";
+import { linhaDosNegociosSemDono } from "../vendas/servico.ts";
 import type { BotaoDoTelegram } from "./carteiro.ts";
 import { partesDoTexto, textoDasPrioridades } from "./conversa.ts";
 import type { OpcoesDoTelegram } from "./servico.ts";
@@ -161,8 +161,7 @@ export async function resumoDoDiaNoTelegram(
           [d.pessoaId],
         );
         // Nada sem dono (08/12/2026): quem configura vendas vê os negócios abertos sem responsável.
-        const configuraVendas = (permissoes?.modulos.get("vendas")?.acoes.aprovar ?? "nada") !== "nada";
-        const semDono = configuraVendas ? await negociosSemResponsavel(c) : 0;
+        const semDono = await linhaDosNegociosSemDono(c, permissoes);
         return { itens: lista, naoLidos: n.rows[0]?.n ?? 0, semDono };
       });
       const avisos =
@@ -171,12 +170,7 @@ export async function resumoDoDiaNoTelegram(
           : naoLidos === 1
             ? "\n\n1 aviso por ler no app."
             : `\n\n${naoLidos} avisos por ler no app.`;
-      const avisosDeVendas =
-        semDono === 0
-          ? ""
-          : semDono === 1
-            ? "\n\n1 negócio aberto sem responsável em Vendas."
-            : `\n\n${semDono} negócios abertos sem responsável em Vendas.`;
+      const avisosDeVendas = semDono;
       const texto =
         itens.length === 0
           ? `Resumo do dia: nada pedindo a sua atenção hoje.${avisos}${avisosDeVendas}`

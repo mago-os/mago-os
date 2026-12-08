@@ -588,6 +588,6 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 ## 80. Nada sem dono em vendas (08/12/2026)
 
 - `avisos.tipo` aceita `negocio_para_voce`: o negócio novo do canal ("Criar negócio para contato novo") ou de um agente
-  nasce com uma pessoa responsável (o vendedor padrão, o gestor da área do canal ou o administrador, pela função
-  `pessoaQueCuida` do núcleo), que recebe este aviso. O aviso de lead quente e o da resposta à cadência seguem a mesma
+  nasce com uma pessoa responsável (o vendedor padrão ou o administrador, pela função `pessoaQueCuida` do
+  núcleo), que recebe este aviso. O aviso de lead quente e o da resposta à cadência seguem a mesma
   ordem, e o resumo do dia de quem configura vendas conta os negócios abertos sem responsável. Regra 13 do CLAUDE.md.
