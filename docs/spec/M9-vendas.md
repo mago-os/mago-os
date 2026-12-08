@@ -33,8 +33,11 @@ responder recebe os lembretes da cadência até responder, quando ela para sozin
 | M9-10 | WhatsApp oficial para os números das empresas (era M8-10, #226) | aprovação da Meta | M |
 | M9-11 | Venda sem humano, opção por canal (#310, pedida pelo Sandro em 08/12/2026) | M9-06 a M9-09, teste do marco | M |
 | M9-12 | Qualificação por critérios com pontos, por funil (#312, pedida pelo Sandro em 08/12/2026) | M9-06, teste do marco | M |
+| M9-13 | Times de vendas por funil e agentes personalizáveis (#313, pedida pelo Sandro em 08/12/2026) | M9-12 | G |
+| M9-14 | Base de conhecimento dos agentes (#314, pedida pelo Sandro em 08/12/2026) | M9-13 | G |
 
-A ordem da tabela é a de construção (decisão 4). A M9-10 entra em qualquer ponto da fila, assim que a Meta aprovar o
+A ordem da tabela é a de construção (decisão 4), com uma exceção decidida em 08/12/2026: depois do teste do marco,
+M9-12, M9-13 e M9-14 vêm antes da M9-11 (a venda sem humano usa as três). A M9-10 entra em qualquer ponto da fila, assim que a Meta aprovar o
 app (análise enviada em 29/11/2026); se a aprovação não chegar até o fim das outras tarefas, ela não segura o marco.
 Cada tarefa G é quebrada em dois PRs quando passar de um dia.
 
@@ -282,6 +285,33 @@ marco, antes ou junto da M9-11 (a venda sem humano usa a nota para seguir para a
 - [ ] Os negócios que já têm nota continuam com ela até o agente ou uma pessoa avaliar de novo
 - [ ] Testes com o modelo falso: soma, critério sem resposta, mudança de critérios, corte configurável e isolamento
 
+### M9-13 Times de vendas por funil e agentes personalizáveis
+
+Pedida pelo Sandro em 08/12/2026 (decisão 8, cartão #313). Começa depois da M9-12.
+
+- [ ] **Time de vendas por funil:** um agente geral (SDR) e até 5 especialistas, cada um nas etapas daquele funil; o
+  canal escolhe o funil e o time vem junto; funil sem time próprio usa o time padrão da empresa; a configuração atual
+  por canal (agente geral e especialistas) migra sozinha
+- [ ] **"Criar outro SDR":** cópia do SDR com o nome escolhido (por exemplo "SDR Tráfego"), para ajustar instruções,
+  skills, modelo e regras sem mexer no primeiro
+- [ ] **SDR padrão totalmente personalizável:** instruções editáveis com "voltar ao original"; skills prontas da
+  plataforma com "Duplicar e editar" (viram skills da empresa); modelo, limites e regras por agente (já existem)
+- [ ] Testes: time por funil, funil sem time, migração, cópia do SDR e isolamento
+
+### M9-14 Base de conhecimento dos agentes
+
+Pedida pelo Sandro em 08/12/2026 (decisão 9, cartão #314). Começa depois da M9-13.
+
+- [ ] **Biblioteca única da empresa** com textos e arquivos (PDF, FAQ, políticas, cases), organizada por etiquetas
+  (por exemplo Geral, Sites, Tráfego, Suporte), como a biblioteca de mídias; só o administrador e quem ele liberar
+  mudam
+- [ ] **Em cada agente**, as etiquetas que ele pode consultar; o agente só lê o que foi marcado para ele (um documento
+  interno, como uma tabela de margens, nunca chega a um agente que fala com cliente sem ser marcado)
+- [ ] O agente busca o trecho certo quando precisa, sem pôr tudo nas instruções, e diz de onde tirou; o texto da base
+  é da empresa (vale como instrução) e o do cliente continua como dado
+- [ ] Arquivos pelo antivírus e no depósito; atualizar um documento vale para todos os agentes que o veem
+- [ ] Testes: busca, etiquetas por agente, documento fora do alcance e isolamento
+
 ## Decisões do Sandro (escopo aprovado em 02/12/2026)
 
 1. **Cadência sem e-mail no M9.** Aprovado: a cadência usa só o WhatsApp e o chat do site. O e-mail comercial depende
@@ -309,3 +339,9 @@ marco, antes ou junto da M9-11 (a venda sem humano usa a nota para seguir para a
    soma de critérios com pontos, configuráveis por funil, com a sugestão do sistema (pela IA da empresa) que a pessoa
    edita; a nota para lead quente passa a ser configurável por empresa; e o lead que fica abaixo da nota segue a regra
    do funil (nutrir, que é o padrão, fechar como perdido ou deixar para uma pessoa). Vira a M9-12.
+8. **Times de vendas por funil** (pedida pelo Sandro em 08/12/2026). Cada funil pode ter o próprio SDR e os próprios
+   especialistas; dá para criar outros SDRs; o SDR padrão é totalmente personalizável (instruções, skills duplicadas e
+   editadas, modelo e regras). Vira a M9-13.
+9. **Base de conhecimento** (pedida pelo Sandro em 08/12/2026). Uma biblioteca única da empresa, com etiquetas, e em
+   cada agente a escolha do que ele pode consultar (opção recomendada e aprovada, para não repetir documentos e manter
+   documentos internos longe dos agentes que falam com clientes). Vira a M9-14.
