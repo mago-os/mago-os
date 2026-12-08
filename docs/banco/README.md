@@ -1671,7 +1671,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 
 ### acontecimentos_de_negocio
 
-A linha do tempo de cada negócio: criou, mudou, moveu, ganhou, perdeu, reabriu, avaliou (nota) e marcou reunião.
+A linha do tempo de cada negócio: criou, mudou, moveu, ganhou, perdeu, reabriu, avaliou (nota), marcou reunião e criou tarefa (o agente de atendimento, para a equipe).
 
 Isolamento por empresa (Row Level Security): ligado e forçado.
 

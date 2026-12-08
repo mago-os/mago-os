@@ -1285,10 +1285,36 @@ async function executarSemMarca(
             c,
             conversaId,
             ctx.agente.id,
-            entrada as { titulo: string; descricao?: string },
+            entrada as { titulo: string; descricao?: string; prazo?: { dia: string; hora?: string } },
           ),
         );
-        return { conteudo: { ...feito, mensagem: "Tarefa criada para a equipe." } };
+        await auditar(
+          ctx.poolApp,
+          {
+            empresaId: ctx.empresaId,
+            ator: { tipo: "agente", agenteId: ctx.agente.id },
+            acao: "tarefa.criou",
+            alvo: { tipo: "tarefa", id: feito.tarefaId },
+            origem: ctx.opcoesMcp.origem,
+            rastreio: null,
+            detalhes: {
+              execucaoId,
+              conversaId,
+              responsavelId: feito.responsavel,
+              comPrazo: feito.prazo !== null,
+            },
+          },
+          ctx.log,
+        );
+        return {
+          conteudo: {
+            tarefaId: feito.tarefaId,
+            prazo: feito.prazo,
+            mensagem: feito.responsavel
+              ? "Tarefa criada para a pessoa responsável, que recebe o aviso."
+              : "Tarefa criada, mas sem responsável: diga ao cliente que a equipe vai ver o pedido, sem prometer horário.",
+          },
+        };
       } catch (erro) {
         if (erro instanceof RecusaDasConversas) throw new RecusaDaFerramenta(erro.message);
         throw erro;
