@@ -534,7 +534,14 @@ interface FichaDoNegocio {
     agenteId: string | null;
     deEtapaId: string | null;
     paraEtapaId: string | null;
-    detalhes?: { nota?: number; eventoId?: string; dia?: string; hora?: string };
+    detalhes?: {
+      nota?: number;
+      eventoId?: string;
+      dia?: string;
+      hora?: string;
+      titulo?: string;
+      prazo?: { dia?: string; hora?: string } | null;
+    };
     criadoEm: string;
   }[];
 }
@@ -548,6 +555,7 @@ const NOMES_DOS_ACONTECIMENTOS: Record<string, string> = {
   reabriu: "Reabriu",
   avaliou: "Deu a nota",
   marcou_reuniao: "Marcou a reunião",
+  criou_tarefa: "Criou a tarefa para a equipe",
 };
 
 /** O complemento de cada acontecimento na linha do tempo (a etapa, a nota, o dia da reunião). */
@@ -560,6 +568,10 @@ function detalheDoAcontecimento(
   if (a.tipo === "avaliou" && a.detalhes?.nota !== undefined) return ` ${a.detalhes.nota}`;
   if (a.tipo === "marcou_reuniao" && a.detalhes?.dia)
     return ` para ${dia(a.detalhes.dia)} às ${a.detalhes.hora ?? ""}`;
+  if (a.tipo === "criou_tarefa" && a.detalhes?.titulo) {
+    const prazo = a.detalhes.prazo;
+    return ` “${a.detalhes.titulo}”${prazo?.dia ? ` para ${dia(prazo.dia)}${prazo.hora ? ` às ${prazo.hora}` : ""}` : ""}`;
+  }
   return "";
 }
 

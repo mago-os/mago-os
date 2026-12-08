@@ -526,7 +526,16 @@ export interface AutorDoNegocio {
 export async function registrarAcontecimento(
   c: pg.PoolClient,
   negocioId: string,
-  tipo: "criou" | "mudou" | "moveu" | "ganhou" | "perdeu" | "reabriu" | "avaliou" | "marcou_reuniao",
+  tipo:
+    | "criou"
+    | "mudou"
+    | "moveu"
+    | "ganhou"
+    | "perdeu"
+    | "reabriu"
+    | "avaliou"
+    | "marcou_reuniao"
+    | "criou_tarefa",
   autor: AutorDoNegocio,
   extra: { de?: string; para?: string; detalhes?: Record<string, unknown> } = {},
 ) {

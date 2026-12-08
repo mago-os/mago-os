@@ -593,11 +593,17 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
          join contatos_de_tarefa ct on ct.tarefa_id = t.id where ct.contato_id = $1`,
       [r.contatoId],
     );
+    // Sem negócio, vendedor padrão nem gestor da área, a tarefa vai para o administrador, que é avisado.
     expect(t.rows[0]).toEqual({
       titulo: "Orçamento para o Carlos",
-      responsavel_pessoa_id: null,
+      responsavel_pessoa_id: ids.ana,
       criada_por_agente_id: ids.agente,
     });
+    const avisoDaTarefa = await dono.query(
+      "select 1 from avisos where pessoa_id = $1 and tipo = 'tarefa_atribuida' and texto like '%Orçamento para o Carlos%'",
+      [ids.ana],
+    );
+    expect(avisoDaTarefa.rowCount).toBe(1);
   });
 
   it("fora do horário: sai a mensagem fixa uma vez, e o agente não roda", async () => {

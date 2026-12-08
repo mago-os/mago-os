@@ -1285,10 +1285,16 @@ async function executarSemMarca(
             c,
             conversaId,
             ctx.agente.id,
-            entrada as { titulo: string; descricao?: string },
+            entrada as { titulo: string; descricao?: string; prazo?: { dia: string; hora?: string } },
           ),
         );
-        return { conteudo: { ...feito, mensagem: "Tarefa criada para a equipe." } };
+        return {
+          conteudo: {
+            tarefaId: feito.tarefaId,
+            prazo: feito.prazo,
+            mensagem: "Tarefa criada; a pessoa responsável foi avisada.",
+          },
+        };
       } catch (erro) {
         if (erro instanceof RecusaDasConversas) throw new RecusaDaFerramenta(erro.message);
         throw erro;

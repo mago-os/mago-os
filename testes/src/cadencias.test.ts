@@ -636,6 +636,48 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     expect((await ativa())?.situacao).toBe("ativa");
   });
 
+  it("a tarefa que o agente cria para a equipe vai ao responsável do negócio, com o prazo, o aviso e a linha do tempo", async () => {
+    await dono.query("update conversas_com_contatos set com_agente = true where id = $1", [ids.conversa]);
+    roteiro = [
+      chama("criar_tarefa_para_a_equipe", {
+        titulo: "Ligar para a Dra. Clara sobre o site",
+        descricao: "Ela pediu uma ligação amanhã de manhã.",
+        prazo: { dia: "2030-01-15", hora: "10:00" },
+      }),
+      responde("Combinado! A equipe te liga amanhã às 10h."),
+    ];
+    await clienteEscreve("Pode me ligar amanhã às 10h?", true);
+    const e = filaDoAgente.shift() as { empresaId: string; execucaoId: string };
+    await rodarExecucao(motor, e.empresaId, e.execucaoId);
+    const t = await dono.query<{
+      id: string;
+      responsavel_pessoa_id: string;
+      prazo_dia: string;
+      prazo_hora: string;
+      descricao: string;
+    }>(
+      `select id, responsavel_pessoa_id, to_char(prazo_dia, 'YYYY-MM-DD') as prazo_dia,
+              to_char(prazo_hora, 'HH24:MI') as prazo_hora, descricao
+         from tarefas where titulo = 'Ligar para a Dra. Clara sobre o site'`,
+    );
+    expect(t.rows[0]).toMatchObject({
+      responsavel_pessoa_id: ids.rita,
+      prazo_dia: "2030-01-15",
+      prazo_hora: "10:00",
+    });
+    expect(t.rows[0]?.descricao).toContain(`/vendas/${ids.negocio}`);
+    const aviso = await dono.query(
+      "select texto from avisos where pessoa_id = $1 and tipo = 'tarefa_atribuida' and link like $2",
+      [ids.rita, `%${t.rows[0]?.id}%`],
+    );
+    expect(aviso.rowCount).toBe(1);
+    const linha = await dono.query<{ detalhes: { titulo: string } }>(
+      "select detalhes from acontecimentos_de_negocio where negocio_id = $1 and tipo = 'criou_tarefa'",
+      [ids.negocio],
+    );
+    expect(linha.rows[0]?.detalhes.titulo).toBe("Ligar para a Dra. Clara sobre o site");
+  });
+
   it("o negócio fechado e a cadência desligada param as inscrições", async () => {
     const perdido = await pedir("POST", `/vendas/negocios/${ids.negocio}/mover`, "ana@cad.invalid", {
       etapaId: etapas.Perdido,

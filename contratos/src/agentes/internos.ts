@@ -817,11 +817,28 @@ export const FERRAMENTAS_INTERNAS = [
   {
     nome: "criar_tarefa_para_a_equipe",
     descricao:
-      "Cria uma tarefa para a equipe deste canal, ligada a este cliente, quando ele pede algo que você não resolve na conversa (um orçamento, uma visita, um retorno). Diga ao cliente que a equipe vai cuidar.",
+      "Cria uma tarefa para a equipe, ligada a este cliente e ao negócio dele, quando ele pede algo que você não resolve na conversa (um orçamento, uma visita, um retorno, uma ligação). A tarefa vai para o responsável pelo negócio (ou o vendedor padrão, o gestor da área do canal ou o administrador), que é avisado. Se o cliente combinou um dia (ou dia e hora), ponha no prazo. Diga ao cliente que a equipe vai cuidar.",
     entrada: Type.Object(
       {
         titulo: Texto(200, "O que a equipe precisa fazer, numa linha."),
         descricao: Type.Optional(Texto(4000, "O que o cliente pediu, com os detalhes que ele deu.")),
+        prazo: Type.Optional(
+          Type.Object(
+            {
+              dia: Dia,
+              hora: Type.Optional(
+                Type.String({
+                  pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  description: "Hora no formato HH:MM.",
+                }),
+              ),
+            },
+            {
+              additionalProperties: false,
+              description: "Quando a equipe precisa fazer (o dia combinado com o cliente).",
+            },
+          ),
+        ),
       },
       { additionalProperties: false },
     ),
