@@ -22,6 +22,9 @@ export INFISICAL_PROJETO=${INFISICAL_PROJETO:-7e951d3d-b27b-4e98-96ff-30ddbeef7b
 export INFISICAL_AMBIENTE=${INFISICAL_AMBIENTE:-staging}
 export DOMINIO=${DOMINIO:-teste.osmago.com}
 export DEPOSITO_AUDITORIA=${DEPOSITO_AUDITORIA:-mago-os-auditoria}
+# Os depósitos do pgBackRest deste ambiente (decisão 0078: o teste guarda só o repo1). Um depósito que não está no
+# pgbackrest.conf não pode ter as chaves no backup.env: o pgBackRest o trataria como depósito local.
+export BACKUP_DEPOSITOS=${BACKUP_DEPOSITOS:-1 2 3}
 python3 -I - "$BASE/infisical.env" "$BASE" <<'PY'
 import sys, json, urllib.request, urllib.parse, re, os, base64
 env = dict(re.findall(r"^(\w+)=(.*)$", open(sys.argv[1]).read(), re.M))
@@ -50,8 +53,8 @@ q = lambda v: urllib.parse.quote(v, safe="")
 EVOLUTION = all(s.get(k) for k in ("MAGO_EVOLUTION_CHAVE", "MAGO_EVOLUTION_SEGREDO", "MAGO_DB_SENHA_EVOLUTION"))
 arquivos = {
     ".env": {"POSTGRES_USER": "mago", "POSTGRES_DB": "mago", "POSTGRES_PASSWORD": s["MAGO_DB_SENHA_DONO"]},
-    # Os três depósitos do pgBackRest (diário, semanal e mensal) ficam no mesmo bucket, com as mesmas chaves.
-    "backup.env": {f"PGBACKREST_REPO{n}_{k}": v for n in (1, 2, 3) for k, v in {
+    # Os depósitos do pgBackRest deste ambiente (diário, semanal e mensal) ficam no mesmo bucket, com as mesmas chaves.
+    "backup.env": {f"PGBACKREST_REPO{n}_{k}": v for n in os.environ["BACKUP_DEPOSITOS"].split() for k, v in {
         "S3_KEY": s["B2_KEY_ID"], "S3_KEY_SECRET": s["B2_APPLICATION_KEY"], "S3_ENDPOINT": s["B2_ENDPOINT"],
         "S3_BUCKET": s["B2_BUCKET"], "S3_REGION": s["B2_REGION"], "CIPHER_PASS": s["PGBACKREST_CIPHER_PASS"],
     }.items()},

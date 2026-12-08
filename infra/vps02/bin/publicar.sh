@@ -143,4 +143,11 @@ docker images "$IMAGEM" --format '{{.ID}}' | awk '!v[$0]++' | tail -n +4 | while
   completo=$(docker image inspect --format '{{.Id}}' "$id" 2>/dev/null || true)
   grep -qx "$completo" <<< "$protegidas" || docker rmi "$id" >/dev/null 2>&1 || true
 done
+# Cada publicação baixa a mesma etiqueta de novo, e a imagem anterior fica sem nome (não aparece na lista acima).
+# Em 08/12/2026, 152 delas (64 GB) encheram o disco da VPS02 e derrubaram o teste e a produção. Apaga as sem nome
+# que não são a atual nem a anterior de nenhum ambiente (o Docker recusa apagar a que um container usa).
+docker images --filter dangling=true --format '{{.ID}}' | awk '!v[$0]++' | while read -r id; do
+  completo=$(docker image inspect --format '{{.Id}}' "$id" 2>/dev/null || true)
+  grep -qx "$completo" <<< "$protegidas" || docker rmi "$id" >/dev/null 2>&1 || true
+done
 log "Pronto: $DOMINIO está na versão ${versao:0:7} (cor $cor)."
