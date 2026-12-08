@@ -31,6 +31,7 @@ responder recebe os lembretes da cadência até responder, quando ela para sozin
 | M9-08 | Propostas com aceite simples | M9-03, M9-04 | G |
 | M9-09 | Cadência de follow-up pelo WhatsApp e pelo chat do site | M9-04 | M |
 | M9-10 | WhatsApp oficial para os números das empresas (era M8-10, #226) | aprovação da Meta | M |
+| M9-11 | Venda sem humano, opção por canal (#310, pedida pelo Sandro em 08/12/2026) | M9-06 a M9-09, teste do marco | M |
 
 A ordem da tabela é a de construção (decisão 4). A M9-10 entra em qualquer ponto da fila, assim que a Meta aprovar o
 app (análise enviada em 29/11/2026); se a aprovação não chegar até o fim das outras tarefas, ela não segura o marco.
@@ -203,21 +204,22 @@ decisão 0076; o PDF sai com o logo e um tom neutro, e o projeto nasce em branco
 
 ### M9-09 Cadência de follow-up pelo WhatsApp e pelo chat do site
 
-Precisa da aprovação do Sandro (mensagens enviadas para fora sem uma pessoa a cada vez).
+Feita em 03/12/2026 (PR #306, decisão 0077, migração 0075). Precisa da aprovação do Sandro (mensagens enviadas para
+fora sem uma pessoa a cada vez).
 
-- [ ] **Cadências** da empresa: uma sequência de passos com espera (por exemplo, lembrete no dia 1, no dia 3 e último
+- [x] **Cadências** da empresa: uma sequência de passos com espera (por exemplo, lembrete no dia 1, no dia 3 e último
   toque no dia 7), cada passo com o texto (ou "o agente escreve a partir desta orientação") e o canal da conversa
   (WhatsApp ou chat do site; e-mail fica para o M13, decisão 1)
-- [ ] Entrar na cadência: à mão na ficha do negócio, pelo agente SDR, ou ao chegar numa etapa do funil (opção por
+- [x] Entrar na cadência: à mão na ficha do negócio, pelo agente SDR, ou ao chegar numa etapa do funil (opção por
   etapa)
-- [ ] **Regras automáticas:** a cadência para quando o contato responde por qualquer canal e avisa o responsável;
+- [x] **Regras automáticas:** a cadência para quando o contato responde por qualquer canal e avisa o responsável;
   horário de silêncio e limite de mensagens por contato por semana, configuráveis pela empresa; respeita o ritmo de
   envio por número do M8-03; contato que pediu para sair não recebe mais nada
 - [ ] No WhatsApp oficial (quando a M9-10 existir), fora da janela de 24 horas, só modelos aprovados pela Meta, e a
   tela avisa
-- [ ] Na ficha do negócio: em que passo está, o que foi enviado e quando sai o próximo; relatório simples por cadência
+- [x] Na ficha do negócio: em que passo está, o que foi enviado e quando sai o próximo; relatório simples por cadência
   (quantos entraram, responderam, saíram)
-- [ ] Testes com o relógio falso: passos, parar ao responder, silêncio, limite e isolamento
+- [x] Testes com o relógio falso: passos, parar ao responder, silêncio, limite e isolamento
 
 ### M9-10 WhatsApp oficial para os números das empresas (era M8-10)
 
@@ -225,6 +227,27 @@ Só começa quando a Meta aprovar o app. Precisa da aprovação do Sandro (conta
 [M8-10](M8-conversas.md#m8-10-whatsapp-oficial-para-os-números-das-empresas-conexão-pela-meta-janela-de-24-horas-e-modelos):
 conexão pelo cadastro guiado da Meta no nome do cliente, a mesma caixa e o mesmo agente, a janela de 24 horas com os
 modelos aprovados e os testes com a Meta falsa. O cartão continua o #226.
+
+### M9-11 Venda sem humano (opção por canal)
+
+Pedida pelo Sandro em 08/12/2026, durante o teste do marco (decisão 6). Começa depois do teste do marco. Precisa da
+aprovação do Sandro (mensagens e documentos enviados para fora sem uma pessoa a cada vez). Cartão #310.
+
+- [ ] Opção por canal **"Venda sem humano"**, desligada por padrão, só o administrador liga, com um valor máximo por
+  negócio (acima dele, a venda volta para uma pessoa)
+- [ ] O agente do canal (SDR ou especialista) **cria e envia a proposta** pela conversa, só com itens do catálogo e
+  desconto dentro do limite, sem pedir aprovação quando está tudo dentro das regras
+- [ ] **Desconto acima do limite:** no modo sem humano, o agente recusa com educação e oferece o máximo permitido, em
+  vez de pedir aprovação
+- [ ] **Perdido pelo agente:** com o motivo, quando o cliente recusa a proposta ou a cadência termina sem resposta
+- [ ] **Reunião opcional:** o SDR pode ir direto para a proposta
+- [ ] O cliente sempre pode pedir uma pessoa (a passagem continua valendo; no atendimento ao consumidor dos setores
+  regulados, o Decreto 11.034/2022 exige essa opção)
+- [ ] **Resumo diário** ao dono do canal: negócios ganhos e perdidos, propostas enviadas e descontos dados pelos agentes
+- [ ] Testes com o modelo falso: venda inteira sem pessoa, limite de desconto, valor máximo, perdido, opção desligada e
+  isolamento
+
+A cobrança gerada pelo aceite continua no M10: até lá, o pagamento fica com uma pessoa.
 
 ## Decisões do Sandro (escopo aprovado em 02/12/2026)
 
@@ -245,3 +268,7 @@ modelos aprovados e os testes com a Meta falsa. O cartão continua o #226.
    com documentos e contratos. A assinatura qualificada (ICP-Brasil com o certificado de quem assina) e a biometria
    facial com prova de vida continuam por provedor. Os Termos de Uso ganham um trecho sobre a assinatura na revisão
    por advogado. No M9 fica o aceite simples, guardando as provas no formato que o M14 vai reaproveitar.
+6. **Venda sem humano** (pedida pelo Sandro em 08/12/2026, no teste do marco). A venda pode ser feita do começo ao
+   fim pelos agentes, onde o canal ligar a opção (desligada por padrão), com limites da empresa: valor máximo por
+   negócio, desconto só até o limite, o cliente sempre pode pedir uma pessoa e um resumo diário ao dono do canal. Vira
+   a M9-11, feita depois do teste do marco.
