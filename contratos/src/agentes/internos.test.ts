@@ -105,7 +105,7 @@ const ASSINATURAS: Record<string, string> = {
   ver_documento_da_base: "4d6f15396dcfc7f8",
   // M9-09: as cadências (decisão 0077).
   colocar_cliente_na_cadencia: "38e8877183ad230a",
-  colocar_na_cadencia: "f002b42b8fc8252c",
+  colocar_na_cadencia: "5bc71a4c5a72ce19",
   listar_cadencias: "20e6142876c17452",
 };
 
