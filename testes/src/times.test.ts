@@ -5,7 +5,9 @@
  * funil", o agente geral desligado (aviso ao administrador), "Criar outro SDR", "Voltar ao original", "Duplicar e
  * editar" a skill pronta, o isolamento entre empresas e a migração da configuração de hoje.
  */
+
 import { randomBytes } from "node:crypto";
+import { readdirSync } from "node:fs";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { registrarRotasDosAgentes } from "@mago-os/nucleo/agentes";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
@@ -701,13 +703,18 @@ describe.skipIf(!bancoDisponivel)("times de vendas por funil", () => {
   });
 });
 
+/** Quantas migrações voltar para ficar logo antes da 0079 (as que vieram depois dela também voltam). */
+const ATE_ANTES_DA_0079 = readdirSync(new URL("../../nucleo/migracoes/", import.meta.url)).filter(
+  (n) => /^\d{4}_.*\.sql$/.test(n) && n >= "0079",
+).length;
+
 describe.skipIf(!bancoDisponivel)("migração dos times de vendas", () => {
   let banco: BancoTemporario;
   let dono: pg.Client;
 
   beforeAll(async () => {
     banco = await criarBancoTemporario();
-    await migrar(banco.urlDono, "down", 1);
+    await migrar(banco.urlDono, "down", ATE_ANTES_DA_0079);
     dono = new pg.Client({ connectionString: banco.urlDono });
     await dono.connect();
   });
@@ -841,7 +848,7 @@ describe.skipIf(!bancoDisponivel)("migração dos times de vendas", () => {
       porCanal.rows.filter((l) => l.canal_id === canalId).map((l) => l.agente_id);
     expect([de(a), de(b), de(c), de(d), de(e)]).toEqual([[neg], [neg], [sup], [], []]);
 
-    await migrar(banco.urlDono, "down", 1);
+    await migrar(banco.urlDono, "down", ATE_ANTES_DA_0079);
     const volta = await dono.query<{ canal_id: string; agente_id: string; etapas: string[] | null }>(
       `select e.canal_id, e.agente_id,
               (select array_agg(etapa_id) from etapas_do_especialista where especialista_id = e.id) as etapas

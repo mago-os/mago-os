@@ -925,7 +925,9 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     ).documento.id;
     await usar(x, func, "GET", `/conhecimento?texto=${M}`);
     await usar(x, func, "GET", `/conhecimento/${ids.documentoDaBase}`);
-    await usar(x, admin, "POST", `/conhecimento/${ids.documentoDaBase}`, { titulo: `Perguntas frequentes ${M}` });
+    await usar(x, admin, "POST", `/conhecimento/${ids.documentoDaBase}`, {
+      titulo: `Perguntas frequentes ${M}`,
+    });
     await usar(x, admin, "POST", `/agentes/${ids.coordenador}/conhecimento`, { etiquetas: [ids.etiqueta] });
     await usar(x, func, "GET", `/agentes/${ids.coordenador}/conhecimento`);
 

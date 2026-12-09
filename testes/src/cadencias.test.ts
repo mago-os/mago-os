@@ -492,6 +492,7 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
         "ver_ficha_do_cliente",
         "ver_item_do_catalogo",
         "ver_negocio_do_cliente",
+        "consultar_base_de_conhecimento",
       ].sort(),
     );
     const m2 = (

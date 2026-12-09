@@ -303,15 +303,15 @@ Pedida pelo Sandro em 08/12/2026 (decisão 8, cartão #313). Começa depois da M
 
 Pedida pelo Sandro em 08/12/2026 (decisão 9, cartão #314). Começa depois da M9-13.
 
-- [ ] **Biblioteca única da empresa** com textos e arquivos (PDF, FAQ, políticas, cases), organizada por etiquetas
+- [x] **Biblioteca única da empresa** com textos e arquivos (PDF, FAQ, políticas, cases), organizada por etiquetas
   (por exemplo Geral, Sites, Tráfego, Suporte), como a biblioteca de mídias; só o administrador e quem ele liberar
   mudam
-- [ ] **Em cada agente**, as etiquetas que ele pode consultar; o agente só lê o que foi marcado para ele (um documento
+- [x] **Em cada agente**, as etiquetas que ele pode consultar; o agente só lê o que foi marcado para ele (um documento
   interno, como uma tabela de margens, nunca chega a um agente que fala com cliente sem ser marcado)
-- [ ] O agente busca o trecho certo quando precisa, sem pôr tudo nas instruções, e diz de onde tirou; o texto da base
+- [x] O agente busca o trecho certo quando precisa, sem pôr tudo nas instruções, e diz de onde tirou; o texto da base
   é da empresa (vale como instrução) e o do cliente continua como dado
-- [ ] Arquivos pelo antivírus e no depósito; atualizar um documento vale para todos os agentes que o veem
-- [ ] Testes: busca, etiquetas por agente, documento fora do alcance e isolamento
+- [x] Arquivos pelo antivírus e no depósito; atualizar um documento vale para todos os agentes que o veem
+- [x] Testes: busca, etiquetas por agente, documento fora do alcance e isolamento
 
 ### M9-15 Cadências mais flexíveis (tempo, IA e funil)
 

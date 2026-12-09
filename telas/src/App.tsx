@@ -44,6 +44,7 @@ import { Agentes, PaginaDoAgente } from "./telas/Agentes";
 import { AvisosDeAcesso, MeusAparelhos } from "./telas/Aparelhos";
 import { ListaDeAprovacoes, PaginaDaAprovacao } from "./telas/Aprovacoes";
 import { AvisosDoMago } from "./telas/Avisos";
+import { BaseDeConhecimento } from "./telas/BaseDeConhecimento";
 import { Cadencias } from "./telas/Cadencias";
 import { CaixaDeConversas, ContarConversas } from "./telas/CaixaDeConversas";
 import { Canais } from "./telas/Canais";
@@ -345,6 +346,7 @@ export function App() {
       <Agentes
         podeCadastrar={pode("agentes", "criar")}
         podeContasDeIa={pode("contas_de_ia", "ver")}
+        podeBase={pode("conhecimento", "ver")}
         podeParar={pode("agentes", "excluir")}
         euId={sessao.pessoa.id}
       />
@@ -360,6 +362,13 @@ export function App() {
   else if (caminho === "/agentes/instrucoes" && pode("instrucoes", "ver")) conteudo = <Instrucoes />;
   else if (caminho === "/agentes/custos" && pode("contas_de_ia", "ver"))
     conteudo = <Custos podeEditar={pode("contas_de_ia", "editar")} />;
+  else if (caminho === "/agentes/conhecimento" && pode("conhecimento", "ver"))
+    conteudo = (
+      <BaseDeConhecimento
+        podeCriar={pode("conhecimento", "criar")}
+        podeEditar={pode("conhecimento", "editar")}
+      />
+    );
   else if (caminho === "/agentes/skills" && pode("instrucoes", "ver"))
     conteudo = <Skills podeCriar={pode("instrucoes", "criar")} />;
   else if (agenteAberto && pode("agentes", "ver"))

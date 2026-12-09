@@ -4,7 +4,16 @@
  */
 
 import { type ChaveDeAgente, MINUTOS_SEM_SINAL_PADRAO, type SituacaoAgente } from "@mago-os/contratos";
-import { ArrowLeft, BookOpen, Bot, CircleDollarSign, KeyRound, Plus, ScrollText } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  Bot,
+  CircleDollarSign,
+  KeyRound,
+  Library,
+  Plus,
+  ScrollText,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { listarPessoas, type PessoaDaEmpresa } from "@/acesso";
 import {
@@ -28,6 +37,7 @@ import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
 import { useAoVoltar } from "./Administrador";
 import { AvisoDoAgente } from "./AvisoDoAgente";
+import { ConhecimentoNoAgente } from "./BaseDeConhecimento";
 import { ExecucoesDoAgente } from "./Execucoes";
 import { LimitesDoAgente } from "./LimitesDoAgente";
 import { ModeloDoAgente } from "./ModeloDoAgente";
@@ -76,11 +86,14 @@ function usePessoasAtivas() {
 export function Agentes({
   podeCadastrar,
   podeContasDeIa = false,
+  podeBase = false,
   podeParar = false,
   euId,
 }: {
   podeCadastrar: boolean;
   podeContasDeIa?: boolean;
+  /** Base de conhecimento (M9-14): o link para a biblioteca. */
+  podeBase?: boolean;
   /** Parar todos os agentes (M4-09): quem pode desligar agentes. */
   podeParar?: boolean;
   euId: string;
@@ -118,6 +131,14 @@ export function Agentes({
           >
             <BookOpen className="size-4" /> Skills
           </a>
+          {podeBase && (
+            <a
+              href="/agentes/conhecimento"
+              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-linha px-3 text-sm font-medium hover:bg-suave"
+            >
+              <Library className="size-4" /> Base de conhecimento
+            </a>
+          )}
           {podeContasDeIa && (
             <a
               href="/agentes/custos"
@@ -450,6 +471,9 @@ export function PaginaDoAgente({
         (personalizar.duplicar || personalizar.voltar || personalizar.duplicarSkill) && (
           <PersonalizarAgente agenteId={agente.id} nome={agente.nome} pode={personalizar} />
         )}
+      {agente.tipo === "interno" && !desligado && !editando && (
+        <ConhecimentoNoAgente agenteId={agente.id} podeEditar={podeEditar} />
+      )}
       {agente.tipo === "interno" && !desligado && !editando && (
         <LimitesDoAgente agenteId={agente.id} podeEditar={podeEditar} />
       )}
