@@ -9,6 +9,7 @@
  *
  * Tudo roda numa conexão já aberta na empresa.
  */
+
 import {
   type EspecialistaDoCanal,
   MAXIMO_DE_ESPECIALISTAS,
@@ -18,6 +19,7 @@ import {
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { avisarPessoas } from "../agenda/servico.ts";
+import { copiarConhecimentoDoAgente } from "../conhecimento/servico.ts";
 import { INSTRUCOES_DA_NEGOCIACAO } from "../conversas/especialistas.ts";
 import {
   criarSkill,
@@ -394,6 +396,8 @@ export async function duplicarAgente(
      select empresa_id, $2, teto, $3 from tetos_de_gasto where agente_id = $1 and empresa_id = empresa_ativa()`,
     [agenteId, id, pessoaId],
   );
+  // M9-14: as etiquetas da base de conhecimento que o original consulta.
+  await copiarConhecimentoDoAgente(c, agenteId, id);
   return { agenteId: id };
 }
 

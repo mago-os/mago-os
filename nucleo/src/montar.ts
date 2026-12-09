@@ -42,6 +42,7 @@ import type { criarBanco } from "./banco.ts";
 import { registrarRotaDaBusca } from "./busca/index.ts";
 import { registrarRotasDoCatalogo } from "./catalogo/rotas.ts";
 import type { Config } from "./config.ts";
+import { registrarRotasDaBase } from "./conhecimento/rotas.ts";
 import { registrarRotasDaConta } from "./conta/rotas.ts";
 import { registrarRotasDasContas } from "./contas/rotas.ts";
 import { rodarPeloClaudeCode, testarPeloClaudeCode } from "./contas-de-ia/claude-code.ts";
@@ -556,6 +557,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       modelos: opcoesDoMotor.modelos,
     });
     registrarRotasDasMidias(app, verificador, banco.pool, servicosDosAnexos);
+    registrarRotasDaBase(app, verificador, banco.pool, servicosDosAnexos);
     // As propostas (M9-08, decisão 0076): na empresa e a página pública do link (sem login).
     registrarRotasDasPropostas(app, {
       verificador,

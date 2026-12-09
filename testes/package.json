@@ -17,6 +17,7 @@
   "devDependencies": {
     "@playwright/test": "catalog:",
     "@types/pg": "catalog:",
+    "pdf-lib": "catalog:",
     "fastify": "catalog:"
   }
 }

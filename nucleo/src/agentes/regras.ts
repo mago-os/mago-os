@@ -265,6 +265,19 @@ export async function resumoDaAcao(
     else if (acao === "atribuir_conversa")
       frase = `Passar a conversa com ${contato} para ${await nome({ tipo: "pessoa", pessoaId: p.pessoaId })}`;
     else frase = `Resolver a conversa com ${contato}`;
+  } else if (acao === "escrever_na_base") {
+    // M9-14: o título e o começo do texto exato que vai valer para os agentes.
+    const id = typeof p.documentoId === "string" && FORMATO_UUID.test(p.documentoId) ? p.documentoId : null;
+    const d = id
+      ? await c.query<{ titulo: string }>(
+          "select titulo from documentos_de_conhecimento where id = $1 and empresa_id = empresa_ativa()",
+          [id],
+        )
+      : null;
+    const texto = typeof p.texto === "string" ? `: “${p.texto.slice(0, 160)}”` : "";
+    frase = id
+      ? `Trocar o texto de “${(d?.rows[0]?.titulo ?? "?").slice(0, 80)}” na base de conhecimento${texto}`
+      : `Criar “${String(p.titulo).slice(0, 80)}” na base de conhecimento${texto}`;
   } else if (acao === "enviar_proposta") {
     // M9-08: o número, o valor e o contato da proposta que vai sair.
     const id = typeof p.propostaId === "string" && FORMATO_UUID.test(p.propostaId) ? p.propostaId : null;

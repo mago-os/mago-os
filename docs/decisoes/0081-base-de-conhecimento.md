@@ -1,7 +1,7 @@
 # 0081 Base de conhecimento dos agentes
 
 - **Data:** 09/12/2026
-- **Situação:** proposta (espera a aprovação do Sandro, com as perguntas A, B e C)
+- **Situação:** aceita (aprovada pelo Sandro em 09/12/2026, com as opções recomendadas nas perguntas A, B e C)
 - **Tarefa:** M9-14, cartão #314
 
 ## Contexto
@@ -80,7 +80,7 @@ chegar a um agente que fala com cliente sem ser marcado.
 - Uma configuração de busca de texto nova, `portugues_sem_acento` (a de português do PostgreSQL com o `unaccent` na
   frente).
 
-## Perguntas para o Sandro
+## Perguntas para o Sandro (respondidas: as três recomendadas)
 
 - **A. Como o agente acha o trecho:** (recomendada) **por palavras**, com a busca de texto do PostgreSQL: sem custo,
   na hora e igual à busca do Ctrl+K; ou **por significado** (embeddings com o pgvector, que já está no banco): acha
