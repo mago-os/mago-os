@@ -21,7 +21,7 @@ import {
 import type pg from "pg";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
-import { RecusaDoArquivo, textoDoArquivo } from "./extrair.ts";
+import { RecusaDoArquivo, semCaracteresDeControle, textoDoArquivo } from "./extrair.ts";
 import { dividirEmTrechos, fonteDoTrecho, type PaginaDeTexto } from "./trechos.ts";
 
 export class RecusaDaBase extends Error {}
@@ -255,6 +255,11 @@ export async function criarDocumento(
   quem: QuemMudaABase,
   p: PedidoDeDocumentoDaBase,
 ): Promise<DocumentoDaBaseInteiro> {
+  p = {
+    ...p,
+    titulo: tituloLimpo(p.titulo),
+    ...(p.texto !== undefined ? { texto: textoLimpo(p.texto) } : {}),
+  };
   const id = crypto.randomUUID();
   const lido = p.arquivo ? await lerEGuardar(arquivos, quem.empresaId, id, p.arquivo) : null;
   try {
@@ -289,6 +294,18 @@ export async function criarDocumento(
   }
 }
 
+/** O texto escrito (na tela ou pelo agente) sem os caracteres de controle, que o banco não guarda. */
+function textoLimpo(t: string): string {
+  const limpo = semCaracteresDeControle(t).trim();
+  if (!limpo) throw new RecusaDaBase("Escreva o texto do documento.");
+  return limpo;
+}
+function tituloLimpo(t: string): string {
+  const limpo = semCaracteresDeControle(t).replace(/\s+/g, " ").trim();
+  if (!limpo) throw new RecusaDaBase("Escreva o título do documento.");
+  return limpo;
+}
+
 /** Muda um documento. Devolve os campos que mudaram (para a auditoria), ou nulo se ele não existe. */
 export async function mudarDocumento(
   poolApp: pg.Pool,
@@ -298,6 +315,11 @@ export async function mudarDocumento(
   m: PedidoDeMudarDocumentoDaBase,
 ): Promise<{ documento: DocumentoDaBaseInteiro; campos: string[] } | null> {
   if (!UUID.test(id)) return null;
+  m = {
+    ...m,
+    ...(m.titulo !== undefined ? { titulo: tituloLimpo(m.titulo) } : {}),
+    ...(m.texto !== undefined ? { texto: textoLimpo(m.texto) } : {}),
+  };
   // O arquivo novo é conferido e guardado antes da transação (o antivírus e a leitura podem demorar).
   let lido: ArquivoLido | null = null;
   if (m.arquivo) {

@@ -107,24 +107,25 @@ export async function executarFerramentaDaBase(
       if (!pode(e.documentoId ? "editar" : "criar"))
         throw new RecusaDaBase("Quem você atende não pode mudar a base de conhecimento.");
       // Só com as etiquetas que o próprio agente consulta, e só documento escrito na tela que ele alcança.
-      await naEmpresa(async (c) => {
+      // Na troca, as etiquetas que o agente não consulta ficam no documento (os outros agentes continuam lendo).
+      const etiquetas = await naEmpresa(async (c) => {
         const minhas = new Set((await conhecimentoDoAgente(c, ctx.agenteId)).etiquetas);
         if (!e.etiquetas.every((x) => minhas.has(x)))
           throw new RecusaDaBase("Use só as etiquetas que você consulta.");
-        if (e.documentoId) {
-          const alcanca = await parteDoDocumento(c, ctx.agenteId, e.documentoId);
-          const doc = alcanca ? await buscarDocumento(c, e.documentoId) : null;
-          if (!doc) throw new RecusaDaBase("Documento não encontrado entre os que você consulta.");
-          if (doc.origem !== "texto")
-            throw new RecusaDaBase("Esse documento é um arquivo: só uma pessoa troca, pela tela.");
-        }
+        if (!e.documentoId) return e.etiquetas;
+        const alcanca = await parteDoDocumento(c, ctx.agenteId, e.documentoId);
+        const doc = alcanca ? await buscarDocumento(c, e.documentoId) : null;
+        if (!doc) throw new RecusaDaBase("Documento não encontrado entre os que você consulta.");
+        if (doc.origem !== "texto")
+          throw new RecusaDaBase("Esse documento é um arquivo: só uma pessoa troca, pela tela.");
+        return [...doc.etiquetas.filter((x) => !minhas.has(x)), ...e.etiquetas];
       });
       const quem = { empresaId: ctx.empresaId, pessoaId: ctx.autorId, agenteId: ctx.agenteId };
       const feito = e.documentoId
         ? await mudarDocumento(ctx.poolApp, null, quem, e.documentoId, {
             titulo: e.titulo,
             texto: e.texto,
-            etiquetas: e.etiquetas,
+            etiquetas,
           })
         : {
             documento: await criarDocumento(ctx.poolApp, null, quem, {
@@ -135,6 +136,12 @@ export async function executarFerramentaDaBase(
             campos: null,
           };
       if (!feito) throw new RecusaDaBase("Documento não encontrado entre os que você consulta.");
+      if (feito.campos?.length === 0)
+        return {
+          documentoId: feito.documento.id,
+          titulo: feito.documento.titulo,
+          mensagem: "Nada mudou no documento.",
+        };
       await auditar(
         ctx.poolApp,
         {

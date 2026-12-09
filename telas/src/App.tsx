@@ -377,6 +377,7 @@ export function App() {
         id={agenteAberto}
         podeEditar={pode("agentes", "editar")}
         podeDesligar={pode("agentes", "excluir")}
+        podeBase={pode("conhecimento", "ver")}
         personalizar={{
           duplicar: pode("agentes", "criar"),
           voltar: pode("instrucoes", "editar"),

@@ -333,11 +333,14 @@ export function PaginaDoAgente({
   podeEditar,
   podeDesligar,
   personalizar = { duplicar: false, voltar: false, duplicarSkill: false },
+  podeBase = false,
   euId,
 }: {
   id: string;
   podeEditar: boolean;
   podeDesligar: boolean;
+  /** M9-14: o cartão da base de conhecimento (quem vê a base). */
+  podeBase?: boolean;
   /** M9-13: o que a pessoa pode no quadro "Personalizar" (cada botão tem a própria permissão na API). */
   personalizar?: { duplicar: boolean; voltar: boolean; duplicarSkill: boolean };
   euId: string;
@@ -471,7 +474,7 @@ export function PaginaDoAgente({
         (personalizar.duplicar || personalizar.voltar || personalizar.duplicarSkill) && (
           <PersonalizarAgente agenteId={agente.id} nome={agente.nome} pode={personalizar} />
         )}
-      {agente.tipo === "interno" && !desligado && !editando && (
+      {podeBase && agente.tipo === "interno" && !desligado && !editando && (
         <ConhecimentoNoAgente agenteId={agente.id} podeEditar={podeEditar} />
       )}
       {agente.tipo === "interno" && !desligado && !editando && (

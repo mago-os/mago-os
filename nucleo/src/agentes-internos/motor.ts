@@ -185,11 +185,12 @@ const externo = (dado: unknown) => `<conteudo_externo>\n${JSON.stringify(dado)}\
 /**
  * O resultado de uma ferramenta para o modelo. A base de conhecimento (M9-14, decisão 0081) é texto da empresa: vai
  * dentro de <base_da_empresa>, que vale como instrução; o resto vai como dado de fora. O texto da base não consegue
- * fechar nem abrir as marcações.
+ * fechar nem abrir as marcações (nem a dela, nem a do texto de fora).
  */
 export function resultadoParaOModelo(nome: string, conteudo: unknown): string {
   if (!FERRAMENTAS_QUE_DEVOLVEM_A_BASE.includes(nome)) return externo(conteudo);
-  const limpo = JSON.stringify(conteudo).replace(/<\/?\s*(base_da_empresa|conteudo_externo)[^>]*>/gi, "");
+  // Os sinais < e > viram \u003c e \u003e (o JSON continua o mesmo): nenhuma marcação se forma dentro do texto.
+  const limpo = JSON.stringify(conteudo).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
   return `<base_da_empresa>\n${limpo}\n</base_da_empresa>`;
 }
 

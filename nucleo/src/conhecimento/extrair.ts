@@ -22,7 +22,7 @@ export interface TextoDoArquivo {
   totalDePaginas: number | null;
 }
 
-function semCaracteresDeControle(t: string): string {
+export function semCaracteresDeControle(t: string): string {
   // O banco não guarda o caractere nulo; os outros de controle (fora quebra de linha e tabulação) só atrapalham.
   // biome-ignore lint/suspicious/noControlCharactersInRegex: é justamente para tirar os caracteres de controle.
   return t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
@@ -44,8 +44,19 @@ export async function textoDoArquivo(tipo: TipoDeArquivoDaBase, dados: Buffer): 
     let paginasDoPdf: string[];
     let total: number;
     try {
+      // O documento do pdf.js é fechado no fim, também quando o tempo acaba (a leitura para e a memória volta).
+      let pdf: Awaited<ReturnType<typeof getDocumentProxy>> | null = null;
+      let encerrado = false;
+      const fechar = () => {
+        encerrado = true;
+        void pdf?.loadingTask.destroy().catch(() => {});
+      };
       const leitura = (async () => {
-        const pdf = await getDocumentProxy(new Uint8Array(dados));
+        pdf = await getDocumentProxy(new Uint8Array(dados));
+        if (encerrado) {
+          fechar();
+          throw new RecusaDoArquivo("O PDF demorou demais para ser lido.");
+        }
         if (pdf.numPages > PAGINAS_MAXIMAS) throw new RecusaDoArquivo("O PDF passa de 1.000 páginas.");
         const r = await extractText(pdf, { mergePages: false });
         return { total: r.totalPages, paginas: r.text };
@@ -57,7 +68,10 @@ export async function textoDoArquivo(tipo: TipoDeArquivoDaBase, dados: Buffer): 
           TEMPO_MAXIMO_MS,
         );
       });
-      const r = await Promise.race([leitura, limite]).finally(() => clearTimeout(relogio));
+      const r = await Promise.race([leitura, limite]).finally(() => {
+        clearTimeout(relogio);
+        fechar();
+      });
       paginasDoPdf = r.paginas;
       total = r.total;
     } catch (erro) {
