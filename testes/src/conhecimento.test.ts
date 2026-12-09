@@ -414,6 +414,53 @@ describe.skipIf(!bancoDisponivel)("base de conhecimento", () => {
       .documento;
     expect([...depois.etiquetas].sort()).toEqual([ids.geral, ids.sites].sort());
     expect(depois.texto).toBe("O briefing de site tem 15 perguntas.");
+
+    // A conferência vale na hora de gravar: com o documento travado por outra transação, que o arquiva, a escrita
+    // do agente espera e é recusada; com o agente travado, que perde a etiqueta, a criação também é recusada.
+    const outra = new pg.Client({ connectionString: banco.urlDono });
+    await outra.connect();
+    await outra.query("begin");
+    await outra.query("select 1 from documentos_de_conhecimento where id = $1 for update", [
+      escrito.documentoId,
+    ]);
+    const esperando = expect(
+      ferramenta(ids.coordenador, "escrever_na_base", {
+        documentoId: escrito.documentoId,
+        titulo: "Processo de briefing",
+        texto: "O briefing mudou de novo.",
+        etiquetas: [ids.sites],
+      }),
+    ).rejects.toThrow("não encontrado");
+    await new Promise((r) => setTimeout(r, 200));
+    await outra.query("update documentos_de_conhecimento set arquivado = true where id = $1", [
+      escrito.documentoId,
+    ]);
+    await outra.query("commit");
+    await esperando;
+    await dono.query("update documentos_de_conhecimento set arquivado = false where id = $1", [
+      escrito.documentoId,
+    ]);
+
+    await outra.query("begin");
+    await outra.query("select 1 from agentes where id = $1 for update", [ids.coordenador]);
+    const criando = expect(
+      ferramenta(ids.coordenador, "escrever_na_base", {
+        titulo: "Nota nova",
+        texto: "Texto da nota.",
+        etiquetas: [ids.sites],
+      }),
+    ).rejects.toThrow("etiquetas que você consulta");
+    await new Promise((r) => setTimeout(r, 200));
+    await outra.query(
+      "delete from etiquetas_de_conhecimento_do_agente where agente_id = $1 and etiqueta_id = $2",
+      [ids.coordenador, ids.sites],
+    );
+    await outra.query("commit");
+    await outra.end();
+    await criando;
+    await pedir("POST", `/agentes/${ids.coordenador}/conhecimento`, "ana@base.invalid", {
+      etiquetas: [ids.interno, ids.sites],
+    });
     // O arquivo não é trocado por agente.
     await expect(
       ferramenta(ids.coordenador, "escrever_na_base", {

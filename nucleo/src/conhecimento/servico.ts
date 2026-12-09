@@ -248,12 +248,22 @@ function naEmpresaDe<T>(poolApp: pg.Pool, quem: QuemMudaABase, trabalho: (c: pg.
     : comEmpresa(poolApp, quem.empresaId, trabalho);
 }
 
+/**
+ * Conferência que roda dentro da transação que grava (escrever_na_base): com o documento travado, ela vê o que vale
+ * na hora de gravar. Recebe o documento antes da mudança (nulo na criação) e pode devolver as etiquetas a gravar.
+ */
+export type ConferenciaAoGravar = (
+  c: pg.PoolClient,
+  antes: { origem: string; etiquetas: string[] } | null,
+) => Promise<string[] | undefined>;
+
 /** Cria um documento (o texto escrito ou o arquivo). */
 export async function criarDocumento(
   poolApp: pg.Pool,
   arquivos: ServicosDosAnexos | null,
   quem: QuemMudaABase,
   p: PedidoDeDocumentoDaBase,
+  conferir?: ConferenciaAoGravar,
 ): Promise<DocumentoDaBaseInteiro> {
   p = {
     ...p,
@@ -264,6 +274,8 @@ export async function criarDocumento(
   const lido = p.arquivo ? await lerEGuardar(arquivos, quem.empresaId, id, p.arquivo) : null;
   try {
     return await naEmpresaDe(poolApp, quem, async (c) => {
+      const conferidas = await conferir?.(c, null);
+      if (conferidas) p = { ...p, etiquetas: conferidas };
       await conferirEtiquetas(c, p.etiquetas);
       await c.query(
         `insert into documentos_de_conhecimento (id, empresa_id, titulo, origem, texto, arquivo_nome, arquivo_tipo,
@@ -313,6 +325,7 @@ export async function mudarDocumento(
   quem: QuemMudaABase,
   id: string,
   m: PedidoDeMudarDocumentoDaBase,
+  conferir?: ConferenciaAoGravar,
 ): Promise<{ documento: DocumentoDaBaseInteiro; campos: string[] } | null> {
   if (!UUID.test(id)) return null;
   m = {
@@ -334,6 +347,8 @@ export async function mudarDocumento(
     const feito = await naEmpresaDe(poolApp, quem, async (c) => {
       const antes = await buscarLinha(c, id, true);
       if (!antes) return null;
+      const conferidas = await conferir?.(c, { origem: antes.origem, etiquetas: antes.etiquetas });
+      if (conferidas) m = { ...m, etiquetas: conferidas };
       if (m.texto !== undefined && antes.origem !== "texto")
         throw new RecusaDaBase("Este documento é um arquivo: troque o arquivo em vez de mudar o texto.");
       const campos: string[] = [];

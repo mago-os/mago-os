@@ -9,7 +9,6 @@ import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { comEmpresa } from "../empresa.ts";
 import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import {
-  buscarDocumento,
   conhecimentoDoAgente,
   consultarBase,
   criarDocumento,
@@ -107,32 +106,42 @@ export async function executarFerramentaDaBase(
       if (!pode(e.documentoId ? "editar" : "criar"))
         throw new RecusaDaBase("Quem você atende não pode mudar a base de conhecimento.");
       // Só com as etiquetas que o próprio agente consulta, e só documento escrito na tela que ele alcança.
-      // Na troca, as etiquetas que o agente não consulta ficam no documento (os outros agentes continuam lendo).
-      const etiquetas = await naEmpresa(async (c) => {
+      // A conferência roda na mesma transação que grava, com o documento travado (e o agente, para ninguém mudar as
+      // etiquetas dele no meio): o que vale é a situação na hora de gravar. Só com as etiquetas que o próprio agente
+      // consulta, e só documento escrito na tela que ele alcança. Na troca, as etiquetas que o agente não consulta
+      // ficam no documento (os outros agentes continuam lendo).
+      const conferir = async (c: pg.PoolClient, antes: { origem: string; etiquetas: string[] } | null) => {
+        await c.query("select 1 from agentes where id = $1 and empresa_id = empresa_ativa() for share", [
+          ctx.agenteId,
+        ]);
         const minhas = new Set((await conhecimentoDoAgente(c, ctx.agenteId)).etiquetas);
         if (!e.etiquetas.every((x) => minhas.has(x)))
           throw new RecusaDaBase("Use só as etiquetas que você consulta.");
-        if (!e.documentoId) return e.etiquetas;
-        const alcanca = await parteDoDocumento(c, ctx.agenteId, e.documentoId);
-        const doc = alcanca ? await buscarDocumento(c, e.documentoId) : null;
-        if (!doc) throw new RecusaDaBase("Documento não encontrado entre os que você consulta.");
-        if (doc.origem !== "texto")
+        if (!antes) return e.etiquetas;
+        if (!(await parteDoDocumento(c, ctx.agenteId, e.documentoId as string)))
+          throw new RecusaDaBase("Documento não encontrado entre os que você consulta.");
+        if (antes.origem !== "texto")
           throw new RecusaDaBase("Esse documento é um arquivo: só uma pessoa troca, pela tela.");
-        return [...doc.etiquetas.filter((x) => !minhas.has(x)), ...e.etiquetas];
-      });
+        return [...antes.etiquetas.filter((x) => !minhas.has(x)), ...e.etiquetas];
+      };
       const quem = { empresaId: ctx.empresaId, pessoaId: ctx.autorId, agenteId: ctx.agenteId };
       const feito = e.documentoId
-        ? await mudarDocumento(ctx.poolApp, null, quem, e.documentoId, {
-            titulo: e.titulo,
-            texto: e.texto,
-            etiquetas,
-          })
+        ? await mudarDocumento(
+            ctx.poolApp,
+            null,
+            quem,
+            e.documentoId,
+            { titulo: e.titulo, texto: e.texto, etiquetas: e.etiquetas },
+            conferir,
+          )
         : {
-            documento: await criarDocumento(ctx.poolApp, null, quem, {
-              titulo: e.titulo,
-              texto: e.texto,
-              etiquetas: e.etiquetas,
-            }),
+            documento: await criarDocumento(
+              ctx.poolApp,
+              null,
+              quem,
+              { titulo: e.titulo, texto: e.texto, etiquetas: e.etiquetas },
+              conferir,
+            ),
             campos: null,
           };
       if (!feito) throw new RecusaDaBase("Documento não encontrado entre os que você consulta.");
