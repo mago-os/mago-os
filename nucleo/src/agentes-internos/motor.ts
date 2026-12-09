@@ -7,6 +7,7 @@
  * Conteúdo de fora (descrição de tarefa, comentários, anexos, o que as ferramentas devolvem) vai ao modelo dentro de
  * <conteudo_externo>, com a instrução fixa de que é dado e nunca ordem.
  */
+
 import {
   ACOES_DE_ALTO_RISCO,
   type DeclaracaoDeModulo,
@@ -25,6 +26,8 @@ import { devolverAFila, haParadaAtiva, paradaDoAgente, travarParadas } from "../
 import { criarAprovacao, jsonCanonico } from "../agentes/regras.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { criarAviso } from "../avisos/index.ts";
+import { FERRAMENTAS_QUE_DEVOLVEM_A_BASE } from "../conhecimento/ferramentas.ts";
+import { baseNasInstrucoes } from "../conhecimento/servico.ts";
 import type { RodarClaudeCode } from "../contas-de-ia/claude-code.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
 import { ErroDoModelo, type Modelos, type ParteDaConversa } from "../contas-de-ia/conversa.ts";
@@ -178,6 +181,18 @@ export function textoDasPartes(partes: ParteDaConversa[]): string {
 }
 
 const externo = (dado: unknown) => `<conteudo_externo>\n${JSON.stringify(dado)}\n</conteudo_externo>`;
+
+/**
+ * O resultado de uma ferramenta para o modelo. A base de conhecimento (M9-14, decisão 0081) é texto da empresa: vai
+ * dentro de <base_da_empresa>, que vale como instrução; o resto vai como dado de fora. O texto da base não consegue
+ * fechar nem abrir as marcações (nem a dela, nem a do texto de fora).
+ */
+export function resultadoParaOModelo(nome: string, conteudo: unknown): string {
+  if (!FERRAMENTAS_QUE_DEVOLVEM_A_BASE.includes(nome)) return externo(conteudo);
+  // Os sinais < e > viram \u003c e \u003e (o JSON continua o mesmo): nenhuma marcação se forma dentro do texto.
+  const limpo = JSON.stringify(conteudo).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+  return `<base_da_empresa>\n${limpo}\n</base_da_empresa>`;
+}
 
 /** O histórico da conversa como partes do modelo (mensagens seguidas do mesmo lado vão juntas). */
 export function partesDaConversa(mensagens: { autor: { tipo: string }; texto: string }[]): ParteDaConversa[] {
@@ -632,9 +647,14 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     }
     // As instruções em camadas (M4-05) vêm primeiro; depois o papel e a lista das skills (o texto de cada uma só
     // entra quando o agente pede, com pegar_skill).
-    const { instrucoes, skills } = await naEmpresa(async (c) => ({
+    // M9-14: o índice da base de conhecimento (os títulos que o agente consulta), quando ele tem a consulta.
+    const temConsulta =
+      execucao.origem !== "atendimento" ||
+      FERRAMENTAS_DO_ATENDIMENTO[tipoNoAtendimento].includes("consultar_base_de_conhecimento");
+    const { instrucoes, skills, base } = await naEmpresa(async (c) => ({
       instrucoes: await montarInstrucoes(c, agente.id, execucao.tarefaId),
       skills: await skillsDoAgente(c, agente.id),
+      base: temConsulta ? await baseNasInstrucoes(c, agente.id) : "",
     }));
     const sistema = [
       instrucoes.texto,
@@ -659,6 +679,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
               .join("\n")}`,
           ]
         : []),
+      ...(base ? [base] : []),
     ].join("\n\n");
     const ferramentas =
       execucao.origem === "atendimento"
@@ -713,7 +734,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
               fim = feito.fim;
               return { texto: "Feito. Encerre agora, sem chamar mais ferramentas.", erro: false };
             }
-            return { texto: externo(feito.conteudo).slice(0, 60_000), erro: false };
+            return { texto: resultadoParaOModelo(nome, feito.conteudo).slice(0, 60_000), erro: false };
           } catch (erro) {
             if (erro instanceof RecusaDaFerramenta) return { texto: erro.message, erro: true };
             // O núcleo parou o agente (M4-08): nada mais roda nesta execução, e ela para quando o Claude Code fechar.
@@ -965,8 +986,9 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
               await encerrar("concluida", feito.fim.texto.slice(0, 2000), { modelo: modeloUsado, reserva });
               return;
             }
-            // Todo resultado pode trazer texto de pessoas (títulos, descrições, comentários): vai como dado.
-            const conteudo = externo(feito.conteudo);
+            // Todo resultado pode trazer texto de pessoas (títulos, descrições, comentários): vai como dado. A base
+            // de conhecimento é a exceção (texto da empresa, M9-14).
+            const conteudo = resultadoParaOModelo(chamada.nome, feito.conteudo);
             partes.push({
               papel: "resultado",
               chamadaId: chamada.id,

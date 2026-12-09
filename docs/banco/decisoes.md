@@ -626,3 +626,17 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   que têm etapas), do mais antigo para o mais novo, dá o time dele ao funil (o de contato novo ou o padrão) que ainda
   não tem; o canal igual passa a usar o time, e o diferente fica com o time próprio. A volta devolve a cada canal os
   especialistas, as etapas e o agente geral do time que ele usava.
+
+## 83. Base de conhecimento dos agentes (09/12/2026)
+
+- `documentos_de_conhecimento`: a biblioteca da empresa. Cada documento é escrito na tela (`origem = 'texto'`) ou
+  enviado como arquivo (PDF, .txt ou .md, pelo antivírus e no depósito, com o texto extraído na hora). O texto vai
+  até 300 mil caracteres. Não há DELETE: o documento é arquivado, e o arquivado sai do alcance de todos os agentes.
+  Quem criou e quem mudou por último ficam marcados (a pessoa e, quando veio de `escrever_na_base`, o agente).
+- `etiquetas_do_documento` e `etiquetas_de_conhecimento_do_agente`: as etiquetas da empresa (as mesmas das tarefas)
+  ligam o documento ao agente. O agente só alcança os documentos com uma etiqueta dele; sem etiqueta, nada. A função
+  `documento_ao_alcance_do_agente` (SQL, estável, com a permissão de quem consulta) diz isso em um lugar só.
+- `trechos_de_conhecimento`: o texto cortado em trechos de cerca de 1.200 caracteres (nos títulos `#`, nos
+  parágrafos e nas páginas do PDF), com a página e a seção para a fonte que o agente cita. A coluna `busca` é um
+  `tsvector` gerado (seção com peso A, texto com peso B) com a configuração `portugues_sem_acento` (português com
+  `unaccent`) e índice GIN. Trocar o texto refaz os trechos na mesma transação.

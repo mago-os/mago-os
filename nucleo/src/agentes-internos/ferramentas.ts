@@ -35,6 +35,8 @@ import { avisarDepois } from "../avisos/eventos.ts";
 import { buscar as buscarNoMago } from "../busca/index.ts";
 import { eFerramentaDoCatalogo, executarFerramentaDoCatalogo } from "../catalogo/ferramentas.ts";
 import { RecusaDoCatalogo } from "../catalogo/servico.ts";
+import { eFerramentaDaBase, executarFerramentaDaBase } from "../conhecimento/ferramentas.ts";
+import { RecusaDaBase } from "../conhecimento/servico.ts";
 import type { FerramentaParaModelo } from "../contas-de-ia/conversa.ts";
 import { eFerramentaDeContatos, executarFerramentaDeContatos } from "../contatos/ferramentas.ts";
 import { quemOlhaContatos, RecusaDosContatos } from "../contatos/servico.ts";
@@ -263,6 +265,13 @@ function fontesDaFerramenta(
     case "listar_midias":
     case "enviar_midia":
     case "enviar_midia_ao_cliente":
+      return null;
+    // Base de conhecimento (M9-14, decisão 0081): texto da empresa, posto pelo administrador e por quem ele liberou
+    // (o que um agente escreve passa por aprovação). Vale como instrução, não como texto de outros.
+    case "consultar_base_de_conhecimento":
+    case "listar_documentos_da_base":
+    case "ver_documento_da_base":
+    case "escrever_na_base":
       return null;
     // Catálogo (M9-03): dado de referência da empresa, mantido pelo administrador (como os nomes de projetos).
     case "procurar_no_catalogo":
@@ -736,6 +745,35 @@ async function executarSemMarca(
         return { conteudo: { link: feito.link, mensagem: "Proposta enviada ao contato pela conversa." } };
       } catch (erro) {
         if (erro instanceof RecusaDeVendas) throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
+    }
+    // Base de conhecimento (M9-14): só os documentos com as etiquetas do agente, com a permissão de quem pediu e a do
+    // responsável pelo agente (vale a menor).
+    case "consultar_base_de_conhecimento":
+    case "listar_documentos_da_base":
+    case "ver_documento_da_base":
+    case "escrever_na_base": {
+      if (!eFerramentaDaBase(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
+      try {
+        const conteudo = await executarFerramentaDaBase(
+          {
+            poolApp: ctx.poolApp,
+            empresaId: ctx.empresaId,
+            agenteId: ctx.agente.id,
+            autorId: pessoaId,
+            permissoes: [ctx.permissoes, ...(responsavel ? [responsavel.permissoes] : [])],
+            origem: ctx.opcoesMcp.origem,
+            rastreio: null,
+            detalhes: { execucaoId, pedidoPor: pessoaId },
+            log: ctx.log,
+          },
+          nome,
+          entrada,
+        );
+        return { conteudo };
+      } catch (erro) {
+        if (erro instanceof RecusaDaBase) throw new RecusaDaFerramenta(erro.message);
         throw erro;
       }
     }

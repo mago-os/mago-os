@@ -513,6 +513,25 @@ erDiagram
     text pergunta
     smallint pontos
   }
+  documentos_de_conhecimento {
+    uuid id PK
+    uuid empresa_id FK
+    text titulo
+    text origem
+    text texto
+    text arquivo_nome
+    text arquivo_tipo
+    bigint arquivo_tamanho
+    integer arquivo_paginas
+    text arquivo_caminho
+    boolean arquivado
+    uuid criado_por
+    uuid criado_por_agente_id
+    uuid atualizado_por
+    uuid atualizado_por_agente_id
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+  }
   empresas {
     uuid id PK
     text nome
@@ -611,6 +630,11 @@ erDiagram
     uuid midia_id PK
     uuid etiqueta_id PK
   }
+  etiquetas_de_conhecimento_do_agente {
+    uuid empresa_id FK
+    uuid agente_id PK
+    uuid etiqueta_id PK
+  }
   etiquetas_de_contato {
     uuid empresa_id FK
     uuid contato_id PK
@@ -624,6 +648,11 @@ erDiagram
   etiquetas_de_tarefa {
     uuid empresa_id FK
     uuid tarefa_id PK
+    uuid etiqueta_id PK
+  }
+  etiquetas_do_documento {
+    uuid empresa_id FK
+    uuid documento_id PK
     uuid etiqueta_id PK
   }
   eventos {
@@ -1281,6 +1310,16 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
   }
+  trechos_de_conhecimento {
+    uuid id PK
+    uuid empresa_id FK
+    uuid documento_id
+    integer ordem
+    integer pagina
+    text secao
+    text texto
+    tsvector busca
+  }
   versoes_de_instrucoes {
     uuid id PK
     uuid empresa_id FK
@@ -1580,6 +1619,7 @@ erDiagram
   empresas ||--o{ conversas : "empresa_id"
   empresas ||--o{ conversas_com_contatos : "empresa_id"
   empresas ||--o{ criterios_de_qualificacao : "empresa_id"
+  empresas ||--o{ documentos_de_conhecimento : "empresa_id"
   empresas ||--o{ entregas_de_webhook : "empresa_id"
   empresas ||--o{ envios_de_cadencia : "empresa_id"
   empresas ||--o{ espacos : "empresa_id"
@@ -1589,9 +1629,11 @@ erDiagram
   empresas ||--o{ etapas_do_especialista : "empresa_id"
   empresas ||--o{ etiquetas : "empresa_id"
   empresas ||--o{ etiquetas_da_midia : "empresa_id"
+  empresas ||--o{ etiquetas_de_conhecimento_do_agente : "empresa_id"
   empresas ||--o{ etiquetas_de_contato : "empresa_id"
   empresas ||--o{ etiquetas_de_item_do_catalogo : "empresa_id"
   empresas ||--o{ etiquetas_de_tarefa : "empresa_id"
+  empresas ||--o{ etiquetas_do_documento : "empresa_id"
   empresas ||--o{ eventos : "empresa_id"
   empresas ||--o{ eventos_para_rotinas : "empresa_id"
   empresas ||--o{ execucoes_de_agente : "empresa_id"
@@ -1647,6 +1689,7 @@ erDiagram
   empresas ||--o{ tarefas : "empresa_id"
   empresas ||--o{ tetos_de_gasto : "empresa_id"
   empresas ||--o{ times_de_vendas : "empresa_id"
+  empresas ||--o{ trechos_de_conhecimento : "empresa_id"
   empresas ||--o{ versoes_de_instrucoes : "empresa_id"
   empresas ||--o{ versoes_de_skills : "empresa_id"
   empresas ||--o{ vinculos : "empresa_id"
@@ -2468,6 +2511,32 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | pergunta | text | sim |  | empresa | O que o agente precisa descobrir. |
 | pontos | smallint | sim |  | empresa | Pontos que o "sim" soma na nota. |
 
+### documentos_de_conhecimento
+
+Documentos da base de conhecimento (M9-14) que os agentes consultam: textos escritos na tela e arquivos.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do documento. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do documento. Aponta para empresas.id. |
+| titulo | text | sim |  | empresa | Título (o nome que o agente cita). |
+| origem | text | sim |  | sistema | texto (escrito na tela) ou arquivo (enviado). |
+| texto | text | sim |  | empresa | O texto: o escrito na tela ou o extraído do arquivo. |
+| arquivo_nome | text | não |  | empresa | Nome do arquivo enviado. |
+| arquivo_tipo | text | não |  | sistema | Formato do arquivo. |
+| arquivo_tamanho | bigint | não |  | sistema | Tamanho do arquivo em bytes. |
+| arquivo_paginas | integer | não |  | sistema | Páginas do PDF. |
+| arquivo_caminho | text | não |  | sistema | Onde o arquivo está no depósito (separado por empresa). |
+| arquivado | boolean | sim | `false` | empresa | Arquivado: nenhum agente lê, sem apagar. |
+| criado_por | uuid | não |  | sistema | A pessoa que criou (ou aprovou o que o agente escreveu). |
+| criado_por_agente_id | uuid | não |  | sistema | O agente que escreveu, quando veio de escrever_na_base. |
+| atualizado_por | uuid | não |  | sistema | A pessoa da última mudança. |
+| atualizado_por_agente_id | uuid | não |  | sistema | O agente da última mudança, quando foi um agente. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
 ### empresas
 
 Empresas que usam o Mago OS. Cada empresa só enxerga a própria linha; todas as outras tabelas de negócio apontam para cá pela coluna empresa_id.
@@ -2636,6 +2705,18 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | midia_id | uuid | sim |  | sistema | Mídia. Chave primária. |
 | etiqueta_id | uuid | sim |  | sistema | Etiqueta. Chave primária. |
 
+### etiquetas_de_conhecimento_do_agente
+
+As etiquetas da base de conhecimento que cada agente consulta (sem nenhuma, não consulta nada).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma do agente e da etiqueta). Aponta para empresas.id. |
+| agente_id | uuid | sim |  | sistema | Agente. Chave primária. |
+| etiqueta_id | uuid | sim |  | sistema | Etiqueta que ele consulta. Chave primária. |
+
 ### etiquetas_de_contato
 
 Quais etiquetas da empresa cada contato tem.
@@ -2670,6 +2751,18 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | --- | --- | --- | --- | --- | --- |
 | empresa_id | uuid | sim |  | sistema | Empresa (a mesma da tarefa e da etiqueta). Aponta para empresas.id. |
 | tarefa_id | uuid | sim |  | sistema | Tarefa. Chave primária. |
+| etiqueta_id | uuid | sim |  | sistema | Etiqueta. Chave primária. |
+
+### etiquetas_do_documento
+
+Quais etiquetas da empresa cada documento da base tem.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma do documento e da etiqueta). Aponta para empresas.id. |
+| documento_id | uuid | sim |  | sistema | Documento. Chave primária. |
 | etiqueta_id | uuid | sim |  | sistema | Etiqueta. Chave primária. |
 
 ### eventos
@@ -3683,6 +3776,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | agente_geral_id | uuid | não |  | sistema | O agente geral (vazio: o funil usa o time do funil padrão, e o canal, o agente dele). |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### trechos_de_conhecimento
+
+Os trechos de cada documento da base (cerca de 1.200 caracteres), que a consulta dos agentes procura.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do trecho. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma do documento). Aponta para empresas.id. |
+| documento_id | uuid | sim |  | sistema | Documento de onde veio. |
+| ordem | integer | sim |  | sistema | Posição do trecho no documento. |
+| pagina | integer | não |  | sistema | Página do PDF (nos outros, vazio). |
+| secao | text | não |  | empresa | Título da seção em que o trecho está. |
+| texto | text | sim |  | empresa | O texto do trecho. |
+| busca | tsvector | sim | `(setweight(to_tsvector('portugues_sem_acento'::regconfig, COALESCE(secao, ''::text)), 'A'::"char") \|\| setweight(to_tsvector('portugues_sem_acento'::regconfig, texto), 'B'::"char"))` | sistema | As palavras do trecho para a busca (gerada pelo banco). |
 
 ### versoes_de_instrucoes
 

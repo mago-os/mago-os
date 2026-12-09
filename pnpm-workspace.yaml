@@ -59,6 +59,8 @@ catalog:
   "@types/web-push": 3.6.4
   # M9-08 (decisão 0076): o PDF da proposta e o comprovante do aceite (JavaScript puro, licença MIT).
   pdf-lib: 1.17.1
+  # M9-14 (decisão 0081): ler o texto dos PDFs da base de conhecimento (a leitura de PDF do Firefox para servidor, MIT).
+  unpdf: 2.2.3
 
 # Só instala versões publicadas há pelo menos 1 dia (protege contra pacote adulterado recém-publicado).
 minimumReleaseAge: 1440

@@ -50,6 +50,8 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
 const FORA: Record<string, string> = {
   "GET /vendas/midias/:id/arquivo":
     "redireciona para o link do depósito (não JSON); midias.test.ts confere que a outra empresa recebe 404",
+  "GET /conhecimento/:id/arquivo":
+    "redireciona para o link do depósito (não JSON); conhecimento.test.ts confere que a outra empresa recebe 404",
   "POST /vendas/funis/:id/qualificacao/sugerir":
     "chama a IA pela conta do coordenador; qualificacao.test.ts confere que a outra empresa não acha o funil",
   "GET /vendas/propostas/:id/pdf":
@@ -912,6 +914,22 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     ).midia.id;
     await usar(x, func, "GET", `/vendas/midias?texto=${M}`);
     await usar(x, admin, "POST", `/vendas/midias/${ids.midia}`, { descricao: `Foto do produto ${M}` });
+
+    // Base de conhecimento (M9-14): o documento escrito na tela, a lista, ver, mudar e as etiquetas do coordenador.
+    ids.documentoDaBase = (
+      await usar(x, admin, "POST", "/conhecimento", {
+        titulo: `Perguntas ${M}`,
+        texto: `# Garantia\n\nGarantia de 90 dias ${M}.`,
+        etiquetas: [ids.etiqueta],
+      })
+    ).documento.id;
+    await usar(x, func, "GET", `/conhecimento?texto=${M}`);
+    await usar(x, func, "GET", `/conhecimento/${ids.documentoDaBase}`);
+    await usar(x, admin, "POST", `/conhecimento/${ids.documentoDaBase}`, {
+      titulo: `Perguntas frequentes ${M}`,
+    });
+    await usar(x, admin, "POST", `/agentes/${ids.coordenador}/conhecimento`, { etiquetas: [ids.etiqueta] });
+    await usar(x, func, "GET", `/agentes/${ids.coordenador}/conhecimento`);
 
     // Funis e negócios (M9-04): o funil, os motivos, o negócio com item do catálogo, mover, perder e a opção do canal.
     const funis = (await usar(x, func, "GET", "/vendas/funis")).funis;

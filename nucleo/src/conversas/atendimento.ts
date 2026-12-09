@@ -66,6 +66,8 @@ export const FERRAMENTAS_DO_ATENDIMENTO: Record<TipoDeAtendimento, readonly stri
     // M9-09: as cadências de follow-up (o cliente da conversa).
     "listar_cadencias",
     "colocar_cliente_na_cadencia",
+    // M9-14: a base de conhecimento (só as etiquetas do agente).
+    "consultar_base_de_conhecimento",
   ],
   // Com uma pessoa na conversa, o agente só lê (o negócio e os horários ajudam a sugerir).
   sugerir: [
@@ -77,6 +79,7 @@ export const FERRAMENTAS_DO_ATENDIMENTO: Record<TipoDeAtendimento, readonly stri
     "enviar_midia_ao_cliente",
     "ver_negocio_do_cliente",
     "horarios_livres",
+    "consultar_base_de_conhecimento",
   ],
   resumir: ["ver_ficha_do_cliente", "passar_para_uma_pessoa"],
   // M9-09: o follow-up só lê o que ajuda a escrever e manda a mensagem.
@@ -86,6 +89,7 @@ export const FERRAMENTAS_DO_ATENDIMENTO: Record<TipoDeAtendimento, readonly stri
     "procurar_no_catalogo",
     "ver_item_do_catalogo",
     "ver_negocio_do_cliente",
+    "consultar_base_de_conhecimento",
   ],
 };
 

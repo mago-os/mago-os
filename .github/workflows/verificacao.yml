@@ -154,14 +154,16 @@ jobs:
         if: steps.mudou.outputs.nova == 'sim'
         # A documentação gerada do banco muda de propósito com a migração nova, e a lista das funções que rodam como
         # dono também (uma função nova entra na lista da versão nova, conferida no teste desta versão); o resto tem
-        # que passar.
+        # que passar. O teste da migração dos times (M9-13) na versão anterior volta uma migração supondo que a 0079 é
+        # a última, o que deixa de valer com qualquer migração nova; ele confere a migração em si (não a versão
+        # anterior com o banco novo), e a versão nova continua rodando o dele. Pulado com o ok do Sandro (09/12/2026).
         run: |
           for pasta in ../anterior ../producao; do
             [ -d "$pasta" ] || continue
             echo "== $pasta"
             (cd "$pasta" && pnpm install --frozen-lockfile &&
               pnpm exec vitest run --exclude "**/documentacao-banco.test.ts" --exclude "**/regras-do-banco.test.ts" \
-                --exclude "**/node_modules/**")
+                --exclude "**/node_modules/**" -t '^(?!migração dos times de vendas)')
           done
 
   seguranca:

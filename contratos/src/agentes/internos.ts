@@ -46,6 +46,12 @@ import {
   EntradaDeAtualizarNegocioDoCliente,
   EntradaDeMarcarReuniao,
 } from "../vendas/sdr.ts";
+import {
+  EntradaDeConsultarBase,
+  EntradaDeEscreverNaBase,
+  EntradaDeListarDocumentosDaBase,
+  EntradaDeVerDocumentoDaBase,
+} from "./conhecimento.ts";
 import { ModeloEscolhido } from "./contas-de-ia.ts";
 
 /** Papel do agente interno na hierarquia: o coordenador recebe os pedidos e passa ao especialista. */
@@ -591,6 +597,35 @@ export const FERRAMENTAS_INTERNAS = [
       },
       { additionalProperties: false },
     ),
+    papeis: ["coordenador", "especialista"],
+  },
+  // M9-14 (decisão 0081): a base de conhecimento (só os documentos com as etiquetas que o agente consulta).
+  {
+    nome: "consultar_base_de_conhecimento",
+    descricao:
+      "Procura na base de conhecimento da empresa (políticas, perguntas frequentes, prazos, processos, cases) os trechos que respondem a uma pergunta, cada um com a fonte para citar. Use antes de responder sobre esses assuntos; responda só com o que a base disser e, se não achar, não invente.",
+    entrada: EntradaDeConsultarBase,
+    papeis: ["coordenador", "especialista", "atendimento"],
+  },
+  {
+    nome: "listar_documentos_da_base",
+    descricao:
+      "Lista os documentos da base de conhecimento que você pode ler, com o título, as etiquetas e o começo do texto. Filtre por parte do título ou por etiqueta.",
+    entrada: EntradaDeListarDocumentosDaBase,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "ver_documento_da_base",
+    descricao:
+      "Abre um documento da base de conhecimento que você pode ler e devolve o texto em partes de até 8 mil caracteres (peça a próxima parte quando precisar).",
+    entrada: EntradaDeVerDocumentoDaBase,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "escrever_na_base",
+    descricao:
+      "Cria um documento de texto na base de conhecimento ou troca o texto de um que já existe, com as etiquetas que você consulta. O texto passa a valer para os agentes que leem essas etiquetas: por padrão, uma pessoa aprova antes.",
+    entrada: EntradaDeEscreverNaBase,
     papeis: ["coordenador", "especialista"],
   },
   // M9-09 (decisão 0077): as cadências de follow-up.
