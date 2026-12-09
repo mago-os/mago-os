@@ -19,6 +19,7 @@ import {
   type PedidoDeNegocio,
   type Responsavel,
   type ResumoDoNegocio,
+  type TipoDeEtapa,
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { avisarPessoas } from "../agenda/servico.ts";
@@ -75,6 +76,15 @@ export function condicaoDosNegocios(olham: QuemOlhaNegocios[], valores: unknown[
 // ---------------------------------------------------------------------------------------------------------------
 // Funis e motivos
 
+/**
+ * M9-15 (decisão 0082): a etapa nova usa a cadência padrão do funil quando é aberta e não é a primeira aberta (na
+ * primeira, o SDR ainda está conversando com o cliente).
+ */
+function usaCadenciaPadraoAoNascer(etapas: { tipo: TipoDeEtapa }[]): (i: number) => boolean {
+  const primeira = etapas.findIndex((e) => e.tipo === "aberta");
+  return (i) => etapas[i]?.tipo === "aberta" && i !== primeira;
+}
+
 /** O funil padrão e os motivos de perda nascem na primeira vez que a empresa usa vendas. */
 export async function garantirFunilPadrao(c: pg.PoolClient): Promise<void> {
   const tem = await c.query("select 1 from funis where empresa_id = empresa_ativa() limit 1");
@@ -87,11 +97,17 @@ export async function garantirFunilPadrao(c: pg.PoolClient): Promise<void> {
     [FUNIL_PADRAO.nome],
   );
   const funilId = f.rows[0]?.id as string;
+  const padrao = usaCadenciaPadraoAoNascer(FUNIL_PADRAO.etapas);
   await c.query(
-    `insert into etapas_de_funil (empresa_id, funil_id, nome, tipo, ordem)
-     select empresa_ativa(), $1, x.nome, x.tipo, x.ordem
-       from unnest($2::text[], $3::text[]) with ordinality as x(nome, tipo, ordem)`,
-    [funilId, FUNIL_PADRAO.etapas.map((e) => e.nome), FUNIL_PADRAO.etapas.map((e) => e.tipo)],
+    `insert into etapas_de_funil (empresa_id, funil_id, nome, tipo, ordem, usa_cadencia_padrao)
+     select empresa_ativa(), $1, x.nome, x.tipo, x.ordem, x.padrao
+       from unnest($2::text[], $3::text[], $4::boolean[]) with ordinality as x(nome, tipo, padrao, ordem)`,
+    [
+      funilId,
+      FUNIL_PADRAO.etapas.map((e) => e.nome),
+      FUNIL_PADRAO.etapas.map((e) => e.tipo),
+      FUNIL_PADRAO.etapas.map((_, i) => padrao(i)),
+    ],
   );
   await inserirCriteriosPadrao(c, funilId);
   if (!(await c.query("select 1 from motivos_de_perda where empresa_id = empresa_ativa() limit 1")).rowCount)
@@ -111,16 +127,23 @@ export async function listarFunis(c: pg.PoolClient, comArquivados = false): Prom
     arquivado: boolean;
     etapas: Funil["etapas"];
     espaco: string | null;
+    cadencia_padrao: string | null;
   }>(
     `select f.id, f.nome, f.padrao, f.arquivado, f.espaco_para_projeto_id as espaco,
+            f.cadencia_padrao_id as cadencia_padrao,
             coalesce((select json_agg(json_build_object('id', e.id, 'nome', e.nome, 'tipo', e.tipo, 'ordem', e.ordem,
-                                                    'cadenciaId', e.cadencia_id)
+                                                    'cadenciaId', e.cadencia_id,
+                                                    'usaCadenciaPadrao', e.usa_cadencia_padrao)
                                  order by e.ordem, e.nome)
                         from etapas_de_funil e where e.funil_id = f.id and e.empresa_id = f.empresa_id), '[]') as etapas
        from funis f where f.empresa_id = empresa_ativa() ${comArquivados ? "" : "and not f.arquivado"}
       order by f.padrao desc, f.ordem, f.nome`,
   );
-  return r.rows.map(({ espaco, ...f }) => ({ ...f, espacoParaProjetoId: espaco }));
+  return r.rows.map(({ espaco, cadencia_padrao, ...f }) => ({
+    ...f,
+    espacoParaProjetoId: espaco,
+    cadenciaPadraoId: cadencia_padrao,
+  }));
 }
 
 /** Cria (id nulo) ou muda um funil, com a lista completa das etapas. */
@@ -199,21 +222,47 @@ export async function salvarFunil(c: pg.PoolClient, id: string | null, p: Pedido
     if ((n.rows[0]?.n ?? 0) !== novas.length)
       throw new RecusaDeVendas("Alguma cadência não existe nesta empresa ou está desligada.");
   }
+  // M9-15: sem o campo, a etapa que já existe fica como está; a nova segue a regra de quando nasce.
+  const padraoAoNascer = usaCadenciaPadraoAoNascer(p.etapas);
   for (const [ordem, e] of p.etapas.entries()) {
     const cadencia = e.tipo === "aberta" ? (e.cadenciaId ?? null) : null;
+    const usaPadrao = e.tipo === "aberta" ? (e.usaCadenciaPadrao ?? null) : false;
     if (e.id)
       await c.query(
         `update etapas_de_funil set nome = $2, ordem = $3,
-                cadencia_id = case when $4::boolean then $5 else cadencia_id end
+                cadencia_id = case when $4::boolean then $5 else cadencia_id end,
+                usa_cadencia_padrao = coalesce($6, usa_cadencia_padrao)
           where id = $1 and empresa_id = empresa_ativa()`,
-        [e.id, e.nome.trim(), ordem, e.tipo !== "aberta" || e.cadenciaId !== undefined, cadencia],
+        [e.id, e.nome.trim(), ordem, e.tipo !== "aberta" || e.cadenciaId !== undefined, cadencia, usaPadrao],
       );
     else
       await c.query(
-        `insert into etapas_de_funil (empresa_id, funil_id, nome, tipo, ordem, cadencia_id)
-         values (empresa_ativa(), $1, $2, $3, $4, $5)`,
-        [funilId, e.nome.trim(), e.tipo, ordem, cadencia],
+        `insert into etapas_de_funil (empresa_id, funil_id, nome, tipo, ordem, cadencia_id, usa_cadencia_padrao)
+         values (empresa_ativa(), $1, $2, $3, $4, $5, $6)`,
+        [funilId, e.nome.trim(), e.tipo, ordem, cadencia, usaPadrao ?? padraoAoNascer(ordem)],
       );
+  }
+  // M9-15: a cadência padrão do funil. A escolhida agora precisa estar ligada nesta empresa; a que já estava pode
+  // ficar (desligada, ninguém entra nela).
+  if (p.cadenciaPadraoId !== undefined) {
+    const antes = await c.query<{ cadencia: string | null }>(
+      "select cadencia_padrao_id as cadencia from funis where id = $1 and empresa_id = empresa_ativa()",
+      [funilId],
+    );
+    if (p.cadenciaPadraoId !== (antes.rows[0]?.cadencia ?? null)) {
+      if (p.cadenciaPadraoId) {
+        const k = await c.query(
+          "select 1 from cadencias where id = $1 and empresa_id = empresa_ativa() and ativa",
+          [p.cadenciaPadraoId],
+        );
+        if (!k.rowCount)
+          throw new RecusaDeVendas("Escolha uma cadência ligada desta empresa para o padrão do funil.");
+      }
+      await c.query(
+        "update funis set cadencia_padrao_id = $2 where id = $1 and empresa_id = empresa_ativa()",
+        [funilId, p.cadenciaPadraoId],
+      );
+    }
   }
   // M9-08: o espaço onde nasce o projeto quando uma proposta é aceita (um espaço ativo desta empresa).
   const espacoAntes = (

@@ -1,7 +1,7 @@
 # 0082 Cadências mais flexíveis (tempo, IA e funil)
 
 - **Data:** 09/12/2026
-- **Situação:** proposta (esperando o "aprovado" do Sandro nos contratos, nesta nota e nas perguntas A e B)
+- **Situação:** aceita (aprovada pelo Sandro em 09/12/2026, com as opções recomendadas nas perguntas A e B)
 - **Tarefa:** M9-15, cartão #317
 
 ## Contexto
@@ -51,7 +51,7 @@ O Sandro pediu as três mudanças em 08/12/2026 (decisão 10 da spec do M9).
 - `funis.cadencia_padrao_id` (a cadência padrão, com a chave da empresa) e `etapas_de_funil.usa_cadencia_padrao`
   (verdadeiro por padrão). Nada muda para quem já usa cadências até um funil ganhar a cadência padrão.
 
-## Perguntas para o Sandro
+## Perguntas para o Sandro (respondidas: as duas recomendadas)
 
 - **A. O primeiro passo pode sair logo que o negócio entra?** Recomendo **sim**, como hoje. Uma etapa como "Proposta
   enviada" pode mandar a primeira mensagem na hora, e os 15 minutos valem entre um passo e o seguinte. A outra opção é

@@ -640,3 +640,18 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   parágrafos e nas páginas do PDF), com a página e a seção para a fonte que o agente cita. A coluna `busca` é um
   `tsvector` gerado (seção com peso A, texto com peso B) com a configuração `portugues_sem_acento` (português com
   `unaccent`) e índice GIN. Trocar o texto refaz os trechos na mesma transação.
+
+## 84. Cadências mais flexíveis (09/12/2026)
+
+- `passos_de_cadencia.espera_em_minutos`: a espera de cada passo em minutos (0 a 86.400, ou seja, até 60 dias). Do
+  segundo passo em diante, pelo menos 15 minutos (`passos_de_cadencia_espera_minima`), para a mensagem automática não
+  sair colada na anterior. Os passos que já existiam viraram minutos (1 dia = 1.440), e um passo depois do primeiro
+  com 0 dias passou a 15 minutos.
+- `espera_em_dias` fica, mantida pelo gatilho `espera_do_passo_de_cadencia`: quem grava só os dias (a versão anterior
+  da API, que roda contra o banco novo durante a publicação) ganha os minutos, e quem grava os minutos ganha os dias
+  inteiros. Nessa janela, um passo de menos de um dia aparece para a versão anterior como 0 dias. A coluna some numa
+  migração futura, junto com o gatilho.
+- `funis.cadencia_padrao_id`: a cadência padrão do funil, com a chave composta da empresa (a cadência de outra empresa
+  não cabe). `etapas_de_funil.usa_cadencia_padrao` diz se a etapa aberta sem cadência própria usa a padrão. Começa
+  verdadeiro nas etapas abertas, menos na primeira de cada funil, e falso no ganho e no perdido. A etapa de nutrição
+  do lead frio não usa a padrão (a regra do lead frio já põe o negócio na cadência de nutrição); isso fica no código.

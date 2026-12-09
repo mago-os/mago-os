@@ -4,9 +4,11 @@
  * a cada minuto manda o texto pronto e o passo escrito pelo agente na hora certa, respeita o silêncio e o limite por
  * semana; quem responde para a cadência (e o responsável é avisado); quem pede para sair não recebe mais nada; o
  * agente de atendimento põe o cliente da conversa; o negócio fechado e a cadência desligada param; e o isolamento.
+ * M9-15 (decisão 0082): a espera em minutos e horas com o mínimo de 15 minutos, a cadência padrão do funil, onde cada
+ * cadência é usada e "Criar cadência com IA" (o modelo falso).
  */
 import { randomBytes } from "node:crypto";
-import type { Cadencia, InscricaoNaCadencia } from "@mago-os/contratos";
+import type { Cadencia, Funil, InscricaoNaCadencia, SugestaoDeCadencia } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { registrarRotasDosAgentes } from "@mago-os/nucleo/agentes";
 import { type OpcoesDoMotor, rodarExecucao } from "@mago-os/nucleo/agentes-internos";
@@ -69,7 +71,9 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     | "funil"
     | "cadencia"
     | "curta"
-    | "motivo";
+    | "motivo"
+    | "negocio2"
+    | "padrao";
   const ids = {} as Record<Chave, string>;
   const cookies: Record<string, string> = {};
   const etapas: Record<string, string> = {};
@@ -240,7 +244,11 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     registrarRotasDasConversas(app, verificador, poolApp);
     registrarRotasDosCanais(app, { verificador, poolApp, evolution: null, receber: async () => {} });
     registrarRotasDeVendas(app, verificador, poolApp);
-    registrarRotasDasCadencias(app, verificador, poolApp);
+    // "Criar cadência com IA" usa os mesmos modelos falsos do motor (definido logo abaixo).
+    registrarRotasDasCadencias(app, verificador, poolApp, {
+      cofre,
+      modelos: { conversar: (a, p) => motor.modelos.conversar(a, p) },
+    });
     motor = {
       poolApp,
       cofre,
@@ -305,19 +313,23 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     const pedido = {
       nome: "Lead que sumiu",
       passos: [
-        { esperaEmDias: 1, modo: "texto", texto: "Oi! Ficou alguma dúvida sobre o site?" },
+        { esperaEmMinutos: 1440, modo: "texto", texto: "Oi! Ficou alguma dúvida sobre o site?" },
         {
-          esperaEmDias: 2,
+          esperaEmMinutos: 2 * 1440,
           modo: "agente",
           texto: "Lembre da proposta do site e ofereça uma conversa rápida.",
         },
-        { esperaEmDias: 3, modo: "texto", texto: "Vou encerrar por aqui. Quando quiser, é só chamar." },
+        {
+          esperaEmMinutos: 3 * 1440,
+          modo: "texto",
+          texto: "Vou encerrar por aqui. Quando quiser, é só chamar.",
+        },
       ],
     };
     expect((await pedir("POST", "/vendas/cadencias", "rita@cad.invalid", pedido)).statusCode).toBe(403);
     const vazio = await pedir("POST", "/vendas/cadencias", "ana@cad.invalid", {
       ...pedido,
-      passos: [{ esperaEmDias: 1, modo: "texto", texto: "   " }],
+      passos: [{ esperaEmMinutos: 1440, modo: "texto", texto: "   " }],
     });
     expect(vazio.statusCode).toBe(400);
     const r = await pedir("POST", "/vendas/cadencias", "ana@cad.invalid", pedido);
@@ -339,7 +351,7 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     ids.curta = (
       await pedir("POST", "/vendas/cadencias", "ana@cad.invalid", {
         nome: "Lembrete curto",
-        passos: [{ esperaEmDias: 0, modo: "texto", texto: "Oi, tudo bem por aí?" }],
+        passos: [{ esperaEmMinutos: 0, modo: "texto", texto: "Oi, tudo bem por aí?" }],
       })
     ).json().cadencia.id;
     // A Rita vê a lista (vendas: ver), mas não muda.
@@ -746,8 +758,8 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     const k = await pedir("POST", "/vendas/cadencias", "ana@cad.invalid", {
       nome: "Só o agente",
       passos: [
-        { esperaEmDias: 0, modo: "agente", texto: "Pergunte se a cliente ainda quer o site." },
-        { esperaEmDias: 3, modo: "agente", texto: "Despeça-se com educação." },
+        { esperaEmMinutos: 0, modo: "agente", texto: "Pergunte se a cliente ainda quer o site." },
+        { esperaEmMinutos: 3 * 1440, modo: "agente", texto: "Despeça-se com educação." },
       ],
     });
     await entrar(k.json().cadencia.id);
@@ -809,6 +821,286 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     expect(aviso.rowCount).toBe(1);
   });
 
+  // -------------------------------------------------------------------------------------------------------------
+  // M9-15 (decisão 0082)
+
+  const inscricoesDo = async (negocioId: string) =>
+    (await pedir("GET", `/vendas/negocios/${negocioId}/cadencias`, "ana@cad.invalid")).json()
+      .inscricoes as InscricaoNaCadencia[];
+  const moverO = async (negocioId: string, etapa: string) => {
+    const r = await pedir("POST", `/vendas/negocios/${negocioId}/mover`, "ana@cad.invalid", {
+      etapaId: etapas[etapa],
+    });
+    expect(r.statusCode, r.body).toBe(200);
+  };
+  const salvarOFunil = async (mudar: {
+    padrao?: string | null;
+    etapas?: Record<string, { cadenciaId?: string | null; usaCadenciaPadrao?: boolean }>;
+  }) => {
+    const funil = (await pedir("GET", "/vendas/funis", "ana@cad.invalid")).json().funis[0] as Funil;
+    return pedir("POST", `/vendas/funis/${ids.funil}`, "ana@cad.invalid", {
+      nome: funil.nome,
+      ...(mudar.padrao !== undefined ? { cadenciaPadraoId: mudar.padrao } : {}),
+      etapas: funil.etapas.map((e) => ({
+        id: e.id,
+        nome: e.nome,
+        tipo: e.tipo,
+        ...(mudar.etapas?.[e.nome] ?? {}),
+      })),
+    });
+  };
+
+  it("a espera em minutos e horas: do segundo passo em diante, pelo menos 15 minutos; o passo sai na hora certa", async () => {
+    const curta = await pedir("POST", "/vendas/cadencias", "ana@cad.invalid", {
+      nome: "Rápida demais",
+      passos: [
+        { esperaEmMinutos: 0, modo: "texto", texto: "Oi!" },
+        { esperaEmMinutos: 10, modo: "texto", texto: "Oi de novo!" },
+      ],
+    });
+    expect(curta.statusCode).toBe(400);
+    expect(curta.json().message).toContain("15 minutos");
+    // Pelo banco também: a versão anterior da API grava em dias, e o gatilho mantém os minutos (e o mínimo).
+    const r = await pedir("POST", "/vendas/cadencias", "ana@cad.invalid", {
+      nome: "No mesmo dia",
+      passos: [
+        { esperaEmMinutos: 0, modo: "texto", texto: "Oi! Recebeu o orçamento?" },
+        { esperaEmMinutos: 120, modo: "texto", texto: "Posso te ligar em 5 minutos para explicar?" },
+        { esperaEmMinutos: 1440 + 180, modo: "agente", texto: "Pergunte se ficou alguma dúvida." },
+      ],
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    const k = r.json().cadencia as Cadencia;
+    expect(k.passos.map((p) => p.esperaEmMinutos)).toEqual([0, 120, 1620]);
+    expect(
+      (
+        await dono.query<{ dias: number[] }>(
+          "select array_agg(espera_em_dias order by ordem) as dias from passos_de_cadencia where cadencia_id = $1",
+          [k.id],
+        )
+      ).rows[0]?.dias,
+    ).toEqual([0, 0, 1]);
+    const empresa = (
+      await dono.query<{ empresa_id: string }>("select empresa_id from cadencias where id = $1", [k.id])
+    ).rows[0]?.empresa_id;
+    await dono.query(
+      "insert into passos_de_cadencia (empresa_id, cadencia_id, ordem, espera_em_dias, modo, texto) values ($1, $2, 3, 0, 'texto', 'Antiga')",
+      [empresa, k.id],
+    );
+    expect(
+      (
+        await dono.query<{ m: number }>(
+          "select espera_em_minutos as m from passos_de_cadencia where cadencia_id = $1 and ordem = 3",
+          [k.id],
+        )
+      ).rows[0]?.m,
+    ).toBe(15);
+    await dono.query("delete from passos_de_cadencia where cadencia_id = $1 and ordem = 3", [k.id]);
+
+    // Um segundo negócio do mesmo contato entra à mão: o primeiro passo sai logo, o segundo 2 horas depois.
+    const negocio = await pedir("POST", "/vendas/negocios", "ana@cad.invalid", {
+      titulo: "Manutenção do site",
+      contatoId: ids.contato,
+      responsavel: { tipo: "pessoa", pessoaId: ids.rita },
+    });
+    expect(negocio.statusCode, negocio.body).toBe(201);
+    ids.negocio2 = negocio.json().negocio.id;
+    const antes = Date.now();
+    const entrou = await pedir("POST", `/vendas/negocios/${ids.negocio2}/cadencias`, "ana@cad.invalid", {
+      cadenciaId: k.id,
+    });
+    expect(entrou.statusCode, entrou.body).toBe(201);
+    expect(new Date(entrou.json().inscricao.proximoEm).getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+    expect(new Date(entrou.json().inscricao.proximoEm).getTime()).toBeGreaterThanOrEqual(antes - 1000);
+    const agora = new Date(MEIO_DIA.getTime() + 200 * DIA);
+    await dono.query(
+      "update inscricoes_em_cadencia set proximo_em = $2 where negocio_id = $1 and situacao = 'ativa'",
+      [ids.negocio2, agora],
+    );
+    expect((await cuidar(agora)).enviados).toBe(1);
+    let i = (await inscricoesDo(ids.negocio2)).find((x) => x.situacao === "ativa");
+    expect(i?.proximoEm).toBe(new Date(agora.getTime() + 120 * 60_000).toISOString());
+    const depois = new Date(agora.getTime() + 120 * 60_000);
+    expect((await cuidar(depois)).enviados).toBe(1);
+    i = (await inscricoesDo(ids.negocio2)).find((x) => x.situacao === "ativa");
+    expect(i?.proximoPasso).toBe(3);
+    expect(i?.proximoEm).toBe(new Date(depois.getTime() + 1620 * 60_000).toISOString());
+    await pedir("POST", `/vendas/negocios/${ids.negocio2}/cadencias/parar`, "ana@cad.invalid", {});
+  });
+
+  it("a cadência padrão do funil vale nas etapas abertas sem cadência própria; a lista mostra onde cada uma é usada", async () => {
+    // Começa ligada nas etapas abertas, menos a primeira; ganho e perdido nunca.
+    const funil = (await pedir("GET", "/vendas/funis", "ana@cad.invalid")).json().funis[0] as Funil;
+    expect(funil.cadenciaPadraoId).toBeNull();
+    expect(Object.fromEntries(funil.etapas.map((e) => [e.nome, e.usaCadenciaPadrao]))).toEqual({
+      "Novo lead": false,
+      Qualificado: true,
+      Reunião: true,
+      Proposta: true,
+      Negociação: true,
+      Ganho: false,
+      Perdido: false,
+    });
+    // A padrão precisa estar ligada (a do teste anterior foi desligada).
+    expect((await salvarOFunil({ padrao: ids.cadencia })).statusCode).toBe(400);
+    ids.padrao = (
+      await pedir("POST", "/vendas/cadencias", "ana@cad.invalid", {
+        nome: "Padrão do funil",
+        passos: [
+          { esperaEmMinutos: 60, modo: "texto", texto: "Oi! Posso ajudar em algo?" },
+          { esperaEmMinutos: 2 * 1440, modo: "agente", texto: "Retome a conversa com educação." },
+        ],
+      })
+    ).json().cadencia.id;
+    expect((await pedir("POST", `/vendas/funis/${ids.funil}`, "rita@cad.invalid", {})).statusCode).toBe(403);
+    const salvo = await salvarOFunil({
+      padrao: ids.padrao,
+      etapas: { Qualificado: { cadenciaId: ids.curta }, Negociação: { usaCadenciaPadrao: false } },
+    });
+    expect(salvo.statusCode, salvo.body).toBe(200);
+    expect(salvo.json().funil).toMatchObject({ cadenciaPadraoId: ids.padrao });
+    expect((salvo.json().funil as Funil).etapas.find((e) => e.nome === "Negociação")?.usaCadenciaPadrao).toBe(
+      false,
+    );
+
+    // Na primeira etapa, nada; a cadência própria vale antes da padrão.
+    await moverO(ids.negocio2, "Novo lead");
+    expect((await inscricoesDo(ids.negocio2)).filter((x) => x.situacao === "ativa")).toEqual([]);
+    await moverO(ids.negocio2, "Qualificado");
+    expect((await inscricoesDo(ids.negocio2)).find((x) => x.situacao === "ativa")?.cadencia.id).toBe(
+      ids.curta,
+    );
+    // Reunião usa a padrão: entra nela (e a outra para).
+    await moverO(ids.negocio2, "Reunião");
+    const naPadrao = (await inscricoesDo(ids.negocio2)).filter((x) => x.situacao === "ativa");
+    expect(naPadrao).toHaveLength(1);
+    expect(naPadrao[0]).toMatchObject({ cadencia: { id: ids.padrao }, origem: "etapa" });
+    // Passar para outra etapa com a padrão (ou para uma que não usa) não recomeça.
+    await dono.query("update etapas_de_funil set cadencia_id = null where id = $1", [etapas.Proposta]);
+    await moverO(ids.negocio2, "Proposta");
+    await moverO(ids.negocio2, "Negociação");
+    const ainda = (await inscricoesDo(ids.negocio2)).filter((x) => x.cadencia.id === ids.padrao);
+    expect(ainda.map((x) => [x.id, x.situacao])).toEqual([[naPadrao[0]?.id, "ativa"]]);
+    await dono.query("update etapas_de_funil set cadencia_id = $2 where id = $1", [
+      etapas.Proposta,
+      ids.cadencia,
+    ]);
+
+    // Na etapa de nutrição do lead frio, a padrão não vale (a regra do lead frio põe na de nutrição).
+    await pedir("POST", `/vendas/negocios/${ids.negocio2}/cadencias/parar`, "ana@cad.invalid", {});
+    await dono.query(
+      "update funis set lead_frio = 'nutrir', etapa_de_nutricao_id = $2, cadencia_de_nutricao_id = $3 where id = $1",
+      [ids.funil, etapas.Reunião, ids.curta],
+    );
+    await moverO(ids.negocio2, "Reunião");
+    expect((await inscricoesDo(ids.negocio2)).filter((x) => x.situacao === "ativa")).toEqual([]);
+
+    // Onde cada uma é usada, e o filtro por funil.
+    const lista = (await pedir("GET", "/vendas/cadencias", "rita@cad.invalid")).json()
+      .cadencias as Cadencia[];
+    const usos = (id: string) => lista.find((k) => k.id === id)?.usos.map((u) => [u.tipo, u.etapa]);
+    expect(usos(ids.padrao)).toEqual([["padrao", null]]);
+    expect(usos(ids.curta)).toEqual([
+      ["etapa", "Qualificado"],
+      ["nutricao", null],
+    ]);
+    expect(usos(ids.cadencia)).toEqual([["etapa", "Proposta"]]);
+    expect(lista.find((k) => k.id === ids.padrao)?.usos[0]).toMatchObject({
+      funilId: ids.funil,
+      funil: funil.nome,
+      etapaId: null,
+    });
+    const doFunil = (await pedir("GET", `/vendas/cadencias?funilId=${ids.funil}`, "rita@cad.invalid")).json()
+      .cadencias as Cadencia[];
+    expect(doFunil.map((k) => k.nome).sort()).toEqual([
+      "Lead que sumiu",
+      "Lembrete curto",
+      "Padrão do funil",
+    ]);
+    expect(
+      (await pedir("GET", `/vendas/cadencias?funilId=${ids.negocio}`, "rita@cad.invalid")).json().cadencias,
+    ).toEqual([]);
+    expect((await pedir("GET", "/vendas/cadencias?funilId=nada", "rita@cad.invalid")).statusCode).toBe(400);
+    await dono.query(
+      "update funis set lead_frio = 'deixar', etapa_de_nutricao_id = null, cadencia_de_nutricao_id = null where id = $1",
+      [ids.funil],
+    );
+  });
+
+  it("criar cadência com IA: o coordenador propõe, o sistema ajusta às regras e nada é salvo", async () => {
+    const url = "/vendas/cadencias/sugerir";
+    const pedido = { objetivo: "Lead que pediu orçamento de site e sumiu", funilId: ids.funil };
+    expect((await pedir("POST", url, "rita@cad.invalid", pedido)).statusCode).toBe(403);
+    expect((await pedir("POST", url, "ana@cad.invalid", { objetivo: "" })).statusCode).toBe(400);
+    const sem = await pedir("POST", url, "ana@cad.invalid", pedido);
+    expect(sem.statusCode).toBe(400);
+    expect(sem.json().message).toContain("coordenador");
+
+    const coordenador = (
+      await dono.query<{ id: string }>(
+        "insert into agentes (empresa_id, nome, responsavel_id, situacao, tipo, papel) values ($1, 'Coordenador', $2, 'pausado', 'interno', 'coordenador') returning id",
+        [ids.empresa, ids.ana],
+      )
+    ).rows[0]?.id as string;
+    const m = await pedir("POST", `/agentes/${coordenador}/modelos`, "ana@cad.invalid", {
+      modelos: { principal: { contaId: ids.conta, modelo: "modelo-bom" }, reserva: null },
+    });
+    expect(m.statusCode, m.body).toBe(200);
+    await dono.query("update agentes set situacao = 'ativo' where id = $1", [coordenador]);
+
+    // A IA erra: espera curta demais no segundo passo, longa demais no terceiro e um passo sem modo válido.
+    roteiro = [
+      chama("propor_cadencia", {
+        nome: "Orçamento sem resposta",
+        passos: [
+          { esperaEmMinutos: 120, modo: "texto", texto: "Oi! Conseguiu ver o orçamento do site?" },
+          { esperaEmMinutos: 5, modo: "agente", texto: "Ofereça uma conversa rápida sobre o orçamento." },
+          {
+            esperaEmMinutos: 999_999,
+            modo: "texto",
+            texto: "Vou encerrar por aqui. Quando quiser, é só chamar.",
+          },
+          { esperaEmMinutos: 60, modo: "outro", texto: "Ignorado" },
+        ],
+      }),
+    ];
+    const total = (await dono.query("select 1 from cadencias where empresa_id = $1", [ids.empresa])).rowCount;
+    const r = await pedir("POST", url, "ana@cad.invalid", pedido);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().sugestao as SugestaoDeCadencia).toEqual({
+      nome: "Orçamento sem resposta",
+      passos: [
+        { esperaEmMinutos: 120, modo: "texto", texto: "Oi! Conseguiu ver o orçamento do site?" },
+        { esperaEmMinutos: 15, modo: "agente", texto: "Ofereça uma conversa rápida sobre o orçamento." },
+        {
+          esperaEmMinutos: 86_400,
+          modo: "texto",
+          texto: "Vou encerrar por aqui. Quando quiser, é só chamar.",
+        },
+      ],
+    });
+    // O pedido leva o objetivo e o funil com as etapas; nada foi salvo, e o consumo entra no gasto do coordenador.
+    const texto = pedidos.at(-1)?.partes[0];
+    expect(texto).toMatchObject({ texto: expect.stringContaining("orçamento de site e sumiu") });
+    expect(texto).toMatchObject({ texto: expect.stringContaining("Negociação") });
+    expect((await dono.query("select 1 from cadencias where empresa_id = $1", [ids.empresa])).rowCount).toBe(
+      total,
+    );
+    expect(
+      (await dono.query("select 1 from consumo_de_ia where agente_id = $1", [coordenador])).rowCount,
+    ).toBe(1);
+    expect(
+      (await dono.query("select 1 from auditoria.eventos where acao = 'cadencia.pediu_sugestao'")).rowCount,
+    ).toBe(1);
+    // Sem o funil também vale; sem resposta da IA, a recusa explica.
+    roteiro = [chama("outra_coisa", {})];
+    const vazia = await pedir("POST", url, "ana@cad.invalid", { objetivo: "Reativar clientes antigos" });
+    expect(vazia.statusCode).toBe(400);
+    expect(vazia.json().message).toContain("não devolveu");
+    expect(pedidos.at(-1)?.partes[0]).not.toMatchObject({ texto: expect.stringContaining("Negociação") });
+    await dono.query("update agentes set situacao = 'pausado' where id = $1", [coordenador]);
+  });
+
   it("isolamento: a outra empresa não vê nem mexe nas cadências, nas regras nem nas inscrições", async () => {
     expect((await pedir("GET", "/vendas/cadencias", "olga@cad.invalid")).json().cadencias).toEqual([]);
     expect((await pedir("GET", "/vendas/regras-das-cadencias", "olga@cad.invalid")).json().regras).toEqual({
@@ -820,7 +1112,7 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
       (
         await pedir("POST", `/vendas/cadencias/${ids.curta}`, "olga@cad.invalid", {
           nome: "Tomada",
-          passos: [{ esperaEmDias: 0, modo: "texto", texto: "x" }],
+          passos: [{ esperaEmMinutos: 0, modo: "texto", texto: "x" }],
         })
       ).statusCode,
     ).toBe(404);
@@ -843,5 +1135,25 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
       c.query("select (select count(*) from cadencias) + (select count(*) from inscricoes_em_cadencia) as n"),
     );
     expect(Number(r.rows[0]?.n)).toBe(0);
+    // M9-15: o filtro por funil e a sugestão com o funil de outra empresa não acham nada.
+    expect(
+      (await pedir("GET", `/vendas/cadencias?funilId=${ids.funil}`, "olga@cad.invalid")).json().cadencias,
+    ).toEqual([]);
+    const sugestao = await pedir("POST", "/vendas/cadencias/sugerir", "olga@cad.invalid", {
+      objetivo: "Tomar o funil",
+      funilId: ids.funil,
+    });
+    expect(sugestao.statusCode).toBe(400);
+    expect(sugestao.json().message).toBe("Funil não encontrado.");
+    // A cadência da Olga não vira a padrão do funil da Ana, nem aparece na lista dela.
+    const daOlga = (
+      await pedir("POST", "/vendas/cadencias", "olga@cad.invalid", {
+        nome: "Da Olga",
+        passos: [{ esperaEmMinutos: 0, modo: "texto", texto: "Oi!" }],
+      })
+    ).json().cadencia.id as string;
+    expect((await salvarOFunil({ padrao: daOlga })).statusCode).toBe(400);
+    const daAna = (await pedir("GET", "/vendas/cadencias", "ana@cad.invalid")).json().cadencias as Cadencia[];
+    expect(daAna.map((k) => k.id)).not.toContain(daOlga);
   });
 });

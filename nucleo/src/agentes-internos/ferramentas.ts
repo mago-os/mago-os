@@ -883,7 +883,7 @@ async function executarSemMarca(
                 id: k.id,
                 nome: k.nome,
                 passos: k.passos.map((p) => ({
-                  esperaEmDias: p.esperaEmDias,
+                  esperaEmMinutos: p.esperaEmMinutos,
                   modo: p.modo,
                   texto: p.texto.slice(0, 200),
                 })),
