@@ -33,7 +33,9 @@ O Sandro pediu as três mudanças em 08/12/2026 (decisão 10 da spec do M9).
    de vendas (M9-13). Cada etapa aberta escolhe entre três opções: "Padrão do funil", uma cadência própria ou
    "Nenhuma". O negócio que chega a uma etapa com "Padrão do funil" entra na cadência padrão, pelas mesmas regras de
    hoje: um negócio fica em uma cadência ativa por vez, e quem já está nela não recomeça ao passar de uma etapa para
-   outra que também usa a padrão. As etapas de ganho e de perdido nunca têm cadência. A etapa de nutrição do lead frio
+   outra que também usa a padrão. Pela padrão, o negócio também não recomeça a cadência por que já passou (o cliente
+   respondeu ou ela terminou) e não troca a cadência que uma pessoa ou um agente escolheu à mão; a cadência própria da
+   etapa troca, como hoje. Uma etapa com cadência própria desligada não cai na padrão: ninguém entra, como hoje. As etapas de ganho e de perdido nunca têm cadência. A etapa de nutrição do lead frio
    (M9-12) não usa a padrão, porque a regra do lead frio já põe o negócio na cadência de nutrição. A cadência padrão
    precisa estar ligada quando é escolhida; se for desligada depois, continua escolhida, mas ninguém entra nela, como
    na etapa. Uma cadência continua podendo servir a mais de um funil.
@@ -46,8 +48,9 @@ O Sandro pediu as três mudanças em 08/12/2026 (decisão 10 da spec do M9).
 
 - `passos_de_cadencia.espera_em_minutos` (0 a 86.400; do segundo passo em diante, pelo menos 15), preenchida a
   partir de `espera_em_dias`. A coluna antiga fica, mantida por um gatilho, porque a versão anterior da API (que
-  roda contra o banco novo durante a publicação) ainda lê e grava em dias. Nessa janela curta, um passo de menos de
-  um dia aparece para a versão antiga como 0 dias. Ela some numa migração futura.
+  roda contra o banco novo durante a publicação) ainda lê e grava em dias. Os dias são arredondados para cima: nessa
+  janela curta, um passo de 2 horas espera 1 dia na versão antiga (atrasa, mas não sai colado no anterior). Ela some
+  numa migração futura.
 - `funis.cadencia_padrao_id` (a cadência padrão, com a chave da empresa) e `etapas_de_funil.usa_cadencia_padrao`
   (verdadeiro por padrão). Nada muda para quem já usa cadências até um funil ganhar a cadência padrão.
 

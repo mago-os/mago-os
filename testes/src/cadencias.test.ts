@@ -879,7 +879,7 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
           [k.id],
         )
       ).rows[0]?.dias,
-    ).toEqual([0, 0, 1]);
+    ).toEqual([0, 1, 2]);
     const empresa = (
       await dono.query<{ empresa_id: string }>("select empresa_id from cadencias where id = $1", [k.id])
     ).rows[0]?.empresa_id;
@@ -981,6 +981,30 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     await moverO(ids.negocio2, "Negociação");
     const ainda = (await inscricoesDo(ids.negocio2)).filter((x) => x.cadencia.id === ids.padrao);
     expect(ainda.map((x) => [x.id, x.situacao])).toEqual([[naPadrao[0]?.id, "ativa"]]);
+    // Nem depois de terminar: o cliente respondeu, e a próxima etapa com a padrão não manda tudo de novo.
+    await dono.query(
+      "update inscricoes_em_cadencia set situacao = 'respondeu', terminou_em = now(), proximo_em = null, proximo_passo = null where id = $1",
+      [naPadrao[0]?.id],
+    );
+    await moverO(ids.negocio2, "Proposta");
+    expect(
+      (await inscricoesDo(ids.negocio2)).filter((x) => x.cadencia.id === ids.padrao).map((x) => x.situacao),
+    ).toEqual(["respondeu"]);
+    // A padrão não troca a cadência que uma pessoa (ou um agente) escolheu.
+    await dono.query("delete from inscricoes_em_cadencia where negocio_id = $1 and cadencia_id = $2", [
+      ids.negocio2,
+      ids.padrao,
+    ]);
+    const manual = await pedir("POST", `/vendas/negocios/${ids.negocio2}/cadencias`, "ana@cad.invalid", {
+      cadenciaId: ids.curta,
+    });
+    expect(manual.statusCode, manual.body).toBe(201);
+    await moverO(ids.negocio2, "Reunião");
+    expect(
+      (await inscricoesDo(ids.negocio2))
+        .filter((x) => x.situacao === "ativa")
+        .map((x) => [x.cadencia.id, x.origem]),
+    ).toEqual([[ids.curta, "manual"]]);
     await dono.query("update etapas_de_funil set cadencia_id = $2 where id = $1", [
       etapas.Proposta,
       ids.cadencia,

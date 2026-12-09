@@ -3370,7 +3370,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
 | cadencia_id | uuid | sim |  | sistema | A cadência. Chave primária. |
 | ordem | smallint | sim |  | empresa | Ordem do passo (a partir de 0). Chave primária. |
-| espera_em_dias | smallint | sim |  | empresa | A espera em dias inteiros, mantida pelo gatilho para a versão anterior da API (some numa migração futura). |
+| espera_em_dias | smallint | sim |  | empresa | A espera em dias inteiros (arredondada para cima), mantida pelo gatilho para a versão anterior da API (some numa migração futura). |
 | modo | text | sim |  | empresa | texto (sai como está) ou agente (o agente escreve pela orientação). |
 | texto | text | sim |  | empresa | O texto da mensagem, ou a orientação para o agente. |
 | espera_em_minutos | integer | sim |  | empresa | Minutos depois do passo anterior (no primeiro, depois de entrar); do segundo passo em diante, pelo menos 15. |

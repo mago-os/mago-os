@@ -649,8 +649,8 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   com 0 dias passou a 15 minutos.
 - `espera_em_dias` fica, mantida pelo gatilho `espera_do_passo_de_cadencia`: quem grava só os dias (a versão anterior
   da API, que roda contra o banco novo durante a publicação) ganha os minutos, e quem grava os minutos ganha os dias
-  inteiros. Nessa janela, um passo de menos de um dia aparece para a versão anterior como 0 dias. A coluna some numa
-  migração futura, junto com o gatilho.
+  arredondados para cima. Nessa janela, um passo de 2 horas espera 1 dia na versão anterior: atrasa, mas nunca sai
+  colado no anterior. A coluna some numa migração futura, junto com o gatilho.
 - `funis.cadencia_padrao_id`: a cadência padrão do funil, com a chave composta da empresa (a cadência de outra empresa
   não cabe). `etapas_de_funil.usa_cadencia_padrao` diz se a etapa aberta sem cadência própria usa a padrão. Começa
   verdadeiro nas etapas abertas, menos na primeira de cada funil, e falso no ganho e no perdido. A etapa de nutrição

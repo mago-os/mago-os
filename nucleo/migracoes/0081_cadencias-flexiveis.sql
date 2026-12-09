@@ -15,9 +15,10 @@ ALTER TABLE public.passos_de_cadencia
 COMMENT ON COLUMN public.passos_de_cadencia.espera_em_minutos IS
   '[empresa] Minutos depois do passo anterior (no primeiro, depois de entrar); do segundo passo em diante, pelo menos 15.';
 COMMENT ON COLUMN public.passos_de_cadencia.espera_em_dias IS
-  '[empresa] A espera em dias inteiros, mantida pelo gatilho para a versão anterior da API (some numa migração futura).';
+  '[empresa] A espera em dias inteiros (arredondada para cima), mantida pelo gatilho para a versão anterior da API (some numa migração futura).';
 
--- Quem grava só os dias (a versão anterior) ganha os minutos; quem grava os minutos ganha os dias.
+-- Quem grava só os dias (a versão anterior) ganha os minutos; quem grava os minutos ganha os dias, arredondados para
+-- cima (para a versão anterior, um passo de 2 horas espera 1 dia, e nunca sai colado no anterior).
 CREATE FUNCTION public.espera_do_passo_de_cadencia() RETURNS trigger
   LANGUAGE plpgsql SET search_path = public, pg_temp
   AS $$
@@ -28,7 +29,7 @@ CREATE FUNCTION public.espera_do_passo_de_cadencia() RETURNS trigger
       NEW.espera_em_minutos := CASE WHEN NEW.ordem > 0 THEN greatest(NEW.espera_em_dias * 1440, 15)
                                     ELSE NEW.espera_em_dias * 1440 END;
     END IF;
-    NEW.espera_em_dias := NEW.espera_em_minutos / 1440;
+    NEW.espera_em_dias := (NEW.espera_em_minutos + 1439) / 1440;
     RETURN NEW;
   END
   $$;

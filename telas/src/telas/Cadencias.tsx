@@ -38,9 +38,10 @@ export function useCadencias(soAtivas = false, funilId = "") {
       ...(soAtivas ? { ativas: "1" } : {}),
       ...(funilId ? { funilId } : {}),
     });
+    const consulta = filtro.toString();
     const r = await pedir<{ cadencias: Cadencia[] }>(
       "GET",
-      `/vendas/cadencias${filtro.size > 0 ? `?${filtro}` : ""}`,
+      `/vendas/cadencias${consulta ? `?${consulta}` : ""}`,
     );
     setCadencias(r.dados?.cadencias ?? []);
   }, [soAtivas, funilId]);
@@ -146,10 +147,12 @@ export function Cadencias({ podeConfigurar }: { podeConfigurar: boolean }) {
           cadencia={editando === "nova" ? null : editando}
           sugestao={editando === "nova" ? (sugestao?.cadencia ?? null) : null}
           aoSalvar={(t) => {
+            // A cadência nova ainda não está em nenhum funil: o filtro a esconderia.
+            if (editando === "nova" && funilId) setFunilId("");
+            else void carregar();
             setEditando(null);
             setSugestao(null);
             setMensagem({ tipo: "ok", texto: t });
-            void carregar();
           }}
           aoFechar={() => {
             setEditando(null);

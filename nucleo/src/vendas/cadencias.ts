@@ -224,7 +224,8 @@ export async function entrarNaCadencia(
 /**
  * O negócio chegou a uma etapa com cadência: entra nela (se já não estiver nela). Nunca recusa o movimento. Sem
  * cadência própria, a etapa aberta que usa a padrão do funil põe na padrão (M9-15), menos a etapa de nutrição do lead
- * frio, onde a regra do lead frio já põe na cadência de nutrição.
+ * frio, onde a regra do lead frio já põe na cadência de nutrição. Pela padrão, o negócio não recomeça a cadência por
+ * que já passou (o cliente respondeu ou ela terminou) nem troca a que uma pessoa ou um agente escolheu.
  */
 export async function cadenciaDaEtapa(
   c: pg.PoolClient,
@@ -232,20 +233,24 @@ export async function cadenciaDaEtapa(
   etapaId: string,
   autor: { pessoaId: string | null; agenteId: string | null },
 ): Promise<void> {
-  const r = await c.query<{ cadencia_id: string | null }>(
-    `select coalesce(e.cadencia_id,
-                     case when e.tipo = 'aberta' and e.usa_cadencia_padrao
-                               and not (f.lead_frio = 'nutrir' and e.id = f.etapa_de_nutricao_id)
-                          then f.cadencia_padrao_id end) as cadencia_id
+  const r = await c.query<{ propria: string | null; padrao: string | null }>(
+    `select e.cadencia_id as propria,
+            case when e.tipo = 'aberta' and e.usa_cadencia_padrao
+                      and not (f.lead_frio = 'nutrir' and e.id = f.etapa_de_nutricao_id)
+                 then f.cadencia_padrao_id end as padrao
        from etapas_de_funil e join funis f on f.id = e.funil_id and f.empresa_id = e.empresa_id
       where e.id = $1 and e.empresa_id = empresa_ativa()`,
     [etapaId],
   );
-  const cadenciaId = r.rows[0]?.cadencia_id;
+  const propria = r.rows[0]?.propria ?? null;
+  const cadenciaId = propria ?? r.rows[0]?.padrao ?? null;
   if (!cadenciaId) return;
   const ja = await c.query(
-    `select 1 from inscricoes_em_cadencia where empresa_id = empresa_ativa() and negocio_id = $1 and cadencia_id = $2
-        and situacao = 'ativa'`,
+    propria
+      ? `select 1 from inscricoes_em_cadencia where empresa_id = empresa_ativa() and negocio_id = $1
+            and cadencia_id = $2 and situacao = 'ativa'`
+      : `select 1 from inscricoes_em_cadencia where empresa_id = empresa_ativa() and negocio_id = $1
+            and (cadencia_id = $2 or (situacao = 'ativa' and origem in ('manual', 'agente'))) limit 1`,
     [negocioId, cadenciaId],
   );
   if (ja.rowCount) return;
