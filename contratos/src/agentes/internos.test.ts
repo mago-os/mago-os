@@ -98,6 +98,11 @@ const ASSINATURAS: Record<string, string> = {
   criar_proposta: "407d2b023ecb4ab3",
   enviar_proposta: "3c6bd8bd7e6b20ef",
   ver_proposta: "97d662b5b0e50a7b",
+  // M9-14: a base de conhecimento (decisão 0081).
+  consultar_base_de_conhecimento: "93b56f80636bdce3",
+  escrever_na_base: "c878bf70123d738d",
+  listar_documentos_da_base: "5ae3e5f0e740961c",
+  ver_documento_da_base: "4d6f15396dcfc7f8",
   // M9-09: as cadências (decisão 0077).
   colocar_cliente_na_cadencia: "38e8877183ad230a",
   colocar_na_cadencia: "f002b42b8fc8252c",

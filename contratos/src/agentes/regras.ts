@@ -274,6 +274,36 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "pede_aprovacao",
     padraoExterno: "pede_aprovacao",
   },
+  // Base de conhecimento (M9-14, decisão 0081): consultar, listar e ver executam (só o que as etiquetas do agente
+  // alcançam); escrever pede aprovação por padrão, porque o texto da base vale como instrução para outros agentes.
+  {
+    acao: "consultar_base_de_conhecimento",
+    nome: "Consultar a base de conhecimento",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
+  {
+    acao: "listar_documentos_da_base",
+    nome: "Listar os documentos da base de conhecimento",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
+  {
+    acao: "ver_documento_da_base",
+    nome: "Abrir um documento da base de conhecimento",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
+  {
+    acao: "escrever_na_base",
+    nome: "Escrever um documento na base de conhecimento",
+    mudaDados: true,
+    padraoInterno: "pede_aprovacao",
+    padraoExterno: null,
+  },
   // Cadências (M9-09, decisão 0077): listar executa; pôr um negócio numa cadência faz mensagens saírem sozinhas e pede
   // aprovação por padrão; o agente de atendimento põe o cliente da própria conversa.
   {
