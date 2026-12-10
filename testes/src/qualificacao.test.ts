@@ -610,7 +610,12 @@ describe.skipIf(!bancoDisponivel)("qualificação por critérios", () => {
     // Outro negócio frio: a nutrição manda o passo, espera uma semana e, sem resposta, o negócio vira perdido.
     const sumiu = await novoNegocio("Não respondeu");
     expect((await marcar(sumiu, frioCompleto)).json().leadFrio).toBe("nutrição");
-    const agora = new Date(Date.now() + 2 * DIA);
+    // Ao meio-dia em São Paulo daqui a dois dias, fora do silêncio da cadência (antes, a hora do relógio decidia).
+    const [ano, mes, dia] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" })
+      .format(new Date())
+      .split("-")
+      .map(Number) as [number, number, number];
+    const agora = new Date(Date.UTC(ano, mes - 1, dia + 2, 15, 0));
     await dono.query(
       "update inscricoes_em_cadencia set proximo_em = $2 where negocio_id = $1 and situacao = 'ativa'",
       [sumiu, new Date(agora.getTime() - 60_000)],
