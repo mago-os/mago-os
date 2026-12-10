@@ -48,6 +48,8 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
  * Rotas fora do roteiro, com o motivo. Cada uma é coberta de outro jeito (nesta mesma suíte ou num teste próprio).
  */
 const FORA: Record<string, string> = {
+  "GET /financeiro/lancamentos/:id/comprovantes/:comprovante":
+    "redireciona para o link do depósito (não JSON); financeiro-lancamentos.test.ts confere que a outra empresa recebe 404",
   "GET /vendas/midias/:id/arquivo":
     "redireciona para o link do depósito (não JSON); midias.test.ts confere que a outra empresa recebe 404",
   "GET /conhecimento/:id/arquivo":
@@ -454,6 +456,35 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "GET", "/financeiro/contas");
     await usar(x, admin, "GET", `/financeiro/contas/${ids.contaFinanceira}`);
     await usar(x, admin, "POST", `/financeiro/contas/${ids.contaFinanceira}`, { nome: `Conta ${M} 2` });
+    // Contas a pagar e a receber (M10-02): lançar parcelado, mudar, dar baixa, estornar, anexar e cancelar.
+    const lancou = await usar(x, admin, "POST", "/financeiro/lancamentos", {
+      tipo: "despesa",
+      descricao: `Lançamento ${M}`,
+      valorCentavos: 30000,
+      vencimento: "2020-05-10",
+      categoriaId: ids.categoriaFinanceira,
+      contaId: ids.contaFinanceira,
+      parcelas: 3,
+    });
+    ids.lancamento = lancou.ids[0];
+    ids.lancamento2 = lancou.ids[1];
+    await usar(x, admin, "GET", `/financeiro/lancamentos?texto=${M}&situacoes=atrasado,pago`);
+    await usar(x, admin, "POST", `/financeiro/lancamentos/${ids.lancamento}`, { observacoes: `Nota ${M}` });
+    const baixou = await usar(x, admin, "POST", `/financeiro/lancamentos/${ids.lancamento}/baixas`, {
+      pagoEm: "2020-05-10",
+    });
+    ids.baixa = baixou.baixas[0].id;
+    await usar(x, admin, "POST", `/financeiro/baixas/${ids.baixa}/estornar`, { motivo: `Estorno ${M}` });
+    await usar(x, admin, "POST", `/financeiro/lancamentos/${ids.lancamento}/comprovantes`, {
+      nome: `comprovante-${M}.pdf`,
+      tipo: "application/pdf",
+      arquivo: Buffer.from(`%PDF-1.4\n% ${M}\n%%EOF`).toString("base64"),
+    });
+    await usar(x, admin, "GET", `/financeiro/lancamentos/${ids.lancamento}`);
+    await usar(x, admin, "POST", `/financeiro/lancamentos/${ids.lancamento2}/cancelar`, {
+      motivo: `Cancelado ${M}`,
+      aplicarEm: "esta_e_as_seguintes",
+    });
     // Marca da empresa (M9-02): o logo e o botão do mago de cada empresa.
     await usar(x, admin, "POST", "/empresa/logo", {
       imagem:
@@ -1435,6 +1466,16 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       ],
       ["listar_categorias_financeiras", { texto: M }],
       ["listar_contas_financeiras", {}],
+      ["listar_lancamentos", { texto: M, situacoes: ["atrasado", "pago", "cancelado"] }],
+      ["ver_lancamento", { id: ids.lancamento }],
+      [
+        "lancar_despesa",
+        { descricao: `Despesa do agente ${M}`, valorCentavos: 1500, vencimento: "2099-01-10" },
+      ],
+      [
+        "lancar_receita",
+        { descricao: `Receita do agente ${M}`, valorCentavos: 2500, vencimento: "2099-01-10" },
+      ],
       ["listar_contatos", { texto: M, organizacaoId: ids.organizacao }],
       ["ver_contato", { contatoId: ids.organizacao }],
       [
@@ -1535,6 +1576,18 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await chamar("minhas_tarefas", {});
     await chamar("listar_categorias_financeiras", { texto: M });
     await chamar("listar_contas_financeiras", {});
+    await chamar("listar_lancamentos", { texto: M, situacoes: ["atrasado", "pago", "cancelado"] });
+    await chamar("ver_lancamento", { id: ids.lancamento });
+    await chamar("lancar_despesa", {
+      descricao: `Despesa pelo MCP ${M}`,
+      valorCentavos: 1500,
+      vencimento: "2099-01-10",
+    });
+    await chamar("lancar_receita", {
+      descricao: `Receita pelo MCP ${M}`,
+      valorCentavos: 2500,
+      vencimento: "2099-01-10",
+    });
     await chamar("ver_tarefa", { tarefaId: ids.tarefa2 });
     await chamar("pegar_tarefa", { tarefaId: ids.tarefa2 });
     await chamar("comentar", { tarefaId: ids.tarefa2, texto: `Comentário pelo MCP ${M}` });
