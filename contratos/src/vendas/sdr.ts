@@ -88,6 +88,43 @@ export const EntradaDeMarcarReuniao = Type.Object(
 );
 export type EntradaDeMarcarReuniao = Static<typeof EntradaDeMarcarReuniao>;
 
+// Venda sem humano (M9-11, decisão 0083): só funcionam com a opção ligada no canal da conversa.
+
+export const EntradaDeEnviarPropostaAoCliente = Type.Object(
+  {
+    mensagem: Type.Optional(
+      Texto(500, "Uma frase curta que vai antes do link, ex.: Segue a proposta do site que combinamos."),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type EntradaDeEnviarPropostaAoCliente = Static<typeof EntradaDeEnviarPropostaAoCliente>;
+
+export const EntradaDeMarcarPerdidoDoCliente = Type.Object(
+  {
+    /** Um dos motivos de perda da empresa (ver_negocio_do_cliente mostra a lista). */
+    motivoDaPerdaId: Id,
+    observacao: Texto(500, "O que o cliente disse, em uma frase, ex.: Fechou com outra agência."),
+  },
+  { additionalProperties: false },
+);
+export type EntradaDeMarcarPerdidoDoCliente = Static<typeof EntradaDeMarcarPerdidoDoCliente>;
+
+/** O que os agentes fizeram num dia num canal com a venda sem humano (o resumo diário). */
+export const ResumoDaVendaSemHumano = Type.Object(
+  {
+    canalId: Id,
+    dia: Dia,
+    ganhos: Type.Integer({ minimum: 0 }),
+    valorGanhoCentavos: Type.Integer({ minimum: 0 }),
+    perdidos: Type.Integer({ minimum: 0 }),
+    propostasEnviadas: Type.Integer({ minimum: 0 }),
+    descontosDados: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type ResumoDaVendaSemHumano = Static<typeof ResumoDaVendaSemHumano>;
+
 export function conferirNotaDoLead(valor: unknown) {
   return conferir(NotaDoLead, valor, [
     (n): Problema[] => (n.motivo.trim() ? [] : [{ caminho: "/motivo", mensagem: "diga o motivo da nota" }]),

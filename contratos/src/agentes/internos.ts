@@ -44,6 +44,8 @@ import { EntradaDeAvaliarLead } from "../vendas/qualificacao.ts";
 import {
   EntradaDeAbrirNegocioDoCliente,
   EntradaDeAtualizarNegocioDoCliente,
+  EntradaDeEnviarPropostaAoCliente,
+  EntradaDeMarcarPerdidoDoCliente,
   EntradaDeMarcarReuniao,
 } from "../vendas/sdr.ts";
 import {
@@ -514,8 +516,23 @@ export const FERRAMENTAS_INTERNAS = [
   {
     nome: "oferecer_desconto",
     descricao:
-      "Aplica um desconto (em %) a todos os itens do negócio aberto do cliente desta conversa. Dentro dos seus limites (desconto máximo e valor mínimo), vale na hora; acima, vira pedido de aprovação a uma pessoa e você diz ao cliente que vai confirmar com a equipe.",
+      "Aplica um desconto (em %) a todos os itens do negócio aberto do cliente desta conversa. Dentro dos seus limites (desconto máximo e valor mínimo), vale na hora; acima, vira pedido de aprovação a uma pessoa e você diz ao cliente que vai confirmar com a equipe. Na venda sem humano, acima dos limites a ferramenta devolve o maior desconto permitido: recuse com educação e ofereça esse.",
     entrada: EntradaDeOferecerDesconto,
+    papeis: ["atendimento"],
+  },
+  // M9-11 (decisão 0083): a venda sem humano (só com a opção ligada no canal).
+  {
+    nome: "enviar_proposta_ao_cliente",
+    descricao:
+      "Só na venda sem humano: cria a proposta com os itens e o desconto do negócio aberto do cliente desta conversa (preço do catálogo, validade de 15 dias e as condições do canal) e manda o link aqui na conversa. Acima do valor máximo do canal, passe a conversa para uma pessoa (motivo acima_do_valor_maximo). Nunca prometa condição que não está na proposta.",
+    entrada: EntradaDeEnviarPropostaAoCliente,
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "marcar_perdido_do_cliente",
+    descricao:
+      "Só na venda sem humano: marca o negócio aberto do cliente desta conversa como perdido, com um dos motivos de perda da empresa (veja em ver_negocio_do_cliente) e o que o cliente disse. Use só quando o cliente disser claramente que não quer.",
+    entrada: EntradaDeMarcarPerdidoDoCliente,
     papeis: ["atendimento"],
   },
   {

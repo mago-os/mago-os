@@ -64,10 +64,12 @@ export const MOTIVOS_DA_PASSAGEM = [
   "assunto_do_canal",
   // M9-06: o SDR qualificou o lead e passa a conversa ao vendedor.
   "lead_qualificado",
+  // M9-11: na venda sem humano, o negócio passou do valor máximo do canal e a venda volta para uma pessoa.
+  "acima_do_valor_maximo",
 ] as const;
 export const MotivoDaPassagem = Type.Enum(MOTIVOS_DA_PASSAGEM, {
   description:
-    "pediu_pessoa, irritado, repetiu (a mesma pergunta de novo), em_circulos, nao_soube, assunto_do_canal ou lead_qualificado (o lead está pronto para o vendedor).",
+    "pediu_pessoa, irritado, repetiu (a mesma pergunta de novo), em_circulos, nao_soube, assunto_do_canal, lead_qualificado (o lead está pronto para o vendedor) ou acima_do_valor_maximo (na venda sem humano, o negócio passou do valor máximo do canal).",
 });
 export type MotivoDaPassagem = Static<typeof MotivoDaPassagem>;
 
@@ -168,6 +170,25 @@ export const NOMES_NO_BALAO_PADRAO: NomesNoBalao = {
 };
 
 /**
+ * Venda sem humano (M9-11, decisão 0083): com ela ligada, o agente do canal envia a proposta, dá desconto até o limite
+ * dele e marca o negócio como perdido, sem uma pessoa a cada passo, até o valor máximo por negócio. Nula: desligada.
+ * Só o administrador liga, e só num canal com o agente geral respondendo sozinho.
+ */
+export const VendaSemHumano = Type.Object(
+  {
+    /** Acima dele, a venda volta para uma pessoa. */
+    valorMaximoCentavos: Type.Integer({ minimum: 100, maximum: 100_000_000_000 }),
+    /** O texto que vai em toda proposta do agente (o agente não escreve condições). Vazio: sem condições. */
+    condicoes: Type.String({
+      maxLength: 2000,
+      description: "Ex.: Pagamento por Pix em até 3 dias após o aceite.",
+    }),
+  },
+  { additionalProperties: false },
+);
+export type VendaSemHumano = Static<typeof VendaSemHumano>;
+
+/**
  * Para que serve o número de WhatsApp (M8-13, decisão 0062): clientes (a caixa, o padrão), equipe (avisos, aprovações
  * e o coordenador, pelo celular vinculado de cada pessoa) ou os dois. Só um número de equipe por empresa.
  */
@@ -218,6 +239,8 @@ export const Canal = Type.Object(
     whatsappCanalId: Type.Optional(OuNulo(Id)),
     nomesNoBalao: Type.Optional(NomesNoBalao),
     assinaturaNoWhatsapp: Type.Optional(AssinaturaNoWhatsapp),
+    /** M9-11: a venda sem humano (nula: desligada). */
+    vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),
     criadoEm: DataHora,
   },
   {
@@ -717,6 +740,8 @@ export const PedidoDeEditarCanal = Type.Object(
     whatsappCanalId: Type.Optional(OuNulo(Id)),
     nomesNoBalao: Type.Optional(NomesNoBalao),
     assinaturaNoWhatsapp: Type.Optional(AssinaturaNoWhatsapp),
+    // A venda sem humano (M9-11, só o administrador; nula desliga).
+    vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),
   },
   { additionalProperties: false, minProperties: 1 },
 );

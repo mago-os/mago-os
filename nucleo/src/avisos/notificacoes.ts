@@ -62,6 +62,7 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   proposta_recusada: "Uma proposta foi recusada",
   cadencia_respondida: "Um cliente respondeu ao follow-up",
   negocio_para_voce: "Um negócio novo ficou com você",
+  resumo_da_venda_sem_humano: "O resumo diário da venda sem humano",
 };
 
 /**

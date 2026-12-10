@@ -179,6 +179,8 @@ export const TIPOS_DE_AVISO = [
   "cadencia_respondida",
   // 08/12/2026: um negócio novo (do canal ou de um agente) ficou com esta pessoa, para nunca nascer sem dono.
   "negocio_para_voce",
+  // M9-11: o resumo diário da venda sem humano de um canal (vai ao responsável pelo agente geral do canal).
+  "resumo_da_venda_sem_humano",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

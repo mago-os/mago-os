@@ -104,6 +104,7 @@ const MOTIVOS: Record<MotivoDaPassagem, string> = {
   nao_soube: "o agente não soube responder",
   assunto_do_canal: "o assunto vai sempre para uma pessoa",
   lead_qualificado: "o lead está pronto para o vendedor",
+  acima_do_valor_maximo: "o negócio passou do valor máximo da venda sem humano",
 };
 
 /** Quem vê as conversas do canal pela regra das conversas (M8-01): o gestor e o administrador veem todas. */
