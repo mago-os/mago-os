@@ -183,6 +183,11 @@ export const VendaSemHumano = Type.Object(
       maxLength: 2000,
       description: "Ex.: Pagamento por Pix em até 3 dias após o aceite.",
     }),
+    /**
+     * Quem recebe o resumo diário (pessoas ativas da empresa). Ao ligar, vem o responsável pelo agente geral do canal.
+     * Quem sai da empresa deixa de receber; sem ninguém na lista, vai aos administradores.
+     */
+    quemRecebeOResumo: Type.Array(Id, { maxItems: 5, uniqueItems: true }),
   },
   { additionalProperties: false },
 );
@@ -700,6 +705,10 @@ export const ACOES_CONVERSAS = [
   "canal.criou_atendente",
   // M8-08: alguém pediu para transcrever de novo um áudio.
   "conversa.transcreveu",
+  // M9-11: a venda sem humano do canal ligada, desligada ou com outro valor máximo.
+  "canal.ligou_venda_sem_humano",
+  "canal.desligou_venda_sem_humano",
+  "canal.mudou_venda_sem_humano",
 ] as const;
 export type AcaoDasConversas = (typeof ACOES_CONVERSAS)[number];
 

@@ -12,3 +12,4 @@ export * from "./sdr.ts";
 export * from "./servico.ts";
 export * from "./sugestao-de-criterios.ts";
 export * from "./times.ts";
+export * from "./venda-sem-humano.ts";

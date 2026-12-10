@@ -362,6 +362,9 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
         "colocar_cliente_na_cadencia",
         // M9-14: a base de conhecimento.
         "consultar_base_de_conhecimento",
+        // M9-11: a venda sem humano (recusam com a opção desligada).
+        "enviar_proposta_ao_cliente",
+        "marcar_perdido_do_cliente",
       ].sort(),
     );
     const parte = ultimo.partes[0];

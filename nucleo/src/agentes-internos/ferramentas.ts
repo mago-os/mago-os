@@ -100,6 +100,7 @@ import {
   abrirNegocioDoCliente,
   atualizarNegocioDoCliente,
   colocarClienteNaCadencia,
+  exigirNegocio,
   horariosLivres,
   itensDoNegocioDoCliente,
   marcarReuniao,
@@ -114,6 +115,13 @@ import {
   quemOlhaNegocios,
   RecusaDeVendas,
 } from "../vendas/servico.ts";
+import {
+  enviarPropostaAoCliente,
+  maiorDescontoPermitido,
+  marcarPerdidoDoCliente,
+  motivosDePerdaParaOAgente,
+  vendaSemHumanoDaConversa,
+} from "../vendas/venda-sem-humano.ts";
 import { criarExecucao, type ExecucaoComInstrucoes } from "./dados.ts";
 import { entregarAoAgenteInterno } from "./tarefa-atribuida.ts";
 import {
@@ -304,6 +312,8 @@ function fontesDaFerramenta(
     case "devolver_ao_agente_geral":
     case "itens_do_negocio_do_cliente":
     case "oferecer_desconto":
+    case "enviar_proposta_ao_cliente":
+    case "marcar_perdido_do_cliente":
     case "ver_ficha_do_cliente":
     case "completar_cliente":
     case "criar_tarefa_para_a_equipe":
@@ -946,7 +956,10 @@ async function executarSemMarca(
     case "marcar_reuniao":
     // M9-07 (decisão 0075): os itens do catálogo no negócio e o desconto (dentro dos limites; acima, aprovação).
     case "itens_do_negocio_do_cliente":
-    case "oferecer_desconto": {
+    case "oferecer_desconto":
+    // M9-11 (decisão 0083): a venda sem humano (só com a opção ligada no canal da conversa).
+    case "enviar_proposta_ao_cliente":
+    case "marcar_perdido_do_cliente": {
       const conversaId = ctx.execucao.conversaComContatoId;
       if (!conversaId || ctx.agente.papel !== "atendimento")
         throw new RecusaDaFerramenta("Esta ferramenta é só do atendimento, numa conversa com cliente.");
@@ -988,7 +1001,71 @@ async function executarSemMarca(
       try {
         switch (nome) {
           case "ver_negocio_do_cliente":
-            return { conteudo: await naEmpresa((c) => verNegocioDoCliente(c, olham, conversaId)) };
+            return {
+              conteudo: await naEmpresa(async (c) => {
+                const visto = await verNegocioDoCliente(c, olham, conversaId);
+                // M9-11: na venda sem humano, os motivos de perda para marcar_perdido_do_cliente.
+                return visto.negocio && (await vendaSemHumanoDaConversa(c, conversaId))
+                  ? { ...visto, motivosDePerda: await motivosDePerdaParaOAgente(c) }
+                  : visto;
+              }),
+            };
+          case "enviar_proposta_ao_cliente": {
+            const segredo = ctx.opcoesMcp.segredoDosLinks;
+            const enviar = ctx.opcoesMcp.enviarAoContato;
+            if (!segredo || !enviar)
+              throw new RecusaDaFerramenta("O envio de propostas não está ligado neste ambiente.");
+            const feito = await naEmpresa((c) =>
+              enviarPropostaAoCliente(
+                c,
+                {
+                  poolApp: ctx.poolApp,
+                  arquivos: ctx.opcoesMcp.anexos ?? null,
+                  segredo,
+                  urlPublica: ctx.opcoesMcp.urlPublica,
+                  enviar,
+                },
+                ctx.empresaId,
+                olham,
+                [
+                  quemOlhaConversas(ctx.permissoes, pessoaId, "criar"),
+                  ...(responsavel
+                    ? [quemOlhaConversas(responsavel.permissoes, responsavel.pessoaId, "criar")]
+                    : []),
+                ],
+                autor,
+                conversaId,
+                typeof entrada.mensagem === "string" ? entrada.mensagem : null,
+              ),
+            );
+            if (feito.mensagemId) await enviar(ctx.empresaId, feito.mensagemId);
+            await registrar(
+              "proposta.enviou",
+              { tipo: "proposta", id: feito.proposta.id },
+              { meio: "conversa", semHumano: true, negocioId: feito.negocioId },
+            );
+            return {
+              conteudo: {
+                numero: feito.proposta.numero,
+                versao: feito.proposta.versao,
+                valorCentavos: feito.proposta.valorCentavos,
+                mensagem:
+                  "Proposta enviada na conversa, com o link. O cliente aceita pelo link (nome e código). Não repita o link na resposta; diga em uma frase que mandou.",
+              },
+            };
+          }
+          case "marcar_perdido_do_cliente": {
+            const e = entrada as { motivoDaPerdaId: string; observacao: string };
+            const feito = await naEmpresa((c) =>
+              marcarPerdidoDoCliente(c, olham, autor, conversaId, e.motivoDaPerdaId, e.observacao),
+            );
+            await registrar("negocio.perdeu", { tipo: "negocio", id: feito.negocio.id }, { semHumano: true });
+            return {
+              conteudo: {
+                mensagem: "Negócio marcado como perdido. Agradeça ao cliente com educação, sem insistir.",
+              },
+            };
+          }
           case "horarios_livres":
             return {
               conteudo: await naEmpresa((c) => horariosLivres(c, olham, conversaId, entrada.dia as string)),
@@ -1126,6 +1203,23 @@ async function executarSemMarca(
               ),
             );
             if (feito.tipo === "pedir_aprovacao") {
+              // M9-11: na venda sem humano, acima do limite não há aprovação: o agente oferece o maior permitido.
+              const semHumano = await naEmpresa(async (c) => {
+                if (!(await vendaSemHumanoDaConversa(c, conversaId))) return null;
+                const { negocio } = await exigirNegocio(c, olham, conversaId);
+                return { maximo: maiorDescontoPermitido(negocio.itens, limites) };
+              });
+              if (semHumano)
+                return {
+                  conteudo: {
+                    situacao: "acima_do_limite",
+                    maiorDescontoPorcento: semHumano.maximo,
+                    mensagem:
+                      semHumano.maximo > 0
+                        ? `Esse desconto passa do seu limite. Recuse com educação e ofereça até ${semHumano.maximo.toLocaleString("pt-BR")}% (aplique com oferecer_desconto se o cliente aceitar).`
+                        : "Você não pode dar desconto neste negócio. Recuse com educação; se o canal tem um especialista de negociação, passe a conversa a ele.",
+                  },
+                };
               // Um pedido de desconto por vez na conversa: enquanto a equipe não decide, não sai outro.
               const pendente = await naEmpresa(async (c) => {
                 const r = await c.query(

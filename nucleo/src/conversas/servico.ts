@@ -387,12 +387,17 @@ interface LinhaDoCanal {
   whatsapp_canal_id: string | null;
   nomes_no_balao: NonNullable<Canal["nomesNoBalao"]>;
   assinatura_no_whatsapp: NonNullable<Canal["assinaturaNoWhatsapp"]>;
+  venda_sem_humano: boolean;
+  valor_maximo_sem_humano_centavos: string | null;
+  condicoes_sem_humano: string;
+  resumo_sem_humano_para: string[];
 }
 
 const COLUNAS_DO_CANAL = `id, empresa_id, nome, provedor, situacao, identificador, area, agente_id, criado_por, criado_em,
   modo, instrucoes, horario, mensagem_fora_do_horario, limite_de_autonomia, sugestoes_sem_edicao,
   assuntos_para_pessoas, prazo_para_assumir, mensagem_de_passagem, sugerir_com_pessoa, finalidade, chave_publica, dominios, cor,
-  posicao, boas_vindas, politica_url, whatsapp_canal_id, nomes_no_balao, assinatura_no_whatsapp`;
+  posicao, boas_vindas, politica_url, whatsapp_canal_id, nomes_no_balao, assinatura_no_whatsapp, venda_sem_humano,
+  valor_maximo_sem_humano_centavos, condicoes_sem_humano, resumo_sem_humano_para`;
 
 const paraCanal = (l: LinhaDoCanal): Canal => ({
   id: l.id,
@@ -414,6 +419,13 @@ const paraCanal = (l: LinhaDoCanal): Canal => ({
   mensagemDePassagem: l.mensagem_de_passagem,
   sugerirComPessoa: l.sugerir_com_pessoa,
   finalidade: l.finalidade,
+  vendaSemHumano: l.venda_sem_humano
+    ? {
+        valorMaximoCentavos: Number(l.valor_maximo_sem_humano_centavos),
+        condicoes: l.condicoes_sem_humano,
+        quemRecebeOResumo: l.resumo_sem_humano_para,
+      }
+    : null,
   ...(l.provedor === "evolution" ? { assinaturaNoWhatsapp: l.assinatura_no_whatsapp } : {}),
   ...(l.provedor === "site"
     ? {

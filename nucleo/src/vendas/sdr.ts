@@ -743,5 +743,13 @@ export async function oferecerDesconto(
     itens: negocio.itens.map((i) => ({ itemId: i.itemId, quantidade: i.quantidade, descontoPorcento: d })),
   });
   if (!feito) throw new RecusaDeVendas("O negócio do cliente não está mais ao seu alcance.");
+  // M9-11: a linha do tempo guarda o % do desconto (o resumo diário da venda sem humano conta os descontos dados).
+  if (feito.campos.length > 0)
+    await c.query(
+      `update acontecimentos_de_negocio set detalhes = detalhes || jsonb_build_object('descontoPorcento', $2::numeric)
+        where id = (select id from acontecimentos_de_negocio where negocio_id = $1 and empresa_id = empresa_ativa()
+                      and tipo = 'mudou' order by criado_em desc, id desc limit 1)`,
+      [negocio.id, d],
+    );
   return { tipo: "aplicado", negocioId: negocio.id, valorCentavos: feito.negocio.valorCentavos ?? novo };
 }

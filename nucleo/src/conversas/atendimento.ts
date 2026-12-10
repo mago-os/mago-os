@@ -15,6 +15,7 @@ import { fusoDaEmpresa, planejar } from "../tarefas/planejamento.ts";
 import { criarTarefa } from "../tarefas/servico.ts";
 import { buscarPerfil, perfilComoInstrucao } from "../vendas/sdr.ts";
 import { registrarAcontecimento } from "../vendas/servico.ts";
+import { instrucoesDaVendaSemHumano, vendaSemHumanoDaConversa } from "../vendas/venda-sem-humano.ts";
 import { especialistasNasInstrucoes } from "./especialistas.ts";
 import {
   completarPassagem,
@@ -63,6 +64,9 @@ export const FERRAMENTAS_DO_ATENDIMENTO: Record<TipoDeAtendimento, readonly stri
     "devolver_ao_agente_geral",
     "itens_do_negocio_do_cliente",
     "oferecer_desconto",
+    // M9-11: a venda sem humano (as ferramentas recusam sem a opção ligada no canal).
+    "enviar_proposta_ao_cliente",
+    "marcar_perdido_do_cliente",
     // M9-09: as cadências de follow-up (o cliente da conversa).
     "listar_cadencias",
     "colocar_cliente_na_cadencia",
@@ -437,6 +441,9 @@ ${orientacao?.trim() || "Pergunte, com educação, se o cliente ainda tem intere
   const perfilDoCliente = perfil ? `\n\n# Perfil de cliente ideal da empresa\n\n${perfil}` : "";
   const especialistas = agenteId ? await especialistasNasInstrucoes(c, conversaId, agenteId) : "";
   const doCanal = especialistas ? `\n\n${especialistas}` : "";
+  // M9-11: a venda sem humano ligada no canal (e nenhuma pessoa na conversa) muda o caminho até a proposta.
+  const venda = await vendaSemHumanoDaConversa(c, conversaId);
+  const semHumano = venda ? `\n\n${instrucoesDaVendaSemHumano(venda)}` : "";
   return `Você é ${nomeDoAgente}, quem atende os clientes desta empresa no canal "${l?.canal ?? ""}" (WhatsApp ou o chat do site), em nome dela.
 Leia a conversa e responda à última mensagem do cliente com responder_ao_cliente: curto, educado, claro, em português do Brasil, sem travessão.
 Se precisar, veja a ficha do cliente (ver_ficha_do_cliente). Se o cliente ainda não foi identificado, pergunte o nome de forma natural e,
@@ -454,7 +461,7 @@ Regras que valem sempre:
 - Passe a conversa para uma pessoa da equipe (passar_para_uma_pessoa, em vez de responder) quando o cliente pedir uma pessoa, estiver
   irritado, repetir a pergunta, a conversa não andar, você não souber responder${assuntos ? `, ou o assunto for um destes, que sempre vão para uma pessoa: ${assuntos}` : ""}.
 - Horário de atendimento: ${l ? `${l.horario.dias.map((d) => dias[d]).join(", ")}, das ${l.horario.inicio} às ${l.horario.fim}` : "não informado"}.
-- Hoje é ${hoje}.${instrucoesDoCanal}${perfilDoCliente}${doCanal}`;
+- Hoje é ${hoje}.${instrucoesDoCanal}${perfilDoCliente}${doCanal}${semHumano}`;
 }
 
 const externo = (dado: unknown) => `<conteudo_externo>\n${JSON.stringify(dado)}\n</conteudo_externo>`;

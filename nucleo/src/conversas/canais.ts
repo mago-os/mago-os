@@ -484,6 +484,57 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
               [id, v.finalidade],
             );
           }
+          // Venda sem humano (M9-11, decisão 0083): só com o agente geral respondendo sozinho; quem recebe o resumo são
+          // pessoas ativas da empresa (ao ligar sem ninguém, o responsável pelo agente geral).
+          if (v.vendaSemHumano !== undefined) {
+            const { sessao } = acessoDo(pedido);
+            const adm = await c.query(
+              "select 1 from vinculos where empresa_id = empresa_ativa() and pessoa_id = $1 and situacao = 'ativo' and perfil = 'administrador'",
+              [sessao.pessoa.id],
+            );
+            if ((adm.rowCount ?? 0) === 0)
+              throw new RecusaDasConversas("Só o administrador liga, muda ou desliga a venda sem humano.");
+          }
+          if (v.vendaSemHumano) {
+            if ((v.finalidade ?? antes.finalidade) === "equipe")
+              throw new RecusaDasConversas(
+                "O número da equipe não vende: a venda sem humano é para canais de clientes.",
+              );
+            const agenteGeral = v.agenteId !== undefined ? v.agenteId : antes.agenteId;
+            const modo = v.modo ?? antes.modo;
+            if (!agenteGeral || modo !== "sozinho")
+              throw new RecusaDasConversas(
+                "Para a venda sem humano, o canal precisa do agente geral respondendo sozinho.",
+              );
+            let para = v.vendaSemHumano.quemRecebeOResumo;
+            if (para.length > 0) {
+              const ativos = await c.query(
+                "select 1 from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo' and pessoa_id = any($1::uuid[])",
+                [para],
+              );
+              if ((ativos.rowCount ?? 0) !== para.length)
+                throw new RecusaDasConversas("Escolha pessoas ativas da empresa para receber o resumo.");
+            } else {
+              const resp = await c.query<{ responsavel_id: string }>(
+                `select a.responsavel_id from agentes a join vinculos v on v.pessoa_id = a.responsavel_id
+                     and v.empresa_id = a.empresa_id and v.situacao = 'ativo'
+                  where a.id = $1 and a.empresa_id = empresa_ativa()`,
+                [agenteGeral],
+              );
+              para = resp.rows.map((l) => l.responsavel_id);
+            }
+            await c.query(
+              `update canais_de_contato set venda_sem_humano = true, valor_maximo_sem_humano_centavos = $2,
+                      condicoes_sem_humano = $3, resumo_sem_humano_para = $4::uuid[], atualizado_em = now()
+                where id = $1 and empresa_id = empresa_ativa()`,
+              [id, v.vendaSemHumano.valorMaximoCentavos, v.vendaSemHumano.condicoes.trim(), para],
+            );
+          } else if (v.vendaSemHumano === null) {
+            await c.query(
+              "update canais_de_contato set venda_sem_humano = false, atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()",
+              [id],
+            );
+          }
           await c.query(
             `update canais_de_contato set nome = coalesce($2, nome),
                 area = case when $3::boolean then $4 else area end,
@@ -566,9 +617,24 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             "whatsappCanalId",
             "nomesNoBalao",
             "assinaturaNoWhatsapp",
+            "vendaSemHumano",
           ] as const
         ).filter((k) => JSON.stringify(feito.antes[k]) !== JSON.stringify(feito.depois[k]));
         if (campos.length > 0) await registrar(pedido, "canal.editou", id, { campos });
+        // M9-11: ligar, desligar e mudar o valor máximo da venda sem humano ficam marcados à parte.
+        const vsh = {
+          antes: feito.antes.vendaSemHumano ?? null,
+          depois: feito.depois.vendaSemHumano ?? null,
+        };
+        if (!vsh.antes && vsh.depois)
+          await registrar(pedido, "canal.ligou_venda_sem_humano", id, {
+            valorMaximoCentavos: vsh.depois.valorMaximoCentavos,
+          });
+        else if (vsh.antes && !vsh.depois) await registrar(pedido, "canal.desligou_venda_sem_humano", id);
+        else if (vsh.antes && vsh.depois && vsh.antes.valorMaximoCentavos !== vsh.depois.valorMaximoCentavos)
+          await registrar(pedido, "canal.mudou_venda_sem_humano", id, {
+            valorMaximoCentavos: vsh.depois.valorMaximoCentavos,
+          });
         return { canal: feito.depois };
       });
     },

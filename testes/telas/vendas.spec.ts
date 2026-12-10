@@ -593,3 +593,77 @@ test.describe("cadências flexíveis", () => {
     await expect(page.getByRole("region", { name: "Orçamento sem resposta" })).toBeVisible();
   });
 });
+
+/**
+ * Venda sem humano (M9-11): a seção no canal só liga com o agente respondendo sozinho, guarda o valor máximo, as
+ * condições e quem recebe o resumo, e desliga. A venda em si (proposta, desconto, perdido) está nos testes do núcleo.
+ */
+test.describe("venda sem humano", () => {
+  let admin: PessoaDeTeste;
+
+  test.beforeAll(async () => {
+    admin = await criarPessoaDeTeste(`sem-humano-${test.info().project.name}`, {
+      nome: "Vera Vendas",
+      perfil: "administrador",
+    });
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    await c.query(
+      `insert into canais_de_contato (empresa_id, nome, provedor, criado_por)
+       select $1, 'Balão das vendas', 'site', id from pessoas where email = $2`,
+      [admin.empresaId, admin.email],
+    );
+    await c.end();
+  });
+
+  test.afterAll(async () => {
+    await admin.limpar();
+  });
+
+  test("liga a venda sem humano no canal com o valor máximo, as condições e quem recebe o resumo", async ({
+    page,
+  }) => {
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Vera!$/ })).toBeVisible();
+
+    await page.goto("/canais");
+    await page.getByRole("button", { name: "Usar o agente SDR" }).click();
+    await expect(page.getByText("Agente SDR ligado ao canal.")).toBeVisible();
+    await expect(page.getByText("Venda sem humano · desligada")).toBeVisible();
+    await page.getByRole("button", { name: "Configurar a venda sem humano" }).click();
+    const secao = page.getByRole("form", { name: "Venda sem humano" });
+    // O agente ainda sugere: não dá para ligar.
+    await expect(secao.getByText(/precisa estar respondendo sozinho/)).toBeVisible();
+    await expect(secao.getByLabel("Ligar a venda sem humano neste canal")).toBeDisabled();
+
+    await page.getByRole("button", { name: "Configurar o agente" }).click();
+    await page.getByLabel("Modo").selectOption({ label: "O agente responde sozinho" });
+    await page.getByRole("button", { name: "Salvar o agente do canal" }).click();
+    await expect(page.getByText("Agente do canal salvo.")).toBeVisible();
+
+    await secao.getByLabel("Ligar a venda sem humano neste canal").check();
+    await secao.getByLabel("Valor máximo por negócio (R$)").fill("6000");
+    await secao
+      .getByLabel("Condições que vão em toda proposta do agente (opcional)")
+      .fill("Pagamento por Pix em até 3 dias após o aceite.");
+    await secao
+      .getByRole("group", { name: /Quem recebe o resumo diário/ })
+      .getByLabel("Vera Vendas")
+      .check();
+    await secao.getByRole("button", { name: "Salvar a venda sem humano" }).click();
+    await expect(page.getByText("Venda sem humano ligada.")).toBeVisible();
+    await expect(page.getByText(/Venda sem humano · ligada, até R\$\s6\.000,00 por negócio/)).toBeVisible();
+
+    await page.getByRole("button", { name: "Configurar a venda sem humano" }).click();
+    await secao.getByLabel("Ligar a venda sem humano neste canal").uncheck();
+    await secao.getByRole("button", { name: "Salvar a venda sem humano" }).click();
+    await expect(page.getByText("Venda sem humano desligada.")).toBeVisible();
+    await expect(page.getByText("Venda sem humano · desligada")).toBeVisible();
+  });
+});

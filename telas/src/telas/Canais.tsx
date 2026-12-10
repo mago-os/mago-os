@@ -1063,6 +1063,149 @@ function AssinaturaDoWhatsapp({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
   );
 }
 
+/**
+ * Venda sem humano (M9-11, decisão 0083): com ela ligada, o agente do canal envia a proposta, dá desconto até o limite
+ * dele e marca o negócio como perdido, sem uma pessoa a cada passo, até o valor máximo por negócio.
+ */
+function VendaSemHumanoDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensagem) => void }) {
+  const atual = canal.vendaSemHumano ?? null;
+  const pessoas = usePessoas();
+  const [aberto, setAberto] = useState(false);
+  const [ligada, setLigada] = useState(atual !== null);
+  const [valor, setValor] = useState(atual ? String(atual.valorMaximoCentavos / 100).replace(".", ",") : "");
+  const [condicoes, setCondicoes] = useState(atual?.condicoes ?? "");
+  const [para, setPara] = useState<string[]>(atual?.quemRecebeOResumo ?? []);
+  const sozinho = canal.modo === "sozinho";
+
+  async function salvar() {
+    // Em reais, como se escreve no Brasil: "6.000", "1.500,50" ou "1500,5" (o ponto só separa milhares).
+    const reais = Number(
+      valor
+        .trim()
+        .replace(/\.(?=\d{3}(\D|$))/g, "")
+        .replace(",", "."),
+    );
+    if (ligada && !(reais >= 1))
+      return aoMudar({ tipo: "erro", texto: "Informe o valor máximo por negócio, em reais." });
+    const r = await pedir("POST", `/canais/${canal.id}`, {
+      vendaSemHumano: ligada
+        ? {
+            valorMaximoCentavos: Math.round(reais * 100),
+            condicoes: condicoes.trim(),
+            quemRecebeOResumo: para,
+          }
+        : null,
+    });
+    aoMudar(
+      r.ok
+        ? { tipo: "ok", texto: ligada ? "Venda sem humano ligada." : "Venda sem humano desligada." }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+  }
+
+  return (
+    <div className="grid gap-3 border-t border-linha pt-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <span className="font-medium">Venda sem humano</span>
+          {" · "}
+          {atual
+            ? `ligada, até ${(atual.valorMaximoCentavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} por negócio`
+            : "desligada"}
+        </span>
+        <Button size="pequeno" variant="fantasma" onClick={() => setAberto(!aberto)}>
+          {aberto ? "Fechar" : "Configurar a venda sem humano"}
+        </Button>
+      </div>
+      {aberto && (
+        <form
+          className="grid gap-3"
+          aria-label="Venda sem humano"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void salvar();
+          }}
+        >
+          <span className="text-xs text-texto-2">
+            Com ela ligada, o agente manda a proposta pela conversa, dá desconto até o limite dele e marca o
+            negócio como perdido, sem uma pessoa conferir antes. Acima do valor máximo, a venda volta para uma
+            pessoa. O cliente sempre pode pedir para falar com alguém. O pagamento continua com a equipe.
+          </span>
+          {!sozinho && (
+            <p className="flex items-center gap-2 text-perigo">
+              <TriangleAlert className="size-4 shrink-0" />
+              Para ligar, o agente do canal precisa estar respondendo sozinho (em Configurar o agente).
+            </p>
+          )}
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={ligada}
+              disabled={!sozinho && !atual}
+              onChange={(e) => setLigada(e.target.checked)}
+            />
+            Ligar a venda sem humano neste canal
+          </label>
+          {ligada && (
+            <>
+              <Campo
+                rotulo="Valor máximo por negócio (R$)"
+                id={`vsh-valor-${canal.id}`}
+                inputMode="decimal"
+                value={valor}
+                onChange={(e) => setValor(e.target.value)}
+              />
+              <div className="grid gap-1">
+                <label htmlFor={`vsh-condicoes-${canal.id}`} className="font-medium">
+                  Condições que vão em toda proposta do agente (opcional)
+                </label>
+                <textarea
+                  id={`vsh-condicoes-${canal.id}`}
+                  className="min-h-16 rounded-md border border-linha bg-fundo p-2"
+                  maxLength={2000}
+                  placeholder="Ex.: Pagamento por Pix em até 3 dias após o aceite."
+                  value={condicoes}
+                  onChange={(e) => setCondicoes(e.target.value)}
+                />
+                <span className="text-xs text-texto-2">
+                  O agente não escreve condições: o que não está aqui nem no catálogo vai para uma pessoa.
+                </span>
+              </div>
+              <fieldset className="grid gap-1">
+                <legend className="font-medium">Quem recebe o resumo diário (até 5)</legend>
+                <span className="text-xs text-texto-2">
+                  Às 8h, um aviso com os negócios ganhos e perdidos, as propostas e os descontos do dia
+                  anterior. Sem ninguém marcado, vai para o responsável pelo agente do canal.
+                </span>
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  {pessoas.map((p) => (
+                    <label key={p.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={para.includes(p.id)}
+                        disabled={!para.includes(p.id) && para.length >= 5}
+                        onChange={(e) =>
+                          setPara(e.target.checked ? [...para, p.id] : para.filter((x) => x !== p.id))
+                        }
+                      />
+                      {p.nome}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </>
+          )}
+          <div>
+            <Button type="submit" size="pequeno">
+              Salvar a venda sem humano
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function CartaoDoCanal({
   canal,
   equipes,
@@ -1213,6 +1356,13 @@ function CartaoDoCanal({
       {canal.provedor === "site" && <BalaoDoSite canal={canal} whatsapps={whatsapps} aoMudar={aoMudar} />}
       {canal.provedor === "evolution" && <AssinaturaDoWhatsapp canal={canal} aoMudar={aoMudar} />}
       <AgenteDoCanal canal={canal} aoMudar={aoMudar} />
+      {canal.agenteId && canal.finalidade !== "equipe" && (
+        <VendaSemHumanoDoCanal
+          key={JSON.stringify(canal.vendaSemHumano ?? null)}
+          canal={canal}
+          aoMudar={aoMudar}
+        />
+      )}
       <NegocioDoCanal canalId={canal.id} />
     </Card>
   );

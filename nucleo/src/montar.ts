@@ -103,6 +103,7 @@ import { registrarRotasDaQualificacao } from "./vendas/rotas-da-qualificacao.ts"
 import { registrarRotasDasCadencias } from "./vendas/rotas-das-cadencias.ts";
 import { registrarRotasDasPropostas } from "./vendas/rotas-das-propostas.ts";
 import { registrarRotasDosTimes } from "./vendas/rotas-dos-times.ts";
+import { cuidarDosResumosSemHumano } from "./vendas/venda-sem-humano.ts";
 import {
   cuidarDosWebhooks,
   type Enviar,
@@ -149,6 +150,7 @@ const FILA_PRAZO_DAS_CONVERSAS = "conversas-prazo";
 const FILA_PASSAGENS_DAS_CONVERSAS = "conversas-passagens";
 /** As cadências de follow-up (M9-09): a cada minuto, quem respondeu para e o passo da vez sai. */
 const FILA_CADENCIAS = "vendas-cadencias";
+const FILA_RESUMO_SEM_HUMANO = "vendas-resumo-sem-humano";
 /** O balão do site (M8-07): os visitantes vencidos, os pedidos antigos e as conversas sem contato de 90 dias. */
 const FILA_VISITANTES_DO_SITE = "balao-visitantes";
 /** A transcrição dos áudios das conversas (M8-08): na chegada e no "transcrever de novo". */
@@ -734,6 +736,18 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           });
           if (r.enviados + r.responderam + r.sairam > 0)
             app.log.info({ evento: "vendas.cadencias", ...r }, "Cadências de follow-up: passos e respostas");
+        }),
+      );
+    });
+    // O resumo diário da venda sem humano (M9-11, decisão 0083): às 8h no fuso de cada empresa.
+    trabalhos.push(async () => {
+      await fila.createQueue(FILA_RESUMO_SEM_HUMANO);
+      await fila.schedule(FILA_RESUMO_SEM_HUMANO, "*/15 * * * *");
+      await fila.work(FILA_RESUMO_SEM_HUMANO, () =>
+        continuarRastreio(null, FILA_RESUMO_SEM_HUMANO, async () => {
+          const n = await cuidarDosResumosSemHumano({ poolApp: banco.pool, log: app.log });
+          if (n > 0)
+            app.log.info({ evento: "vendas.resumo_sem_humano", n }, "Resumos da venda sem humano mandados");
         }),
       );
     });

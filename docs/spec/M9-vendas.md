@@ -238,21 +238,27 @@ modelos aprovados e os testes com a Meta falsa. O cartão continua o #226.
 Pedida pelo Sandro em 08/12/2026, durante o teste do marco (decisão 6). Começa depois do teste do marco. Precisa da
 aprovação do Sandro (mensagens e documentos enviados para fora sem uma pessoa a cada vez). Cartão #310.
 
-- [ ] Opção por canal **"Venda sem humano"**, desligada por padrão, só o administrador liga, com um valor máximo por
+- [x] Opção por canal **"Venda sem humano"**, desligada por padrão, só o administrador liga, com um valor máximo por
   negócio (acima dele, a venda volta para uma pessoa)
-- [ ] O agente do canal (SDR ou especialista) **cria e envia a proposta** pela conversa, só com itens do catálogo e
+- [x] O agente do canal (SDR ou especialista) **cria e envia a proposta** pela conversa, só com itens do catálogo e
   desconto dentro do limite, sem pedir aprovação quando está tudo dentro das regras
-- [ ] **Desconto acima do limite:** no modo sem humano, o agente recusa com educação e oferece o máximo permitido, em
+- [x] **Desconto acima do limite:** no modo sem humano, o agente recusa com educação e oferece o máximo permitido, em
   vez de pedir aprovação
-- [ ] **Perdido pelo agente:** com o motivo, quando o cliente recusa a proposta ou a cadência termina sem resposta
-- [ ] **Reunião opcional:** o SDR pode ir direto para a proposta
-- [ ] O cliente sempre pode pedir uma pessoa (a passagem continua valendo; no atendimento ao consumidor dos setores
+- [x] **Perdido pelo agente:** com o motivo, quando o cliente recusa a proposta ou a cadência termina sem resposta
+- [x] **Reunião opcional:** o SDR pode ir direto para a proposta
+- [x] O cliente sempre pode pedir uma pessoa (a passagem continua valendo; no atendimento ao consumidor dos setores
   regulados, o Decreto 11.034/2022 exige essa opção)
-- [ ] **Resumo diário** ao dono do canal: negócios ganhos e perdidos, propostas enviadas e descontos dados pelos agentes
-- [ ] Testes com o modelo falso: venda inteira sem pessoa, limite de desconto, valor máximo, perdido, opção desligada e
+- [x] **Resumo diário** ao dono do canal: negócios ganhos e perdidos, propostas enviadas e descontos dados pelos agentes
+- [x] Testes com o modelo falso: venda inteira sem pessoa, limite de desconto, valor máximo, perdido, opção desligada e
   isolamento
 
 A cobrança gerada pelo aceite continua no M10: até lá, o pagamento fica com uma pessoa.
+
+Feita em 10/12/2026 pela [decisão 0083](../decisoes/0083-venda-sem-humano.md), aprovada pelo Sandro com as três
+recomendações: a recusa da proposta pelo link também vira perdido; o canal tem as condições que vão em toda proposta
+do agente (ele não escreve condições); e o resumo diário vai às pessoas que o administrador escolhe no canal (até 5,
+começando pelo responsável pelo agente). Pela regra "nada sem dono", sem ninguém ativo na lista ele vai aos
+administradores.
 
 ### M9-12 Qualificação por critérios com pontos, por funil
 
