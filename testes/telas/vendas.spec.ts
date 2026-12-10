@@ -492,3 +492,104 @@ test.describe("times de vendas", () => {
     await expect(personalizar.getByLabel("Nome da cópia de qualificar-lead")).toHaveCount(0);
   });
 });
+
+/**
+ * Cadências mais flexíveis (M9-15): "Criar cadência com IA" (a resposta da IA vem de uma rota falsa: a sugestão de
+ * verdade está nos testes do núcleo), a espera em dias, horas e minutos com o mínimo de 15 minutos, a cadência padrão
+ * do funil e onde cada cadência é usada.
+ */
+test.describe("cadências flexíveis", () => {
+  let admin: PessoaDeTeste;
+
+  test.beforeAll(async () => {
+    admin = await criarPessoaDeTeste(`cadencias-${test.info().project.name}`, {
+      nome: "Cida Cadências",
+      perfil: "administrador",
+    });
+  });
+
+  test.afterAll(async () => {
+    await admin.limpar();
+  });
+
+  test("cria a cadência com a IA, ajusta as esperas e a liga como padrão do funil", async ({ page }) => {
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Cida!$/ })).toBeVisible();
+
+    let pedido: { objetivo?: string; funilId?: string } = {};
+    await page.route("**/vendas/cadencias/sugerir", async (rota) => {
+      pedido = rota.request().postDataJSON();
+      await rota.fulfill({
+        json: {
+          sugestao: {
+            nome: "Orçamento sem resposta",
+            passos: [
+              { esperaEmMinutos: 120, modo: "texto", texto: "Oi! Conseguiu ver o orçamento do site?" },
+              {
+                esperaEmMinutos: 1620,
+                modo: "agente",
+                texto: "Ofereça uma conversa rápida sobre o orçamento.",
+              },
+            ],
+          },
+        },
+      });
+    });
+    await page.goto("/vendas/cadencias");
+    await page.getByRole("button", { name: "Criar cadência com IA" }).click();
+    const comIa = page.getByRole("region", { name: "Criar cadência com IA" });
+    await expect(comIa.getByRole("button", { name: "Pedir sugestão" })).toBeDisabled();
+    await comIa.getByLabel("Objetivo da cadência").fill("Lead que pediu orçamento de site e sumiu");
+    await comIa.getByLabel("Funil (opcional)").selectOption({ label: "Vendas" });
+    await comIa.getByRole("button", { name: "Pedir sugestão" }).click();
+    await expect(page.getByText(/Sugestão da IA no editor/)).toBeVisible();
+    expect(pedido.objetivo).toBe("Lead que pediu orçamento de site e sumiu");
+    expect(pedido.funilId).toBeTruthy();
+    await expect(page.getByLabel("Nome da cadência")).toHaveValue("Orçamento sem resposta");
+    await expect(page.getByLabel("Horas do passo 1")).toHaveValue("2");
+    await expect(page.getByLabel("Dias do passo 2")).toHaveValue("1");
+    await expect(page.getByLabel("Horas do passo 2")).toHaveValue("3");
+
+    // Menos de 15 minutos depois do anterior: a tela avisa e o sistema recusa.
+    await page.getByLabel("Dias do passo 2").fill("0");
+    await page.getByLabel("Horas do passo 2").fill("0");
+    await page.getByLabel("Minutos do passo 2").fill("10");
+    await expect(page.getByText("Pelo menos 15 minutos depois do anterior.")).toBeVisible();
+    await page.getByRole("button", { name: "Salvar cadência" }).click();
+    await expect(page.getByText(/espere pelo menos 15 minutos/)).toBeVisible();
+    await page.getByLabel("Minutos do passo 2").fill("30");
+    await expect(page.getByText("Pelo menos 15 minutos depois do anterior.")).toBeHidden();
+    await page.getByRole("button", { name: "Salvar cadência" }).click();
+    await expect(page.getByText("Cadência criada.")).toBeVisible();
+    const cartao = page.getByRole("region", { name: "Orçamento sem resposta" });
+    await expect(cartao.getByText("2 horas depois de entrar · Texto pronto:")).toBeVisible();
+    await expect(cartao.getByText("30 minutos depois · O agente escreve:")).toBeVisible();
+    await expect(cartao.getByText(/Não está em nenhum funil/)).toBeVisible();
+
+    // A cadência padrão do funil: vale nas etapas abertas, menos na primeira.
+    await page.goto("/vendas/configuracoes");
+    await page.getByRole("button", { name: "Editar" }).first().click();
+    await page.getByLabel("Cadência padrão do funil").selectOption({ label: "Orçamento sem resposta" });
+    await expect(page.getByLabel("Cadência da etapa 1")).toHaveValue("");
+    await expect(page.getByLabel("Cadência da etapa 2").locator("option:checked")).toHaveText(
+      "Padrão do funil (Orçamento sem resposta)",
+    );
+    await page.getByRole("button", { name: "Salvar funil" }).click();
+    await expect(page.getByText("Funil salvo.")).toBeVisible();
+
+    await page.goto("/vendas/cadencias");
+    await expect(
+      page
+        .getByRole("region", { name: "Orçamento sem resposta" })
+        .getByText("Usada em: Padrão do funil Vendas"),
+    ).toBeVisible();
+    await page.getByLabel("Funil", { exact: true }).selectOption({ label: "Vendas" });
+    await expect(page.getByRole("region", { name: "Orçamento sem resposta" })).toBeVisible();
+  });
+});

@@ -63,8 +63,13 @@ export const Etapa = Type.Object(
     nome: Texto(60, "Nome da etapa."),
     tipo: TipoDeEtapa,
     ordem: Type.Integer({ minimum: 0 }),
-    /** M9-09: o negócio que chega a esta etapa entra nesta cadência de follow-up (nulo: nenhuma). */
+    /** M9-09: o negócio que chega a esta etapa entra nesta cadência de follow-up (nulo: a padrão do funil ou nenhuma). */
     cadenciaId: Type.Optional(OuNulo(Id)),
+    /**
+     * M9-15: sem cadência própria, a etapa usa a cadência padrão do funil (verdadeiro) ou nenhuma (falso). Não vale nas
+     * etapas de ganho e de perdido.
+     */
+    usaCadenciaPadrao: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -79,6 +84,8 @@ export const Funil = Type.Object(
     etapas: Type.Array(Etapa, { maxItems: MAXIMO_DE_ETAPAS }),
     /** M9-08: o espaço onde nasce o projeto quando uma proposta de um negócio deste funil é aceita (nulo: não cria). */
     espacoParaProjetoId: OuNulo(Id),
+    /** M9-15: a cadência usada nas etapas abertas sem cadência própria (nulo: nenhuma). */
+    cadenciaPadraoId: Type.Optional(OuNulo(Id)),
   },
   { additionalProperties: false },
 );
@@ -93,6 +100,8 @@ export const PedidoDeFunil = Type.Object(
     nome: Texto(80, "Nome do funil."),
     padrao: Type.Optional(Type.Boolean()),
     espacoParaProjetoId: Type.Optional(OuNulo(Id)),
+    /** M9-15: precisa estar ligada quando é escolhida. */
+    cadenciaPadraoId: Type.Optional(OuNulo(Id)),
     etapas: Type.Array(
       Type.Object(
         {
@@ -100,6 +109,7 @@ export const PedidoDeFunil = Type.Object(
           nome: Texto(60, "Nome da etapa."),
           tipo: TipoDeEtapa,
           cadenciaId: Type.Optional(OuNulo(Id)),
+          usaCadenciaPadrao: Type.Optional(Type.Boolean()),
         },
         { additionalProperties: false },
       ),

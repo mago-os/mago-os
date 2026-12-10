@@ -2,7 +2,8 @@
  * Cadências de follow-up (M9-09, decisão 0077). As cadências da empresa e as regras; o negócio entra à mão, pelo
  * agente ou pela etapa do funil (uma cadência ativa por vez); a verificação a cada minuto para quem respondeu ou pediu
  * para sair, respeita o silêncio e o limite por semana e manda o passo da vez pela conversa do contato (o texto pronto
- * sai na hora; a orientação vira uma execução do agente do canal, que escreve e manda).
+ * sai na hora; a orientação vira uma execução do agente do canal, que escreve e manda). M9-15 (decisão 0082): a espera
+ * de cada passo em minutos e a cadência padrão do funil, usada nas etapas abertas sem cadência própria.
  */
 import {
   type Cadencia,
@@ -23,6 +24,7 @@ import { pessoaQueCuida } from "./quem-cuida.ts";
 import { RecusaDeVendas } from "./recusa.ts";
 
 const DIA_MS = 86_400_000;
+const MINUTO_MS = 60_000;
 
 // ---------------------------------------------------------------------------------------------------------------
 // As cadências e as regras
@@ -34,6 +36,7 @@ export async function listarCadencias(c: pg.PoolClient, soAtivas = false): Promi
     ativa: boolean;
     criada_em: Date;
     passos: Cadencia["passos"];
+    usos: Cadencia["usos"];
     entraram: number;
     ativas: number;
     responderam: number;
@@ -41,9 +44,25 @@ export async function listarCadencias(c: pg.PoolClient, soAtivas = false): Promi
     concluidas: number;
   }>(
     `select k.id, k.nome, k.ativa, k.criada_em,
-            coalesce((select json_agg(json_build_object('esperaEmDias', p.espera_em_dias, 'modo', p.modo, 'texto', p.texto)
+            coalesce((select json_agg(json_build_object('esperaEmMinutos', p.espera_em_minutos, 'modo', p.modo, 'texto', p.texto)
                                  order by p.ordem)
                         from passos_de_cadencia p where p.cadencia_id = k.id and p.empresa_id = k.empresa_id), '[]') as passos,
+            -- M9-15: onde é usada, nos funis não arquivados (a nutrição só quando a regra do lead frio é nutrir).
+            coalesce((select json_agg(json_build_object('funilId', u.funil_id, 'funil', u.funil, 'tipo', u.tipo,
+                                                        'etapaId', u.etapa_id, 'etapa', u.etapa)
+                                      order by lower(u.funil), u.funil_id, u.ordem)
+                        from (select f.id as funil_id, f.nome as funil, 'padrao' as tipo, null::uuid as etapa_id,
+                                     null::text as etapa, -1 as ordem
+                                from funis f where f.empresa_id = k.empresa_id and f.cadencia_padrao_id = k.id and not f.arquivado
+                              union all
+                              select f.id, f.nome, 'etapa', e.id, e.nome, e.ordem
+                                from etapas_de_funil e join funis f on f.id = e.funil_id and f.empresa_id = e.empresa_id
+                               where e.empresa_id = k.empresa_id and e.cadencia_id = k.id and e.tipo = 'aberta'
+                                 and not f.arquivado
+                              union all
+                              select f.id, f.nome, 'nutricao', null, null, 1000
+                                from funis f where f.empresa_id = k.empresa_id and f.cadencia_de_nutricao_id = k.id
+                                 and f.lead_frio = 'nutrir' and not f.arquivado) u), '[]') as usos,
             (select count(*)::int from inscricoes_em_cadencia i where i.cadencia_id = k.id and i.empresa_id = k.empresa_id) as entraram,
             (select count(*)::int from inscricoes_em_cadencia i where i.cadencia_id = k.id and i.empresa_id = k.empresa_id
                and i.situacao = 'ativa') as ativas,
@@ -61,6 +80,7 @@ export async function listarCadencias(c: pg.PoolClient, soAtivas = false): Promi
     nome: l.nome,
     ativa: l.ativa,
     passos: l.passos,
+    usos: l.usos,
     numeros: {
       entraram: l.entraram,
       ativas: l.ativas,
@@ -120,9 +140,9 @@ export async function salvarCadencia(
   ]);
   for (const [ordem, passo] of p.passos.entries())
     await c.query(
-      `insert into passos_de_cadencia (empresa_id, cadencia_id, ordem, espera_em_dias, modo, texto)
+      `insert into passos_de_cadencia (empresa_id, cadencia_id, ordem, espera_em_minutos, modo, texto)
        values (empresa_ativa(), $1, $2, $3, $4, $5)`,
-      [cadenciaId, ordem, passo.esperaEmDias, passo.modo, passo.texto.trim()],
+      [cadenciaId, ordem, passo.esperaEmMinutos, passo.modo, passo.texto.trim()],
     );
   if (p.ativa === false)
     await pararInscricoes(c, "cadencia_id = $1", [cadenciaId], "a cadência foi desligada");
@@ -183,7 +203,7 @@ export async function entrarNaCadencia(
   if (negocio.situacao !== "aberto") throw new RecusaDeVendas("O negócio já foi fechado.");
   if (negocio.sem) throw new RecusaDeVendas("O contato pediu para não receber mensagens automáticas.");
   const k = await c.query<{ espera: number }>(
-    `select p.espera_em_dias as espera from cadencias k
+    `select p.espera_em_minutos as espera from cadencias k
        join passos_de_cadencia p on p.cadencia_id = k.id and p.empresa_id = k.empresa_id and p.ordem = 0
       where k.id = $1 and k.empresa_id = empresa_ativa() and k.ativa`,
     [cadenciaId],
@@ -194,29 +214,43 @@ export async function entrarNaCadencia(
   const r = await c.query<{ id: string }>(
     `insert into inscricoes_em_cadencia (empresa_id, cadencia_id, negocio_id, contato_id, origem, proximo_passo,
        proximo_em, entrou_por, entrou_por_agente_id, entrou_em)
-     values (empresa_ativa(), $1, $2, $3, $4, 0, now() + make_interval(days => $5), $6, $7, now()) returning id`,
+     values (empresa_ativa(), $1, $2, $3, $4, 0, now() + make_interval(mins => $5), $6, $7, now()) returning id`,
     // A hora de entrar é a do banco, a mesma da chegada das mensagens (quem responde depois de entrar).
     [cadenciaId, negocioId, negocio.contato_id, origem, primeiro.espera, autor.pessoaId, autor.agenteId],
   );
   return (await inscricoesDoNegocio(c, negocioId)).find((i) => i.id === r.rows[0]?.id) as InscricaoNaCadencia;
 }
 
-/** O negócio chegou a uma etapa com cadência: entra nela (se já não estiver nela). Nunca recusa o movimento. */
+/**
+ * O negócio chegou a uma etapa com cadência: entra nela (se já não estiver nela). Nunca recusa o movimento. Sem
+ * cadência própria, a etapa aberta que usa a padrão do funil põe na padrão (M9-15), menos a etapa de nutrição do lead
+ * frio, onde a regra do lead frio já põe na cadência de nutrição. Pela padrão, o negócio não recomeça a cadência por
+ * que já passou (o cliente respondeu ou ela terminou) nem troca a que uma pessoa ou um agente escolheu.
+ */
 export async function cadenciaDaEtapa(
   c: pg.PoolClient,
   negocioId: string,
   etapaId: string,
   autor: { pessoaId: string | null; agenteId: string | null },
 ): Promise<void> {
-  const r = await c.query<{ cadencia_id: string | null }>(
-    "select cadencia_id from etapas_de_funil where id = $1 and empresa_id = empresa_ativa()",
+  const r = await c.query<{ propria: string | null; padrao: string | null }>(
+    `select e.cadencia_id as propria,
+            case when e.tipo = 'aberta' and e.usa_cadencia_padrao
+                      and not (f.lead_frio = 'nutrir' and e.id = f.etapa_de_nutricao_id)
+                 then f.cadencia_padrao_id end as padrao
+       from etapas_de_funil e join funis f on f.id = e.funil_id and f.empresa_id = e.empresa_id
+      where e.id = $1 and e.empresa_id = empresa_ativa()`,
     [etapaId],
   );
-  const cadenciaId = r.rows[0]?.cadencia_id;
+  const propria = r.rows[0]?.propria ?? null;
+  const cadenciaId = propria ?? r.rows[0]?.padrao ?? null;
   if (!cadenciaId) return;
   const ja = await c.query(
-    `select 1 from inscricoes_em_cadencia where empresa_id = empresa_ativa() and negocio_id = $1 and cadencia_id = $2
-        and situacao = 'ativa'`,
+    propria
+      ? `select 1 from inscricoes_em_cadencia where empresa_id = empresa_ativa() and negocio_id = $1
+            and cadencia_id = $2 and situacao = 'ativa'`
+      : `select 1 from inscricoes_em_cadencia where empresa_id = empresa_ativa() and negocio_id = $1
+            and (cadencia_id = $2 or (situacao = 'ativa' and origem in ('manual', 'agente'))) limit 1`,
     [negocioId, cadenciaId],
   );
   if (ja.rowCount) return;
@@ -541,7 +575,7 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
       continue;
     }
     const passos = await c.query<{ ordem: number; espera: number; modo: "texto" | "agente"; texto: string }>(
-      `select ordem, espera_em_dias as espera, modo, texto from passos_de_cadencia
+      `select ordem, espera_em_minutos as espera, modo, texto from passos_de_cadencia
         where cadencia_id = $1 and empresa_id = empresa_ativa() order by ordem`,
       [i.cadencia_id],
     );
@@ -651,7 +685,7 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
     if (seguinte)
       await c.query(
         `update inscricoes_em_cadencia set proximo_passo = $2, proximo_em = $3 where id = $1 and empresa_id = empresa_ativa()`,
-        [i.id, seguinte.ordem, new Date(agora.getTime() + seguinte.espera * DIA_MS)],
+        [i.id, seguinte.ordem, new Date(agora.getTime() + seguinte.espera * MINUTO_MS)],
       );
     // Na nutrição (M9-12), depois do último passo a inscrição ainda espera uma semana pela resposta antes de concluir.
     else if (i.de_nutricao)

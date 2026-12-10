@@ -612,6 +612,7 @@ erDiagram
     text tipo
     smallint ordem
     uuid cadencia_id
+    boolean usa_cadencia_padrao
   }
   etapas_do_especialista {
     uuid empresa_id FK
@@ -753,6 +754,7 @@ erDiagram
     uuid etapa_de_nutricao_id
     uuid cadencia_de_nutricao_id
     boolean perder_sem_resposta
+    uuid cadencia_padrao_id
   }
   identificadores_de_contato {
     uuid id PK
@@ -1048,6 +1050,7 @@ erDiagram
     smallint espera_em_dias
     text modo
     text texto
+    integer espera_em_minutos
   }
   passos_de_execucao {
     uuid id PK
@@ -2666,6 +2669,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tipo | text | sim |  | empresa | aberta, ganho ou perdido (não muda depois de criada). |
 | ordem | smallint | sim | `0` | empresa | Posição da etapa no funil. |
 | cadencia_id | uuid | não |  | empresa | O negócio que chega a esta etapa entra nesta cadência. |
+| usa_cadencia_padrao | boolean | sim | `true` | empresa | Sem cadência própria, a etapa aberta usa a cadência padrão do funil (falso: nenhuma). |
 
 ### etapas_do_especialista
 
@@ -2898,6 +2902,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | etapa_de_nutricao_id | uuid | não |  | empresa | Nutrir: a etapa aberta para onde o negócio vai. |
 | cadencia_de_nutricao_id | uuid | não |  | empresa | Nutrir: a cadência em que o negócio entra. |
 | perder_sem_resposta | boolean | sim | `false` | empresa | Nutrir: sem resposta até o fim da cadência, o negócio vira perdido (motivo "Parou de responder"). |
+| cadencia_padrao_id | uuid | não |  | empresa | A cadência usada nas etapas abertas sem cadência própria que usam a padrão (nula: nenhuma). |
 
 ### identificadores_de_contato
 
@@ -3365,9 +3370,10 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
 | cadencia_id | uuid | sim |  | sistema | A cadência. Chave primária. |
 | ordem | smallint | sim |  | empresa | Ordem do passo (a partir de 0). Chave primária. |
-| espera_em_dias | smallint | sim |  | empresa | Dias depois do passo anterior (no primeiro, depois de entrar). |
+| espera_em_dias | smallint | sim |  | empresa | A espera em dias inteiros (arredondada para cima), mantida pelo gatilho para a versão anterior da API (some numa migração futura). |
 | modo | text | sim |  | empresa | texto (sai como está) ou agente (o agente escreve pela orientação). |
 | texto | text | sim |  | empresa | O texto da mensagem, ou a orientação para o agente. |
+| espera_em_minutos | integer | sim |  | empresa | Minutos depois do passo anterior (no primeiro, depois de entrar); do segundo passo em diante, pelo menos 15. |
 
 ### passos_de_execucao
 

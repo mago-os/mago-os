@@ -546,7 +546,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosContatos(app, verificador, banco.pool);
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDeVendas(app, verificador, banco.pool);
-    registrarRotasDasCadencias(app, verificador, banco.pool);
+    // "Criar cadência com IA" (M9-15) usa a IA do coordenador, como a sugestão de critérios.
+    registrarRotasDasCadencias(app, verificador, banco.pool, { cofre, modelos: opcoesDoMotor.modelos });
     // Os times de vendas por funil e os agentes personalizáveis (M9-13).
     registrarRotasDosTimes(app, verificador, banco.pool);
     // A qualificação por critérios (M9-12): a sugestão usa a IA do coordenador (o mesmo cofre e os modelos do motor).

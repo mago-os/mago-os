@@ -639,7 +639,7 @@ export const FERRAMENTAS_INTERNAS = [
   {
     nome: "colocar_na_cadencia",
     descricao:
-      "Põe um negócio que quem pediu pode editar numa cadência de follow-up: as mensagens saem sozinhas pela conversa do contato, nos dias da cadência, até ele responder. Por padrão, uma pessoa aprova antes.",
+      "Põe um negócio que quem pediu pode editar numa cadência de follow-up: as mensagens saem sozinhas pela conversa do contato, no tempo de cada passo da cadência, até ele responder. Por padrão, uma pessoa aprova antes.",
     entrada: EntradaDeColocarNaCadencia,
     papeis: ["coordenador", "especialista"],
   },

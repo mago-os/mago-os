@@ -1450,6 +1450,8 @@ function PerfilDoClienteIdeal() {
 }
 
 const NOMES_DOS_TIPOS: Record<TipoDeEtapa, string> = { aberta: "Aberta", ganho: "Ganho", perdido: "Perdido" };
+/** No seletor da cadência da etapa, a opção "Padrão do funil" (M9-15). */
+const PADRAO_DO_FUNIL = "padrao-do-funil";
 
 function EditorDeFunil({
   funil,
@@ -1470,22 +1472,32 @@ function EditorDeFunil({
       setEspacos(r.dados?.espacos ?? []),
     );
   }, []);
-  // M9-09: a cadência em que o negócio entra ao chegar à etapa aberta.
+  // M9-09: a cadência em que o negócio entra ao chegar à etapa aberta. M9-15: a cadência padrão do funil, usada nas
+  // etapas abertas sem cadência própria marcadas com "Padrão do funil".
   const { cadencias } = useCadencias(true);
+  const [cadenciaPadrao, setCadenciaPadrao] = useState(funil?.cadenciaPadraoId ?? "");
   const [etapas, setEtapas] = useState<
-    { id?: string; nome: string; tipo: TipoDeEtapa; cadenciaId?: string | null }[]
+    {
+      id?: string;
+      nome: string;
+      tipo: TipoDeEtapa;
+      cadenciaId?: string | null;
+      usaCadenciaPadrao?: boolean;
+    }[]
   >(
     funil?.etapas.map((e) => ({
       id: e.id,
       nome: e.nome,
       tipo: e.tipo,
       cadenciaId: e.cadenciaId ?? null,
+      usaCadenciaPadrao: e.usaCadenciaPadrao ?? false,
     })) ?? [
-      { nome: "Novo lead", tipo: "aberta" },
+      { nome: "Novo lead", tipo: "aberta", usaCadenciaPadrao: false },
       { nome: "Ganho", tipo: "ganho" },
       { nome: "Perdido", tipo: "perdido" },
     ],
   );
+  const nomeDaPadrao = cadencias?.find((k) => k.id === cadenciaPadrao)?.nome;
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const trocar = (i: number, j: number) =>
     setEtapas((l) => {
@@ -1498,11 +1510,14 @@ function EditorDeFunil({
       nome: nome.trim(),
       padrao,
       espacoParaProjetoId: espaco || null,
+      cadenciaPadraoId: cadenciaPadrao || null,
       etapas: etapas.map((e) => ({
         ...(e.id ? { id: e.id } : {}),
         nome: e.nome.trim(),
         tipo: e.tipo,
-        ...(e.tipo === "aberta" ? { cadenciaId: e.cadenciaId ?? null } : {}),
+        ...(e.tipo === "aberta"
+          ? { cadenciaId: e.cadenciaId ?? null, usaCadenciaPadrao: e.usaCadenciaPadrao ?? false }
+          : {}),
       })),
     });
     if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
@@ -1546,6 +1561,32 @@ function EditorDeFunil({
           ))}
         </select>
       </div>
+      {cadencias && (cadencias.length > 0 || cadenciaPadrao) && (
+        <div className="grid gap-1.5">
+          <label htmlFor="funil-cadencia-padrao" className="text-sm font-medium">
+            Cadência padrão do funil
+          </label>
+          <select
+            id="funil-cadencia-padrao"
+            className={seletor}
+            value={cadenciaPadrao}
+            onChange={(e) => setCadenciaPadrao(e.target.value)}
+          >
+            <option value="">Nenhuma</option>
+            {cadenciaPadrao && !cadencias.some((k) => k.id === cadenciaPadrao) && (
+              <option value={cadenciaPadrao}>Cadência desligada</option>
+            )}
+            {cadencias.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.nome}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-texto-2">
+            Vale nas etapas abertas marcadas com "Padrão do funil". Uma etapa com cadência própria usa a dela.
+          </p>
+        </div>
+      )}
       <ol className="grid gap-2">
         {etapas.map((e, i) => (
           <li key={e.id ?? `nova-${i}`} className="flex flex-wrap items-center gap-2">
@@ -1559,18 +1600,30 @@ function EditorDeFunil({
               }
             />
             <span className="w-16 text-xs text-texto-2">{NOMES_DOS_TIPOS[e.tipo]}</span>
-            {e.tipo === "aberta" && cadencias && (cadencias.length > 0 || e.cadenciaId) && (
+            {e.tipo === "aberta" && cadencias && (cadencias.length > 0 || e.cadenciaId || cadenciaPadrao) && (
               <select
                 aria-label={`Cadência da etapa ${i + 1}`}
-                className="h-11 max-w-44 rounded-md border border-linha bg-cartao px-2 text-sm"
-                value={e.cadenciaId ?? ""}
+                className="h-11 max-w-52 rounded-md border border-linha bg-cartao px-2 text-sm"
+                value={e.cadenciaId ?? (e.usaCadenciaPadrao ? PADRAO_DO_FUNIL : "")}
                 onChange={(ev) =>
                   setEtapas((l) =>
-                    l.map((x, j) => (j === i ? { ...x, cadenciaId: ev.target.value || null } : x)),
+                    l.map((x, j) =>
+                      j === i
+                        ? {
+                            ...x,
+                            cadenciaId:
+                              ev.target.value && ev.target.value !== PADRAO_DO_FUNIL ? ev.target.value : null,
+                            usaCadenciaPadrao: ev.target.value === PADRAO_DO_FUNIL,
+                          }
+                        : x,
+                    ),
                   )
                 }
               >
-                <option value="">Sem cadência</option>
+                <option value={PADRAO_DO_FUNIL}>
+                  {nomeDaPadrao ? `Padrão do funil (${nomeDaPadrao})` : "Padrão do funil"}
+                </option>
+                <option value="">Nenhuma</option>
                 {e.cadenciaId && !cadencias.some((k) => k.id === e.cadenciaId) && (
                   <option value={e.cadenciaId}>Cadência desligada</option>
                 )}
@@ -1618,7 +1671,7 @@ function EditorDeFunil({
         className="justify-self-start"
         onClick={() => {
           const primeiraFechada = etapas.findIndex((e) => e.tipo !== "aberta");
-          const nova = { nome: "Nova etapa", tipo: "aberta" as const };
+          const nova = { nome: "Nova etapa", tipo: "aberta" as const, usaCadenciaPadrao: true };
           setEtapas((l) =>
             primeiraFechada < 0
               ? [...l, nova]

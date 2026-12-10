@@ -315,19 +315,22 @@ Pedida pelo Sandro em 08/12/2026 (decisão 9, cartão #314). Começa depois da M
 
 ### M9-15 Cadências mais flexíveis (tempo, IA e funil)
 
-Pedida pelo Sandro em 08/12/2026, depois do teste do marco (decisão 10, cartão #317). Começa depois da M9-14.
+Pedida pelo Sandro em 08/12/2026, depois do teste do marco (decisão 10, cartão #317). Feita em 09/12/2026
+([decisão 0082](../decisoes/0082-cadencias-mais-flexiveis.md)): a cadência padrão é escolhida no editor do funil, onde
+fica o time de vendas, e cada etapa aberta escolhe "Padrão do funil", uma cadência própria ou "Nenhuma" (a primeira
+etapa começa em "Nenhuma").
 
-- [ ] **Espera em dias, horas e minutos** em cada passo, com o mínimo de 15 minutos entre passos (mensagem automática
+- [x] **Espera em dias, horas e minutos** em cada passo, com o mínimo de 15 minutos entre passos (mensagem automática
   seguida irrita o cliente e aumenta o risco de bloqueio do número na Evolution); o silêncio e o limite por semana
   continuam valendo
-- [ ] **"Criar cadência com IA":** a pessoa diz o objetivo (por exemplo "lead que pediu orçamento de site e sumiu") e o
+- [x] **"Criar cadência com IA":** a pessoa diz o objetivo (por exemplo "lead que pediu orçamento de site e sumiu") e o
   agente propõe a cadência inteira (quantos passos, as esperas, o que cada passo diz e quais ele escreve com o contexto
   da conversa), a partir do funil, do perfil de cliente ideal e do catálogo; a pessoa revisa e salva. O agente não muda
   a cadência sozinho no meio do caminho
-- [ ] **Cadência por funil:** cada funil tem uma cadência padrão, usada nas etapas sem cadência própria; a tela de
+- [x] **Cadência por funil:** cada funil tem uma cadência padrão, usada nas etapas sem cadência própria; a tela de
   Cadências mostra em que funis e etapas cada uma é usada, com filtro por funil; com a M9-13, as cadências aparecem
   junto com o time do funil. Uma cadência continua podendo servir a mais de um funil
-- [ ] Testes: esperas em minutos e horas, o mínimo, a cadência padrão do funil, a sugestão pela IA (modelo falso) e o
+- [x] Testes: esperas em minutos e horas, o mínimo, a cadência padrão do funil, a sugestão pela IA (modelo falso) e o
   isolamento
 
 ## Decisões do Sandro (escopo aprovado em 02/12/2026)

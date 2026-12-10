@@ -209,19 +209,15 @@ describe.skipIf(!bancoDisponivel)("qualificação por critérios", () => {
       ambiente: "teste",
     });
     registrarRotasDeVendas(app, verificador, poolApp);
-    registrarRotasDasCadencias(app, verificador, poolApp);
-    registrarRotasDaQualificacao(app, {
-      verificador,
-      poolApp,
-      cofre,
-      modelos: {
-        conversar: async (a, p) => {
-          pedidos.push(structuredClone(p));
-          const passo = roteiro.shift();
-          return modelosFalsos(passo ? [passo] : []).conversar(a, p);
-        },
+    const modelos: Parameters<typeof registrarRotasDaQualificacao>[1]["modelos"] = {
+      conversar: async (a, p) => {
+        pedidos.push(structuredClone(p));
+        const passo = roteiro.shift();
+        return modelosFalsos(passo ? [passo] : []).conversar(a, p);
       },
-    });
+    };
+    registrarRotasDasCadencias(app, verificador, poolApp, { cofre, modelos });
+    registrarRotasDaQualificacao(app, { verificador, poolApp, cofre, modelos });
 
     ids.canal = (
       await comEmpresa(poolApp, ids.empresa, (c) =>
@@ -533,7 +529,7 @@ describe.skipIf(!bancoDisponivel)("qualificação por critérios", () => {
     const k = await pedir("POST", "/vendas/cadencias", "ana@qua.invalid", {
       nome: "Nutrição",
       passos: [
-        { esperaEmDias: 1, modo: "texto", texto: "Oi! Separei um conteúdo sobre sites para clínicas." },
+        { esperaEmMinutos: 1440, modo: "texto", texto: "Oi! Separei um conteúdo sobre sites para clínicas." },
       ],
     });
     expect(k.statusCode, k.body).toBe(201);

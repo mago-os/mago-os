@@ -1,17 +1,24 @@
 /**
  * Cadências de follow-up (M9-09, decisão 0077): Vendas > Cadências (a lista com os números e o editor dos passos, só o
  * administrador muda), as regras da empresa em Vendas > Configurações e o cartão da cadência na ficha do negócio
- * (em que passo está, o que saiu, quando sai o próximo, Parar e Colocar numa cadência).
+ * (em que passo está, o que saiu, quando sai o próximo, Parar e Colocar numa cadência). M9-15 (decisão 0082): a espera
+ * em dias, horas e minutos, "Criar cadência com IA", onde cada cadência é usada e o filtro por funil.
  */
 import {
   type Cadencia,
+  ESPERA_MAXIMA_DO_PASSO,
+  ESPERA_MINIMA_ENTRE_PASSOS,
+  type Funil,
   type InscricaoNaCadencia,
   MAXIMO_DE_PASSOS,
   type Negocio,
   type PassoDaCadencia,
+  partesDaEspera,
   type RegrasDeCadencia,
+  type SugestaoDeCadencia,
+  type UsoDaCadencia,
 } from "@mago-os/contratos";
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
@@ -23,30 +30,51 @@ import { Aviso } from "./Acesso";
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 const seletor = "h-11 rounded-md border border-linha bg-cartao px-3 text-base";
 
-/** As cadências da empresa (só as ligadas, para escolher). */
-export function useCadencias(soAtivas = false) {
+/** As cadências da empresa (só as ligadas, para escolher; com o funil, só as usadas nele). */
+export function useCadencias(soAtivas = false, funilId = "") {
   const [cadencias, setCadencias] = useState<Cadencia[] | null>(null);
   const carregar = useCallback(async () => {
+    const filtro = new URLSearchParams({
+      ...(soAtivas ? { ativas: "1" } : {}),
+      ...(funilId ? { funilId } : {}),
+    });
+    const consulta = filtro.toString();
     const r = await pedir<{ cadencias: Cadencia[] }>(
       "GET",
-      `/vendas/cadencias${soAtivas ? "?ativas=1" : ""}`,
+      `/vendas/cadencias${consulta ? `?${consulta}` : ""}`,
     );
     setCadencias(r.dados?.cadencias ?? []);
-  }, [soAtivas]);
+  }, [soAtivas, funilId]);
   useEffect(() => {
     void carregar();
   }, [carregar]);
   return { cadencias, carregar };
 }
 
+/** A espera por extenso: "2 dias e 3 horas", "1 hora e 30 minutos", "15 minutos". */
+export function esperaPorExtenso(minutos: number): string {
+  const { dias, horas, minutos: m } = partesDaEspera(minutos);
+  const partes = [
+    dias ? `${dias} dia${dias === 1 ? "" : "s"}` : "",
+    horas ? `${horas} hora${horas === 1 ? "" : "s"}` : "",
+    m ? `${m} minuto${m === 1 ? "" : "s"}` : "",
+  ].filter(Boolean);
+  return partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}` : (partes[0] ?? "");
+}
+
 const quandoDoPasso = (p: PassoDaCadencia, i: number) =>
-  i === 0
-    ? p.esperaEmDias === 0
-      ? "Na hora"
-      : `${p.esperaEmDias} dia${p.esperaEmDias === 1 ? "" : "s"} depois de entrar`
-    : p.esperaEmDias === 0
-      ? "No mesmo dia"
-      : `${p.esperaEmDias} dia${p.esperaEmDias === 1 ? "" : "s"} depois`;
+  p.esperaEmMinutos === 0
+    ? "Na hora"
+    : `${esperaPorExtenso(p.esperaEmMinutos)} depois${i === 0 ? " de entrar" : ""}`;
+
+const DIA_EM_MINUTOS = 1440;
+
+const usoPorExtenso = (u: UsoDaCadencia) =>
+  u.tipo === "padrao"
+    ? `Padrão do funil ${u.funil}`
+    : u.tipo === "etapa"
+      ? `Etapa ${u.etapa} (${u.funil})`
+      : `Nutrição do lead frio (${u.funil})`;
 
 const NOMES_DOS_MODOS: Record<PassoDaCadencia["modo"], string> = {
   texto: "Texto pronto",
@@ -54,8 +82,16 @@ const NOMES_DOS_MODOS: Record<PassoDaCadencia["modo"], string> = {
 };
 
 export function Cadencias({ podeConfigurar }: { podeConfigurar: boolean }) {
-  const { cadencias, carregar } = useCadencias();
+  const [funilId, setFunilId] = useState("");
+  const { cadencias, carregar } = useCadencias(false, funilId);
+  const [funis, setFunis] = useState<Funil[]>([]);
+  useEffect(() => {
+    void pedir<{ funis: Funil[] }>("GET", "/vendas/funis").then((r) => setFunis(r.dados?.funis ?? []));
+  }, []);
   const [editando, setEditando] = useState<Cadencia | "nova" | null>(null);
+  // M9-15: a proposta da IA abre no editor de uma cadência nova (a versão troca o editor quando chega outra).
+  const [sugestao, setSugestao] = useState<{ versao: number; cadencia: SugestaoDeCadencia } | null>(null);
+  const [comIa, setComIa] = useState(false);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   if (cadencias === null) return null;
   return (
@@ -71,32 +107,88 @@ export function Cadencias({ podeConfigurar }: { podeConfigurar: boolean }) {
             ele responde ou pede para sair.
           </p>
         </div>
-        {podeConfigurar && !editando && (
-          <Button onClick={() => setEditando("nova")}>
-            <Plus />
-            Nova cadência
-          </Button>
+        {podeConfigurar && !editando && !comIa && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="contorno" onClick={() => setComIa(true)}>
+              <Sparkles />
+              Criar cadência com IA
+            </Button>
+            <Button
+              onClick={() => {
+                setSugestao(null);
+                setEditando("nova");
+              }}
+            >
+              <Plus />
+              Nova cadência
+            </Button>
+          </div>
         )}
       </header>
       {mensagem && <Aviso {...mensagem} />}
+      {comIa && (
+        <CriarComIa
+          funis={funis}
+          aoReceber={(cadencia) => {
+            setComIa(false);
+            setSugestao((s) => ({ versao: (s?.versao ?? 0) + 1, cadencia }));
+            setEditando("nova");
+            setMensagem({
+              tipo: "ok",
+              texto: "Sugestão da IA no editor: revise, mude o que quiser e salve. Nada foi salvo ainda.",
+            });
+          }}
+          aoFechar={() => setComIa(false)}
+        />
+      )}
       {editando && (
         <EditorDeCadencia
+          key={editando === "nova" ? `nova-${sugestao?.versao ?? 0}` : editando.id}
           cadencia={editando === "nova" ? null : editando}
+          sugestao={editando === "nova" ? (sugestao?.cadencia ?? null) : null}
           aoSalvar={(t) => {
+            // A cadência nova ainda não está em nenhum funil: o filtro a esconderia.
+            if (editando === "nova" && funilId) setFunilId("");
+            else void carregar();
             setEditando(null);
+            setSugestao(null);
             setMensagem({ tipo: "ok", texto: t });
-            void carregar();
           }}
-          aoFechar={() => setEditando(null)}
+          aoFechar={() => {
+            setEditando(null);
+            setSugestao(null);
+          }}
         />
+      )}
+      {funis.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="cadencias-funil" className="text-sm text-texto-2">
+            Funil
+          </label>
+          <select
+            id="cadencias-funil"
+            className={seletor}
+            value={funilId}
+            onChange={(e) => setFunilId(e.target.value)}
+          >
+            <option value="">Todos os funis</option>
+            {funis.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.nome}
+              </option>
+            ))}
+          </select>
+        </div>
       )}
       {cadencias.length === 0 && !editando && (
         <Card className="gap-1">
-          <CardTitulo>Nenhuma cadência ainda</CardTitulo>
+          <CardTitulo>{funilId ? "Nenhuma cadência neste funil" : "Nenhuma cadência ainda"}</CardTitulo>
           <CardDescricao>
-            {podeConfigurar
-              ? "Crie a primeira: por exemplo, uma mensagem no dia 1, outra no dia 3 e a última no dia 7."
-              : "O administrador cria as cadências aqui."}
+            {funilId
+              ? "Escolha a cadência padrão do funil ou a cadência de cada etapa no editor do funil, em Vendas."
+              : podeConfigurar
+                ? "Crie a primeira: por exemplo, uma mensagem no dia 1, outra no dia 3 e a última no dia 7."
+                : "O administrador cria as cadências aqui."}
           </CardDescricao>
         </Card>
       )}
@@ -115,6 +207,11 @@ export function Cadencias({ podeConfigurar }: { podeConfigurar: boolean }) {
                   </Button>
                 )}
               </div>
+              <p className="text-sm text-texto-2">
+                {k.usos.length > 0
+                  ? `Usada em: ${k.usos.map(usoPorExtenso).join(" · ")}`
+                  : "Não está em nenhum funil (entra à mão ou pelo agente)."}
+              </p>
               <ol className="grid gap-1 text-sm">
                 {k.passos.map((p, i) => (
                   <li key={`${k.id}-${i}`} className="flex gap-2">
@@ -152,23 +249,158 @@ export function Cadencias({ podeConfigurar }: { podeConfigurar: boolean }) {
   );
 }
 
+/** "Criar cadência com IA": o objetivo e, se quiser, o funil; a proposta abre no editor para revisar. */
+function CriarComIa({
+  funis,
+  aoReceber,
+  aoFechar,
+}: {
+  funis: Funil[];
+  aoReceber: (sugestao: SugestaoDeCadencia) => void;
+  aoFechar: () => void;
+}) {
+  const [objetivo, setObjetivo] = useState("");
+  const [funilId, setFunilId] = useState("");
+  const [pedindo, setPedindo] = useState(false);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  async function pedirSugestao() {
+    setPedindo(true);
+    const r = await pedir<{ sugestao: SugestaoDeCadencia }>("POST", "/vendas/cadencias/sugerir", {
+      objetivo: objetivo.trim(),
+      ...(funilId ? { funilId } : {}),
+    });
+    setPedindo(false);
+    if (!r.ok || !r.dados) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    aoReceber(r.dados.sugestao);
+  }
+  return (
+    <Card className="gap-3 bg-suave/40" role="region" aria-label="Criar cadência com IA">
+      <div className="grid gap-1">
+        <CardTitulo>Criar cadência com IA</CardTitulo>
+        <CardDescricao>
+          A IA do coordenador propõe a cadência inteira (quantos passos, quanto esperar e o que dizer) a
+          partir do funil, do perfil de cliente ideal e do catálogo. Você revisa antes de salvar.
+        </CardDescricao>
+      </div>
+      <label className="grid gap-1.5 text-sm">
+        <span className="font-medium">Objetivo da cadência</span>
+        <textarea
+          className="rounded-md border border-linha bg-cartao p-2 text-base"
+          rows={2}
+          maxLength={500}
+          placeholder="Ex.: lead que pediu orçamento de site e sumiu"
+          value={objetivo}
+          onChange={(e) => setObjetivo(e.target.value)}
+        />
+      </label>
+      {funis.length > 0 && (
+        <div className="grid gap-1.5">
+          <label htmlFor="sugestao-funil" className="text-sm font-medium">
+            Funil (opcional)
+          </label>
+          <select
+            id="sugestao-funil"
+            className={seletor}
+            value={funilId}
+            onChange={(e) => setFunilId(e.target.value)}
+          >
+            <option value="">Nenhum funil</option>
+            {funis.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.nome}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {mensagem && <Aviso {...mensagem} />}
+      <div className="flex gap-2">
+        <Button disabled={pedindo || !objetivo.trim()} onClick={() => void pedirSugestao()}>
+          <Sparkles />
+          {pedindo ? "Pedindo..." : "Pedir sugestão"}
+        </Button>
+        <Button variant="fantasma" onClick={aoFechar}>
+          Cancelar
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/** A espera de um passo em dias, horas e minutos (guardada em minutos). */
+function EsperaDoPasso({
+  i,
+  minutos,
+  aoMudar,
+}: {
+  i: number;
+  minutos: number;
+  aoMudar: (minutos: number) => void;
+}) {
+  const partes = partesDaEspera(minutos);
+  const campos = [
+    { chave: "dias", rotulo: "Dias", max: 60, vezes: DIA_EM_MINUTOS },
+    { chave: "horas", rotulo: "Horas", max: 23, vezes: 60 },
+    { chave: "minutos", rotulo: "Minutos", max: 59, vezes: 1 },
+  ] as const;
+  const mudar = (chave: (typeof campos)[number]["chave"], valor: number) => {
+    const novas = { ...partes, [chave]: valor };
+    aoMudar(Math.min(ESPERA_MAXIMA_DO_PASSO, novas.dias * DIA_EM_MINUTOS + novas.horas * 60 + novas.minutos));
+  };
+  const curta = i > 0 && minutos < ESPERA_MINIMA_ENTRE_PASSOS;
+  return (
+    <fieldset className="grid gap-1.5">
+      <legend className="text-xs text-texto-2">{i === 0 ? "Depois de entrar" : "Depois do anterior"}</legend>
+      <div className="flex gap-1">
+        {campos.map((c) => (
+          <label key={c.chave} className="grid gap-0.5 text-xs text-texto-2">
+            <input
+              aria-label={`${c.rotulo} do passo ${i + 1}`}
+              type="number"
+              min={0}
+              max={c.max}
+              className={cn(
+                "h-11 w-16 rounded-md border bg-cartao px-2 text-base",
+                curta ? "border-perigo" : "border-linha",
+              )}
+              value={partes[c.chave]}
+              onChange={(e) =>
+                mudar(c.chave, Math.max(0, Math.min(c.max, Math.trunc(Number(e.target.value)) || 0)))
+              }
+            />
+            {c.rotulo.toLowerCase()}
+          </label>
+        ))}
+      </div>
+      {curta && (
+        <span className="text-xs text-perigo">
+          Pelo menos {ESPERA_MINIMA_ENTRE_PASSOS} minutos depois do anterior.
+        </span>
+      )}
+    </fieldset>
+  );
+}
+
 function EditorDeCadencia({
   cadencia,
+  sugestao,
   aoSalvar,
   aoFechar,
 }: {
   cadencia: Cadencia | null;
+  sugestao: SugestaoDeCadencia | null;
   aoSalvar: (texto: string) => void;
   aoFechar: () => void;
 }) {
-  const [nome, setNome] = useState(cadencia?.nome ?? "");
+  const [nome, setNome] = useState(cadencia?.nome ?? sugestao?.nome ?? "");
   const [ativa, setAtiva] = useState(cadencia?.ativa ?? true);
   const [passos, setPassos] = useState<PassoDaCadencia[]>(
-    cadencia?.passos ?? [
-      { esperaEmDias: 1, modo: "texto", texto: "" },
-      { esperaEmDias: 2, modo: "texto", texto: "" },
-      { esperaEmDias: 4, modo: "agente", texto: "" },
-    ],
+    cadencia?.passos ??
+      sugestao?.passos ?? [
+        { esperaEmMinutos: DIA_EM_MINUTOS, modo: "texto", texto: "" },
+        { esperaEmMinutos: 2 * DIA_EM_MINUTOS, modo: "texto", texto: "" },
+        { esperaEmMinutos: 4 * DIA_EM_MINUTOS, modo: "agente", texto: "" },
+      ],
   );
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const mudar = (i: number, m: Partial<PassoDaCadencia>) =>
@@ -213,22 +445,11 @@ function EditorDeCadencia({
           <li key={`passo-${i}`} className="grid gap-2 rounded-md border border-linha bg-cartao p-3">
             <div className="flex flex-wrap items-end gap-2">
               <span className="pb-3 text-sm font-medium">Passo {i + 1}</span>
-              <div className="grid gap-1.5">
-                <label htmlFor={`passo-${i}-espera`} className="text-xs text-texto-2">
-                  {i === 0 ? "Dias depois de entrar" : "Dias depois do anterior"}
-                </label>
-                <input
-                  id={`passo-${i}-espera`}
-                  type="number"
-                  min={0}
-                  max={60}
-                  className="h-11 w-24 rounded-md border border-linha bg-cartao px-3 text-base"
-                  value={p.esperaEmDias}
-                  onChange={(e) =>
-                    mudar(i, { esperaEmDias: Math.max(0, Math.min(60, Number(e.target.value) || 0)) })
-                  }
-                />
-              </div>
+              <EsperaDoPasso
+                i={i}
+                minutos={p.esperaEmMinutos}
+                aoMudar={(m) => mudar(i, { esperaEmMinutos: m })}
+              />
               <div className="grid gap-1.5">
                 <label htmlFor={`passo-${i}-modo`} className="text-xs text-texto-2">
                   Como sai
@@ -300,7 +521,9 @@ function EditorDeCadencia({
         variant="contorno"
         className="justify-self-start"
         disabled={passos.length >= MAXIMO_DE_PASSOS}
-        onClick={() => setPassos((l) => [...l, { esperaEmDias: 2, modo: "texto", texto: "" }])}
+        onClick={() =>
+          setPassos((l) => [...l, { esperaEmMinutos: 2 * DIA_EM_MINUTOS, modo: "texto", texto: "" }])
+        }
       >
         <Plus />
         Passo

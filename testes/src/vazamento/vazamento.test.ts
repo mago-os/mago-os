@@ -54,6 +54,8 @@ const FORA: Record<string, string> = {
     "redireciona para o link do depósito (não JSON); conhecimento.test.ts confere que a outra empresa recebe 404",
   "POST /vendas/funis/:id/qualificacao/sugerir":
     "chama a IA pela conta do coordenador; qualificacao.test.ts confere que a outra empresa não acha o funil",
+  "POST /vendas/cadencias/sugerir":
+    "chama a IA pela conta do coordenador; cadencias.test.ts confere que a outra empresa não acha o funil",
   "GET /vendas/propostas/:id/pdf":
     "devolve o PDF, não JSON; propostas.test.ts confere que a outra empresa recebe 404",
   "GET /vendas/propostas/:id/comprovante":
@@ -1020,12 +1022,12 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     const cadencia = (
       await usar(x, admin, "POST", "/vendas/cadencias", {
         nome: `Follow-up ${M}`,
-        passos: [{ esperaEmDias: 1, modo: "texto", texto: `Oi de novo ${M}` }],
+        passos: [{ esperaEmMinutos: 1440, modo: "texto", texto: `Oi de novo ${M}` }],
       })
     ).cadencia;
     await usar(x, admin, "POST", `/vendas/cadencias/${cadencia.id}`, {
       nome: `Follow-up ${M}`,
-      passos: [{ esperaEmDias: 2, modo: "agente", texto: `Lembre da proposta ${M}` }],
+      passos: [{ esperaEmMinutos: 2 * 1440, modo: "agente", texto: `Lembre da proposta ${M}` }],
     });
     await usar(x, func, "GET", "/vendas/cadencias");
     await usar(x, admin, "POST", "/vendas/regras-das-cadencias", {

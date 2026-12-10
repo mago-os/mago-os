@@ -5,20 +5,10 @@
  * tetos dele.
  */
 import { MAXIMO_DE_CRITERIOS, PONTOS_DOS_CRITERIOS } from "@mago-os/contratos";
-import type pg from "pg";
-import type { Cofre } from "../contas-de-ia/cofre.ts";
-import type { Modelos } from "../contas-de-ia/conversa.ts";
-import { buscarConta, chaveCifradaDaConta, modelosDoAgente } from "../contas-de-ia/servico.ts";
-import { conferirTetos, registrarConsumo } from "../custos/servico.ts";
-import { comEmpresa, comPessoa } from "../empresa.ts";
+import { type OpcoesDaSugestao, sugerirPeloCoordenador } from "./ia-do-coordenador.ts";
 import { RecusaDeVendas } from "./recusa.ts";
-import { buscarPerfil, perfilComoInstrucao } from "./sdr.ts";
 
-export interface OpcoesDaSugestao {
-  poolApp: pg.Pool;
-  cofre: Cofre | null;
-  modelos: Modelos;
-}
+export type { OpcoesDaSugestao } from "./ia-do-coordenador.ts";
 
 export interface CriterioSugerido {
   nome: string;
@@ -106,94 +96,36 @@ export async function sugerirCriterios(
   funilId: string,
   objetivo: string | null,
 ): Promise<CriterioSugerido[]> {
-  if (!o.cofre) throw new RecusaDeVendas("As contas de IA não estão ligadas neste ambiente.");
-  const cofre = o.cofre;
-  // O pedido é de uma pessoa (quem aprova vendas); o consumo de IA, depois, é registro do sistema.
-  const preparo = await comPessoa(o.poolApp, pessoaId, empresaId, async (c) => {
-    const f = await c.query<{ nome: string; etapas: string[] }>(
-      `select f.nome, array(select e.nome from etapas_de_funil e where e.funil_id = f.id and e.empresa_id = f.empresa_id
-                              order by e.ordem) as etapas
-         from funis f where f.id = $1 and f.empresa_id = empresa_ativa()`,
-      [funilId],
-    );
-    const funil = f.rows[0];
-    if (!funil) return null;
-    const a = await c.query<{ id: string; nome: string; responsavel_id: string }>(
-      `select id, nome, responsavel_id from agentes where empresa_id = empresa_ativa() and papel = 'coordenador'
-          and situacao = 'ativo' order by criado_em limit 1`,
-    );
-    const coordenador = a.rows[0];
-    if (!coordenador)
-      throw new RecusaDeVendas("Para sugerir, a empresa precisa de um coordenador ligado (em Agentes).");
-    const modelos = await modelosDoAgente(c, coordenador.id);
-    if (!modelos)
-      throw new RecusaDeVendas("O coordenador ainda não tem um modelo de IA escolhido (em Agentes).");
-    const tetos = await conferirTetos(
-      c,
-      { id: coordenador.id, nome: coordenador.nome, responsavelId: coordenador.responsavel_id },
-      {
-        principal: modelos.principal.contaId,
-        reserva: modelos.reserva?.contaId ?? null,
-      },
-    );
-    if (tetos.parar !== null) throw new RecusaDeVendas(`Não deu para sugerir agora: ${tetos.parar}`);
-    const m = tetos.usarReserva && modelos.reserva ? modelos.reserva : modelos.principal;
-    const conta = await buscarConta(c, m.contaId);
-    const cifrada = await chaveCifradaDaConta(c, m.contaId);
-    if (!conta || !cifrada) throw new RecusaDeVendas("A conta de IA do coordenador não existe mais.");
-    if (conta.provedor === "anthropic" && conta.credencial === "assinatura")
-      throw new RecusaDeVendas(
-        "O plano de assinatura da Anthropic só roda pelo Claude Code: para sugerir, o coordenador precisa de uma conta com chave de API.",
+  const entrada = await sugerirPeloCoordenador(
+    o,
+    empresaId,
+    pessoaId,
+    async (c) => {
+      const f = await c.query<{ nome: string; etapas: string[] }>(
+        `select f.nome, array(select e.nome from etapas_de_funil e where e.funil_id = f.id and e.empresa_id = f.empresa_id
+                                order by e.ordem) as etapas
+           from funis f where f.id = $1 and f.empresa_id = empresa_ativa()`,
+        [funilId],
       );
-    const catalogo = await c.query<{ nome: string; tipo: string }>(
-      "select nome, tipo from itens_do_catalogo where empresa_id = empresa_ativa() and situacao = 'ativo' order by nome limit 30",
-    );
-    return {
-      funil,
-      coordenador,
-      m,
-      conta,
-      chave: await cofre.abrirChaveDeIa(c, empresaId, m.contaId, cifrada),
-      perfil: perfilComoInstrucao(await buscarPerfil(c)),
-      catalogo: catalogo.rows,
-    };
-  });
-  if (!preparo) throw new RecusaDeVendas("Funil não encontrado.");
-  const dados = {
-    funil: { nome: preparo.funil.nome, etapas: preparo.funil.etapas },
-    perfilDeClienteIdeal: preparo.perfil || "(ainda não preenchido)",
-    catalogo: preparo.catalogo.map((x) => `${x.nome} (${x.tipo})`),
-    ...(objetivo?.trim() ? { objetivo: objetivo.trim() } : {}),
-  };
-  const resposta = await o.modelos.conversar(
-    {
-      provedor: preparo.conta.provedor,
-      credencial: preparo.conta.credencial,
-      endereco: preparo.conta.endereco,
-      chave: preparo.chave,
+      const funil = f.rows[0];
+      if (!funil) throw new RecusaDeVendas("Funil não encontrado.");
+      return funil;
     },
-    {
-      modelo: preparo.m.modelo,
+    (funil, empresa) => ({
       sistema: `Você ajuda uma empresa a qualificar leads de vendas. Proponha de 4 a 8 critérios de qualificação para o funil, cada um com
 um nome curto, uma pergunta de sim ou não que um agente de atendimento consegue responder conversando com o cliente, e os pontos
 (os mais importantes valem mais; o total é 100). Use o perfil de cliente ideal, o catálogo e o objetivo quando houver. Em português
 do Brasil, sem travessão. Responda só com a ferramenta propor_criterios.`,
-      partes: [{ papel: "usuario", texto: `Os dados da empresa:\n${JSON.stringify(dados)}` }],
-      ferramentas: [FERRAMENTA],
+      ferramenta: FERRAMENTA,
+      texto: `Os dados da empresa:\n${JSON.stringify({
+        funil: { nome: funil.nome, etapas: funil.etapas },
+        ...empresa,
+        ...(objetivo?.trim() ? { objetivo: objetivo.trim() } : {}),
+      })}`,
       maximoDeTokens: 1500,
-    },
-  );
-  await comEmpresa(o.poolApp, empresaId, (c) =>
-    registrarConsumo(c, {
-      execucaoId: null,
-      agenteId: preparo.coordenador.id,
-      contaId: preparo.m.contaId,
-      modelo: preparo.m.modelo,
-      tokens: resposta.tokens,
     }),
   );
-  const chamada = resposta.chamadas.find((x) => x.nome === FERRAMENTA.nome);
-  const criterios = ajustarCriterios((chamada?.entrada as { criterios?: unknown } | undefined)?.criterios);
+  const criterios = ajustarCriterios((entrada as { criterios?: unknown } | undefined)?.criterios);
   if (criterios.length === 0) throw new RecusaDeVendas("A IA não devolveu uma sugestão. Tente de novo.");
   return criterios;
 }
