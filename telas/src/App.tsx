@@ -13,6 +13,7 @@ import {
   ScrollText,
   Shield,
   Users,
+  Wallet,
 } from "lucide-react";
 import { isValidElement, useCallback, useEffect, useState } from "react";
 import {
@@ -59,6 +60,7 @@ import { DadosDaEmpresa } from "./telas/DadosDaEmpresa";
 import { AtivarDoisFatores, ConfirmarSegundoFator } from "./telas/DoisFatores";
 import { Empresas } from "./telas/Empresas";
 import { PaginaDaExecucao } from "./telas/Execucoes";
+import { ConfigDoFinanceiro } from "./telas/Financeiro";
 import { Instrucoes } from "./telas/Instrucoes";
 import { NovaConta } from "./telas/NovaConta";
 import { Paineis } from "./telas/Paineis";
@@ -309,6 +311,9 @@ export function App() {
     ...(pode("contatos", "ver") ? [{ caminho: "/contatos", nome: "Contatos", icone: Contact }] : []),
     ...(pode("vendas", "ver") ? [{ caminho: "/vendas", nome: "Vendas", icone: Handshake }] : []),
     ...(pode("catalogo", "ver") ? [{ caminho: "/catalogo", nome: "Catálogo", icone: Package }] : []),
+    ...(pode("financeiro", "ver")
+      ? [{ caminho: "/financeiro/configuracoes", nome: "Financeiro", icone: Wallet }]
+      : []),
     ...(pode("agenda", "ver") ? [{ caminho: "/agenda", nome: "Agenda", icone: CalendarDays }] : []),
     ...(pode("rotinas", "ver") ? [{ caminho: "/rotinas", nome: "Rotinas", icone: CalendarClock }] : []),
     ...(pode("empresa", "ver")
@@ -409,6 +414,13 @@ export function App() {
     conteudo = <Cadencias podeConfigurar={pode("vendas", "aprovar")} />;
   else if (negocioAberto && temEmpresaAtiva && pode("vendas", "ver"))
     conteudo = <PaginaDoNegocio id={negocioAberto} podeEditar={pode("vendas", "editar")} />;
+  else if (caminho === "/financeiro/configuracoes" && temEmpresaAtiva && pode("financeiro", "ver"))
+    conteudo = (
+      <ConfigDoFinanceiro
+        podeConfigurar={pode("financeiro", "aprovar")}
+        verSensiveis={permissoes?.modulos.financeiro?.verSensiveis === true}
+      />
+    );
   else if (caminho === "/catalogo" && temEmpresaAtiva && pode("catalogo", "ver"))
     conteudo = <Catalogo podeEditar={pode("catalogo", "editar")} />;
   else if (contatoAberto && temEmpresaAtiva && pode("contatos", "ver"))
