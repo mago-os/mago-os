@@ -8,6 +8,9 @@ name: mago-os-local
 services:
   db:
     image: pgvector/pgvector:pg18
+    # Todas as migrações sobem numa transação só (docs/banco/decisoes.md, seção 6): com 600 objetos, o padrão de 64
+    # travas por transação acaba ("out of shared memory"). O mesmo vale na verificação do GitHub.
+    command: ["postgres", "-c", "max_locks_per_transaction=256"]
     environment:
       POSTGRES_USER: mago
       POSTGRES_DB: mago

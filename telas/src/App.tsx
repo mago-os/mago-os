@@ -62,6 +62,7 @@ import { Empresas } from "./telas/Empresas";
 import { PaginaDaExecucao } from "./telas/Execucoes";
 import { ConfigDoFinanceiro } from "./telas/Financeiro";
 import { Instrucoes } from "./telas/Instrucoes";
+import { Lancamentos } from "./telas/Lancamentos";
 import { NovaConta } from "./telas/NovaConta";
 import { Paineis } from "./telas/Paineis";
 import { AvisoDaParada } from "./telas/Parada";
@@ -312,7 +313,7 @@ export function App() {
     ...(pode("vendas", "ver") ? [{ caminho: "/vendas", nome: "Vendas", icone: Handshake }] : []),
     ...(pode("catalogo", "ver") ? [{ caminho: "/catalogo", nome: "Catálogo", icone: Package }] : []),
     ...(pode("financeiro", "ver")
-      ? [{ caminho: "/financeiro/configuracoes", nome: "Financeiro", icone: Wallet }]
+      ? [{ caminho: "/financeiro/a-pagar", nome: "Financeiro", icone: Wallet }]
       : []),
     ...(pode("agenda", "ver") ? [{ caminho: "/agenda", nome: "Agenda", icone: CalendarDays }] : []),
     ...(pode("rotinas", "ver") ? [{ caminho: "/rotinas", nome: "Rotinas", icone: CalendarClock }] : []),
@@ -414,6 +415,19 @@ export function App() {
     conteudo = <Cadencias podeConfigurar={pode("vendas", "aprovar")} />;
   else if (negocioAberto && temEmpresaAtiva && pode("vendas", "ver"))
     conteudo = <PaginaDoNegocio id={negocioAberto} podeEditar={pode("vendas", "editar")} />;
+  else if (
+    (caminho === "/financeiro/a-pagar" || caminho === "/financeiro/a-receber") &&
+    temEmpresaAtiva &&
+    pode("financeiro", "ver")
+  )
+    conteudo = (
+      <Lancamentos
+        key={caminho}
+        tipo={caminho === "/financeiro/a-pagar" ? "despesa" : "receita"}
+        podeCriar={pode("financeiro", "criar")}
+        podeEditar={pode("financeiro", "editar")}
+      />
+    );
   else if (caminho === "/financeiro/configuracoes" && temEmpresaAtiva && pode("financeiro", "ver"))
     conteudo = (
       <ConfigDoFinanceiro

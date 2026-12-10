@@ -10,5 +10,6 @@ import { bancoDisponivel } from "./preparar-banco.ts";
 describe.skipIf(!bancoDisponivel)("documentação do banco", () => {
   it("docs/banco/README.md está atualizado (senão: pnpm banco:documentar)", async () => {
     expect(readFileSync(ARQUIVO_DOCUMENTACAO, "utf8")).toBe(await documentacaoAtual());
-  });
+    // Sobe todas as migrações num banco novo: com a suíte inteira rodando junto, passa dos 5 segundos.
+  }, 30_000);
 });

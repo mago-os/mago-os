@@ -31,7 +31,7 @@ const NOMES_DOS_MODULOS: Record<ModuloDaApi, string> = {
   agentes: "Agentes",
   conversas: "Conversas com contatos",
   catalogo: "Catálogo",
-  financeiro: "Financeiro (só ler)",
+  financeiro: "Financeiro",
 };
 const NOMES_DOS_ACESSOS: Record<AcessoDaApi, string> = { ler: "Só ler", escrever: "Ler e escrever" };
 

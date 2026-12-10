@@ -85,6 +85,9 @@ Precisa da aprovação do Sandro (estrutura do banco de um módulo novo e dados 
   (em aberto, pago, atrasado, cancelado). O valor pago, a data do pagamento e a conta onde caiu ficam na baixa
 - [ ] **Parcelas**: dividir em N parcelas (iguais ou com valores próprios), cada uma com o próprio vencimento e baixa;
   editar ou cancelar "esta e as seguintes"
+- [ ] **Repetir todo mês** (Sandro, 10/12/2026, decisão 0085): despesa ou receita fixa (aluguel, internet,
+  assinatura) lançada uma vez e gerada sozinha todo mês, dois meses à frente, até parar de repetir. Contratos com
+  clientes, com cobrança, seguem na M10-07
 - [ ] **Comprovantes e anexos** (boleto, nota, recibo) pelos anexos do núcleo, guardados no depósito
 - [ ] **Baixa manual** total ou parcial (com juros, multa e desconto), estorno da baixa com motivo, tudo auditado
 - [ ] "Atrasado" calculado pelo vencimento no fuso da empresa; aviso de vencendo (na véspera) e de vencido ao

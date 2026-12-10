@@ -542,6 +542,96 @@ Devolve:
 
 - `contas` (lista de objeto, obrigatório)
 
+### `listar_lancamentos`
+
+Lista as contas a pagar (despesas) e a receber (receitas) que quem você atende pode ver, com o valor, a moeda, o vencimento, a situação (em aberto, atrasado, pago ou cancelado) e quanto já foi pago, e os totais por moeda. Sem situação pedida, vêm todos menos os cancelados. Filtre por tipo, situações, período de vencimento (de e ate), categoria, centro de custo, contato, negócio, projeto, responsável ou texto da descrição.
+
+Recebe:
+
+- `tipo` ("receita" | "despesa"): receita ou despesa.
+- `situacoes` (lista de "em_aberto" | "atrasado" | "pago" | "cancelado")
+- `de` (string): Dia no formato AAAA-MM-DD.
+- `ate` (string): Dia no formato AAAA-MM-DD.
+- `categoriaId` (id): Identificador (UUID).
+- `centroDeCustoId` (id): Identificador (UUID).
+- `contatoId` (id): Identificador (UUID).
+- `negocioId` (id): Identificador (UUID).
+- `projetoId` (id): Identificador (UUID).
+- `responsavelId` (id): Identificador (UUID).
+- `texto` (string): Parte da descrição.
+
+Devolve:
+
+- `lancamentos` (lista de objeto, obrigatório)
+- `totais` (lista de objeto, obrigatório)
+
+### `ver_lancamento`
+
+Mostra um lançamento com as baixas (pagamentos), os comprovantes e as outras parcelas do mesmo parcelamento.
+
+Recebe:
+
+- `id` (id, obrigatório): Identificador (UUID).
+
+Devolve:
+
+- `lancamento` (objeto, obrigatório): Uma conta a pagar (despesa) ou a receber (receita).
+- `baixas` (lista de objeto, obrigatório)
+- `comprovantes` (lista de objeto, obrigatório)
+- `parcelas` (lista de objeto, obrigatório)
+
+### `lancar_despesa`
+
+Lança uma conta a pagar (despesa) em aberto: descrição, valor em centavos (12000 = R$ 120,00), vencimento e, se souber, categoria (de despesa, de listar_categorias_financeiras), centro de custo, conta, contato (fornecedor), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos). Não dá baixa: pagar fica com as pessoas.
+
+Recebe:
+
+- `descricao` (string, obrigatório): O que é (ex.: Hospedagem de dezembro).
+- `valorCentavos` (integer, obrigatório): Valor em centavos.
+- `moeda` ("BRL" | "USD" | "EUR"): Moeda do preço: BRL, USD ou EUR.
+- `vencimento` (string, obrigatório): Dia no formato AAAA-MM-DD.
+- `competencia` (string): Mês, AAAA-MM.
+- `categoriaId` (id ou null)
+- `centroDeCustoId` (id ou null)
+- `contaId` (id ou null)
+- `contatoId` (id ou null)
+- `negocioId` (id ou null)
+- `projetoId` (id ou null)
+- `responsavelId` (id ou null)
+- `observacoes` (string ou null)
+- `parcelas` (integer ou lista de objeto)
+
+Devolve:
+
+- `lancamento` (objeto, obrigatório): Uma conta a pagar (despesa) ou a receber (receita).
+- `parcelas` (integer, obrigatório)
+
+### `lancar_receita`
+
+Lança uma conta a receber (receita) em aberto: descrição, valor em centavos (150000 = R$ 1.500,00), vencimento e, se souber, categoria (de receita, de listar_categorias_financeiras), centro de custo, conta, contato (cliente), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos). Não dá baixa: receber fica com as pessoas.
+
+Recebe:
+
+- `descricao` (string, obrigatório): O que é (ex.: Hospedagem de dezembro).
+- `valorCentavos` (integer, obrigatório): Valor em centavos.
+- `moeda` ("BRL" | "USD" | "EUR"): Moeda do preço: BRL, USD ou EUR.
+- `vencimento` (string, obrigatório): Dia no formato AAAA-MM-DD.
+- `competencia` (string): Mês, AAAA-MM.
+- `categoriaId` (id ou null)
+- `centroDeCustoId` (id ou null)
+- `contaId` (id ou null)
+- `contatoId` (id ou null)
+- `negocioId` (id ou null)
+- `projetoId` (id ou null)
+- `responsavelId` (id ou null)
+- `observacoes` (string ou null)
+- `parcelas` (integer ou lista de objeto)
+
+Devolve:
+
+- `lancamento` (objeto, obrigatório): Uma conta a pagar (despesa) ou a receber (receita).
+- `parcelas` (integer, obrigatório)
+
 ### `listar_contatos`
 
 Lista os contatos da empresa (pessoas e organizações de fora: clientes, leads, fornecedores, parceiros) que o seu responsável pode ver, com o nome, os papéis, o e-mail e o telefone principais (até 100). Filtre por texto (nome, e-mail, telefone ou rede), tipo, papel, etiqueta, responsável ou organização.

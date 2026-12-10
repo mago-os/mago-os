@@ -682,3 +682,29 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - A conta guarda agência, número, saldo inicial e a data dele como `[sensivel]`: o servidor só os manda para quem
   tem `ver_sensiveis` no financeiro (administrador e gestor da área, decisão 0084). Uma conta padrão para receber por
   moeda (índice único parcial), e arquivar tira a marca.
+
+## 87. Contas a pagar e a receber: lançamentos, baixas e comprovantes (10/12/2026)
+
+- Três tabelas novas (`lancamentos_financeiros`, `baixas_financeiras` e `comprovantes_financeiros`), todas com
+  `empresa_id`, RLS forçado pela empresa ativa e sem política de DELETE: o lançamento é cancelado com motivo e a baixa
+  é estornada com motivo; o comprovante não muda nem sai (decisão 0085).
+- "Atrasado" não é gravado: é a situação `em_aberto` com o vencimento antes de hoje, no fuso da empresa. Assim o
+  relógio não precisa de rotina para virar a situação, e os testes usam datas passadas e futuras.
+- As parcelas de um parcelamento são lançamentos ligados pelo `grupo_de_parcelas_id`, com o número da parcela único
+  no grupo (índice único parcial). Mudar ou cancelar "esta e as seguintes" alcança as parcelas do mesmo grupo, do
+  número para a frente, ainda em aberto.
+- O lançamento aceita várias baixas (pagamento parcial). O que foi pago é a soma das baixas não estornadas, do valor
+  pago menos juros e multa mais desconto; a situação vira `pago` quando cobre o valor, e volta a `em_aberto` no
+  estorno. O CHECK amarra `pago` à data do pagamento e `cancelado` à data e ao motivo; o da baixa amarra o estorno à
+  data, a quem estornou e ao motivo.
+- Categoria, centro de custo, conta e o contato, o negócio e o projeto ligados são da mesma empresa (chaves compostas
+  `(empresa_id, ...)`); contato, negócio e projeto viram nulo se sumirem. Responsável, quem lançou e quem deu baixa são
+  vínculos da empresa (chave composta com `vinculos`).
+- O valor do lançamento é `[sensivel]` e nunca entra na auditoria. O comprovante guarda só o caminho no depósito
+  (`financeiro/<empresa>/<id>`), o tipo (JPEG, PNG, WebP ou PDF) e o tamanho (até 25 MB).
+- `avisou_vencendo_em` e `avisou_vencido_em` ficam para os avisos de vencimento (segunda parte da M10-02), para não
+  avisar duas vezes.
+- Com estas três tabelas o banco passou de 600 objetos, e subir ou voltar todas as migrações numa transação só
+  (seção 6) estourou as 64 travas por transação do padrão do PostgreSQL ("out of shared memory"). O banco local e o
+  da verificação do GitHub passam a ter `max_locks_per_transaction = 256`. A produção sobe só as migrações novas e
+  não precisa; uma instalação nova do zero precisa do mesmo ajuste.

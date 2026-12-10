@@ -766,9 +766,13 @@ export async function executar(
         throw e;
       }
     }
-    // Financeiro (M10-01): só leitura, com a permissão da pessoa responsável pelo agente.
+    // Financeiro (M10-01 e M10-02): com a permissão da pessoa responsável pelo agente.
     case "listar_categorias_financeiras":
-    case "listar_contas_financeiras": {
+    case "listar_contas_financeiras":
+    case "listar_lancamentos":
+    case "ver_lancamento":
+    case "lancar_despesa":
+    case "lancar_receita": {
       const r = await naEmpresa((c) =>
         c.query<{ responsavel_id: string }>(
           "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
@@ -783,12 +787,24 @@ export async function executar(
         throw new RecusaDaFerramenta("A pessoa responsável por você não está mais ativa na empresa.");
       try {
         const feito = await executarFerramentaDoFinanceiro(
-          { poolApp: o.poolApp, empresaId: agente.empresaId, permissoes: [permissoes] },
+          {
+            poolApp: o.poolApp,
+            empresaId: agente.empresaId,
+            permissoes: [permissoes],
+            pessoaId: responsavelId,
+            agenteId: agente.agenteId,
+            origem: o.origem,
+            rastreio: o.rastreio ?? null,
+            detalhes: { pedidoPor: responsavelId },
+            log: o.log,
+          },
           nome,
           entrada as Record<string, unknown>,
         );
-        const lista = (feito.categorias ?? feito.contas) as unknown[] | undefined;
-        await ler(Math.max(1, lista?.length ?? 0));
+        if (nome !== "lancar_despesa" && nome !== "lancar_receita") {
+          const lista = (feito.categorias ?? feito.contas ?? feito.lancamentos) as unknown[] | undefined;
+          await ler(Math.max(1, lista?.length ?? 0));
+        }
         return feito;
       } catch (e) {
         if (e instanceof RecusaDoFinanceiro) throw new RecusaDaFerramenta(e.message);

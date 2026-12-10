@@ -24,6 +24,7 @@
     "./api-publica": "./src/api-publica/index.ts",
     "./webhooks": "./src/webhooks/index.ts",
     "./catalogo": "./src/catalogo/index.ts",
+    "./financeiro": "./src/financeiro/index.ts",
     "./conhecimento": "./src/conhecimento/index.ts",
     "./contatos": "./src/contatos/index.ts",
     "./vendas": "./src/vendas/index.ts",
