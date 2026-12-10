@@ -60,6 +60,7 @@ const NOMES: Record<TipoDeAviso, string> = {
   proposta_recusada: "Proposta recusada pelo cliente",
   cadencia_respondida: "Cliente respondeu ao follow-up",
   negocio_para_voce: "Negócio novo que ficou comigo",
+  resumo_da_venda_sem_humano: "Resumo diário da venda sem humano",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

@@ -116,7 +116,7 @@ const DE = `propostas p
  * As enviadas que passaram da validade (no fuso da empresa), ou cujo negócio já foi fechado (ganho por outra proposta,
  * ou perdido), viram vencidas e perdem o link.
  */
-async function vencerAsAntigas(c: pg.PoolClient): Promise<void> {
+export async function vencerAsAntigas(c: pg.PoolClient): Promise<void> {
   await c.query(
     `update propostas p set situacao = 'vencida', token_hash = null, atualizada_em = now()
       where p.empresa_id = empresa_ativa() and p.situacao in ('enviada', 'vista')
@@ -299,7 +299,7 @@ async function gravarItens(c: pg.PoolClient, propostaId: string, itens: Proposta
     );
 }
 
-async function hoje(c: pg.PoolClient): Promise<string> {
+export async function hoje(c: pg.PoolClient): Promise<string> {
   const r = await c.query<{ hoje: string }>(
     "select to_char((now() at time zone $1)::date, 'YYYY-MM-DD') as hoje",
     [await fusoDaEmpresa(c)],
@@ -918,6 +918,37 @@ export async function recusarProposta(
   );
   const negocio = await buscarNegocio(c, TODOS, l.negocio_id);
   const responsavel = negocio?.responsavel?.tipo === "pessoa" ? negocio.responsavel.pessoaId : null;
+  // M9-11: na venda sem humano, a recusa fecha o negócio como perdido, com o que o cliente escreveu.
+  // Só a proposta que o agente mandou pela conversa de um canal com a opção (sem uma pessoa nela).
+  const { vendaSemHumanoDaConversa } = await import("./venda-sem-humano.ts");
+  const doAgente = (
+    await c.query<{ agente: string | null }>(
+      "select enviada_por_agente_id as agente from propostas where id = $1 and empresa_id = empresa_ativa()",
+      [l.id],
+    )
+  ).rows[0]?.agente;
+  if (
+    negocio?.situacao === "aberto" &&
+    doAgente &&
+    l.conversa_id &&
+    (await vendaSemHumanoDaConversa(c, l.conversa_id))
+  ) {
+    const { perderPelaRegra } = await import("./qualificacao.ts");
+    await c.query("savepoint perder_pela_recusa");
+    try {
+      await perderPelaRegra(
+        c,
+        l.negocio_id,
+        "recusou_a_proposta",
+        { pessoaId: null, agenteId: null },
+        motivo,
+      );
+      await c.query("release savepoint perder_pela_recusa");
+    } catch (erro) {
+      await c.query("rollback to savepoint perder_pela_recusa");
+      if (!(erro instanceof RecusaDeVendas)) throw erro;
+    }
+  }
   await avisarPessoas(c, {
     tipo: "proposta_recusada",
     texto: `${l.contato_nome} recusou a proposta Nº ${l.numero} (“${l.titulo}”)${motivo?.trim() ? `: ${motivo.trim().slice(0, 200)}` : ""}.`,

@@ -275,6 +275,10 @@ erDiagram
     boolean negocio_para_contato_novo
     uuid funil_para_contato_novo
     boolean time_proprio
+    boolean venda_sem_humano
+    bigint valor_maximo_sem_humano_centavos
+    text condicoes_sem_humano
+    uuid[] resumo_sem_humano_para
   }
   chaves_de_agente {
     uuid id PK
@@ -1200,6 +1204,12 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
   }
+  resumos_da_venda_sem_humano {
+    uuid empresa_id PK
+    uuid canal_id PK
+    date dia PK
+    timestamp_with_time_zone mandado_em
+  }
   rotinas {
     uuid id PK
     uuid empresa_id FK
@@ -1683,6 +1693,7 @@ erDiagram
   empresas ||--o{ regras_de_agente : "empresa_id"
   empresas ||--o{ regras_de_cadencia : "empresa_id"
   empresas ||--o{ respostas_prontas : "empresa_id"
+  empresas ||--o{ resumos_da_venda_sem_humano : "empresa_id"
   empresas ||--o{ rotinas : "empresa_id"
   empresas ||--o{ seguidores_de_tarefa : "empresa_id"
   empresas ||--o{ skills : "empresa_id"
@@ -2143,6 +2154,10 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | negocio_para_contato_novo | boolean | sim | `false` | empresa | O primeiro contato de alguém novo neste canal já cria um negócio (M9-04). |
 | funil_para_contato_novo | uuid | não |  | empresa | O funil por que o canal vende: o time dele atende e, com a opção ligada, o contato novo vira negócio nele. |
 | time_proprio | boolean | sim | `false` | empresa | Usa o agente e os especialistas do próprio canal mesmo vendendo por um funil (até alguém escolher o time do funil). |
+| venda_sem_humano | boolean | sim | `false` | empresa | Venda sem humano (M9-11): o agente do canal envia a proposta, dá desconto até o limite dele e marca perdido, sem uma pessoa a cada passo. |
+| valor_maximo_sem_humano_centavos | bigint | não |  | empresa | Na venda sem humano, o valor máximo por negócio, em centavos (acima dele, a venda volta para uma pessoa). |
+| condicoes_sem_humano | text | sim | `''::text` | empresa | Na venda sem humano, as condições que vão em toda proposta do agente (vazio: sem condições). |
+| resumo_sem_humano_para | uuid[] | sim | `'{}'::uuid[]` | empresa | Na venda sem humano, as pessoas que recebem o resumo diário (até 5; sem ninguém ativo, os administradores). |
 
 ### chaves_de_agente
 
@@ -3606,6 +3621,19 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criada_por | uuid | sim |  | sistema | Quem criou. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
+
+### resumos_da_venda_sem_humano
+
+O resumo diário da venda sem humano já mandado (um por canal e dia), para não mandar duas vezes (M9-11).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | A empresa dona do canal. Chave primária. |
+| canal_id | uuid | sim |  | empresa | O canal com a venda sem humano. Chave primária. |
+| dia | date | sim |  | empresa | O dia resumido, no fuso da empresa. Chave primária. |
+| mandado_em | timestamp with time zone | sim | `now()` | sistema | Quando o resumo foi mandado. |
 
 ### rotinas
 

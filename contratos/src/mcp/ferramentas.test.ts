@@ -29,13 +29,13 @@ const ASSINATURAS: Record<string, string> = {
   ligar_contato: "be8ebcd543a4477e",
   // M9-06: o motivo de passagem lead_qualificado (conversas) e a nota do lead (negócios) mudaram as saídas.
   // M9-07: a conversa ganhou agenteAtual (quem atende: o agente geral ou um especialista).
-  listar_conversas: "e5de64d6aeca7e56",
+  listar_conversas: "a478a6e910fdf156",
   // M8-11: a mensagem ganhou "pelaApi" (decisão 0060).
-  ver_conversa: "9344491bac68bab2",
+  ver_conversa: "3225ce27d12236ff",
   mandar_mensagem_ao_contato: "f0a56f23652e693c",
   escrever_nota_na_conversa: "86e28a058c9d4a02",
-  atribuir_conversa: "340e4bb05f459c4e",
-  resolver_conversa: "8dfa6f07bd454d75",
+  atribuir_conversa: "11bc180dd9176e8f",
+  resolver_conversa: "f79a9f8d56043f5c",
   // M9-05: mídias comerciais (decisão 0073).
   listar_midias: "f59a8d653884d80d",
   enviar_midia: "f6689b44e11c9975",

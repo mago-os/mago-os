@@ -601,6 +601,23 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
             if (!(erro instanceof RecusaDeVendas)) throw erro;
           }
         }
+      } else {
+        // M9-11: na venda sem humano, a cadência que terminou sem resposta fecha o negócio ("Parou de responder").
+        const { vendaSemHumanoDoNegocio } = await import("./venda-sem-humano.ts");
+        if (await vendaSemHumanoDoNegocio(c, i.negocio_id)) {
+          const { perderPelaRegra } = await import("./qualificacao.ts");
+          await c.query("savepoint perder_sem_humano");
+          try {
+            await perderPelaRegra(c, i.negocio_id, "sem_resposta_sem_humano", {
+              pessoaId: null,
+              agenteId: null,
+            });
+            await c.query("release savepoint perder_sem_humano");
+          } catch (erro) {
+            await c.query("rollback to savepoint perder_sem_humano");
+            if (!(erro instanceof RecusaDeVendas)) throw erro;
+          }
+        }
       }
       continue;
     }
@@ -687,8 +704,12 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
         `update inscricoes_em_cadencia set proximo_passo = $2, proximo_em = $3 where id = $1 and empresa_id = empresa_ativa()`,
         [i.id, seguinte.ordem, new Date(agora.getTime() + seguinte.espera * MINUTO_MS)],
       );
-    // Na nutrição (M9-12), depois do último passo a inscrição ainda espera uma semana pela resposta antes de concluir.
-    else if (i.de_nutricao)
+    // Na nutrição (M9-12) e na venda sem humano (M9-11), depois do último passo a inscrição ainda espera uma semana pela
+    // resposta antes de concluir (e de o negócio virar perdido).
+    else if (
+      i.de_nutricao ||
+      (await (await import("./venda-sem-humano.ts")).vendaSemHumanoDoNegocio(c, i.negocio_id))
+    )
       await c.query(
         `update inscricoes_em_cadencia set proximo_passo = $2, proximo_em = $3 where id = $1 and empresa_id = empresa_ativa()`,
         [i.id, passo.ordem + 1, new Date(agora.getTime() + 7 * DIA_MS)],

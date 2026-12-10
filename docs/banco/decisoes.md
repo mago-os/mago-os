@@ -655,3 +655,15 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   não cabe). `etapas_de_funil.usa_cadencia_padrao` diz se a etapa aberta sem cadência própria usa a padrão. Começa
   verdadeiro nas etapas abertas, menos na primeira de cada funil, e falso no ganho e no perdido. A etapa de nutrição
   do lead frio não usa a padrão (a regra do lead frio já põe o negócio na cadência de nutrição); isso fica no código.
+
+## 85. Venda sem humano (10/12/2026)
+
+- `canais_de_contato.venda_sem_humano` liga a opção no canal (desligada por padrão). Ligada, o canal precisa do valor
+  máximo por negócio (`canais_de_contato_venda_sem_humano_tem_valor`). As condições (`condicoes_sem_humano`, até 2.000
+  caracteres) vão em toda proposta do agente, e `resumo_sem_humano_para` guarda até 5 pessoas que recebem o resumo
+  diário. É um array de ids sem chave estrangeira, como os outros arrays de pessoas: quem sai da empresa só deixa de
+  receber (o código cruza com os vínculos ativos), e sem ninguém ativo o resumo vai aos administradores.
+- `resumos_da_venda_sem_humano` marca o resumo já mandado (um por canal e dia, na chave primária), com RLS pela
+  empresa ativa e chave composta para o canal. `empresas_com_venda_sem_humano()` (SECURITY DEFINER, só ids) diz à
+  verificação de 15 em 15 minutos quais empresas olhar, como `empresas_com_cadencias()`.
+- O motivo `acima_do_valor_maximo` entrou na passagem da conversa, e o tipo `resumo_da_venda_sem_humano` nos avisos.

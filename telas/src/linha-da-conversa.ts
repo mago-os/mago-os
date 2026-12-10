@@ -27,6 +27,7 @@ export const MOTIVOS_DA_PASSAGEM: Record<MotivoDaPassagem, string> = {
   nao_soube: "o agente não soube responder",
   assunto_do_canal: "o assunto vai sempre para uma pessoa",
   lead_qualificado: "o lead está pronto para o vendedor",
+  acima_do_valor_maximo: "o negócio passou do valor máximo da venda sem humano",
 };
 
 export function ladoDa(m: MensagemDaConversa): Lado {

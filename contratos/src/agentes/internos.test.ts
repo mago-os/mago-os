@@ -47,7 +47,7 @@ const ASSINATURAS: Record<string, string> = {
   criar_tarefa_para_a_equipe: "414f4dc5d0bb9580", // 08/12/2026: prazo e responsável automático
   responder_ao_cliente: "f2e572ed02376369",
   // M9-06: o motivo lead_qualificado.
-  passar_para_uma_pessoa: "a1963a3308db8dd8",
+  passar_para_uma_pessoa: "70a3cdf34c438215",
   ver_conversa: "e048f9e87ff61f76",
   // M8-11 (decisão 0060): as ações nas conversas.
   mandar_mensagem_ao_contato: "bf631a48cc293055",
@@ -92,7 +92,9 @@ const ASSINATURAS: Record<string, string> = {
   // M9-07: os agentes especialistas (decisão 0075).
   devolver_ao_agente_geral: "277d60355fc15643",
   itens_do_negocio_do_cliente: "e263062f4176decc",
-  oferecer_desconto: "17eb956b5a1f3294",
+  oferecer_desconto: "06793ae0815d4b78",
+  enviar_proposta_ao_cliente: "342e64cfc709af2a",
+  marcar_perdido_do_cliente: "eec759a497b671e6",
   passar_para_especialista: "bec1eb0e575c3e24",
   // M9-08: as propostas (decisão 0076).
   criar_proposta: "407d2b023ecb4ab3",

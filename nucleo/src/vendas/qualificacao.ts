@@ -229,26 +229,41 @@ async function motivoPeloNome(c: pg.PoolClient, nome: string): Promise<string> {
   return n.rows[0]?.id as string;
 }
 
-/** Fecha o negócio como perdido com o motivo (pela regra do lead frio ou pela nutrição sem resposta). */
+const MOTIVO_OUTRO = "Outro";
+
+/**
+ * Fecha o negócio como perdido com o motivo: pela regra do lead frio, pela nutrição sem resposta e, na venda sem
+ * humano (M9-11), pela cadência que terminou sem resposta ou pela proposta recusada no link (com o que o cliente disse).
+ */
 export async function perderPelaRegra(
   c: pg.PoolClient,
   negocioId: string,
-  motivo: "fora_do_perfil" | "sem_resposta",
+  motivo: "fora_do_perfil" | "sem_resposta" | "sem_resposta_sem_humano" | "recusou_a_proposta",
   autor: AutorDoNegocio,
-): Promise<void> {
+  detalhe: string | null = null,
+): Promise<boolean> {
   const n = await buscarNegocio(c, TODOS, negocioId, true);
-  if (n?.situacao !== "aberto") return;
+  if (n?.situacao !== "aberto") return false;
+  const nome =
+    motivo === "fora_do_perfil"
+      ? MOTIVO_FORA_DO_PERFIL
+      : motivo === "recusou_a_proposta"
+        ? MOTIVO_OUTRO
+        : MOTIVO_SEM_RESPOSTA;
+  const observacao =
+    motivo === "fora_do_perfil"
+      ? "Pela regra do funil: o lead ficou abaixo da nota depois de responder todos os critérios."
+      : motivo === "sem_resposta"
+        ? "Pela regra do funil: a nutrição terminou sem resposta."
+        : motivo === "sem_resposta_sem_humano"
+          ? "Venda sem humano: a cadência terminou sem resposta."
+          : `Venda sem humano: o cliente recusou a proposta${detalhe?.trim() ? `: ${detalhe.trim()}` : "."}`;
   await moverNegocio(c, TODOS, autor, negocioId, {
     etapaId: await etapaDeFechamento(c, n.funilId, "perdido"),
-    motivoDaPerdaId: await motivoPeloNome(
-      c,
-      motivo === "fora_do_perfil" ? MOTIVO_FORA_DO_PERFIL : MOTIVO_SEM_RESPOSTA,
-    ),
-    observacao:
-      motivo === "fora_do_perfil"
-        ? "Pela regra do funil: o lead ficou abaixo da nota depois de responder todos os critérios."
-        : "Pela regra do funil: a nutrição terminou sem resposta.",
+    motivoDaPerdaId: await motivoPeloNome(c, nome),
+    observacao: observacao.slice(0, 1000),
   });
+  return true;
 }
 
 /**

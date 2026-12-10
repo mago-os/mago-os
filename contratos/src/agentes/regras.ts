@@ -205,6 +205,24 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoExterno: null,
     soNaPropriaConversa: true,
   },
+  // Venda sem humano (M9-11, decisão 0083): só com a opção ligada no canal; enviar a proposta e marcar perdido
+  // executam na própria conversa, até o valor máximo do canal (a ferramenta confere).
+  {
+    acao: "enviar_proposta_ao_cliente",
+    nome: "Mandar a proposta ao cliente da conversa (venda sem humano)",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
+  {
+    acao: "marcar_perdido_do_cliente",
+    nome: "Marcar o negócio do cliente da conversa como perdido (venda sem humano)",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
   // Mídias comerciais (M9-05, decisão 0073): listar executa; mandar numa conversa sai da empresa e pede aprovação por
   // padrão (como mandar mensagem ao contato); o agente de atendimento manda na própria conversa, conforme o modo do
   // canal (sugere ou responde sozinho).
