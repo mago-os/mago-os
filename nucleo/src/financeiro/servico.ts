@@ -108,11 +108,12 @@ export async function listarCategorias(
   return emOrdemDeArvore(r.rows.map(paraCategoria));
 }
 
-/** Põe cada categoria logo depois da mãe (as órfãs do filtro ficam no fim do seu tipo). */
+/** Põe cada categoria logo depois da mãe, irmãs pela ordem e pelo nome (as órfãs do filtro sobem ao 1º nível). */
 export function emOrdemDeArvore(categorias: CategoriaFinanceira[]): CategoriaFinanceira[] {
   const ids = new Set(categorias.map((c) => c.id));
   const filhas = new Map<string | null, CategoriaFinanceira[]>();
-  for (const cat of categorias) {
+  const emOrdem = [...categorias].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome, "pt-BR"));
+  for (const cat of emOrdem) {
     const pai = cat.categoriaPaiId && ids.has(cat.categoriaPaiId) ? cat.categoriaPaiId : null;
     filhas.set(pai, [...(filhas.get(pai) ?? []), cat]);
   }
