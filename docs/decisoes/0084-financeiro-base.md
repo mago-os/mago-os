@@ -56,6 +56,11 @@ dados financeiros só apareçam para quem tem liberação explícita.
      Ferramentas e software, Material de trabalho, Transporte, Telefone e internet, Cursos, Tarifas bancárias e de
      pagamento e Outras despesas.
    Outros modelos (por exemplo, assinaturas ou clínica) entram depois pelo mesmo caminho, se a procura mostrar.
+   **Depois de escolher** (Sandro, 10/12/2026): o plano fica todo editável, e os modelos continuam do sistema
+   (iguais para todas as empresas). Para mudar de modelo: sem nenhum lançamento, **"Trocar de modelo"** arquiva as
+   categorias atuais e cria as do outro modelo; com lançamentos, **"Trazer categorias de outro modelo"** acrescenta
+   só as que faltam (pelo nome e pelo tipo, sem repetir) e a empresa arquiva as que não quer. As duas são do
+   `aprovar` (configurar) e ficam na auditoria.
 4. **Centros de custo** (tabela `centros_de_custo`): nome, código opcional, ligação opcional a um projeto **ou** a
    um contato (cliente), e situação. Opcional em cada lançamento; com projeto ou contato ligados, a ficha deles mostra
    o resultado depois (M10-03).
