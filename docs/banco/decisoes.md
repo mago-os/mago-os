@@ -667,3 +667,18 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   empresa ativa e chave composta para o canal. `empresas_com_venda_sem_humano()` (SECURITY DEFINER, só ids) diz à
   verificação de 15 em 15 minutos quais empresas olhar, como `empresas_com_cadencias()`.
 - O motivo `acima_do_valor_maximo` entrou na passagem da conversa, e o tipo `resumo_da_venda_sem_humano` nos avisos.
+
+## 86. Base do financeiro: plano de contas, centros de custo e contas (10/12/2026)
+
+- Três tabelas novas (`categorias_financeiras`, `centros_de_custo` e `contas_financeiras`), todas com `empresa_id`,
+  RLS forçado pela empresa ativa e sem política de DELETE: nada se apaga, só arquiva (decisão 0084).
+- O plano de contas é uma árvore de até 3 níveis. A categoria de cima é da mesma empresa (chave composta
+  `(empresa_id, categoria_pai_id)`), e o gatilho `categoria_financeira_na_arvore` calcula o nível, exige o mesmo tipo
+  da mãe, barra o 4º nível (contando as filhas de quem muda de lugar) e barra ciclos. O gatilho
+  `categoria_financeira_leva_as_filhas` leva o tipo e o nível às filhas quando a mãe muda. Código opcional, único
+  na empresa.
+- O centro de custo liga a um projeto ou a um contato, nunca aos dois (CHECK), com chaves compostas que viram nulo se
+  o projeto ou o contato sumir.
+- A conta guarda agência, número, saldo inicial e a data dele como `[sensivel]`: o servidor só os manda para quem
+  tem `ver_sensiveis` no financeiro (administrador e gestor da área, decisão 0084). Uma conta padrão para receber por
+  moeda (índice único parcial), e arquivar tira a marca.

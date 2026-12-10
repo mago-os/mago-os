@@ -280,6 +280,32 @@ erDiagram
     text condicoes_sem_humano
     uuid[] resumo_sem_humano_para
   }
+  categorias_financeiras {
+    uuid id PK
+    uuid empresa_id FK
+    text tipo
+    text nome
+    text codigo
+    uuid categoria_pai_id
+    smallint nivel
+    integer ordem
+    text situacao
+    uuid criado_por
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+  }
+  centros_de_custo {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    text codigo
+    uuid projeto_id
+    uuid contato_id
+    text situacao
+    uuid criado_por
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+  }
   chaves_de_agente {
     uuid id PK
     uuid empresa_id FK
@@ -431,6 +457,24 @@ erDiagram
     text ao_chegar_no_limite
     text modelo_de_transcricao
     integer preco_da_transcricao
+  }
+  contas_financeiras {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    text tipo
+    text banco
+    text codigo_do_banco
+    text agencia
+    text numero
+    text moeda
+    bigint saldo_inicial_centavos
+    date saldo_inicial_em
+    boolean padrao_para_receber
+    text situacao
+    uuid criado_por
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
   }
   contatos {
     uuid id PK
@@ -1611,6 +1655,8 @@ erDiagram
   empresas ||--o{ avisos_de_gasto : "empresa_id"
   empresas ||--o{ cadencias : "empresa_id"
   empresas ||--o{ canais_de_contato : "empresa_id"
+  empresas ||--o{ categorias_financeiras : "empresa_id"
+  empresas ||--o{ centros_de_custo : "empresa_id"
   empresas ||--o{ chaves_de_agente : "empresa_id"
   empresas ||--o{ chaves_de_api : "empresa_id"
   empresas ||--o{ chaves_de_dados : "empresa_id"
@@ -1625,6 +1671,7 @@ erDiagram
   empresas ||--o{ contadores_da_api : "empresa_id"
   empresas ||--o{ contadores_de_agente : "empresa_id"
   empresas ||--o{ contas_de_ia : "empresa_id"
+  empresas ||--o{ contas_financeiras : "empresa_id"
   empresas ||--o{ contatos : "empresa_id"
   empresas ||--o{ contatos_de_projeto : "empresa_id"
   empresas ||--o{ contatos_de_tarefa : "empresa_id"
@@ -2159,6 +2206,46 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | condicoes_sem_humano | text | sim | `''::text` | empresa | Na venda sem humano, as condições que vão em toda proposta do agente (vazio: sem condições). |
 | resumo_sem_humano_para | uuid[] | sim | `'{}'::uuid[]` | empresa | Na venda sem humano, as pessoas que recebem o resumo diário (até 5; sem ninguém ativo, os administradores). |
 
+### categorias_financeiras
+
+Plano de contas da empresa (M10-01): categorias de receita e despesa em até 3 níveis. Nunca apagadas: arquivadas.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da categoria. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona da categoria. Aponta para empresas.id. |
+| tipo | text | sim |  | empresa | receita ou despesa (a mesma da categoria de cima). |
+| nome | text | sim |  | empresa | Nome da categoria. |
+| codigo | text | não |  | empresa | Código opcional (do contador), único na empresa. |
+| categoria_pai_id | uuid | não |  | empresa | Categoria de cima; vazia no primeiro nível. |
+| nivel | smallint | sim | `1` | sistema | Nível na árvore (1 a 3), mantido pelo gatilho. |
+| ordem | integer | sim | `0` | empresa | Ordem entre as irmãs. |
+| situacao | text | sim | `'ativa'::text` | empresa | ativa ou arquivada. |
+| criado_por | uuid | não |  | sistema | Pessoa que criou (vazio quando veio de um modelo pelo sistema). |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### centros_de_custo
+
+Centros de custo da empresa (M10-01), opcionais nos lançamentos. Nunca apagados: arquivados.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do centro de custo. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do centro de custo. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | Nome (por exemplo, uma área, um cliente ou um projeto). |
+| codigo | text | não |  | empresa | Código opcional, único na empresa. |
+| projeto_id | uuid | não |  | empresa | Projeto ligado, se houver (ou o projeto, ou o contato). |
+| contato_id | uuid | não |  | empresa | Contato (cliente) ligado, se houver. |
+| situacao | text | sim | `'ativo'::text` | empresa | ativo ou arquivado. |
+| criado_por | uuid | não |  | sistema | Pessoa que criou. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
 ### chaves_de_agente
 
 Chaves dos agentes. Só o começo e o resumo SHA-256 ficam aqui: a chave inteira aparece uma vez, na tela.
@@ -2394,6 +2481,31 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | ao_chegar_no_limite | text | sim | `'avisar'::text` | empresa | avisar (só avisa) ou parar (para aos 100%). |
 | modelo_de_transcricao | text | não |  | empresa | O modelo que transcreve os áudios das conversas (M8-08); nulo: esta conta não transcreve. |
 | preco_da_transcricao | integer | não |  | empresa | Preço da transcrição em microdólares por minuto, ajustado pelo administrador (nulo: o de referência). |
+
+### contas_financeiras
+
+Contas bancárias, caixas, cartões e carteiras de pagamento da empresa (M10-01), uma moeda cada. Nunca apagadas.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da conta. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona da conta. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | Nome da conta (por exemplo, "Itaú PJ" ou "Caixa da loja"). |
+| tipo | text | sim |  | empresa | conta_corrente, poupanca, caixa, cartao_de_credito ou carteira_de_pagamento. |
+| banco | text | não |  | empresa | Nome do banco ou da instituição. |
+| codigo_do_banco | text | não |  | empresa | Código do banco (3 dígitos), opcional. |
+| agencia | text | não |  | sensivel | Agência. |
+| numero | text | não |  | sensivel | Número da conta. |
+| moeda | text | sim | `'BRL'::text` | empresa | Moeda da conta: BRL, USD ou EUR. |
+| saldo_inicial_centavos | bigint | sim | `0` | sensivel | Saldo no dia do saldo inicial, em centavos. |
+| saldo_inicial_em | date | sim | `CURRENT_DATE` | sensivel | Dia do saldo inicial. |
+| padrao_para_receber | boolean | sim | `false` | empresa | Conta padrão para receber nesta moeda (uma por moeda). |
+| situacao | text | sim | `'ativa'::text` | empresa | ativa ou arquivada. |
+| criado_por | uuid | não |  | sistema | Pessoa que criou. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### contatos
 

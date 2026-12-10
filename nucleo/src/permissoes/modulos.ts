@@ -112,6 +112,17 @@ export const MODULOS_DO_NUCLEO: readonly DeclaracaoDeModulo[] = [
     temDadosSensiveis: false,
     area: null,
   },
+  // Financeiro (M10-01, decisão 0084): módulo com a área "financeiro". ver; criar (lançar); editar (mudar, dar baixa,
+  // cobrar); aprovar (configurar: plano de contas, centros de custo, contas, Asaas e régua; aprovar cobranças avulsas
+  // de agentes); excluir (apagar lançamentos). Dados sensíveis: saldos, extratos, fluxo de caixa e dados bancários,
+  // de saída para o administrador e o gestor da área financeiro.
+  {
+    id: "financeiro",
+    nome: "Financeiro",
+    acoes: ["ver", "criar", "editar", "aprovar", "excluir"],
+    temDadosSensiveis: true,
+    area: "financeiro",
+  },
   // Base de conhecimento dos agentes (M9-14, decisão 0081): ver (todos da empresa, como o catálogo); criar e editar
   // (inclui arquivar), o administrador e quem ele liberar. Não há apagar.
   {

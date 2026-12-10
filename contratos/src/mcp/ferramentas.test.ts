@@ -51,6 +51,9 @@ const ASSINATURAS: Record<string, string> = {
   ver_item_do_catalogo: "34a867fd667892c7",
   criar_item_do_catalogo: "b3a6d9a555b70d81",
   atualizar_item_do_catalogo: "3b9a0d234877171d",
+  // M10-01: a base do financeiro (decisão 0084).
+  listar_categorias_financeiras: "5e8fccbb509d2f0d",
+  listar_contas_financeiras: "c9c26dee1a1b09e0",
 };
 
 function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {
@@ -59,7 +62,7 @@ function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {
 }
 
 describe("ferramentas do MCP", () => {
-  it("são as trinta e sete da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, duas da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04 e duas da M9-05), com nomes únicos e descrição", () => {
+  it("são as trinta e nove da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, duas da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05 e duas da M10-01), com nomes únicos e descrição", () => {
     expect(FERRAMENTAS_MCP.map((f) => f.nome)).toEqual([
       "minhas_tarefas",
       "ver_tarefa",
@@ -87,6 +90,8 @@ describe("ferramentas do MCP", () => {
       "ver_item_do_catalogo",
       "criar_item_do_catalogo",
       "atualizar_item_do_catalogo",
+      "listar_categorias_financeiras",
+      "listar_contas_financeiras",
       "listar_contatos",
       "ver_contato",
       "criar_contato",
