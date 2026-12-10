@@ -1,7 +1,7 @@
 # 0084 Financeiro: plano de contas, centros de custo e contas bancárias
 
 - **Data:** 10/12/2026
-- **Situação:** proposta (esperando a aprovação do Sandro: banco de um módulo novo e dados sensíveis)
+- **Situação:** proposta, com as respostas A, B e C do Sandro (10/12/2026); falta o "pode" final
 - **Tarefa:** M10-01, cartão #327
 
 ## Contexto
@@ -28,16 +28,34 @@ dados financeiros só apareçam para quem tem liberação explícita.
    do administrador em Permissões. Isso pede uma exceção pequena no cálculo das permissões, que hoje só dá os dados
    sensíveis ao administrador. No financeiro, "equipe" vale como **todos os lançamentos da empresa** (o financeiro é uma área só);
    "meus" são os que a pessoa lançou ou de que é responsável.
+
+   **Meu financeiro, para todos** (resposta do Sandro à pergunta C, 10/12/2026): fora das permissões do módulo, toda
+   pessoa ativa da empresa tem uma área própria, "Meu financeiro", só com o que é dela: lançar as próprias despesas
+   para reembolso (com o comprovante), acompanhar cada pedido (enviado, aprovado, recusado com o motivo, pago) e
+   guardar os próprios dados para receber (chave Pix ou conta, `[sensivel]`, vistos só por ela e por quem vê os dados
+   sensíveis do financeiro). Ela não vê saldos, contas nem lançamentos de ninguém. O pedido de reembolso é aprovado
+   por quem tem `aprovar` no financeiro (o gestor da área financeiro e, sem ele, os administradores: nada sem dono) e,
+   aprovado, vira uma conta a pagar para a pessoa. Construído na M10-02, junto com os lançamentos; aqui fica só a
+   regra de permissão. Outras informações próprias (por exemplo, holerite) entram quando o RH existir.
 2. **Plano de contas** (tabela `categorias_financeiras`): tipo (receita ou despesa), nome, código opcional (único na
    empresa), categoria de cima (até 3 níveis), ordem e situação (ativa ou arquivada). O lançamento usa só a categoria
    do último nível ou uma sem filhas. Categoria nunca é apagada: é arquivada (some das escolhas e continua nos
    lançamentos antigos). Arquivar a de cima arquiva as de baixo.
-3. **Modelo padrão** criado sozinho na primeira vez que alguém abre o financeiro da empresa (e só se ela não tiver
-   nenhuma categoria), pensado para empresa de serviços, e a empresa edita à vontade (pergunta B):
-   - Receitas: Vendas de serviços, Vendas de produtos, Mensalidades e contratos, Rendimentos, Outras receitas.
-   - Despesas: Pessoal (Salários, Pró-labore, Benefícios), Impostos e taxas, Ferramentas e software (com IA),
-     Marketing e anúncios, Infraestrutura (hospedagem, internet e telefone), Escritório, Serviços de terceiros,
-     Tarifas bancárias e de pagamento, Outras despesas.
+3. **Plano de contas começa vazio, com modelos para escolher** (resposta do Sandro à pergunta B, 10/12/2026). Enquanto
+   a empresa não tem nenhuma categoria, a tela mostra "Usar um modelo", com três opções, e "Começar do zero". O modelo
+   só cria as categorias; depois a empresa renomeia, arquiva e cria à vontade. Os três modelos:
+   - **Serviços** (agência, consultoria, escritório): receitas Vendas de serviços, Mensalidades e contratos,
+     Rendimentos e Outras receitas; despesas Pessoal (Salários, Pró-labore, Benefícios), Impostos e taxas,
+     Ferramentas e software (com IA), Marketing e anúncios, Infraestrutura (hospedagem, internet e telefone),
+     Escritório, Serviços de terceiros, Tarifas bancárias e de pagamento e Outras despesas.
+   - **Comércio e produtos** (loja física ou on-line): receitas Vendas de produtos, Fretes cobrados, Rendimentos e
+     Outras receitas; despesas Compra de mercadorias, Fretes e entregas, Embalagens, Pessoal, Impostos e taxas,
+     Marketing e anúncios, Plataformas e marketplaces, Aluguel e contas, Tarifas bancárias e de pagamento e Outras
+     despesas.
+   - **Autônomo e MEI**: receitas Serviços prestados, Vendas e Outras receitas; despesas DAS do MEI e impostos,
+     Ferramentas e software, Material de trabalho, Transporte, Telefone e internet, Cursos, Tarifas bancárias e de
+     pagamento e Outras despesas.
+   Outros modelos (por exemplo, assinaturas ou clínica) entram depois pelo mesmo caminho, se a procura mostrar.
 4. **Centros de custo** (tabela `centros_de_custo`): nome, código opcional, ligação opcional a um projeto **ou** a
    um contato (cliente), e situação. Opcional em cada lançamento; com projeto ou contato ligados, a ficha deles mostra
    o resultado depois (M10-03).
@@ -78,8 +96,8 @@ dados financeiros só apareçam para quem tem liberação explícita.
 
 - **A. Quem vê saldos e dados bancários:** respondida pelo Sandro em 10/12/2026: **o administrador e o gestor da área
   financeiro, quando houver**, já de saída; os outros, com a liberação do administrador.
-- **B. Modelo padrão do plano de contas:** (recomendada) **criado sozinho** na primeira vez, com a lista do item 3,
-  que a empresa edita; ou **começar vazio**, com um botão "Usar o modelo".
-- **C. Lançar despesa fora da área financeiro:** (recomendada) **só quem o administrador liberar** (por exemplo, para
-  reembolso: "lançar" com alcance "meus", sem ver mais nada); ou **todos da empresa** já podem lançar as próprias
-  despesas.
+- **B. Modelo do plano de contas:** respondida pelo Sandro em 10/12/2026: **começar vazio** e oferecer o modelo de
+  serviços, com mais modelos se fizer sentido (ficaram três: serviços, comércio e autônomo/MEI, item 3).
+- **C. Lançar despesa fora da área financeiro:** respondida pelo Sandro em 10/12/2026: **todas as pessoas** cuidam das
+  próprias informações financeiras (despesas próprias e o que mais for delas), sem acesso ao módulo inteiro ("Meu
+  financeiro", item 1).
