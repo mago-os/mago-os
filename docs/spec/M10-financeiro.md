@@ -1,0 +1,196 @@
+# Spec da Fase 2: M10 Financeiro do dia a dia
+
+Quarto marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: **escopo, ordem e as 4 recomendações do fim
+deste arquivo aprovados pelo Sandro em 10/12/2026**, com o Stripe fora do M10 (resposta dele no mesmo dia). As
+subtarefas abaixo detalham o escopo aprovado; mudança de escopo continua precisando da aprovação dele.
+
+O M10 traz o dinheiro da empresa para dentro do Mago OS: as contas bancárias e o plano de contas, as contas a pagar e
+a receber, o fluxo de caixa, as cobranças por boleto, Pix, cartão e link pelo Asaas da própria empresa, a cobrança que
+nasce do aceite da proposta (pendente desde o M9), as mensalidades e contratos e a régua de cobrança. São as 7
+funcionalidades da Fase 2 do "Módulo de gestão financeira" do plano, mais a cobrança do aceite. Usa o que o M7, o M8 e
+o M9 construíram (contatos, conversas, cadências, catálogo, negócios e propostas).
+
+**Pronto quando:** a 4xpert cadastra as contas bancárias e o plano de contas, lança uma despesa e uma receita parcelada
+e vê o fluxo de caixa previsto; liga a conta Asaas dela (no ambiente de testes do Asaas); uma proposta aceita gera a
+cobrança Pix, enviada pelo WhatsApp da conversa, e o pagamento simulado dá baixa sozinho e avisa o responsável; uma
+mensalidade recorrente gera a cobrança do mês; e uma cobrança atrasada recebe os lembretes da régua até ser paga,
+quando eles param sozinhos.
+
+| Número | Tarefa | Depende de | Tamanho |
+| --- | --- | --- | --- |
+| M10-01 | Plano de contas, centros de custo, contas bancárias e caixas | M9 | M |
+| M10-02 | Contas a pagar e a receber: vencimentos, parcelas, comprovantes e baixa manual | M10-01 | G |
+| M10-03 | Transferências, saldo consolidado e fluxo de caixa realizado e previsto | M10-02 | M |
+| M10-04 | Camada de pagamentos e conector Asaas, com baixa automática | M10-02 | G |
+| M10-05 | Cobranças por boleto, Pix, cartão e link de pagamento, enviadas ao contato | M10-04 | M |
+| M10-06 | Cobrança gerada pelo aceite da proposta, inclusive na venda sem humano | M10-05 | M |
+| M10-07 | Recorrência e contratos: mensalidades, vigência e reajuste anual | M10-05 | G |
+| M10-08 | Régua de cobrança enviada por agente, que para sozinha quando o pagamento chega | M10-05 | M |
+
+Cartões no quadro: issues #327 (M10-01) a #334 (M10-08).
+
+A ordem da tabela é a de construção. Cada tarefa G é quebrada em dois PRs quando passar de um dia. A M9-10 (WhatsApp
+oficial das empresas) continua esperando a aprovação da Meta e entra em qualquer ponto da fila.
+
+**Vale para todas as tarefas do M10:**
+
+- **Módulo novo `financeiro`**, com a área "financeiro" no catálogo de módulos e as ações do núcleo (decisão 0084:
+  "aprovar" é configurar, "ver dados sensíveis" é ver saldos, extratos, fluxo de caixa e dados bancários). O
+  administrador e o gestor da área financeiro, quando houver, veem tudo, inclusive os dados sensíveis; os outros só
+  com a liberação do administrador. Toda pessoa da empresa tem o "Meu financeiro", com as próprias despesas e
+  reembolsos, sem ver o resto (Sandro, 10/12/2026).
+- **Dado sensível:** valores, saldos e dados bancários são marcados `[sensivel]` no banco, nunca entram nos detalhes
+  da auditoria nem nos registros, e só aparecem para quem tem a permissão de ver.
+- **Dinheiro em centavos, com a moeda em cada valor** (lançamento, cobrança, conta), mesmo que o M10 só cobre em real.
+  Assim o Stripe (dólar e euro) entra depois sem refazer nada. Uma conta bancária tem uma moeda só, e o fluxo de caixa
+  e o saldo consolidado somam por moeda, sem converter.
+- **Ferramentas dos agentes** (regra 12) em cada tarefa: de leitura e de ação, com a permissão de quem pediu e o teto
+  do responsável. Dar baixa, apagar e mudar dados bancários ficam fora das ferramentas (alto risco); criar cobrança
+  avulsa pede aprovação (decisão D).
+- **Nada sem dono** (regra 13): todo aviso do financeiro (vencendo, vencido, pago, falha do Asaas, contrato vencendo)
+  tem uma pessoa ativa, com a ordem: o responsável pelo lançamento ou contrato, o gestor da área financeiro e os
+  administradores. Cada tarefa tem o teste de que nenhum aviso fica sem destinatário.
+- **Isolamento e vazamento:** toda tabela com `empresa_id`, RLS forçado e política com `empresa_ativa()`; rotas novas
+  no teste de vazamento, inclusive as públicas (página de pagamento e o webhook do Asaas).
+- **2FA:** quem aprova pagamentos ou cobranças e quem configura o Asaas precisa do 2FA ligado, como diz o plano.
+
+**O que não entra no M10:** o Stripe e as outras moedas na cobrança (decisão A), os outros gateways (Mercado Pago,
+Pagar.me, Efí, Iugu, Appmax); Hotmart, Kiwify e Eduzz (decisão B, vão para o M13 Integrações); a régua por e-mail
+(decisão C, M13); conciliação bancária com OFX ou Open Finance, notas fiscais, relatórios gerenciais (DRE e
+inadimplência), orçamento, comissões, custos de IA rateados e o agente financeiro (Fase 3, como está no plano); os
+agentes de pagamento (pagar fornecedor sozinho); as faturas do cliente no portal (M11); horas faturáveis dos projetos;
+pagar contas pela API de um banco.
+
+### M10-01 Plano de contas, centros de custo, contas bancárias e caixas
+
+Precisa da aprovação do Sandro (estrutura do banco de um módulo novo e dados sensíveis).
+
+- [ ] Banco: **plano de contas** em árvore (receitas e despesas, com grupos e subcategorias, código opcional).
+  Começa vazio, com "Usar um modelo" (serviços, comércio e produtos, autônomo e MEI) ou "Começar do zero", e a
+  empresa edita à vontade (Sandro, 10/12/2026); categoria em uso não é apagada, é arquivada. Depois: "Trocar de modelo"
+  (sem lançamentos) ou "Trazer categorias de outro modelo" (com lançamentos, só as que faltam)
+- [ ] **Centros de custo** (por área, cliente ou projeto), opcionais em cada lançamento; um centro pode ser ligado a um
+  projeto ou a um contato
+- [ ] **Contas bancárias e caixas**: nome, tipo (conta corrente, poupança, caixa, cartão de crédito, carteira do
+  gateway), banco, moeda, saldo inicial com a data e situação (ativa ou arquivada). Agência e número são `[sensivel]`
+- [ ] Módulo `financeiro` no catálogo, com a área, as ações e o alcance descritos acima
+- [ ] Telas em **Financeiro > Configurações**: plano de contas, centros de custo e contas
+- [ ] Ferramentas dos agentes: `listar_contas_financeiras` e `listar_categorias` (só leitura)
+- [ ] Testes de banco (isolamento), de permissão (funcionário que só lança não vê as contas com saldo) e de unidade
+
+### M10-02 Contas a pagar e a receber
+
+- [ ] Banco: **lançamentos** de receita ou despesa, com descrição, valor, moeda, vencimento, competência, categoria,
+  centro de custo, conta prevista, contato (cliente ou fornecedor), negócio e projeto ligados, responsável e situação
+  (em aberto, pago, atrasado, cancelado). O valor pago, a data do pagamento e a conta onde caiu ficam na baixa
+- [ ] **Parcelas**: dividir em N parcelas (iguais ou com valores próprios), cada uma com o próprio vencimento e baixa;
+  editar ou cancelar "esta e as seguintes"
+- [ ] **Comprovantes e anexos** (boleto, nota, recibo) pelos anexos do núcleo, guardados no depósito
+- [ ] **Baixa manual** total ou parcial (com juros, multa e desconto), estorno da baixa com motivo, tudo auditado
+- [ ] "Atrasado" calculado pelo vencimento no fuso da empresa; aviso de vencendo (na véspera) e de vencido ao
+  responsável, conforme as preferências da pessoa (app, Telegram ou WhatsApp)
+- [ ] Telas **Financeiro > A pagar** e **A receber**: lista com filtros (período, situação, categoria, contato,
+  centro de custo), totais do filtro e a ficha do lançamento. Na ficha do contato e do negócio, os lançamentos ligados
+- [ ] Ferramentas dos agentes: `listar_lancamentos`, `ver_lancamento` e `lancar_despesa`/`lancar_receita` (criam em
+  aberto; dar baixa fica com as pessoas). Assim "lança uma despesa de 120 reais de Hostinger no projeto X" pelo
+  Telegram funciona, como está no plano
+- [ ] **Meu financeiro, para todos** (Sandro, 10/12/2026): toda pessoa ativa da empresa, mesmo sem acesso ao
+  módulo, lança as próprias despesas para reembolso com o comprovante, acompanha cada pedido (enviado, aprovado,
+  recusado com o motivo, pago) e guarda os próprios dados para receber (chave Pix ou conta, `[sensivel]`). Não vê
+  nada de mais ninguém. Quem tem "aprovar" no financeiro aprova ou recusa (o gestor da área financeiro e, sem ele,
+  os administradores); aprovado vira conta a pagar para a pessoa e, pago, avisa a pessoa. Ferramenta dos agentes
+  `pedir_reembolso` (o agente age pela pessoa que pediu, por exemplo pelo Telegram)
+- [ ] API pública, MCP e webhooks (lançamento criado, pago e cancelado, só os ids)
+- [ ] Testes com o relógio falso (atrasado, véspera), parcelas, baixa parcial, estorno, reembolso (pedido, aprovação,
+  recusa, quem não é da área não vê o resto), isolamento e vazamento
+
+### M10-03 Transferências, saldo consolidado e fluxo de caixa
+
+- [ ] **Transferência entre contas** (sai de uma, entra na outra, mesma moeda), sem virar receita nem despesa
+- [ ] **Saldo** de cada conta (saldo inicial mais baixas e transferências) e **saldo consolidado** por moeda
+- [ ] **Fluxo de caixa realizado e previsto** por dia, semana e mês: o realizado vem das baixas, o previsto dos
+  lançamentos em aberto (e, depois da M10-07, das mensalidades futuras), com o saldo projetado e o destaque dos dias em
+  que fica negativo
+- [ ] Tela **Financeiro > Fluxo de caixa** com o gráfico e a tabela, filtro por conta e centro de custo, e exportação
+  em CSV
+- [ ] Ferramenta dos agentes: `ver_fluxo_de_caixa` (só leitura, só para quem pode ver saldos)
+- [ ] Testes de unidade dos cálculos (moedas separadas, transferência, estorno) e de permissão
+
+### M10-04 Camada de pagamentos e conector Asaas
+
+Precisa da aprovação do Sandro (pagamentos e chaves de terceiros).
+
+- [ ] **Camada de pagamentos** própria (contrato em `@mago-os/contratos`): criar cliente no gateway, criar cobrança,
+  consultar, cancelar, criar assinatura e receber avisos. O Asaas é o primeiro conector; o Stripe e os outros entram
+  depois pela mesma camada
+- [ ] **Conta Asaas da empresa** (conta e tarifas do cliente, como no plano): a chave de API guardada no cofre do
+  núcleo (o mesmo das contas de IA), ambiente de testes ou produção, passo a passo na tela e um teste de conexão
+- [ ] **Webhook do Asaas** em rota pública por empresa, com o token próprio de autenticação (nunca a chave da API),
+  tratando o aviso repetido sem baixa em dobro (o Asaas entrega "pelo menos uma vez")
+- [ ] **Baixa automática**: cobrança paga dá baixa no lançamento, na conta "carteira Asaas", e avisa o responsável;
+  falha do webhook ou da chave avisa os administradores (nada sem dono)
+- [ ] As notificações do próprio Asaas ficam desligadas por padrão para os clientes criados pelo Mago OS (a régua é a
+  do Mago OS, sem mensagem em dobro), com a opção de ligar
+- [ ] Tela **Financeiro > Configurações > Pagamentos**
+- [ ] Testes com um Asaas falso (pago, repetido, cancelado, token errado), isolamento e vazamento da rota pública
+
+### M10-05 Cobranças por boleto, Pix, cartão e link de pagamento
+
+- [ ] A partir de um lançamento a receber: **gerar a cobrança** no Asaas (boleto, Pix, cartão ou o cliente escolhe),
+  com juros, multa e desconto até o vencimento configuráveis por empresa
+- [ ] **Link de pagamento** avulso (valor fixo ou do item do catálogo), que gera o lançamento quando pago
+- [ ] **Enviar ao contato** pela conversa dele (WhatsApp ou chat do site), com o texto e o link, ou copiar o link
+- [ ] Na ficha do lançamento: situação da cobrança (gerada, vista, paga, vencida, cancelada), segunda via e
+  cancelamento
+- [ ] Ferramentas dos agentes: `ver_cobranca` e `criar_cobranca` (a avulsa pede aprovação de uma pessoa, decisão D)
+- [ ] Testes: cobrança gerada, enviada, paga, cancelada; e a aprovação da cobrança avulsa criada por agente
+
+### M10-06 Cobrança gerada pelo aceite da proposta
+
+- [ ] Ao aceitar a proposta (M9-08), nasce o **lançamento a receber** com os itens, o contato, o negócio e o
+  projeto, nas condições da proposta (à vista ou parcelado, forma de pagamento)
+- [ ] Opção no funil: **"Gerar cobrança ao aceitar"** (com o Asaas ligado), que gera e envia a cobrança sozinha pela
+  conversa (decisão D: o cliente já aceitou o valor). Itens recorrentes do catálogo viram mensalidade (M10-07)
+- [ ] Na venda sem humano (M9-11), o agente informa o link de pagamento na conversa e o resumo diário passa a mostrar
+  as cobranças geradas e pagas
+- [ ] Sem o Asaas ligado: o lançamento nasce em aberto e o responsável pelo negócio é avisado para cobrar
+- [ ] Testes: aceite gera o lançamento uma vez só (aceite repetido não duplica), parcelas, item recorrente e o caminho
+  sem o Asaas
+
+### M10-07 Recorrência e contratos
+
+- [ ] Banco: **contratos** com o contato, itens (do catálogo, com preço do momento), valor, periodicidade (mensal,
+  trimestral, anual), dia de vencimento, início, vigência (com renovação automática ou não), índice e mês do
+  **reajuste anual** (percentual fixo ou índice informado à mão) e situação (ativo, pausado, encerrado)
+- [ ] Geração automática dos **lançamentos de cada período** (e da cobrança, quando o Asaas está ligado, decisão D),
+  com antecedência configurável, sem gerar em dobro
+- [ ] **Reajuste:** no mês do reajuste, o responsável recebe o aviso com o valor novo para confirmar; sem confirmação,
+  segue o valor anterior
+- [ ] Avisos de contrato vencendo (30 dias antes) e de renovação ao responsável
+- [ ] Tela **Financeiro > Contratos** e na ficha do contato
+- [ ] Ferramentas dos agentes: `listar_contratos` e `ver_contrato` (só leitura)
+- [ ] Testes com o relógio falso: geração do mês, fim da vigência, renovação, reajuste e sem duplicar
+
+### M10-08 Régua de cobrança
+
+Precisa da aprovação do Sandro (mensagens enviadas para fora sem uma pessoa a cada vez).
+
+- [ ] **Régua** da empresa: passos antes e depois do vencimento (por exemplo, 3 dias antes, no dia, 3 e 7 dias
+  depois), cada um com o texto ou "o agente escreve a partir desta orientação", reaproveitando o motor das cadências
+  (M9-09 e M9-15)
+- [ ] Canais: WhatsApp e chat do site (decisão C; e-mail no M13), com o link da cobrança em cada passo
+- [ ] **Para sozinha** quando o pagamento chega (baixa manual ou do Asaas) e quando o contato responde, avisando o
+  responsável; respeita o horário de silêncio, o limite por contato e quem pediu para sair
+- [ ] Régua padrão por empresa e opção de régua própria por contrato
+- [ ] Na ficha do lançamento: em que passo está e o que foi enviado
+- [ ] Testes com o relógio falso: passos, parar ao pagar, parar ao responder, silêncio e isolamento
+
+## Decisões do Sandro (escopo aprovado em 10/12/2026)
+
+1. **Gateways (A).** Aprovado: só o Asaas no M10, que cobra em real. O Stripe (dólar e euro) entra depois pela mesma
+   camada de pagamentos. O Sandro confirmou em 10/12/2026 que não quer o Stripe no M10; a moeda em cada valor entra
+   desde já, para não refazer.
+2. **Plataformas de venda (B).** Aprovado: Hotmart, Kiwify e Eduzz ficam para o M13 Integrações.
+3. **Canais da régua (C).** Aprovado: WhatsApp e chat do site agora; o e-mail vem com o M13, como nas cadências do M9.
+4. **Quando a cobrança sai sozinha (D).** Aprovado: a cobrança do aceite da proposta e a da mensalidade saem sozinhas,
+   porque o cliente já aceitou o valor. A cobrança avulsa que um agente cria pede aprovação de uma pessoa.
