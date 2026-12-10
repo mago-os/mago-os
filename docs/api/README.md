@@ -513,6 +513,35 @@ Devolve:
 
 - `item` (objeto, obrigatório): Um produto ou serviço do catálogo da empresa.
 
+### `listar_categorias_financeiras`
+
+Lista o plano de contas da empresa (categorias de receita e despesa em árvore, com o nível e a categoria de cima) e os centros de custo, só os ativos se não pedir outra situação. Filtre por texto (nome ou código) ou tipo (receita ou despesa). Use estas categorias ao lançar; nunca invente uma.
+
+Recebe:
+
+- `texto` (string): Parte do nome ou do código.
+- `situacao` ("ativas" | "arquivadas" | "todas")
+- `tipo` ("receita" | "despesa"): receita ou despesa.
+
+Devolve:
+
+- `categorias` (lista de objeto, obrigatório)
+- `centrosDeCusto` (lista de objeto, obrigatório)
+
+### `listar_contas_financeiras`
+
+Lista as contas bancárias, caixas, cartões e carteiras de pagamento da empresa (só as ativas, se não pedir outra situação), com o tipo, o banco, a moeda e qual é a padrão para receber. Saldo inicial, agência e número só vêm para quem pode ver os dados sensíveis do financeiro.
+
+Recebe:
+
+- `texto` (string): Parte do nome ou do código.
+- `situacao` ("ativas" | "arquivadas" | "todas")
+- `tipo` ("receita" | "despesa"): receita ou despesa.
+
+Devolve:
+
+- `contas` (lista de objeto, obrigatório)
+
 ### `listar_contatos`
 
 Lista os contatos da empresa (pessoas e organizações de fora: clientes, leads, fornecedores, parceiros) que o seu responsável pode ver, com o nome, os papéis, o e-mail e o telefone principais (até 100). Filtre por texto (nome, e-mail, telefone ou rede), tipo, papel, etiqueta, responsável ou organização.

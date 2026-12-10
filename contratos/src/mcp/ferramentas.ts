@@ -40,6 +40,12 @@ import {
   MensagemDaConversa,
   ResumoDaConversa,
 } from "../conversas/conversas.ts";
+import {
+  CategoriaFinanceira,
+  CentroDeCusto,
+  ContaFinanceira,
+  FiltroDoFinanceiro,
+} from "../financeiro/financeiro.ts";
 import { Anexo, LinkDoAnexo } from "../tarefas/anexos.ts";
 import { ItemDeChecklist } from "../tarefas/checklist.ts";
 import { ComentarioDeTarefa, Responsavel, StatusTarefa, Tarefa } from "../tarefas/tarefa.ts";
@@ -345,6 +351,24 @@ export const FERRAMENTAS_MCP = [
       "Muda um produto ou serviço do catálogo (preço, nome, descrição, código, unidade, recorrência, etiquetas com a lista completa) ou arquiva e desarquiva pela situação. Só o que vier muda. Por padrão, uma pessoa aprova antes.",
     entrada: Type.Object({ id: Id, mudancas: PedidoDeMudarItemDoCatalogo }, { additionalProperties: false }),
     saida: Type.Object({ item: ItemDoCatalogo }, { additionalProperties: false }),
+  },
+  // Financeiro (M10-01, decisão 0084): só leitura, com a permissão do responsável pelo agente.
+  {
+    nome: "listar_categorias_financeiras",
+    descricao:
+      "Lista o plano de contas da empresa (categorias de receita e despesa em árvore, com o nível e a categoria de cima) e os centros de custo, só os ativos se não pedir outra situação. Filtre por texto (nome ou código) ou tipo (receita ou despesa). Use estas categorias ao lançar; nunca invente uma.",
+    entrada: FiltroDoFinanceiro,
+    saida: Type.Object(
+      { categorias: Type.Array(CategoriaFinanceira), centrosDeCusto: Type.Array(CentroDeCusto) },
+      { additionalProperties: false },
+    ),
+  },
+  {
+    nome: "listar_contas_financeiras",
+    descricao:
+      "Lista as contas bancárias, caixas, cartões e carteiras de pagamento da empresa (só as ativas, se não pedir outra situação), com o tipo, o banco, a moeda e qual é a padrão para receber. Saldo inicial, agência e número só vêm para quem pode ver os dados sensíveis do financeiro.",
+    entrada: FiltroDoFinanceiro,
+    saida: Type.Object({ contas: Type.Array(ContaFinanceira) }, { additionalProperties: false }),
   },
   // Contatos (M7-01, decisão 0045): com a permissão do responsável pelo agente, como os internos.
   {

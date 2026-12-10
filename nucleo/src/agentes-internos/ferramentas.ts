@@ -52,6 +52,8 @@ import { eFerramentaDeConversas, executarFerramentaDeConversas } from "../conver
 import { quemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
 import { resumoDeCustos } from "../custos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
+import { eFerramentaDoFinanceiro, executarFerramentaDoFinanceiro } from "../financeiro/ferramentas.ts";
+import { RecusaDoFinanceiro } from "../financeiro/servico.ts";
 import { idsForaDaEmpresa, NAO_ENCONTRADO_NA_EMPRESA, uuidsDe } from "../ids-da-empresa.ts";
 import { skillsDoAgente } from "../instrucoes/servico.ts";
 import { type AcaoDeTarefa, executar, RecusaDaFerramenta } from "../mcp/index.ts";
@@ -286,6 +288,10 @@ function fontesDaFerramenta(
     case "ver_item_do_catalogo":
     case "criar_item_do_catalogo":
     case "atualizar_item_do_catalogo":
+      return null;
+    // Financeiro (M10-01): cadastros da empresa, mantidos por quem configura o financeiro.
+    case "listar_categorias_financeiras":
+    case "listar_contas_financeiras":
       return null;
     case "ver_contato":
       return typeof entrada.contatoId === "string" ? { contatos: [entrada.contatoId] } : null;
@@ -813,6 +819,26 @@ async function executarSemMarca(
         return { conteudo };
       } catch (erro) {
         if (erro instanceof RecusaDoCatalogo) throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
+    }
+    // Financeiro (M10-01): com a permissão de quem pediu e a do responsável pelo agente (vale a menor).
+    case "listar_categorias_financeiras":
+    case "listar_contas_financeiras": {
+      if (!eFerramentaDoFinanceiro(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
+      try {
+        const conteudo = await executarFerramentaDoFinanceiro(
+          {
+            poolApp: ctx.poolApp,
+            empresaId: ctx.empresaId,
+            permissoes: [ctx.permissoes, ...(responsavel ? [responsavel.permissoes] : [])],
+          },
+          nome,
+          entrada,
+        );
+        return { conteudo };
+      } catch (erro) {
+        if (erro instanceof RecusaDoFinanceiro) throw new RecusaDaFerramenta(erro.message);
         throw erro;
       }
     }

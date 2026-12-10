@@ -81,6 +81,9 @@ const ASSINATURAS: Record<string, string> = {
   ver_item_do_catalogo: "68356ac221dc32ed",
   criar_item_do_catalogo: "fb1996ee2e837f24",
   atualizar_item_do_catalogo: "b58bbdf4b5f8906b",
+  // M10-01: a base do financeiro (decisão 0084).
+  listar_categorias_financeiras: "52fbcd3ce8b7e0d8",
+  listar_contas_financeiras: "9838863cfb74ba01",
   // M9-06: o agente SDR (decisão 0074).
   abrir_negocio_do_cliente: "eddd7865c3e88e98",
   atualizar_negocio_do_cliente: "d57fe0a7ec5506db",

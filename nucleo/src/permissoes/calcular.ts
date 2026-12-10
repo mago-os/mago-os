@@ -34,6 +34,9 @@ export function areasDoVinculo(v: VinculoParaPermissao): readonly AreaDoVinculo[
   return [{ area: v.area, papel: v.perfil === "gestor_area" ? "gestor" : "membro" }];
 }
 
+/** Módulos em que o gestor da área vê os dados sensíveis sem a liberação do administrador (decisão 0084). */
+const MODULOS_COM_SENSIVEIS_PARA_O_GESTOR = new Set(["financeiro"]);
+
 const ORDEM: Record<Alcance, number> = { nada: 0, meus: 1, equipe: 2, tudo: 3 };
 
 export interface Ajuste {
@@ -132,7 +135,14 @@ export function padraoDoPerfil(vinculo: VinculoParaPermissao, modulo: Declaracao
       }
     }
   }
-  return { acoes, verSensiveis: false, areasDaEquipe };
+  // No financeiro, o gestor da área vê os dados sensíveis de saída (decisão 0084, pergunta A do Sandro); nos outros
+  // módulos, só com a liberação do administrador.
+  const verSensiveis =
+    modulo.temDadosSensiveis &&
+    MODULOS_COM_SENSIVEIS_PARA_O_GESTOR.has(modulo.id) &&
+    modulo.area !== null &&
+    gestor.includes(modulo.area);
+  return { acoes, verSensiveis, areasDaEquipe };
 }
 
 /**

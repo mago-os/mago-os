@@ -35,6 +35,23 @@ describe("cálculo das permissões", () => {
     expect(Object.values(fora.acoes).every((a) => a === "nada")).toBe(true);
   });
 
+  it("financeiro: o gestor da área vê os dados sensíveis de saída; o membro e as outras áreas, não", () => {
+    const FINANCEIRO = catalogoDeModulos().get("financeiro") as DeclaracaoDeModulo;
+    const gestor = permissaoNoModulo({ perfil: "gestor_area", area: "financeiro" }, FINANCEIRO, []);
+    expect(gestor.verSensiveis).toBe(true);
+    expect(gestor.acoes.aprovar).toBe("equipe");
+    const membro = permissaoNoModulo({ perfil: "funcionario", area: "financeiro" }, FINANCEIRO, []);
+    expect(membro.verSensiveis).toBe(false);
+    expect(membro.acoes).toMatchObject({ ver: "meus", criar: "meus", aprovar: "nada" });
+    const outraArea = permissaoNoModulo({ perfil: "gestor_area", area: "comercial" }, FINANCEIRO, []);
+    expect(outraArea.verSensiveis).toBe(false);
+    expect(outraArea.acoes.ver).toBe("nada");
+    const tirado = permissaoNoModulo({ perfil: "gestor_area", area: "financeiro" }, FINANCEIRO, [
+      { modulo: "financeiro", acao: "ver_sensiveis", alcance: "nada" },
+    ]);
+    expect(tirado.verSensiveis).toBe(false);
+  });
+
   it("funcionário: ver, criar e editar só os próprios itens na área dele; aprovar e excluir, não", () => {
     const p = permissaoNoModulo({ perfil: "funcionario", area: "comercial" }, CRM, []);
     expect(p.acoes).toEqual({ ver: "meus", criar: "meus", editar: "meus", aprovar: "nada", excluir: "nada" });

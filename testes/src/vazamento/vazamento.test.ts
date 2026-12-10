@@ -421,6 +421,39 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     ).pacote.id;
     await usar(x, func, "GET", `/catalogo/pacotes/${ids.pacoteDoCatalogo}`);
     await usar(x, admin, "POST", `/catalogo/pacotes/${ids.pacoteDoCatalogo}`, { nome: `Pacote ${M} 2` });
+    // Financeiro (M10-01): plano de contas, centros de custo e contas.
+    await usar(x, admin, "POST", "/financeiro/categorias/modelo", { modelo: "servicos", modo: "trocar" });
+    ids.categoriaFinanceira = (
+      await usar(x, admin, "POST", "/financeiro/categorias", { tipo: "despesa", nome: `Categoria ${M}` })
+    ).categoria.id;
+    await usar(x, admin, "GET", `/financeiro/categorias?texto=${M}`);
+    await usar(x, admin, "GET", `/financeiro/categorias/${ids.categoriaFinanceira}`);
+    await usar(x, admin, "POST", `/financeiro/categorias/${ids.categoriaFinanceira}`, {
+      nome: `Categoria ${M} 2`,
+    });
+    ids.centroDeCusto = (
+      await usar(x, admin, "POST", "/financeiro/centros-de-custo", {
+        nome: `Centro ${M}`,
+        projetoId: ids.projeto,
+      })
+    ).centro.id;
+    await usar(x, admin, "GET", "/financeiro/centros-de-custo");
+    await usar(x, admin, "GET", `/financeiro/centros-de-custo/${ids.centroDeCusto}`);
+    await usar(x, admin, "POST", `/financeiro/centros-de-custo/${ids.centroDeCusto}`, {
+      nome: `Centro ${M} 2`,
+    });
+    ids.contaFinanceira = (
+      await usar(x, admin, "POST", "/financeiro/contas", {
+        nome: `Conta ${M}`,
+        tipo: "conta_corrente",
+        agencia: "1234",
+        numero: `${M}-0`,
+        saldoInicialCentavos: 100000,
+      })
+    ).conta.id;
+    await usar(x, admin, "GET", "/financeiro/contas");
+    await usar(x, admin, "GET", `/financeiro/contas/${ids.contaFinanceira}`);
+    await usar(x, admin, "POST", `/financeiro/contas/${ids.contaFinanceira}`, { nome: `Conta ${M} 2` });
     // Marca da empresa (M9-02): o logo e o botão do mago de cada empresa.
     await usar(x, admin, "POST", "/empresa/logo", {
       imagem:
@@ -1109,6 +1142,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
         agentes: "ler",
         conversas: "escrever",
         catalogo: "escrever",
+        financeiro: "ler",
       },
       pessoaId: admin.id,
     });
@@ -1138,6 +1172,9 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, k, "GET", "/v1/agentes");
     // Catálogo pela API (M9-03).
     await usar(x, k, "GET", `/v1/catalogo?texto=${M}`);
+    await usar(x, k, "GET", `/v1/financeiro/categorias?texto=${M}`);
+    await usar(x, k, "GET", "/v1/financeiro/centros-de-custo");
+    await usar(x, k, "GET", "/v1/financeiro/contas");
     await usar(x, k, "GET", `/v1/catalogo/itens/${ids.itemDoCatalogo}`);
     ids.itemDaApi = (
       await usar(x, k, "POST", "/v1/catalogo/itens", {
@@ -1396,6 +1433,8 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
           },
         },
       ],
+      ["listar_categorias_financeiras", { texto: M }],
+      ["listar_contas_financeiras", {}],
       ["listar_contatos", { texto: M, organizacaoId: ids.organizacao }],
       ["ver_contato", { contatoId: ids.organizacao }],
       [
@@ -1494,6 +1533,8 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       [x.id, ids.tarefa2],
     );
     await chamar("minhas_tarefas", {});
+    await chamar("listar_categorias_financeiras", { texto: M });
+    await chamar("listar_contas_financeiras", {});
     await chamar("ver_tarefa", { tarefaId: ids.tarefa2 });
     await chamar("pegar_tarefa", { tarefaId: ids.tarefa2 });
     await chamar("comentar", { tarefaId: ids.tarefa2, texto: `Comentário pelo MCP ${M}` });

@@ -48,6 +48,8 @@ import { quemOlhaContatos, RecusaDosContatos } from "../contatos/servico.ts";
 import { executarFerramentaDeConversas } from "../conversas/ferramentas.ts";
 import { quemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
 import { comEmpresa } from "../empresa.ts";
+import { executarFerramentaDoFinanceiro } from "../financeiro/ferramentas.ts";
+import { RecusaDoFinanceiro } from "../financeiro/servico.ts";
 import { idsForaDaEmpresa, NAO_ENCONTRADO_NA_EMPRESA, uuidsDe } from "../ids-da-empresa.ts";
 import { montarInstrucoes, skillsDoAgente } from "../instrucoes/servico.ts";
 import { catalogoDeModulos } from "../permissoes/modulos.ts";
@@ -761,6 +763,35 @@ export async function executar(
         return feito;
       } catch (e) {
         if (e instanceof RecusaDoCatalogo) throw new RecusaDaFerramenta(e.message);
+        throw e;
+      }
+    }
+    // Financeiro (M10-01): só leitura, com a permissão da pessoa responsável pelo agente.
+    case "listar_categorias_financeiras":
+    case "listar_contas_financeiras": {
+      const r = await naEmpresa((c) =>
+        c.query<{ responsavel_id: string }>(
+          "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
+          [agente.agenteId],
+        ),
+      );
+      const responsavelId = r.rows[0]?.responsavel_id;
+      const permissoes = responsavelId
+        ? await permissoesNaEmpresa(o.poolApp, responsavelId, agente.empresaId, catalogoDeModulos())
+        : null;
+      if (!responsavelId || !permissoes)
+        throw new RecusaDaFerramenta("A pessoa responsável por você não está mais ativa na empresa.");
+      try {
+        const feito = await executarFerramentaDoFinanceiro(
+          { poolApp: o.poolApp, empresaId: agente.empresaId, permissoes: [permissoes] },
+          nome,
+          entrada as Record<string, unknown>,
+        );
+        const lista = (feito.categorias ?? feito.contas) as unknown[] | undefined;
+        await ler(Math.max(1, lista?.length ?? 0));
+        return feito;
+      } catch (e) {
+        if (e instanceof RecusaDoFinanceiro) throw new RecusaDaFerramenta(e.message);
         throw e;
       }
     }

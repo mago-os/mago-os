@@ -36,6 +36,12 @@ import {
   PedidoDeTextoNaConversa,
   ResumoDaConversa,
 } from "../conversas/conversas.ts";
+import {
+  CategoriaFinanceira,
+  CentroDeCusto,
+  ContaFinanceira,
+  FiltroDoFinanceiro,
+} from "../financeiro/financeiro.ts";
 import { Projeto } from "../projetos/projeto.ts";
 import {
   ComentarioDeTarefa,
@@ -62,6 +68,7 @@ export const MODULOS_DA_API = [
   "agentes",
   "conversas",
   "catalogo",
+  "financeiro",
 ] as const;
 export const ModuloDaApi = Type.Enum(MODULOS_DA_API);
 export type ModuloDaApi = Static<typeof ModuloDaApi>;
@@ -83,6 +90,8 @@ export const EscopoDaChave = Type.Object(
     conversas: Type.Optional(AcessoDaApi),
     /** O catálogo de produtos e serviços (M9-03, decisão 0071). */
     catalogo: Type.Optional(AcessoDaApi),
+    /** O financeiro (M10-01, decisão 0084): por enquanto só leitura dos cadastros. */
+    financeiro: Type.Optional(AcessoDaApi),
   },
   { additionalProperties: false, minProperties: 1, description: "Módulos que a chave alcança." },
 );
@@ -452,6 +461,49 @@ export const ROTAS_DA_API_PUBLICA: readonly RotaDaApiPublica[] = [
     entrada: PedidoDeMudarItemDoCatalogo,
     saida: ItemDoCatalogo,
     exemplo: { precoCentavos: 180000 },
+  },
+  // Financeiro (M10-01, decisão 0084): só leitura dos cadastros; os lançamentos chegam na M10-02.
+  {
+    id: "listarCategoriasFinanceiras",
+    metodo: "GET",
+    caminho: "/v1/financeiro/categorias",
+    modulo: "financeiro",
+    precisa: "ler",
+    acao: "ver",
+    resumo: "Listar o plano de contas",
+    descricao:
+      "As categorias de receita e despesa ativas (ou da situação pedida), em ordem de árvore: cada categoria vem logo depois da de cima, com o nível (1 a 3). Filtre por texto (nome ou código) ou tipo (receita ou despesa).",
+    entrada: FiltroDoFinanceiro,
+    saida: Lista("categorias", CategoriaFinanceira),
+    exemplo: { tipo: "despesa" },
+  },
+  {
+    id: "listarCentrosDeCusto",
+    metodo: "GET",
+    caminho: "/v1/financeiro/centros-de-custo",
+    modulo: "financeiro",
+    precisa: "ler",
+    acao: "ver",
+    resumo: "Listar os centros de custo",
+    descricao:
+      "Os centros de custo ativos (ou da situação pedida), em ordem de nome, com o projeto ou o contato a que cada um está ligado. Filtre por texto (nome ou código).",
+    entrada: FiltroDoFinanceiro,
+    saida: Lista("centros", CentroDeCusto),
+    exemplo: { texto: "cliente" },
+  },
+  {
+    id: "listarContasFinanceiras",
+    metodo: "GET",
+    caminho: "/v1/financeiro/contas",
+    modulo: "financeiro",
+    precisa: "ler",
+    acao: "ver",
+    resumo: "Listar as contas financeiras",
+    descricao:
+      "As contas bancárias, caixas, cartões e carteiras de pagamento ativas (ou da situação pedida). Saldo inicial, agência e número só vêm (sensiveis true) se a pessoa da chave pode ver os dados sensíveis do financeiro.",
+    entrada: FiltroDoFinanceiro,
+    saida: Lista("contas", ContaFinanceira),
+    exemplo: { situacao: "todas" },
   },
   {
     id: "listarAgentes",

@@ -398,6 +398,21 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "pede_aprovacao",
     padraoExterno: "pede_aprovacao",
   },
+  // Financeiro (M10-01, decisão 0084): listar executa (só leitura). Configurar o financeiro não vira ferramenta.
+  {
+    acao: "listar_categorias_financeiras",
+    nome: "Listar o plano de contas e os centros de custo",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "listar_contas_financeiras",
+    nome: "Listar as contas financeiras",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   // Contatos (M7-01, decisão 0045): ler executa; criar, atualizar e ligar executam com a permissão de quem pediu.
   // Juntar e apagar são de alto risco (só no app). Também pelo MCP, com a permissão do responsável pelo agente.
   {

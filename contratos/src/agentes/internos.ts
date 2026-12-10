@@ -29,6 +29,7 @@ import {
   EntradaDeOferecerDesconto,
   EntradaDePassarParaEspecialista,
 } from "../conversas/especialistas.ts";
+import { FiltroDoFinanceiro } from "../financeiro/financeiro.ts";
 import { PedidoDeRotina } from "../rotinas/rotinas.ts";
 import { PedidoDePrazo, Prioridade } from "../tarefas/prazos.ts";
 import { Responsavel, StatusTarefa } from "../tarefas/tarefa.ts";
@@ -715,6 +716,21 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Muda um produto ou serviço do catálogo (preço, nome, descrição, código, unidade, recorrência, etiquetas com a lista completa) ou arquiva e desarquiva pela situação. Só o que vier muda. Por padrão, uma pessoa aprova antes.",
     entrada: Type.Object({ id: Id, mudancas: PedidoDeMudarItemDoCatalogo }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
+  // Financeiro (M10-01, decisão 0084): só leitura; os dados sensíveis só para quem os vê.
+  {
+    nome: "listar_categorias_financeiras",
+    descricao:
+      "Lista o plano de contas da empresa (categorias de receita e despesa em árvore, com o nível e a categoria de cima) e os centros de custo, só os ativos se não pedir outra situação. Filtre por texto (nome ou código) ou tipo (receita ou despesa). Use estas categorias ao lançar; nunca invente uma.",
+    entrada: FiltroDoFinanceiro,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "listar_contas_financeiras",
+    descricao:
+      "Lista as contas bancárias, caixas, cartões e carteiras de pagamento da empresa (só as ativas, se não pedir outra situação), com o tipo, o banco, a moeda e qual é a padrão para receber. Saldo inicial, agência e número só vêm para quem pode ver os dados sensíveis do financeiro.",
+    entrada: FiltroDoFinanceiro,
     papeis: ["coordenador", "especialista"],
   },
   {

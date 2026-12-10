@@ -175,6 +175,24 @@ function paraTela(rota: RotaDaApiPublica, id: string, q: Record<string, unknown>
       return { metodo: "POST", url: "/catalogo/itens", corpo, saida: (b) => b.item };
     case "mudarItemDoCatalogo":
       return { metodo: "POST", url: `/catalogo/itens/${id}`, corpo, saida: (b) => b.item };
+    case "listarCategoriasFinanceiras":
+      return {
+        metodo: "GET",
+        url: `/financeiro/categorias${queryInterna(q, {})}`,
+        saida: (b) => ({ categorias: b.categorias }),
+      };
+    case "listarCentrosDeCusto":
+      return {
+        metodo: "GET",
+        url: `/financeiro/centros-de-custo${queryInterna(q, {})}`,
+        saida: (b) => ({ centros: b.centros }),
+      };
+    case "listarContasFinanceiras":
+      return {
+        metodo: "GET",
+        url: `/financeiro/contas${queryInterna(q, {})}`,
+        saida: (b) => ({ contas: b.contas }),
+      };
     case "listarAgentes":
       return { metodo: "GET", url: "/agentes", saida: (b) => ({ agentes: b }) };
     // Conversas com contatos (M8-11, decisão 0060).
@@ -289,6 +307,30 @@ function paraMcp(
         args: { id, mudancas: corpo },
         saida: (r) => r.item ?? r,
       };
+    // Financeiro (M10-01): as ferramentas de leitura do MCP.
+    case "listarCategoriasFinanceiras":
+    case "listarCentrosDeCusto":
+    case "listarContasFinanceiras": {
+      const filtro: Record<string, unknown> = {};
+      for (const k of ["texto", "situacao", "tipo"]) if (typeof q[k] === "string" && q[k]) filtro[k] = q[k];
+      if (rota.id === "listarContasFinanceiras")
+        return {
+          ferramenta: "listar_contas_financeiras",
+          args: filtro,
+          saida: (r) => ({ contas: r.contas }),
+        };
+      return rota.id === "listarCentrosDeCusto"
+        ? {
+            ferramenta: "listar_categorias_financeiras",
+            args: filtro,
+            saida: (r) => ({ centros: r.centrosDeCusto }),
+          }
+        : {
+            ferramenta: "listar_categorias_financeiras",
+            args: filtro,
+            saida: (r) => ({ categorias: r.categorias }),
+          };
+    }
     // Conversas (M8-11): as mesmas ferramentas do MCP, com as mesmas regras (mandar mensagem pede aprovação).
     case "listarConversas": {
       const filtro: Record<string, unknown> = {};
