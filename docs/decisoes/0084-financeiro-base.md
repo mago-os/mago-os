@@ -1,7 +1,7 @@
 # 0084 Financeiro: plano de contas, centros de custo e contas bancárias
 
 - **Data:** 10/12/2026
-- **Situação:** proposta, com as respostas A, B e C do Sandro (10/12/2026); falta o "pode" final
+- **Situação:** aceita (Sandro, 10/12/2026, com as respostas A, B, C e a troca de modelo)
 - **Tarefa:** M10-01, cartão #327
 
 ## Contexto

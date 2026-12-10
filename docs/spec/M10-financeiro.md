@@ -63,20 +63,20 @@ pagar contas pela API de um banco.
 
 ### M10-01 Plano de contas, centros de custo, contas bancárias e caixas
 
-Precisa da aprovação do Sandro (estrutura do banco de um módulo novo e dados sensíveis).
+Precisa da aprovação do Sandro (estrutura do banco de um módulo novo e dados sensíveis). **Feita em 10/12/2026** (PR #336, decisão 0084).
 
-- [ ] Banco: **plano de contas** em árvore (receitas e despesas, com grupos e subcategorias, código opcional).
+- [x] Banco: **plano de contas** em árvore (receitas e despesas, com grupos e subcategorias, código opcional).
   Começa vazio, com "Usar um modelo" (serviços, comércio e produtos, autônomo e MEI) ou "Começar do zero", e a
   empresa edita à vontade (Sandro, 10/12/2026); categoria em uso não é apagada, é arquivada. Depois: "Trocar de modelo"
   (sem lançamentos) ou "Trazer categorias de outro modelo" (com lançamentos, só as que faltam)
-- [ ] **Centros de custo** (por área, cliente ou projeto), opcionais em cada lançamento; um centro pode ser ligado a um
+- [x] **Centros de custo** (por área, cliente ou projeto), opcionais em cada lançamento; um centro pode ser ligado a um
   projeto ou a um contato
-- [ ] **Contas bancárias e caixas**: nome, tipo (conta corrente, poupança, caixa, cartão de crédito, carteira do
-  gateway), banco, moeda, saldo inicial com a data e situação (ativa ou arquivada). Agência e número são `[sensivel]`
-- [ ] Módulo `financeiro` no catálogo, com a área, as ações e o alcance descritos acima
-- [ ] Telas em **Financeiro > Configurações**: plano de contas, centros de custo e contas
-- [ ] Ferramentas dos agentes: `listar_contas_financeiras` e `listar_categorias` (só leitura)
-- [ ] Testes de banco (isolamento), de permissão (funcionário que só lança não vê as contas com saldo) e de unidade
+- [x] **Contas bancárias e caixas**: nome, tipo (conta corrente, poupança, caixa, cartão de crédito, carteira do
+  gateway), banco, moeda, saldo inicial com a data e situação (ativa ou arquivada). Agência, número e saldo inicial são `[sensivel]`
+- [x] Módulo `financeiro` no catálogo, com a área, as ações e o alcance descritos acima
+- [x] Telas em **Financeiro > Configurações**: plano de contas, centros de custo e contas
+- [x] Ferramentas dos agentes: `listar_contas_financeiras` e `listar_categorias_financeiras` (só leitura), também pelo MCP e pela API pública
+- [x] Testes de banco (isolamento), de permissão (funcionário que só lança não vê as contas com saldo) e de unidade
 
 ### M10-02 Contas a pagar e a receber
 
