@@ -67,7 +67,8 @@ Precisa da aprovação do Sandro (estrutura do banco de um módulo novo e dados 
 
 - [ ] Banco: **plano de contas** em árvore (receitas e despesas, com grupos e subcategorias, código opcional).
   Começa vazio, com "Usar um modelo" (serviços, comércio e produtos, autônomo e MEI) ou "Começar do zero", e a
-  empresa edita à vontade (Sandro, 10/12/2026); categoria em uso não é apagada, é arquivada
+  empresa edita à vontade (Sandro, 10/12/2026); categoria em uso não é apagada, é arquivada. Depois: "Trocar de modelo"
+  (sem lançamentos) ou "Trazer categorias de outro modelo" (com lançamentos, só as que faltam)
 - [ ] **Centros de custo** (por área, cliente ou projeto), opcionais em cada lançamento; um centro pode ser ligado a um
   projeto ou a um contato
 - [ ] **Contas bancárias e caixas**: nome, tipo (conta corrente, poupança, caixa, cartão de crédito, carteira do
