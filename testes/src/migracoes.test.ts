@@ -40,5 +40,6 @@ describe.skipIf(!bancoDisponivel)("migrações", () => {
 
     await migrar(banco.urlDono, "up");
     expect(await tabelasPublicas(banco.urlDono)).toEqual(depoisDeSubir);
-  });
+    // Sobe, volta e sobe todas: com a suíte inteira rodando junto, passa dos 5 segundos.
+  }, 60_000);
 });

@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { centavosDoTexto } from "./Catalogo";
+import { MenuDoFinanceiro } from "./Lancamentos";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 type Aba = "plano" | "centros" | "contas";
@@ -892,6 +893,7 @@ export function ConfigDoFinanceiro({
         <p className="text-texto-2">
           O plano de contas, os centros de custo e as contas que a equipe e os agentes usam nos lançamentos.
         </p>
+        <MenuDoFinanceiro atual="configuracoes" />
       </header>
       <div role="tablist" aria-label="Configurações do financeiro" className="flex flex-wrap gap-2">
         {ABAS.map((a) => (

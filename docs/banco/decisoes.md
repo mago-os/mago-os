@@ -704,3 +704,7 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   (`financeiro/<empresa>/<id>`), o tipo (JPEG, PNG, WebP ou PDF) e o tamanho (até 25 MB).
 - `avisou_vencendo_em` e `avisou_vencido_em` ficam para os avisos de vencimento (segunda parte da M10-02), para não
   avisar duas vezes.
+- Com estas três tabelas o banco passou de 600 objetos, e subir ou voltar todas as migrações numa transação só
+  (seção 6) estourou as 64 travas por transação do padrão do PostgreSQL ("out of shared memory"). O banco local e o
+  da verificação do GitHub passam a ter `max_locks_per_transaction = 256`. A produção sobe só as migrações novas e
+  não precisa; uma instalação nova do zero precisa do mesmo ajuste.

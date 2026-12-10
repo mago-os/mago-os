@@ -72,6 +72,16 @@ export async function criarPessoaDeTeste(
         // Os avisos da pessoa (M9-06: o lead quente) prendem o vínculo.
         await c.query("delete from avisos where pessoa_id = $1", [pessoaId]);
         await c.query("delete from execucoes_de_agente where pedido_por = $1", [pessoaId]);
+        // Os lançamentos do financeiro (M10-02) prendem o vínculo de quem lançou, é responsável ou deu baixa.
+        const seus =
+          "select id from lancamentos_financeiros where lancado_por_pessoa_id = $1 or responsavel_id = $1 " +
+          "union select lancamento_id from baixas_financeiras where feita_por = $1";
+        await c.query(`delete from comprovantes_financeiros where lancamento_id in (${seus})`, [pessoaId]);
+        await c.query(`delete from baixas_financeiras where lancamento_id in (${seus})`, [pessoaId]);
+        await c.query(
+          "delete from lancamentos_financeiros where lancado_por_pessoa_id = $1 or responsavel_id = $1",
+          [pessoaId],
+        );
         await c.query(
           "delete from agentes where responsavel_id = $1 and tipo = 'interno' and papel = 'especialista'",
           [pessoaId],
