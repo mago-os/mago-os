@@ -16,6 +16,7 @@ Escrita em 15/11/2026 por Sandro Nolasco e Claude. Passou para cá em 16/11/2026
 | [M7-base.md](M7-base.md) | M7 Base (Fase 2: contatos, API pública, webhooks, seletor de empresas, aprovações da Meta e do Google) | Aprovado em 25/11/2026, concluído em 27/11/2026 (a aprovação da Meta, na M7-06, segue com o Sandro) |
 | [M8-conversas.md](M8-conversas.md) | M8 Conversas (WhatsApp pela Evolution e oficial, chat no site, caixa única, agente e passagem para humano) | Aprovado em 27/11/2026, concluído em 01/12/2026 (a M8-10, WhatsApp oficial das empresas, passa para o M9 e espera a aprovação da Meta) |
 | [M9-vendas.md](M9-vendas.md) | M9 Vendas (Mago Plataforma, marca no canto, catálogo, funis e negócios, mídias, agente SDR, especialista, propostas, cadência e o WhatsApp oficial das empresas) | Aprovado em 02/12/2026 |
+| [M10-financeiro.md](M10-financeiro.md) | M10 Financeiro do dia a dia (plano de contas, contas bancárias, contas a pagar e a receber, fluxo de caixa, cobranças pelo Asaas, cobrança do aceite da proposta, contratos e régua de cobrança) | Aprovado em 10/12/2026 |
 
 ## Como ler esta spec
 
