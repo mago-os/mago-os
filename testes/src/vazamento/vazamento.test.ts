@@ -1173,7 +1173,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
         agentes: "ler",
         conversas: "escrever",
         catalogo: "escrever",
-        financeiro: "ler",
+        financeiro: "escrever",
       },
       pessoaId: admin.id,
     });
@@ -1206,6 +1206,14 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, k, "GET", `/v1/financeiro/categorias?texto=${M}`);
     await usar(x, k, "GET", "/v1/financeiro/centros-de-custo");
     await usar(x, k, "GET", "/v1/financeiro/contas");
+    await usar(x, k, "GET", `/v1/financeiro/lancamentos?texto=${M}&situacoes=atrasado,cancelado`);
+    await usar(x, k, "GET", `/v1/financeiro/lancamentos/${ids.lancamento}`);
+    await usar(x, k, "POST", "/v1/financeiro/lancamentos", {
+      tipo: "receita",
+      descricao: `Receita pela API ${M}`,
+      valorCentavos: 5000,
+      vencimento: "2099-02-10",
+    });
     await usar(x, k, "GET", `/v1/catalogo/itens/${ids.itemDoCatalogo}`);
     ids.itemDaApi = (
       await usar(x, k, "POST", "/v1/catalogo/itens", {

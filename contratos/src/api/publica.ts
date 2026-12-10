@@ -42,6 +42,13 @@ import {
   ContaFinanceira,
   FiltroDoFinanceiro,
 } from "../financeiro/financeiro.ts";
+import {
+  FiltroDeLancamentos,
+  Lancamento,
+  LancamentoCompleto,
+  PedidoDeLancamento,
+  TotalDaMoeda,
+} from "../financeiro/lancamentos.ts";
 import { Projeto } from "../projetos/projeto.ts";
 import {
   ComentarioDeTarefa,
@@ -90,7 +97,7 @@ export const EscopoDaChave = Type.Object(
     conversas: Type.Optional(AcessoDaApi),
     /** O catálogo de produtos e serviços (M9-03, decisão 0071). */
     catalogo: Type.Optional(AcessoDaApi),
-    /** O financeiro (M10-01, decisão 0084): por enquanto só leitura dos cadastros. */
+    /** O financeiro: ler os cadastros (M10-01) e os lançamentos, e lançar contas a pagar e a receber (M10-02). */
     financeiro: Type.Optional(AcessoDaApi),
   },
   { additionalProperties: false, minProperties: 1, description: "Módulos que a chave alcança." },
@@ -462,7 +469,7 @@ export const ROTAS_DA_API_PUBLICA: readonly RotaDaApiPublica[] = [
     saida: ItemDoCatalogo,
     exemplo: { precoCentavos: 180000 },
   },
-  // Financeiro (M10-01, decisão 0084): só leitura dos cadastros; os lançamentos chegam na M10-02.
+  // Financeiro (M10-01, decisão 0084): leitura dos cadastros. Lançamentos (M10-02, decisão 0085) mais abaixo.
   {
     id: "listarCategoriasFinanceiras",
     metodo: "GET",
@@ -504,6 +511,50 @@ export const ROTAS_DA_API_PUBLICA: readonly RotaDaApiPublica[] = [
     entrada: FiltroDoFinanceiro,
     saida: Lista("contas", ContaFinanceira),
     exemplo: { situacao: "todas" },
+  },
+  // Contas a pagar e a receber (M10-02, decisão 0085): ler e lançar em aberto. Dar baixa fica pela tela (pede 2FA).
+  {
+    id: "listarLancamentos",
+    metodo: "GET",
+    caminho: "/v1/financeiro/lancamentos",
+    modulo: "financeiro",
+    precisa: "ler",
+    acao: "ver",
+    resumo: "Listar contas a pagar e a receber",
+    descricao:
+      "Os lançamentos que a pessoa da chave vê, em ordem de vencimento (até 500), e os totais por moeda. Sem situacoes, vêm todos menos os cancelados. Filtre por tipo (receita ou despesa), situacoes (em_aberto, atrasado, pago, cancelado, separadas por vírgula), período de vencimento (de e ate), categoriaId, centroDeCustoId, contatoId, negocioId, projetoId, responsavelId ou texto.",
+    entrada: FiltroDeLancamentos,
+    saida: Type.Object(
+      { lancamentos: Type.Array(Lancamento), totais: Type.Array(TotalDaMoeda) },
+      { additionalProperties: false },
+    ),
+    exemplo: { tipo: "despesa", situacoes: ["atrasado"] },
+  },
+  {
+    id: "verLancamento",
+    metodo: "GET",
+    caminho: "/v1/financeiro/lancamentos/{id}",
+    modulo: "financeiro",
+    precisa: "ler",
+    acao: "ver",
+    resumo: "Ver um lançamento",
+    descricao: "Um lançamento, com as baixas (pagamentos e estornos), os comprovantes e as outras parcelas.",
+    entrada: null,
+    saida: LancamentoCompleto,
+  },
+  {
+    id: "criarLancamento",
+    metodo: "POST",
+    caminho: "/v1/financeiro/lancamentos",
+    modulo: "financeiro",
+    precisa: "escrever",
+    acao: "criar",
+    resumo: "Lançar uma conta a pagar ou a receber",
+    descricao:
+      "Lança em aberto, com o valor em centavos (ex.: 150000 = R$ 1.500,00). Para parcelar, mande parcelas: um número (parcelas iguais e mensais, os centavos que sobram na primeira) ou a lista de valores e vencimentos, que precisa somar o valor. Devolve a primeira parcela.",
+    entrada: PedidoDeLancamento,
+    saida: Lancamento,
+    exemplo: { tipo: "despesa", descricao: "Aluguel", valorCentavos: 350000, vencimento: "2027-01-10" },
   },
   {
     id: "listarAgentes",

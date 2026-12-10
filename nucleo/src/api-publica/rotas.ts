@@ -193,6 +193,16 @@ function paraTela(rota: RotaDaApiPublica, id: string, q: Record<string, unknown>
         url: `/financeiro/contas${queryInterna(q, {})}`,
         saida: (b) => ({ contas: b.contas }),
       };
+    case "listarLancamentos":
+      return {
+        metodo: "GET",
+        url: `/financeiro/lancamentos${queryInterna(q, {})}`,
+        saida: (b) => ({ lancamentos: b.lancamentos, totais: b.totais }),
+      };
+    case "verLancamento":
+      return { metodo: "GET", url: `/financeiro/lancamentos/${id}` };
+    case "criarLancamento":
+      return { metodo: "POST", url: "/financeiro/lancamentos", corpo, saida: (b) => b.lancamento };
     case "listarAgentes":
       return { metodo: "GET", url: "/agentes", saida: (b) => ({ agentes: b }) };
     // Conversas com contatos (M8-11, decisão 0060).
@@ -330,6 +340,39 @@ function paraMcp(
             args: filtro,
             saida: (r) => ({ categorias: r.categorias }),
           };
+    }
+    // Lançamentos (M10-02): as ferramentas do MCP; a de lançar pelo tipo pedido.
+    case "listarLancamentos": {
+      const filtro: Record<string, unknown> = {};
+      for (const k of [
+        "tipo",
+        "de",
+        "ate",
+        "categoriaId",
+        "centroDeCustoId",
+        "contatoId",
+        "negocioId",
+        "projetoId",
+        "responsavelId",
+        "texto",
+      ])
+        if (typeof q[k] === "string" && q[k]) filtro[k] = q[k];
+      if (lista(q.situacoes).length > 0) filtro.situacoes = lista(q.situacoes);
+      return {
+        ferramenta: "listar_lancamentos",
+        args: filtro,
+        saida: (r) => ({ lancamentos: r.lancamentos, totais: r.totais }),
+      };
+    }
+    case "verLancamento":
+      return { ferramenta: "ver_lancamento", args: { id } };
+    case "criarLancamento": {
+      const { tipo, ...resto } = (corpo ?? {}) as Record<string, unknown>;
+      return {
+        ferramenta: tipo === "receita" ? "lancar_receita" : "lancar_despesa",
+        args: resto,
+        saida: (r) => r.lancamento,
+      };
     }
     // Conversas (M8-11): as mesmas ferramentas do MCP, com as mesmas regras (mandar mensagem pede aprovação).
     case "listarConversas": {

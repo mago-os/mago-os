@@ -371,9 +371,13 @@ describe.skipIf(!bancoDisponivel)("financeiro: contas a pagar e a receber", () =
       tipo: "application/pdf",
       arquivo: Buffer.from("%PDF-1.4\n%%EOF").toString("base64"),
     });
-    // Sem depósito no ambiente de teste, a recusa é clara; com ele, o comprovante entra.
-    if (pdf.statusCode === 201) expect(pdf.json().comprovantes).toHaveLength(1);
-    else expect(pdf.json().message).toMatch(/arquivos/i);
+    expect(pdf.statusCode, pdf.body).toBe(201);
+    const comp = (pdf.json().comprovantes as { id: string; tamanho: number }[])[0];
+    expect(comp?.tamanho).toBeGreaterThan(0);
+    const url = `/financeiro/lancamentos/${id}/comprovantes/${comp?.id}`;
+    expect((await pedir("GET", url, C.ana as string)).statusCode).toBe(302);
+    expect((await pedir("GET", url, C.otto as string)).statusCode).toBe(404);
+    expect((await pedir("GET", url, C.vic as string)).statusCode).toBe(403);
   });
 
   it("as ferramentas dos agentes leem e lançam com o menor alcance entre quem pediu e o responsável", async () => {
