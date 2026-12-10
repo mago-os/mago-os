@@ -240,12 +240,8 @@ export async function mudarCategoria(
   return depois ? { antes, depois } : null;
 }
 
-/** Se a empresa já tem lançamentos. Até a M10-02, não há a tabela, e a resposta é não. */
+/** Se a empresa já tem lançamentos (mesmo cancelados): com eles, o plano de contas não troca de modelo. */
 export async function temLancamentos(c: pg.PoolClient): Promise<boolean> {
-  const tabela = await c.query<{ existe: boolean }>(
-    "select to_regclass('public.lancamentos_financeiros') is not null as existe",
-  );
-  if (!tabela.rows[0]?.existe) return false;
   const r = await c.query("select 1 from lancamentos_financeiros where empresa_id = empresa_ativa() limit 1");
   return (r.rowCount ?? 0) > 0;
 }

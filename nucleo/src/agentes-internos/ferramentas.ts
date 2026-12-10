@@ -292,6 +292,10 @@ function fontesDaFerramenta(
     // Financeiro (M10-01): cadastros da empresa, mantidos por quem configura o financeiro.
     case "listar_categorias_financeiras":
     case "listar_contas_financeiras":
+    case "listar_lancamentos":
+    case "ver_lancamento":
+    case "lancar_despesa":
+    case "lancar_receita":
       return null;
     case "ver_contato":
       return typeof entrada.contatoId === "string" ? { contatos: [entrada.contatoId] } : null;
@@ -824,7 +828,11 @@ async function executarSemMarca(
     }
     // Financeiro (M10-01): com a permissão de quem pediu e a do responsável pelo agente (vale a menor).
     case "listar_categorias_financeiras":
-    case "listar_contas_financeiras": {
+    case "listar_contas_financeiras":
+    case "listar_lancamentos":
+    case "ver_lancamento":
+    case "lancar_despesa":
+    case "lancar_receita": {
       if (!eFerramentaDoFinanceiro(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
       try {
         const conteudo = await executarFerramentaDoFinanceiro(
@@ -832,6 +840,12 @@ async function executarSemMarca(
             poolApp: ctx.poolApp,
             empresaId: ctx.empresaId,
             permissoes: [ctx.permissoes, ...(responsavel ? [responsavel.permissoes] : [])],
+            pessoaId,
+            agenteId: ctx.agente.id,
+            origem: ctx.opcoesMcp.origem,
+            rastreio: null,
+            detalhes: { execucaoId, pedidoPor: pessoaId },
+            log: ctx.log,
           },
           nome,
           entrada,

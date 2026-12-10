@@ -46,6 +46,13 @@ import {
   ContaFinanceira,
   FiltroDoFinanceiro,
 } from "../financeiro/financeiro.ts";
+import {
+  FiltroDeLancamentos,
+  Lancamento,
+  LancamentoCompleto,
+  PedidoDeLancamentoDoAgente,
+  TotalDaMoeda,
+} from "../financeiro/lancamentos.ts";
 import { Anexo, LinkDoAnexo } from "../tarefas/anexos.ts";
 import { ItemDeChecklist } from "../tarefas/checklist.ts";
 import { ComentarioDeTarefa, Responsavel, StatusTarefa, Tarefa } from "../tarefas/tarefa.ts";
@@ -369,6 +376,38 @@ export const FERRAMENTAS_MCP = [
       "Lista as contas bancárias, caixas, cartões e carteiras de pagamento da empresa (só as ativas, se não pedir outra situação), com o tipo, o banco, a moeda e qual é a padrão para receber. Saldo inicial, agência e número só vêm para quem pode ver os dados sensíveis do financeiro.",
     entrada: FiltroDoFinanceiro,
     saida: Type.Object({ contas: Type.Array(ContaFinanceira) }, { additionalProperties: false }),
+  },
+  // Contas a pagar e a receber (M10-02, decisão 0085): ler e lançar em aberto, com a permissão do responsável.
+  {
+    nome: "listar_lancamentos",
+    descricao:
+      "Lista as contas a pagar (despesas) e a receber (receitas) que quem você atende pode ver, com o valor, a moeda, o vencimento, a situação (em aberto, atrasado, pago ou cancelado) e quanto já foi pago, e os totais por moeda. Sem situação pedida, vêm todos menos os cancelados. Filtre por tipo, situações, período de vencimento (de e ate), categoria, centro de custo, contato, negócio, projeto, responsável ou texto da descrição.",
+    entrada: FiltroDeLancamentos,
+    saida: Type.Object(
+      { lancamentos: Type.Array(Lancamento), totais: Type.Array(TotalDaMoeda) },
+      { additionalProperties: false },
+    ),
+  },
+  {
+    nome: "ver_lancamento",
+    descricao:
+      "Mostra um lançamento com as baixas (pagamentos), os comprovantes e as outras parcelas do mesmo parcelamento.",
+    entrada: Type.Object({ id: Id }, { additionalProperties: false }),
+    saida: LancamentoCompleto,
+  },
+  {
+    nome: "lancar_despesa",
+    descricao:
+      "Lança uma conta a pagar (despesa) em aberto: descrição, valor em centavos (12000 = R$ 120,00), vencimento e, se souber, categoria (de despesa, de listar_categorias_financeiras), centro de custo, conta, contato (fornecedor), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos). Não dá baixa: pagar fica com as pessoas.",
+    entrada: PedidoDeLancamentoDoAgente,
+    saida: Type.Object({ lancamento: Lancamento, parcelas: Type.Integer() }, { additionalProperties: false }),
+  },
+  {
+    nome: "lancar_receita",
+    descricao:
+      "Lança uma conta a receber (receita) em aberto: descrição, valor em centavos (150000 = R$ 1.500,00), vencimento e, se souber, categoria (de receita, de listar_categorias_financeiras), centro de custo, conta, contato (cliente), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos). Não dá baixa: receber fica com as pessoas.",
+    entrada: PedidoDeLancamentoDoAgente,
+    saida: Type.Object({ lancamento: Lancamento, parcelas: Type.Integer() }, { additionalProperties: false }),
   },
   // Contatos (M7-01, decisão 0045): com a permissão do responsável pelo agente, como os internos.
   {

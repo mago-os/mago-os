@@ -413,6 +413,36 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: "executa",
   },
+  // Contas a pagar e a receber (M10-02, decisão 0085): ler executa; lançar cria em aberto e executa com a permissão
+  // de quem pediu. Dar baixa, estornar e cancelar não viram ferramenta.
+  {
+    acao: "listar_lancamentos",
+    nome: "Listar as contas a pagar e a receber",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "ver_lancamento",
+    nome: "Ver um lançamento",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "lancar_despesa",
+    nome: "Lançar uma conta a pagar",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "lancar_receita",
+    nome: "Lançar uma conta a receber",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   // Contatos (M7-01, decisão 0045): ler executa; criar, atualizar e ligar executam com a permissão de quem pediu.
   // Juntar e apagar são de alto risco (só no app). Também pelo MCP, com a permissão do responsável pelo agente.
   {
