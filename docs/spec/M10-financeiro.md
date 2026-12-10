@@ -34,10 +34,11 @@ oficial das empresas) continua esperando a aprovação da Meta e entra em qualqu
 
 **Vale para todas as tarefas do M10:**
 
-- **Módulo novo `financeiro`**, com a área "financeiro" no catálogo de módulos e as próprias ações (ver, lançar,
-  editar, dar baixa, cobrar, configurar e apagar). O alcance segue o padrão: administrador e gestor da área veem
-  tudo; o funcionário pode ganhar só "lançar" (registrar uma despesa com comprovante) **sem ver saldos, extratos nem
-  o fluxo de caixa**, como está no plano.
+- **Módulo novo `financeiro`**, com a área "financeiro" no catálogo de módulos e as ações do núcleo (decisão 0084:
+  "aprovar" é configurar, "ver dados sensíveis" é ver saldos, extratos, fluxo de caixa e dados bancários). O
+  administrador e o gestor da área financeiro, quando houver, veem tudo, inclusive os dados sensíveis; os outros só
+  com a liberação do administrador. Toda pessoa da empresa tem o "Meu financeiro", com as próprias despesas e
+  reembolsos, sem ver o resto (Sandro, 10/12/2026).
 - **Dado sensível:** valores, saldos e dados bancários são marcados `[sensivel]` no banco, nunca entram nos detalhes
   da auditoria nem nos registros, e só aparecem para quem tem a permissão de ver.
 - **Dinheiro em centavos, com a moeda em cada valor** (lançamento, cobrança, conta), mesmo que o M10 só cobre em real.
@@ -64,8 +65,9 @@ pagar contas pela API de um banco.
 
 Precisa da aprovação do Sandro (estrutura do banco de um módulo novo e dados sensíveis).
 
-- [ ] Banco: **plano de contas** em árvore (receitas e despesas, com grupos e subcategorias, código opcional), com
-  um modelo padrão simples para empresa de serviços que a empresa edita; categoria em uso não é apagada, é arquivada
+- [ ] Banco: **plano de contas** em árvore (receitas e despesas, com grupos e subcategorias, código opcional).
+  Começa vazio, com "Usar um modelo" (serviços, comércio e produtos, autônomo e MEI) ou "Começar do zero", e a
+  empresa edita à vontade (Sandro, 10/12/2026); categoria em uso não é apagada, é arquivada
 - [ ] **Centros de custo** (por área, cliente ou projeto), opcionais em cada lançamento; um centro pode ser ligado a um
   projeto ou a um contato
 - [ ] **Contas bancárias e caixas**: nome, tipo (conta corrente, poupança, caixa, cartão de crédito, carteira do
@@ -91,8 +93,15 @@ Precisa da aprovação do Sandro (estrutura do banco de um módulo novo e dados 
 - [ ] Ferramentas dos agentes: `listar_lancamentos`, `ver_lancamento` e `lancar_despesa`/`lancar_receita` (criam em
   aberto; dar baixa fica com as pessoas). Assim "lança uma despesa de 120 reais de Hostinger no projeto X" pelo
   Telegram funciona, como está no plano
+- [ ] **Meu financeiro, para todos** (Sandro, 10/12/2026): toda pessoa ativa da empresa, mesmo sem acesso ao
+  módulo, lança as próprias despesas para reembolso com o comprovante, acompanha cada pedido (enviado, aprovado,
+  recusado com o motivo, pago) e guarda os próprios dados para receber (chave Pix ou conta, `[sensivel]`). Não vê
+  nada de mais ninguém. Quem tem "aprovar" no financeiro aprova ou recusa (o gestor da área financeiro e, sem ele,
+  os administradores); aprovado vira conta a pagar para a pessoa e, pago, avisa a pessoa. Ferramenta dos agentes
+  `pedir_reembolso` (o agente age pela pessoa que pediu, por exemplo pelo Telegram)
 - [ ] API pública, MCP e webhooks (lançamento criado, pago e cancelado, só os ids)
-- [ ] Testes com o relógio falso (atrasado, véspera), parcelas, baixa parcial, estorno, isolamento e vazamento
+- [ ] Testes com o relógio falso (atrasado, véspera), parcelas, baixa parcial, estorno, reembolso (pedido, aprovação,
+  recusa, quem não é da área não vê o resto), isolamento e vazamento
 
 ### M10-03 Transferências, saldo consolidado e fluxo de caixa
 
