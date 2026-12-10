@@ -127,14 +127,14 @@ jobs:
       MAGO_TESTE_BANCO_URL: postgres://mago@127.0.0.1:54318/postgres
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Mais travas no banco de teste (todas as migrações numa transação só)
         run: |
           banco=$(docker ps -q --filter ancestor=pgvector/pgvector:pg18)
           docker exec "$banco" psql -U mago -d mago -c "alter system set max_locks_per_transaction = 256"
           docker restart "$banco"
           until docker exec "$banco" pg_isready -U mago -d mago; do sleep 1; done
-        with:
-          fetch-depth: 0
       - name: O PR muda as migrações?
         id: mudou
         run: |
