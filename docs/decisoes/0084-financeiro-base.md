@@ -23,8 +23,10 @@ dados financeiros só apareçam para quem tem liberação explícita.
    - `ver_sensiveis`: ver **saldos, extratos, fluxo de caixa, saldo inicial e dados bancários** (agência e número).
    Pelo padrão do núcleo para módulo com área: o administrador pode tudo e vê os dados sensíveis; o gestor da área
    financeiro pode todas as ações; quem é membro da área vê, lança e edita os próprios lançamentos; as outras pessoas
-   não veem o financeiro. Ninguém além do administrador vê os dados sensíveis sem uma liberação dele em Permissões
-   (pergunta A). No financeiro, "equipe" vale como **todos os lançamentos da empresa** (o financeiro é uma área só);
+   não veem o financeiro. Os dados sensíveis aparecem de saída para o administrador e para o gestor da área
+   financeiro, quando a empresa tiver um (resposta do Sandro à pergunta A, 10/12/2026); os outros só com uma liberação
+   do administrador em Permissões. Isso pede uma exceção pequena no cálculo das permissões, que hoje só dá os dados
+   sensíveis ao administrador. No financeiro, "equipe" vale como **todos os lançamentos da empresa** (o financeiro é uma área só);
    "meus" são os que a pessoa lançou ou de que é responsável.
 2. **Plano de contas** (tabela `categorias_financeiras`): tipo (receita ou despesa), nome, código opcional (único na
    empresa), categoria de cima (até 3 níveis), ordem e situação (ativa ou arquivada). O lançamento usa só a categoria
@@ -74,9 +76,8 @@ dados financeiros só apareçam para quem tem liberação explícita.
 
 ## Perguntas para o Sandro
 
-- **A. Quem vê saldos e dados bancários:** (recomendada) **só o administrador**, e ele libera a quem quiser em
-  Permissões ("Ver dados sensíveis" no Financeiro), como o plano pede (liberação explícita); ou **o administrador e o
-  gestor da área financeiro**, já de saída.
+- **A. Quem vê saldos e dados bancários:** respondida pelo Sandro em 10/12/2026: **o administrador e o gestor da área
+  financeiro, quando houver**, já de saída; os outros, com a liberação do administrador.
 - **B. Modelo padrão do plano de contas:** (recomendada) **criado sozinho** na primeira vez, com a lista do item 3,
   que a empresa edita; ou **começar vazio**, com um botão "Usar o modelo".
 - **C. Lançar despesa fora da área financeiro:** (recomendada) **só quem o administrador liberar** (por exemplo, para
