@@ -1,7 +1,7 @@
 # 0085 Financeiro: contas a pagar e a receber, parcelas, baixa e reembolsos
 
 - **Data:** 10/12/2026
-- **Situação:** proposta; faltam as respostas do Sandro às perguntas A e B
+- **Situação:** aceita (respostas do Sandro às perguntas A e B em 10/12/2026)
 - **Tarefa:** M10-02, cartão #328
 
 ## Contexto
@@ -42,7 +42,8 @@ custo e contas). É uma tarefa G: entra em dois PRs, o primeiro com os lançamen
    `recusado` com o motivo, `pago`). Os dados para receber (chave Pix, ou banco, agência e conta) ficam em
    `dados_para_receber`, `[sensivel]`, vistos só pela pessoa e por quem vê os dados sensíveis do financeiro. Quem
    tem `aprovar` no financeiro aprova ou recusa; o aviso do pedido vai ao gestor da área financeiro e, sem ele, aos
-   administradores. Aprovado, vira uma conta a pagar ligada ao pedido (veja a pergunta A); quando essa conta é paga, o
+   administradores. Aprovado, vira uma conta a pagar ligada ao pedido, com a data de pagamento que quem aprova escolhe (sugestão: daqui
+   a 7 dias) e quem aprova como responsável, para receber o aviso de vencimento (pergunta A); quando essa conta é paga, o
    pedido fica `pago` e a pessoa é avisada.
 8. **Ferramentas dos agentes:** `listar_lancamentos` e `ver_lancamento` (executam); `lancar_despesa` e
    `lancar_receita` (criam em aberto, executam com a permissão de quem pediu); `pedir_reembolso` (qualquer pessoa,
@@ -53,13 +54,20 @@ custo e contas). É uma tarefa G: entra em dois PRs, o primeiro com os lançamen
     totais do filtro por moeda, ficha do lançamento com parcelas, baixas e comprovantes); "Meu financeiro" no menu de
     todas as pessoas; os lançamentos ligados na ficha do contato e do negócio.
 
-## Perguntas ao Sandro
+11. **Repetir todo mês** (pergunta B; tabela `repeticoes_financeiras`): ao lançar uma despesa ou receita fixa (aluguel,
+    internet, assinatura), a pessoa marca "repetir todo mês". A repetição guarda o modelo (descrição, valor, moeda,
+    dia do vencimento, categoria, centro de custo, conta, contato e responsável) e cada lançamento gerado aponta para
+    ela (`repeticao_id`). A rotina diária dos avisos mantém lançados os meses até dois à frente, no mesmo dia (ou no
+    último dia do mês, se ele for menor), sem gerar duas vezes o mesmo mês. Mudar "esta e as seguintes" num lançamento
+    repetido muda também o modelo; "parar de repetir" encerra a repetição e pode cancelar os meses já gerados em
+    aberto. Contratos com clientes, com cobrança, continuam na M10-07. Entra no segundo PR, junto da rotina diária.
 
-- **A. Reembolso aprovado:** proponho que quem aprova escolha a data de pagamento (sugestão: daqui a 7 dias) e fique
-  como responsável pela conta a pagar, para receber o aviso de vencimento. Pode ser assim?
-- **B. Despesas fixas que se repetem** (aluguel, internet, assinaturas): a spec não traz "repetir todo mês" na M10-02;
-  a recorrência está na M10-07, só para contratos com clientes. Proponho deixar como está (lançar as parcelas à mão
-  ou esperar a M10-07). Quer incluir um "repetir todo mês" simples para despesas já na M10-02?
+## Perguntas ao Sandro (respondidas em 10/12/2026)
+
+- **A. Reembolso aprovado:** quem aprova escolhe a data de pagamento (sugestão: daqui a 7 dias) e fica como
+  responsável pela conta a pagar. Resposta: "pode ser assim".
+- **B. Despesas fixas que se repetem:** incluir um "repetir todo mês" já na M10-02. Resposta: "pode incluir"
+  (item 11).
 
 ## Consequências
 

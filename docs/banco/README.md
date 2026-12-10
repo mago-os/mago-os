@@ -226,6 +226,22 @@ erDiagram
     integer nivel PK
     timestamp_with_time_zone mandado_em
   }
+  baixas_financeiras {
+    uuid id PK
+    uuid empresa_id FK
+    uuid lancamento_id
+    date pago_em
+    uuid conta_id
+    bigint valor_pago_centavos
+    bigint juros_centavos
+    bigint multa_centavos
+    bigint desconto_centavos
+    uuid feita_por
+    timestamp_with_time_zone feita_em
+    timestamp_with_time_zone estornada_em
+    uuid estornada_por
+    text motivo_do_estorno
+  }
   cadencias {
     uuid id PK
     uuid empresa_id FK
@@ -386,6 +402,18 @@ erDiagram
     text tipo
     timestamp_with_time_zone editado_em
     timestamp_with_time_zone apagado_em
+  }
+  comprovantes_financeiros {
+    uuid id PK
+    uuid empresa_id FK
+    uuid lancamento_id
+    text nome
+    text tipo
+    bigint tamanho
+    text caminho
+    uuid enviado_por_pessoa_id
+    uuid enviado_por_agente_id
+    timestamp_with_time_zone enviado_em
   }
   confirmacoes_de_identidade {
     uuid id PK
@@ -896,6 +924,37 @@ erDiagram
     uuid item_id PK
     numeric quantidade
     smallint ordem
+  }
+  lancamentos_financeiros {
+    uuid id PK
+    uuid empresa_id FK
+    text tipo
+    text descricao
+    bigint valor_centavos
+    text moeda
+    date vencimento
+    date competencia
+    uuid categoria_id
+    uuid centro_de_custo_id
+    uuid conta_id
+    uuid contato_id
+    uuid negocio_id
+    uuid projeto_id
+    uuid responsavel_id
+    uuid lancado_por_pessoa_id
+    uuid lancado_por_agente_id
+    uuid grupo_de_parcelas_id
+    smallint parcela
+    smallint de_parcelas
+    text observacoes
+    text situacao
+    text motivo_do_cancelamento
+    date pago_em
+    timestamp_with_time_zone cancelado_em
+    timestamp_with_time_zone avisou_vencendo_em
+    timestamp_with_time_zone avisou_vencido_em
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
   }
   layouts_de_tela {
     uuid id PK
@@ -1653,6 +1712,7 @@ erDiagram
   acesso_aparelhos ||--o{ assinaturas_de_push : "aparelho_id"
   empresas ||--o{ avisos : "empresa_id"
   empresas ||--o{ avisos_de_gasto : "empresa_id"
+  empresas ||--o{ baixas_financeiras : "empresa_id"
   empresas ||--o{ cadencias : "empresa_id"
   empresas ||--o{ canais_de_contato : "empresa_id"
   empresas ||--o{ categorias_financeiras : "empresa_id"
@@ -1666,6 +1726,7 @@ erDiagram
   pessoas ||--o{ codigos_do_whatsapp : "pessoa_id"
   empresas ||--o{ codigos_para_o_whatsapp : "empresa_id"
   empresas ||--o{ comentarios_de_tarefa : "empresa_id"
+  empresas ||--o{ comprovantes_financeiros : "empresa_id"
   empresas ||--o{ confirmacoes_de_identidade : "empresa_id"
   empresas ||--o{ consumo_de_ia : "empresa_id"
   empresas ||--o{ contadores_da_api : "empresa_id"
@@ -1707,6 +1768,7 @@ erDiagram
   empresas ||--o{ itens_do_catalogo : "empresa_id"
   empresas ||--o{ itens_do_negocio : "empresa_id"
   empresas ||--o{ itens_do_pacote : "empresa_id"
+  empresas ||--o{ lancamentos_financeiros : "empresa_id"
   empresas ||--o{ layouts_de_tela : "empresa_id"
   empresas ||--o{ listas : "empresa_id"
   empresas ||--o{ logos_de_empresa : "empresa_id"
@@ -2138,6 +2200,29 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | nivel | integer | sim |  | sistema | 80 ou 100 (%). Chave primária. |
 | mandado_em | timestamp with time zone | sim | `now()` | sistema | Quando o aviso saiu. |
 
+### baixas_financeiras
+
+Pagamentos de cada lançamento (M10-02): vários por lançamento (baixa parcial). O estorno marca a baixa, não apaga.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da baixa. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona da baixa. Aponta para empresas.id. |
+| lancamento_id | uuid | sim |  | sistema | Lançamento pago. |
+| pago_em | date | sim |  | empresa | Dia do pagamento. |
+| conta_id | uuid | sim |  | empresa | Conta onde o dinheiro entrou ou saiu (da mesma moeda). |
+| valor_pago_centavos | bigint | sim |  | sensivel | Valor pago, com juros e multa, menos o desconto. |
+| juros_centavos | bigint | sim | `0` | sensivel | Juros pagos. |
+| multa_centavos | bigint | sim | `0` | sensivel | Multa paga. |
+| desconto_centavos | bigint | sim | `0` | sensivel | Desconto obtido. |
+| feita_por | uuid | sim |  | sistema | Pessoa que deu a baixa. |
+| feita_em | timestamp with time zone | sim | `now()` | sistema | Quando a baixa foi registrada. |
+| estornada_em | timestamp with time zone | não |  | sistema | Quando foi estornada. |
+| estornada_por | uuid | não |  | sistema | Pessoa que estornou. |
+| motivo_do_estorno | text | não |  | empresa | Por que foi estornada. |
+
 ### cadencias
 
 As cadências de follow-up da empresa (sequências de mensagens com espera). Nada se apaga.
@@ -2375,6 +2460,25 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tipo | text | sim | `'comentario'::text` | empresa | comentario ou nota_interna (só as pessoas da empresa veem). |
 | editado_em | timestamp with time zone | não |  | sistema | Quando o texto foi editado pela última vez. |
 | apagado_em | timestamp with time zone | não |  | sistema | Quando foi apagado (o texto sai, o lugar fica). |
+
+### comprovantes_financeiros
+
+Comprovantes de cada lançamento (M10-02): boleto, nota, recibo. O arquivo fica no depósito, já conferido pelo antivírus.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do comprovante. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do comprovante. Aponta para empresas.id. |
+| lancamento_id | uuid | sim |  | sistema | Lançamento do comprovante. |
+| nome | text | sim |  | empresa | Nome do arquivo. |
+| tipo | text | sim |  | empresa | Formato (imagem ou PDF). |
+| tamanho | bigint | sim |  | sistema | Tamanho em bytes. |
+| caminho | text | sim |  | sistema | Onde o arquivo está no depósito (separado por empresa). |
+| enviado_por_pessoa_id | uuid | não |  | sistema | Pessoa que enviou. |
+| enviado_por_agente_id | uuid | não |  | sistema | Agente que enviou. |
+| enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi enviado. |
 
 ### confirmacoes_de_identidade
 
@@ -3179,6 +3283,44 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | item_id | uuid | sim |  | sistema | Item. Chave primária. |
 | quantidade | numeric(10,2) | sim |  | empresa | Quantidade do item no pacote (até 2 casas). |
 | ordem | smallint | sim | `0` | empresa | Ordem do item no pacote. |
+
+### lancamentos_financeiros
+
+Contas a pagar e a receber (M10-02). Atrasado é em_aberto com o vencimento antes de hoje no fuso da empresa. Nunca apagados: cancelados com motivo.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do lançamento. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do lançamento. Aponta para empresas.id. |
+| tipo | text | sim |  | empresa | receita (a receber) ou despesa (a pagar). |
+| descricao | text | sim |  | empresa | O que é (ex.: Hospedagem de dezembro). |
+| valor_centavos | bigint | sim |  | sensivel | Valor em centavos (nunca vai à auditoria). |
+| moeda | text | sim | `'BRL'::text` | empresa | Moeda do valor (ISO 4217). |
+| vencimento | date | sim |  | empresa | Dia do vencimento. |
+| competencia | date | sim |  | empresa | Mês de competência (o dia 1 do mês). |
+| categoria_id | uuid | não |  | empresa | Categoria do plano de contas (do mesmo tipo). |
+| centro_de_custo_id | uuid | não |  | empresa | Centro de custo, se houver. |
+| conta_id | uuid | não |  | empresa | Conta prevista para pagar ou receber (da mesma moeda). |
+| contato_id | uuid | não |  | empresa | Cliente ou fornecedor. |
+| negocio_id | uuid | não |  | empresa | Negócio ligado. |
+| projeto_id | uuid | não |  | empresa | Projeto ligado. |
+| responsavel_id | uuid | não |  | empresa | Pessoa que cuida (recebe os avisos de vencimento). |
+| lancado_por_pessoa_id | uuid | não |  | sistema | Pessoa que lançou. |
+| lancado_por_agente_id | uuid | não |  | sistema | Agente que lançou (a pedido de uma pessoa). |
+| grupo_de_parcelas_id | uuid | não |  | sistema | O mesmo em todas as parcelas de um parcelamento. |
+| parcela | smallint | não |  | empresa | Número da parcela. |
+| de_parcelas | smallint | não |  | empresa | Total de parcelas. |
+| observacoes | text | não |  | empresa | Observações livres. |
+| situacao | text | sim | `'em_aberto'::text` | empresa | em_aberto, pago ou cancelado. |
+| motivo_do_cancelamento | text | não |  | empresa | Por que foi cancelado. |
+| pago_em | date | não |  | empresa | Dia da baixa que completou o valor. |
+| cancelado_em | timestamp with time zone | não |  | sistema | Quando foi cancelado. |
+| avisou_vencendo_em | timestamp with time zone | não |  | sistema | Quando o aviso de véspera saiu. |
+| avisou_vencido_em | timestamp with time zone | não |  | sistema | Quando o aviso de vencido saiu. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi lançado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### layouts_de_tela
 
