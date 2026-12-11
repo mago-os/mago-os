@@ -48,6 +48,7 @@ import { quemOlhaContatos, RecusaDosContatos } from "../contatos/servico.ts";
 import { executarFerramentaDeConversas } from "../conversas/ferramentas.ts";
 import { quemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
 import { comEmpresa } from "../empresa.ts";
+import type { ServicosDeCobranca } from "../financeiro/cobrancas.ts";
 import { executarFerramentaDoFinanceiro } from "../financeiro/ferramentas.ts";
 import { RecusaDoFinanceiro } from "../financeiro/servico.ts";
 import { idsForaDaEmpresa, NAO_ENCONTRADO_NA_EMPRESA, uuidsDe } from "../ids-da-empresa.ts";
@@ -92,6 +93,8 @@ export interface OpcoesDoMcp {
   anexos?: ServicosDosAnexos | null;
   /** Conversas (M8-11): a fila de envio das mensagens do agente ao contato. */
   enviarAoContato?: (empresaId: string, mensagemId: string) => Promise<void>;
+  /** Cobranças (M10-05): o cofre e os conectores do gateway, para criar_cobranca. */
+  pagamentos?: ServicosDeCobranca | null;
 }
 
 /** Recusa que o agente lê (vira isError na resposta da ferramenta). Os agentes internos usam a mesma (M4-02). */
@@ -120,6 +123,7 @@ export function registrarServidorMcp(app: FastifyInstance, o: OpcoesDoMcp): void
       ...(o.limites ? { limites: o.limites } : {}),
       anexos: o.anexos ?? null,
       ...(o.enviarAoContato ? { enviarAoContato: o.enviarAoContato } : {}),
+      pagamentos: o.pagamentos ?? null,
     };
     const r = await autenticarAgente(pedido.headers.authorization, opcoesDaChave, viaApi ? "api" : "mcp");
     if (!r.ok) {
@@ -773,7 +777,9 @@ export async function executar(
     case "listar_lancamentos":
     case "ver_lancamento":
     case "lancar_despesa":
-    case "lancar_receita": {
+    case "lancar_receita":
+    case "ver_cobranca":
+    case "criar_cobranca": {
       const r = await naEmpresa((c) =>
         c.query<{ responsavel_id: string }>(
           "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
@@ -798,12 +804,15 @@ export async function executar(
             rastreio: o.rastreio ?? null,
             detalhes: { pedidoPor: responsavelId },
             log: o.log,
+            pagamentos: o.pagamentos ?? null,
           },
           nome,
           entrada as Record<string, unknown>,
         );
-        if (nome !== "lancar_despesa" && nome !== "lancar_receita") {
-          const lista = (feito.categorias ?? feito.contas ?? feito.lancamentos) as unknown[] | undefined;
+        if (nome !== "lancar_despesa" && nome !== "lancar_receita" && nome !== "criar_cobranca") {
+          const lista = (feito.categorias ?? feito.contas ?? feito.lancamentos ?? feito.cobrancas) as
+            | unknown[]
+            | undefined;
           await ler(Math.max(1, lista?.length ?? 0));
         }
         return feito;

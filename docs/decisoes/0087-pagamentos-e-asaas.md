@@ -1,7 +1,7 @@
 # 0087 Financeiro: camada de pagamentos e conector Asaas
 
 - **Data:** 11/12/2026
-- **Situação:** aceita a parte 1 (PR #345, 11/12/2026); a parte 2 aguarda o "ok" do Sandro no PR
+- **Situação:** aceita (PR #345 e PR #346, 11/12/2026)
 - **Tarefa:** M10-04, cartão #330
 
 ## Contexto

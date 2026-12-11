@@ -29,6 +29,9 @@ const CONTA = {
   finalDaChave: "K9z1",
   contaFinanceiraId: "0190f3c1-0000-7000-8000-000000000002",
   notificacoesDoGateway: false,
+  jurosAoMes: 1,
+  multa: 2,
+  desconto: 0,
   enderecoDosAvisos:
     "https://teste.osmago.com/api/publico/pagamentos/asaas/0190f3c1-0000-7000-8000-000000000001",
   falha: null,
@@ -115,5 +118,15 @@ test.describe("financeiro: pagamentos", () => {
     await expect(page.getByText(CONTA.enderecoDosAvisos)).toBeVisible();
     await expect(page.getByText(/PAYMENT_RECEIVED · pay_1 · chegou 2 vezes/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Ligar notificações do Asaas" })).toBeVisible();
+    // Juros, multa e desconto das cobranças (M10-05).
+    await expect(page.getByLabel("Juros ao mês (%)")).toHaveValue("1");
+    await expect(page.getByLabel("Multa (%)")).toHaveValue("2");
+    await page.route(`**/api/financeiro/pagamentos/${CONTA.id}`, async (rota) => {
+      expect(rota.request().postDataJSON()).toEqual({ jurosAoMes: 1, multa: 2, desconto: 5.5 });
+      return rota.fulfill({ json: { conta: { ...CONTA, desconto: 5.5 } } });
+    });
+    await page.getByLabel("Desconto até o vencimento (%)").fill("5,5");
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(page.getByText("Juros, multa e desconto salvos.")).toBeVisible();
   });
 });

@@ -39,7 +39,7 @@ import {
   listarAvisosRecebidos,
   listarContasDePagamentos,
   marcarFalha,
-  mudarNotificacoes,
+  mudarContaDePagamentos,
   novoIdDeConta,
   receberAviso,
 } from "./pagamentos.ts";
@@ -217,14 +217,10 @@ export function registrarRotasDosPagamentos(app: FastifyInstance, o: OpcoesDosPa
     const r = conferir(PedidoDeMudarContaDePagamentos, pedido.body);
     if (!r.ok) return invalido(resposta, r.problemas);
     const conta = await naEmpresa(pedido, async (c) =>
-      (await mudarNotificacoes(c, id, r.valor.notificacoesDoGateway))
-        ? buscarContaDePagamentos(c, urlPublica, { id })
-        : null,
+      (await mudarContaDePagamentos(c, id, r.valor)) ? buscarContaDePagamentos(c, urlPublica, { id }) : null,
     );
     if (!conta) return naoEncontrada(resposta);
-    await registrar(pedido, "financeiro.mudou_pagamentos", id, {
-      notificacoesDoGateway: r.valor.notificacoesDoGateway,
-    });
+    await registrar(pedido, "financeiro.mudou_pagamentos", id, { ...r.valor });
     return { conta: conta.conta };
   });
 

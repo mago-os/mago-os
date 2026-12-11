@@ -43,6 +43,9 @@ export const EVENTOS_DO_ASAAS = [
   "PAYMENT_REFUNDED",
   "PAYMENT_RECEIVED_IN_CASH_UNDONE",
   "PAYMENT_CHARGEBACK_REQUESTED",
+  // M10-05: o cliente abriu a cobrança ou o boleto.
+  "PAYMENT_CHECKOUT_VIEWED",
+  "PAYMENT_BANK_SLIP_VIEWED",
 ] as const;
 
 const PARA_O_ASAAS: Record<FormaDePagamento, string> = {
@@ -85,6 +88,8 @@ const TIPOS_DO_EVENTO: Record<string, TipoDeAvisoDePagamento> = {
   PAYMENT_BANK_SLIP_CANCELLED: "cancelada",
   PAYMENT_REFUNDED: "estornada",
   PAYMENT_CHARGEBACK_REQUESTED: "estornada",
+  PAYMENT_CHECKOUT_VIEWED: "vista",
+  PAYMENT_BANK_SLIP_VIEWED: "vista",
 };
 
 const emReais = (centavos: number) => Math.round(centavos) / 100;

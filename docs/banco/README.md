@@ -379,6 +379,36 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
   }
+  clientes_no_gateway {
+    uuid empresa_id FK
+    uuid conta_de_pagamentos_id PK
+    uuid contato_id PK
+    text cliente_no_gateway
+    timestamp_with_time_zone criado_em
+  }
+  cobrancas {
+    uuid id PK
+    uuid empresa_id FK
+    uuid conta_de_pagamentos_id
+    uuid lancamento_id
+    uuid contato_id
+    text cobranca_no_gateway
+    text forma
+    bigint valor_centavos
+    text moeda
+    date vencimento
+    text situacao
+    text link
+    text boleto
+    uuid substitui_id
+    uuid criada_por_pessoa_id
+    uuid criada_por_agente_id
+    timestamp_with_time_zone vista_em
+    date paga_em
+    timestamp_with_time_zone cancelada_em
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone atualizada_em
+  }
   codigos_do_telegram {
     uuid id PK
     uuid empresa_id FK
@@ -522,6 +552,9 @@ erDiagram
     timestamp_with_time_zone ligada_em
     timestamp_with_time_zone atualizada_em
     timestamp_with_time_zone conferida_em
+    numeric juros_ao_mes
+    numeric multa
+    numeric desconto
   }
   contas_financeiras {
     uuid id PK
@@ -1834,6 +1867,8 @@ erDiagram
   empresas ||--o{ chaves_de_agente : "empresa_id"
   empresas ||--o{ chaves_de_api : "empresa_id"
   empresas ||--o{ chaves_de_dados : "empresa_id"
+  empresas ||--o{ clientes_no_gateway : "empresa_id"
+  empresas ||--o{ cobrancas : "empresa_id"
   empresas ||--o{ codigos_do_telegram : "empresa_id"
   pessoas ||--o{ codigos_do_telegram : "pessoa_id"
   empresas ||--o{ codigos_do_whatsapp : "empresa_id"
@@ -2535,6 +2570,50 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a chave foi criada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última vez que foi cifrada de novo (troca da mestra). |
 
+### clientes_no_gateway
+
+O cliente criado no gateway para um contato (M10-05), para não criar de novo a cada cobrança.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa do contato. Aponta para empresas.id. |
+| conta_de_pagamentos_id | uuid | sim |  | sistema | A conta do gateway onde o cliente foi criado. Chave primária. |
+| contato_id | uuid | sim |  | sistema | O contato do Mago OS. Chave primária. |
+| cliente_no_gateway | text | sim |  | sistema | O id do cliente no gateway. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado no gateway. |
+
+### cobrancas
+
+As cobranças geradas no gateway para os lançamentos a receber (M10-05); os avisos do gateway mudam a situação.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa da cobrança. Aponta para empresas.id. |
+| conta_de_pagamentos_id | uuid | sim |  | sistema | A conta do gateway que gerou. |
+| lancamento_id | uuid | sim |  | empresa | O lançamento a receber cobrado (vai como referência ao gateway). |
+| contato_id | uuid | não |  | empresa | O contato cobrado. |
+| cobranca_no_gateway | text | sim |  | sistema | O id da cobrança no gateway. |
+| forma | text | sim |  | empresa | boleto, pix, cartao ou o_cliente_escolhe. |
+| valor_centavos | bigint | sim |  | sensivel | O valor cobrado, em centavos (o que faltava pagar). |
+| moeda | text | sim | `'BRL'::text` | empresa | A moeda (BRL no Asaas). |
+| vencimento | date | sim |  | empresa | O vencimento da cobrança. |
+| situacao | text | sim | `'gerada'::text` | sistema | gerada, vista, vencida, confirmada, paga, em_analise, estornada ou cancelada. |
+| link | text | não |  | sistema | A página de pagamento no gateway. |
+| boleto | text | não |  | sistema | O PDF do boleto no gateway, quando houver. |
+| substitui_id | uuid | não |  | sistema | A cobrança que esta segunda via substituiu. |
+| criada_por_pessoa_id | uuid | não |  | sistema | Pessoa que gerou (ou que pediu ao agente). |
+| criada_por_agente_id | uuid | não |  | sistema | Agente que gerou, depois da aprovação. |
+| vista_em | timestamp with time zone | não |  | sistema | A primeira vez que o cliente abriu a cobrança. |
+| paga_em | date | não |  | sistema | O dia em que o cliente pagou. |
+| cancelada_em | timestamp with time zone | não |  | sistema | Quando foi cancelada. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi gerada. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
+
 ### codigos_do_telegram
 
 Códigos de vínculo do Telegram (M5-01): de uso único, valem 10 minutos; só o resumo fica guardado.
@@ -2755,6 +2834,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | ligada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi ligada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
 | conferida_em | timestamp with time zone | não |  | sistema | A última conferência da chave e dos avisos. |
+| juros_ao_mes | numeric(4,2) | sim | `0` | empresa | Juros ao mês depois do vencimento, em %, em cada cobrança. |
+| multa | numeric(4,2) | sim | `0` | empresa | Multa depois do vencimento, em %, em cada cobrança. |
+| desconto | numeric(4,2) | sim | `0` | empresa | Desconto para pagar até o vencimento, em %, em cada cobrança. |
 
 ### contas_financeiras
 

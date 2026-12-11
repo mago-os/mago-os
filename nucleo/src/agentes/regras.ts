@@ -265,6 +265,30 @@ export async function resumoDaAcao(
     else if (acao === "atribuir_conversa")
       frase = `Passar a conversa com ${contato} para ${await nome({ tipo: "pessoa", pessoaId: p.pessoaId })}`;
     else frase = `Resolver a conversa com ${contato}`;
+  } else if (acao === "criar_cobranca") {
+    // M10-05: o lançamento, o contato que vai ser cobrado, a forma e o vencimento.
+    const id =
+      typeof p.lancamentoId === "string" && FORMATO_UUID.test(p.lancamentoId) ? p.lancamentoId : null;
+    const l = id
+      ? await c.query<{ descricao: string; contato: string | null }>(
+          `select l.descricao, ct.nome as contato from lancamentos_financeiros l
+             left join contatos ct on ct.empresa_id = l.empresa_id and ct.id = l.contato_id
+            where l.id = $1 and l.empresa_id = empresa_ativa()`,
+          [id],
+        )
+      : null;
+    const formas: Record<string, string> = {
+      boleto: "boleto",
+      pix: "Pix",
+      cartao: "cartão",
+      o_cliente_escolhe: "a forma que o cliente escolher",
+    };
+    const linha = l?.rows[0];
+    const venc =
+      typeof p.vencimento === "string"
+        ? `, com vencimento em ${p.vencimento.split("-").reverse().join("/")}`
+        : "";
+    frase = `Gerar no Asaas a cobrança de “${(linha?.descricao ?? "?").slice(0, 100)}”${linha?.contato ? ` para “${linha.contato.slice(0, 80)}”` : ""} por ${formas[String(p.forma)] ?? "?"}${venc}`;
   } else if (acao === "escrever_na_base") {
     // M9-14: o título e o começo do texto exato que vai valer para os agentes.
     const id = typeof p.documentoId === "string" && FORMATO_UUID.test(p.documentoId) ? p.documentoId : null;

@@ -21,6 +21,7 @@ import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { avisarResponsavel } from "../avisos/index.ts";
 import { comEmpresa } from "../empresa.ts";
+import type { ServicosDeCobranca } from "../financeiro/cobrancas.ts";
 import { devolverTarefasPegadas } from "./servico.ts";
 
 const LETRAS = "0123456789abcdefghijklmnopqrstuvwxyz";
@@ -141,6 +142,8 @@ export interface OpcoesDaChave {
   enviarAoContato?: (empresaId: string, mensagemId: string) => Promise<void>;
   /** Propostas (M9-08): o segredo de que o link público é derivado. Sem ele, enviar_proposta recusa. */
   segredoDosLinks?: string;
+  /** Cobranças (M10-05): o cofre e os conectores do gateway. Sem eles, criar_cobranca recusa. */
+  pagamentos?: ServicosDeCobranca | null;
 }
 
 /** Pausa o agente que passou do limite, avisa o responsável e registra. Roda na transação da empresa. */

@@ -451,6 +451,21 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: "executa",
   },
+  // Cobranças (M10-05): ver executa; gerar no gateway pede aprovação (decisão D da spec do M10).
+  {
+    acao: "ver_cobranca",
+    nome: "Ver as cobranças de um lançamento",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "criar_cobranca",
+    nome: "Gerar a cobrança de uma conta a receber no Asaas",
+    mudaDados: true,
+    padraoInterno: "pede_aprovacao",
+    padraoExterno: "pede_aprovacao",
+  },
   {
     acao: "pedir_reembolso",
     nome: "Pedir reembolso (Meu financeiro)",

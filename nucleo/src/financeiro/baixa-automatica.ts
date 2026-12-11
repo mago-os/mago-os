@@ -19,6 +19,7 @@ import { criarAviso } from "../avisos/index.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
 import { comEmpresa } from "../empresa.ts";
 import { ErroDoGateway } from "./asaas.ts";
+import { atualizarCobrancaPeloAviso } from "./cobrancas.ts";
 import { hojeNaEmpresa, recalcular } from "./lancamentos.ts";
 import { abrirChave, buscarContaDePagamentos, type FabricaDeConectores, marcarFalha } from "./pagamentos.ts";
 import { quemCuidaDoFinanceiro } from "./reembolsos.ts";
@@ -75,6 +76,8 @@ async function processarNaEmpresa(
   if (!linha || linha.situacao !== "recebido")
     return { resultado: "ignorado", motivo: null, lancamentoId: null };
   const aviso = ler(linha.corpo);
+  // A situação da cobrança gerada pelo Mago OS (M10-05): vista, vencida, paga, cancelada...
+  const daCobranca = aviso ? await atualizarCobrancaPeloAviso(c, linha.conta_de_pagamentos_id, aviso) : false;
   const cobranca = aviso?.cobranca ?? null;
   const ref = cobranca?.referencia ?? null;
   if (!aviso || !cobranca || !ref || !UUID.test(ref))
@@ -128,7 +131,7 @@ async function processarNaEmpresa(
   }
 
   if (aviso.tipo !== "confirmada" && aviso.tipo !== "paga")
-    return { resultado: "ignorado", motivo: null, lancamentoId: lanc.id };
+    return { resultado: daCobranca ? "processado" : "ignorado", motivo: null, lancamentoId: lanc.id };
   if (lanc.situacao === "pago")
     return { resultado: "ignorado", motivo: "O lançamento já estava pago.", lancamentoId: lanc.id };
   if (lanc.situacao === "cancelado")

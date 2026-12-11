@@ -15,6 +15,7 @@ import type {
   ConectorDePagamentos,
   ContaDePagamentos,
   GatewayDePagamento,
+  PedidoDeMudarContaDePagamentos,
 } from "@mago-os/contratos";
 import { NOMES_DOS_GATEWAYS } from "@mago-os/contratos";
 import type pg from "pg";
@@ -60,6 +61,9 @@ interface LinhaDaConta {
   avisos_no_gateway_id: string | null;
   conta_financeira_id: string;
   notificacoes_do_gateway: boolean;
+  juros_ao_mes: string;
+  multa: string;
+  desconto: string;
   falha: string | null;
   falhando_desde: Date | null;
   ultimo_aviso_em: Date | null;
@@ -67,7 +71,7 @@ interface LinhaDaConta {
 }
 
 const COLUNAS = `id, gateway, ambiente, situacao, chave_cifrada, final_da_chave, avisos_no_gateway_id,
-  conta_financeira_id, notificacoes_do_gateway, falha, falhando_desde, ultimo_aviso_em, ligada_em`;
+  conta_financeira_id, notificacoes_do_gateway, juros_ao_mes, multa, desconto, falha, falhando_desde, ultimo_aviso_em, ligada_em`;
 
 export interface ContaComChave {
   conta: ContaDePagamentos;
@@ -85,6 +89,9 @@ function paraConta(l: LinhaDaConta, urlPublica: string): ContaComChave {
       finalDaChave: l.final_da_chave,
       contaFinanceiraId: l.conta_financeira_id,
       notificacoesDoGateway: l.notificacoes_do_gateway,
+      jurosAoMes: Number(l.juros_ao_mes),
+      multa: Number(l.multa),
+      desconto: Number(l.desconto),
       enderecoDosAvisos: enderecoDosAvisos(urlPublica, l.gateway, l.id),
       falha: l.falha,
       falhandoDesde: l.falhando_desde?.toISOString() ?? null,
@@ -203,10 +210,18 @@ export async function abrirChave(c: pg.PoolClient, cofre: Cofre, empresaId: stri
   return cofre.abrirSegredo(c, empresaId, rotuloDaChave(conta.conta.id), conta.chaveCifrada);
 }
 
-export async function mudarNotificacoes(c: pg.PoolClient, id: string, ligar: boolean): Promise<boolean> {
+/** Muda as notificações do gateway e os juros, a multa e o desconto das cobranças (só o que veio). */
+export async function mudarContaDePagamentos(
+  c: pg.PoolClient,
+  id: string,
+  p: PedidoDeMudarContaDePagamentos,
+): Promise<boolean> {
   const r = await c.query(
-    "update contas_de_pagamentos set notificacoes_do_gateway = $2, atualizada_em = now() where id = $1",
-    [id, ligar],
+    `update contas_de_pagamentos
+        set notificacoes_do_gateway = coalesce($2, notificacoes_do_gateway), juros_ao_mes = coalesce($3, juros_ao_mes),
+            multa = coalesce($4, multa), desconto = coalesce($5, desconto), atualizada_em = now()
+      where id = $1`,
+    [id, p.notificacoesDoGateway ?? null, p.jurosAoMes ?? null, p.multa ?? null, p.desconto ?? null],
   );
   return (r.rowCount ?? 0) > 0;
 }

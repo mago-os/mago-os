@@ -29,6 +29,7 @@ import {
   EntradaDeOferecerDesconto,
   EntradaDePassarParaEspecialista,
 } from "../conversas/especialistas.ts";
+import { PedidoDeCobrancaDoAgente } from "../financeiro/cobrancas.ts";
 import { FiltroDoFinanceiro } from "../financeiro/financeiro.ts";
 import { FiltroDoFluxoDeCaixa } from "../financeiro/fluxo.ts";
 import { FiltroDeLancamentos, PedidoDeLancamentoDoAgente } from "../financeiro/lancamentos.ts";
@@ -772,6 +773,21 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Lança uma conta a receber (receita) em aberto: descrição, valor em centavos (150000 = R$ 1.500,00), vencimento e, se souber, categoria (de receita, de listar_categorias_financeiras), centro de custo, conta, contato (cliente), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos); para uma conta fixa de todo mês (aluguel, assinatura, mensalidade), mande repetirTodoMes. Não dá baixa: receber fica com as pessoas.",
     entrada: PedidoDeLancamentoDoAgente,
+    papeis: ["coordenador", "especialista"],
+  },
+  // Cobranças (M10-05, decisão 0088): ver executa; gerar pede a aprovação de uma pessoa (decisão D).
+  {
+    nome: "ver_cobranca",
+    descricao:
+      "Mostra as cobranças geradas no Asaas para um lançamento a receber (a atual e as antigas): a forma (boleto, Pix, cartão ou o cliente escolhe), o valor, o vencimento, a situação (gerada, vista pelo cliente, vencida, confirmada, paga, em análise, estornada ou cancelada) e o link de pagamento para mandar ao cliente.",
+    entrada: Type.Object({ lancamentoId: Id }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "criar_cobranca",
+    descricao:
+      "Gera no Asaas a cobrança do que falta pagar de um lançamento a receber em aberto: forma (boleto, pix, cartao ou o_cliente_escolhe) e, se quiser, o vencimento (sem ele, vale o do lançamento, ou hoje se já passou). O lançamento precisa estar ligado a um contato com CPF ou CNPJ. Uma pessoa aprova antes de a cobrança sair. Devolve o link de pagamento.",
+    entrada: PedidoDeCobrancaDoAgente,
     papeis: ["coordenador", "especialista"],
   },
   {

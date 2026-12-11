@@ -8,10 +8,15 @@
  *   o cadastro e para de receber;
  * - só quem vê os dados sensíveis vê; configurar pede "aprovar" e o segundo fator; outra empresa não vê nem mexe.
  */
+
+import { randomUUID } from "node:crypto";
 import { embaralharSenha } from "@mago-os/nucleo/acesso";
+import { avaliarAcao, resumoDaAcao } from "@mago-os/nucleo/agentes";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { modelosFalsos } from "@mago-os/nucleo/contas-de-ia";
-import { conferirContasDePagamentos } from "@mago-os/nucleo/financeiro";
+import { comEmpresa } from "@mago-os/nucleo/empresa";
+import { conferirContasDePagamentos, executarFerramentaDoFinanceiro } from "@mago-os/nucleo/financeiro";
+import { catalogoDeModulos, permissoesNaEmpresa } from "@mago-os/nucleo/permissoes";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bancoDisponivel } from "./preparar-banco.ts";
@@ -500,6 +505,278 @@ describe.skipIf(!bancoDisponivel)("financeiro: conta de pagamentos e avisos do A
     );
   });
 
+  // ---------- Cobranças (M10-05) ----------
+
+  async function contato(nome: string, documento: string | null) {
+    const r = await dono.query<{ id: string }>(
+      `insert into contatos (empresa_id, tipo, nome, documento, papeis, criado_por)
+       values ($1, 'pessoa', $2, $3, '{cliente}', $4) returning id`,
+      [E.Um, nome, documento, P.ana],
+    );
+    const id = r.rows[0]?.id as string;
+    await dono.query(
+      `insert into identificadores_de_contato (empresa_id, contato_id, tipo, valor, principal, whatsapp)
+       values ($1, $2, 'email', $3, true, false), ($1, $2, 'telefone', '+5511987654321', true, true)`,
+      [E.Um, id, `${nome.split(" ")[0]?.toLowerCase()}@cliente.invalid`],
+    );
+    return id;
+  }
+
+  async function aReceberDe(descricao: string, valorCentavos: number, contatoId: string | null) {
+    const id = await aReceber(descricao, valorCentavos);
+    if (contatoId)
+      await dono.query("update lancamentos_financeiros set contato_id = $2 where id = $1", [id, contatoId]);
+    return id;
+  }
+
+  const cobrancasDe = async (lancamentoId: string) => {
+    const r = await pedir("GET", `/financeiro/lancamentos/${lancamentoId}/cobrancas`, C.ana as string);
+    expect(r.statusCode, r.body).toBe(200);
+    return r.json().cobrancas as { id: string; situacao: string; link: string | null; vencimento: string }[];
+  };
+
+  const gatewayIdDe = async (cobrancaId: string) =>
+    (
+      await dono.query<{ g: string }>("select cobranca_no_gateway as g from cobrancas where id = $1", [
+        cobrancaId,
+      ])
+    ).rows[0]?.g as string;
+
+  const eventoDaCobranca = (
+    evento: string,
+    idDoEvento: string,
+    gatewayId: string,
+    lancamentoId: string,
+    valor: number,
+  ) => ({
+    id: idDoEvento,
+    event: evento,
+    dateCreated: `${hoje} 11:00:00`,
+    payment: {
+      id: gatewayId,
+      value: valor,
+      netValue: valor - 0.99,
+      billingType: "PIX",
+      status:
+        evento === "PAYMENT_RECEIVED" ? "RECEIVED" : evento === "PAYMENT_OVERDUE" ? "OVERDUE" : "PENDING",
+      dueDate: hoje,
+      ...(evento === "PAYMENT_RECEIVED" ? { clientPaymentDate: hoje } : {}),
+      externalReference: lancamentoId,
+    },
+  });
+
+  it("gera a cobrança do que falta, com os juros, a multa e o desconto da empresa; o cliente é criado uma vez", async () => {
+    const mudou = await pedir("POST", `/financeiro/pagamentos/${contaId}`, C.ana as string, {
+      jurosAoMes: 1,
+      multa: 2,
+      desconto: 5,
+    });
+    expect(mudou.statusCode, mudou.body).toBe(200);
+    expect(mudou.json().conta).toMatchObject({ jurosAoMes: 1, multa: 2, desconto: 5 });
+    const bia = await contato("Bia Cliente", "12345678909");
+    const id = await aReceberDe("Mensalidade de janeiro", 20_000, bia);
+    const r = await pedir("POST", `/financeiro/lancamentos/${id}/cobrancas`, C.ana as string, {
+      forma: "pix",
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    expect(r.json().cobranca).toMatchObject({
+      lancamentoId: id,
+      contatoId: bia,
+      forma: "pix",
+      valorCentavos: 20_000,
+      situacao: "gerada",
+      vencimento: hoje,
+      link: expect.stringMatching(/^https:\/\//),
+      criadaPorPessoaId: P.ana,
+    });
+    expect(api.gateway.cobrancasPedidas.at(-1)).toMatchObject({
+      referencia: id,
+      valorCentavos: 20_000,
+      jurosAoMes: 1,
+      multa: 2,
+      descontoCentavos: 1_000,
+    });
+    // Uma em andamento por lançamento.
+    const de_novo = await pedir("POST", `/financeiro/lancamentos/${id}/cobrancas`, C.ana as string, {
+      forma: "boleto",
+    });
+    expect(de_novo.statusCode).toBe(400);
+    expect(de_novo.json().message).toMatch(/já tem uma cobrança/);
+    // Outro lançamento do mesmo contato não cria o cliente de novo.
+    const clientes = api.gateway.clientes.length;
+    const outro = await aReceberDe("Mensalidade de fevereiro", 20_000, bia);
+    expect(
+      (
+        await pedir("POST", `/financeiro/lancamentos/${outro}/cobrancas`, C.ana as string, {
+          forma: "boleto",
+        })
+      ).statusCode,
+    ).toBe(201);
+    expect(api.gateway.clientes.length).toBe(clientes);
+    expect(api.gateway.clientes.at(-1)).toMatchObject({ nome: "Bia Cliente" });
+  });
+
+  it("sem contato, sem CPF ou sem o segundo fator, não gera", async () => {
+    const semContato = await aReceberDe("Sem contato", 5_000, null);
+    const r1 = await pedir("POST", `/financeiro/lancamentos/${semContato}/cobrancas`, C.ana as string, {
+      forma: "pix",
+    });
+    expect(r1.json().message).toMatch(/Ligue o lançamento ao contato/);
+    const semCpf = await aReceberDe("Sem CPF", 5_000, await contato("Caio Semcpf", null));
+    const r2 = await pedir("POST", `/financeiro/lancamentos/${semCpf}/cobrancas`, C.ana as string, {
+      forma: "pix",
+    });
+    expect(r2.statusCode).toBe(400);
+    expect(r2.json().message).toBe("Cadastre o CPF ou CNPJ de Caio Semcpf para gerar a cobrança.");
+    const ontem = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const r3 = await pedir("POST", `/financeiro/lancamentos/${semCpf}/cobrancas`, C.ana as string, {
+      forma: "pix",
+      vencimento: ontem,
+    });
+    expect(r3.statusCode).toBe(400);
+    const r4 = await pedir("POST", `/financeiro/lancamentos/${semCpf}/cobrancas`, C.rui as string, {
+      forma: "pix",
+    });
+    expect(r4.statusCode).toBe(403);
+    expect(r4.json().code).toBe("SEGUNDO_FATOR_NECESSARIO");
+    expect(await dono.query("select 1 from cobrancas where lancamento_id = $1", [semCpf])).toMatchObject({
+      rowCount: 0,
+    });
+  });
+
+  it("a situação vem dos avisos: vista, vencida e paga (com a baixa)", async () => {
+    const id = await aReceberDe("Projeto avulso", 30_000, await contato("Dani Paga", "98765432100"));
+    const cobranca = (
+      await pedir("POST", `/financeiro/lancamentos/${id}/cobrancas`, C.ana as string, {
+        forma: "o_cliente_escolhe",
+      })
+    ).json().cobranca as { id: string };
+    const g = await gatewayIdDe(cobranca.id);
+    const viu = await avisarAgora(eventoDaCobranca("PAYMENT_CHECKOUT_VIEWED", "evt_viu", g, id, 300));
+    expect(viu.json().processado).toBe("processado");
+    expect((await cobrancasDe(id))[0]).toMatchObject({ situacao: "vista", vistaEm: expect.any(String) });
+    await avisarAgora(eventoDaCobranca("PAYMENT_OVERDUE", "evt_venceu", g, id, 300));
+    expect((await cobrancasDe(id))[0]?.situacao).toBe("vencida");
+    await avisarAgora(eventoDaCobranca("PAYMENT_RECEIVED", "evt_pagou", g, id, 300));
+    expect((await cobrancasDe(id))[0]).toMatchObject({ situacao: "paga", pagaEm: hoje });
+    expect((await lancamento(id)).lancamento.situacao).toBe("pago");
+    // O aviso atrasado de vencida não volta a paga para trás.
+    await avisarAgora(eventoDaCobranca("PAYMENT_OVERDUE", "evt_atrasado", g, id, 300));
+    expect((await cobrancasDe(id))[0]?.situacao).toBe("paga");
+    // A paga não se cancela.
+    const cancelar = await pedir("POST", `/financeiro/cobrancas/${cobranca.id}/cancelar`, C.ana as string);
+    expect(cancelar.statusCode).toBe(400);
+  });
+
+  it("segunda via cancela a anterior no Asaas e gera outra; cancelar tira do Asaas", async () => {
+    const id = await aReceberDe("Consultoria vencida", 12_000, await contato("Edu Segunda", "11144477735"));
+    const primeira = (
+      await pedir("POST", `/financeiro/lancamentos/${id}/cobrancas`, C.ana as string, { forma: "boleto" })
+    ).json().cobranca as { id: string };
+    const g1 = await gatewayIdDe(primeira.id);
+    const depois = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+    const r = await pedir("POST", `/financeiro/cobrancas/${primeira.id}/segunda-via`, C.ana as string, {
+      vencimento: depois,
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    expect(r.json().cobranca).toMatchObject({
+      substituiId: primeira.id,
+      vencimento: depois,
+      forma: "boleto",
+    });
+    expect(api.gateway.cobrancas.get(g1)?.situacao).toBe("cancelada");
+    const lista = await cobrancasDe(id);
+    expect(lista.map((x) => x.situacao)).toEqual(["gerada", "cancelada"]);
+    const atual = lista[0] as { id: string };
+    const cancelou = await pedir("POST", `/financeiro/cobrancas/${atual.id}/cancelar`, C.ana as string);
+    expect(cancelou.statusCode, cancelou.body).toBe(200);
+    expect(cancelou.json().cobranca).toMatchObject({
+      situacao: "cancelada",
+      canceladaEm: expect.any(String),
+    });
+    expect(api.gateway.cobrancas.get(await gatewayIdDe(atual.id))?.situacao).toBe("cancelada");
+    const auditoria = await dono.query<{ acao: string }>(
+      "select acao from auditoria.eventos where alvo->>'id' = $1 order by ocorrido_em",
+      [id],
+    );
+    expect(auditoria.rows.map((x) => x.acao)).toEqual(
+      expect.arrayContaining([
+        "financeiro.gerou_cobranca",
+        "financeiro.gerou_segunda_via",
+        "financeiro.cancelou_cobranca",
+      ]),
+    );
+  });
+
+  it("agente: criar_cobranca pede a aprovação de uma pessoa; aprovada, gera com a permissão de quem pediu", async () => {
+    const id = await aReceberDe("Cobrança do agente", 8_000, await contato("Fabi Agente", "52998224725"));
+    const avaliacao = await comEmpresa(api.poolApp, E.Um as string, (c) =>
+      avaliarAcao(c, { id: randomUUID(), tipo: "interno" }, "criar_cobranca", {
+        lancamentoId: id,
+        forma: "pix",
+      }),
+    );
+    expect(avaliacao).toBe("aprovacao");
+    const externo = await comEmpresa(api.poolApp, E.Um as string, (c) =>
+      avaliarAcao(c, { id: randomUUID(), tipo: "externo" }, "criar_cobranca", {
+        lancamentoId: id,
+        forma: "pix",
+      }),
+    );
+    expect(externo).toBe("aprovacao");
+    const resumo = await comEmpresa(api.poolApp, E.Um as string, (c) =>
+      resumoDaAcao(c, "criar_cobranca", { lancamentoId: id, forma: "pix", vencimento: "2027-01-10" }),
+    );
+    expect(resumo).toContain("Gerar no Asaas a cobrança de “Cobrança do agente” para “Fabi Agente” por Pix");
+    expect(resumo).toContain("10/01/2027");
+    const permissoes = await permissoesNaEmpresa(
+      api.poolApp,
+      P.ana as string,
+      E.Um as string,
+      catalogoDeModulos(),
+    );
+    if (!permissoes) throw new Error("sem permissões");
+    const ctx = {
+      poolApp: api.poolApp,
+      empresaId: E.Um as string,
+      permissoes: [permissoes],
+      pessoaId: P.ana as string,
+    };
+    // Sem o cofre e os conectores (ambiente sem pagamentos), recusa.
+    await expect(
+      executarFerramentaDoFinanceiro(ctx, "criar_cobranca", { lancamentoId: id, forma: "pix" }),
+    ).rejects.toThrow(/desligadas/);
+    const feito = (await executarFerramentaDoFinanceiro(
+      { ...ctx, pagamentos: { cofre: api.cofre, conectores: api.gateway.conectores } },
+      "criar_cobranca",
+      { lancamentoId: id, forma: "pix" },
+    )) as { cobranca: { situacao: string; link: string } };
+    expect(feito.cobranca).toMatchObject({ situacao: "gerada", link: expect.stringMatching(/^https:/) });
+    const visto = (await executarFerramentaDoFinanceiro(ctx, "ver_cobranca", { lancamentoId: id })) as {
+      cobrancas: unknown[];
+    };
+    expect(visto.cobrancas).toHaveLength(1);
+  });
+
+  it("a outra empresa não vê nem mexe nas cobranças", async () => {
+    const id = await aReceberDe("Segredo da cobrança", 4_000, await contato("Gil Isolado", "39053344705"));
+    const cb = (
+      await pedir("POST", `/financeiro/lancamentos/${id}/cobrancas`, C.ana as string, { forma: "pix" })
+    ).json().cobranca as { id: string };
+    expect((await pedir("GET", `/financeiro/lancamentos/${id}/cobrancas`, C.otto as string)).statusCode).toBe(
+      404,
+    );
+    expect(
+      (await pedir("POST", `/financeiro/cobrancas/${cb.id}/cancelar`, C.otto as string)).statusCode,
+    ).not.toBe(200);
+    const outraEmpresa = await comEmpresa(
+      api.poolApp,
+      E.Dois as string,
+      async (c) => (await c.query("select 1 from cobrancas")).rowCount,
+    );
+    expect(outraEmpresa).toBe(0);
+  });
+
   it("desligar tira o cadastro e a rota pública para de receber", async () => {
     const cadastro = cadastroUnico();
     const r = await pedir("POST", `/financeiro/pagamentos/${contaId}/desligar`, C.ana as string);
@@ -516,6 +793,7 @@ describe.skipIf(!bancoDisponivel)("financeiro: conta de pagamentos e avisos do A
       "financeiro.ligou_pagamentos",
       "financeiro.mudou_pagamentos",
       "financeiro.trocou_chave_de_pagamentos",
+      "financeiro.mudou_pagamentos",
       "financeiro.desligou_pagamentos",
     ]);
   });
