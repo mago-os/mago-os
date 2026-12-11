@@ -84,8 +84,8 @@ export const PedidoDeReembolso = Type.Object(
 export type PedidoDeReembolso = Static<typeof PedidoDeReembolso>;
 
 /**
- * Pedir reembolso por um agente interno: o comprovante é um arquivo que a própria pessoa mandou pelo Telegram (de
- * arquivos_recebidos). O pedido é sempre de quem pediu ao agente.
+ * Pedir reembolso por um agente interno: o comprovante é um arquivo que a própria pessoa mandou por um canal
+ * (Telegram, WhatsApp ou chat do app, de arquivos_recebidos; M10-09). O pedido é sempre de quem pediu ao agente.
  */
 export const PedidoDeReembolsoDoAgente = Type.Object(
   {

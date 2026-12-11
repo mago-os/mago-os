@@ -11,6 +11,7 @@
  */
 import { type Static, Type } from "typebox";
 import { DataHora, Id, OuNulo } from "../comum.ts";
+import { HORAS_PARA_USAR_O_ARQUIVO_RECEBIDO } from "./arquivos-recebidos.ts";
 
 /** O código vale 10 minutos e serve uma vez só. */
 export const MINUTOS_DO_CODIGO_DO_TELEGRAM = 10;
@@ -153,37 +154,11 @@ export const MAXIMO_DE_PRIORIDADES_NO_TELEGRAM = 10;
 /** O Telegram deixa um bot baixar arquivos de até 20 MB (abaixo dos 25 MB dos anexos). */
 export const TAMANHO_MAXIMO_DO_ARQUIVO_DO_TELEGRAM = 20 * 1024 * 1024;
 
-/** O arquivo espera a tarefa por até 24 horas; depois, vence (nada foi baixado, nada a apagar). */
-export const HORAS_PARA_ANEXAR_O_ARQUIVO_DO_TELEGRAM = 24;
-
-/** esperando: recebido, sem tarefa; anexado: virou anexo (o antivírus confere); vencido: passou das 24 horas. */
-export const SITUACOES_DO_ARQUIVO_DO_TELEGRAM = ["esperando", "anexado", "vencido"] as const;
-
-/** O arquivo recebido, como o agente e a tela veem (sem o file_id do Telegram). */
-export const ArquivoDoTelegram = Type.Object(
-  {
-    id: Id,
-    nome: Type.String({ minLength: 1, maxLength: 200 }),
-    tipo: Type.String({ pattern: "^[a-z0-9.+-]+/[a-z0-9.+-]+$", maxLength: 120 }),
-    tamanho: OuNulo(Type.Integer({ minimum: 0, maximum: TAMANHO_MAXIMO_DO_ARQUIVO_DO_TELEGRAM })),
-    situacao: Type.Enum(SITUACOES_DO_ARQUIVO_DO_TELEGRAM),
-    /** O anexo que ele virou, quando anexado. */
-    anexoId: OuNulo(Id),
-    recebidoEm: DataHora,
-    venceEm: DataHora,
-  },
-  { additionalProperties: false, description: "Arquivo mandado pelo Telegram, esperando uma tarefa." },
-);
-export type ArquivoDoTelegram = Static<typeof ArquivoDoTelegram>;
-
-/** Como a mensagem com o arquivo chega ao agente: só os dados do arquivo, nunca o conteúdo. */
-export const textoDoArquivoParaOAgente = (a: {
-  id: string;
-  nome: string;
-  tipo: string;
-  tamanho: number | null;
-}) =>
-  `[Arquivo recebido pelo Telegram, esperando uma tarefa: ${a.nome} (${a.tipo}${a.tamanho === null ? "" : `, ${Math.max(1, Math.round(a.tamanho / 1024))} KB`}), id ${a.id}]`;
+/**
+ * O arquivo espera o uso por até 24 horas, na caixa única de arquivos recebidos (M10-09): ver
+ * canais/arquivos-recebidos.ts. Do Telegram, nada é baixado antes do uso.
+ */
+export const HORAS_PARA_ANEXAR_O_ARQUIVO_DO_TELEGRAM = HORAS_PARA_USAR_O_ARQUIVO_RECEBIDO;
 
 // Aprovar pelo Telegram (M5-04, decisão 0035).
 

@@ -125,8 +125,8 @@ export async function quemCuidaDoFinanceiro(c: pg.PoolClient): Promise<string[]>
 export interface NovoReembolso {
   pessoaId: string;
   agenteId?: string | null;
-  /** O arquivo do Telegram usado como comprovante (pedido por um agente). */
-  arquivoDoTelegramId?: string | null;
+  /** O arquivo recebido (de qualquer canal, M10-09) usado como comprovante (pedido por um agente). */
+  arquivoRecebidoId?: string | null;
   descricao: string;
   valorCentavos: number;
   moeda: string;
@@ -158,7 +158,7 @@ export async function pedirReembolso(c: pg.PoolClient, p: NovoReembolso, hoje: s
   const r = await c.query<{ id: string }>(
     `insert into reembolsos
        (empresa_id, pessoa_id, descricao, valor_centavos, moeda, gasto_em, categoria_id, comprovante_nome,
-        comprovante_tipo, comprovante_tamanho, comprovante_caminho, pedido_por_agente_id, arquivo_do_telegram_id)
+        comprovante_tipo, comprovante_tamanho, comprovante_caminho, pedido_por_agente_id, arquivo_recebido_id)
      values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
     [
       p.pessoaId,
@@ -172,7 +172,7 @@ export async function pedirReembolso(c: pg.PoolClient, p: NovoReembolso, hoje: s
       p.comprovante.tamanho,
       p.comprovante.caminho,
       p.agenteId ?? null,
-      p.arquivoDoTelegramId ?? null,
+      p.arquivoRecebidoId ?? null,
     ],
   );
   const nome = await c.query<{ nome: string }>("select nome from pessoas where id = $1", [p.pessoaId]);

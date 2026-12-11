@@ -25,6 +25,7 @@ export * from "./api/webhooks.ts";
 export * from "./auditoria.ts";
 export * from "./avisos/notificacoes.ts";
 export * from "./busca/busca.ts";
+export * from "./canais/arquivos-recebidos.ts";
 export * from "./canais/telegram.ts";
 export * from "./canais/whatsapp.ts";
 export * from "./catalogo/catalogo.ts";

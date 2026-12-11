@@ -30,8 +30,8 @@ const ASSINATURAS: Record<string, string> = {
   buscar: "db6325fc6e668a65",
   listar_tarefas: "e18504f90d2cfd8c",
   procurar_projeto: "b35c4efb2935a448",
-  arquivos_recebidos: "8ad42e9276210ff2",
-  anexar_arquivo: "232554c1a0389e4d",
+  arquivos_recebidos: "e6e0d4fe597d0432",
+  anexar_arquivo: "5d404083df0b96e1",
   pegar_skill: "dfed5bf9f13544f2",
   ver_custos: "ad0af9c1bceefbcb",
   ver_agenda: "5c90bfd6bfc76376",
@@ -92,7 +92,7 @@ const ASSINATURAS: Record<string, string> = {
   criar_cobranca: "1e27eed4960b7728",
   ver_contrato: "20bccc9bb20866ae",
   listar_contratos: "449c67d4bde0b5cb",
-  pedir_reembolso: "3dfac391926abb1c",
+  pedir_reembolso: "94550f8130914be5",
   // M10-03: o fluxo de caixa (decisão 0086).
   ver_fluxo_de_caixa: "8726cb75c339de5f",
   // M9-06: o agente SDR (decisão 0074).

@@ -1,8 +1,7 @@
 # 0091 Financeiro: régua de cobrança
 
 - **Data:** 11/12/2026
-- **Situação:** proposta (aguarda o "ok" do Sandro no PR; as quatro escolhas abaixo marcadas com "recomendado" foram
-  levadas a ele no mesmo dia)
+- **Situação:** aceita (o Sandro deu o "ok" no PR em 11/12/2026, com as quatro escolhas marcadas com "recomendado")
 - **Tarefa:** M10-08, cartão #334
 
 ## Contexto

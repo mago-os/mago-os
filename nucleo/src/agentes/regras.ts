@@ -12,10 +12,12 @@ import { createHash } from "node:crypto";
 import {
   type Aprovacao,
   CATALOGO_DE_ACOES,
+  type CanalDoArquivoRecebido,
   HORAS_PARA_VENCER,
   type ModoDeAcao,
   maisRestrito,
   modoDepoisDeTextoDeOutros,
+  PELO_CANAL_DO_ARQUIVO,
   padraoDaAcao,
   type RegraDeAgente,
   type SituacaoDaAprovacao,
@@ -205,12 +207,13 @@ export async function resumoDaAcao(
   else if (acao === "anexar_arquivo") {
     const id = typeof p.arquivoId === "string" && FORMATO_UUID.test(p.arquivoId) ? p.arquivoId : null;
     const a = id
-      ? await c.query<{ nome: string }>(
-          "select nome from arquivos_do_telegram where id = $1 and empresa_id = empresa_ativa()",
+      ? await c.query<{ nome: string; canal: CanalDoArquivoRecebido }>(
+          "select nome, canal from arquivos_recebidos where id = $1 and empresa_id = empresa_ativa()",
           [id],
         )
       : null;
-    frase = `Anexar “${(a?.rows[0]?.nome ?? "um arquivo").slice(0, 100)}”, mandado pelo Telegram, em${naTarefa || " uma tarefa"}`;
+    const arquivo = a?.rows[0];
+    frase = `Anexar “${(arquivo?.nome ?? "um arquivo").slice(0, 100)}”${arquivo ? `, mandado ${PELO_CANAL_DO_ARQUIVO[arquivo.canal]},` : ""} em${naTarefa || " uma tarefa"}`;
   } else if (acao === "criar_evento") {
     const inicio = p.inicio as { dia?: string; hora?: string | null } | undefined;
     const n = Array.isArray(p.participantes) ? p.participantes.length : 0;

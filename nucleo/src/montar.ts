@@ -426,6 +426,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
         segredoDosLinks: config.acesso.segredo,
         // Cobranças (M10-05): criar_cobranca, depois da aprovação, abre a chave do gateway.
         pagamentos: cofre ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade } : null,
+        // Caixa de arquivos recebidos (M10-09): anexar_arquivo acorda o antivírus, venha o arquivo de qualquer canal.
+        acordarAnexos: acordarFilaDosAnexos,
         // Arquivos mandados pelo Telegram (M5-03): a ferramenta anexar_arquivo baixa e acorda o antivírus.
         telegram: bot
           ? {
