@@ -305,6 +305,8 @@ function fontesDaFerramenta(
     case "lancar_receita":
     case "ver_cobranca":
     case "criar_cobranca":
+    case "listar_contratos":
+    case "ver_contrato":
     case "pedir_reembolso":
       return null;
     case "ver_contato":
@@ -845,7 +847,9 @@ async function executarSemMarca(
     case "lancar_despesa":
     case "lancar_receita":
     case "ver_cobranca":
-    case "criar_cobranca": {
+    case "criar_cobranca":
+    case "listar_contratos":
+    case "ver_contrato": {
       if (!eFerramentaDoFinanceiro(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
       try {
         const conteudo = await executarFerramentaDoFinanceiro(

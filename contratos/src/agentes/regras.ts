@@ -466,6 +466,21 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "pede_aprovacao",
     padraoExterno: "pede_aprovacao",
   },
+  // Contratos recorrentes (M10-07): só leitura.
+  {
+    acao: "listar_contratos",
+    nome: "Listar os contratos recorrentes",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "ver_contrato",
+    nome: "Ver um contrato recorrente",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   {
     acao: "pedir_reembolso",
     nome: "Pedir reembolso (Meu financeiro)",
@@ -883,8 +898,9 @@ export const PedidoDeMudarRegras = Type.Object(
         { acao: Texto(60, "O nome da ferramenta."), modo: OuNulo(ModoDeAcao) },
         { additionalProperties: false },
       ),
-      // "Aplicar a todas" manda todas as ações do agente (o coordenador passou de 50 com as conversas, M8-11).
-      { minItems: 1, maxItems: 100 },
+      // "Aplicar a todas" manda todas as ações do agente (o coordenador passou de 50 com as conversas, M8-11, e de
+      // 100 com os contratos, M10-07). O limite é o tamanho do catálogo com folga, e o teste confere.
+      { minItems: 1, maxItems: 250 },
     ),
   },
   { additionalProperties: false },

@@ -123,6 +123,7 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.empresas_com_entregas_de_webhook": "empresas com entrega de webhook na hora ou a desligar (só ids)",
   "public.chaves_de_api_vencendo": "chaves de API que vencem em até 30 dias, sem aviso ainda (só ids)",
   "public.midias_vencendo": "mídias comerciais que vencem em até 7 dias, sem aviso ainda (só ids)",
+  "public.contratos_para_gerar": "contratos ativos com período a lançar dentro da antecedência (só ids)",
   "public.lancamentos_para_avisar":
     "lançamentos em aberto para o aviso de vencimento às 8h, sem aviso ainda (só ids)",
   "public.repeticoes_para_gerar": "repetições mensais ativas com meses a gerar até dois à frente (só ids)",

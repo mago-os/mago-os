@@ -122,4 +122,9 @@ describe("aprovações", () => {
       }).ok,
     ).toBe(true);
   });
+
+  it("aplicar a todas cabe o catálogo inteiro de ações (a tela manda todas de uma vez)", () => {
+    const todas = CATALOGO_DE_ACOES.map((a) => ({ acao: a.acao, modo: "bloqueado" as const }));
+    expect(conferir(PedidoDeMudarRegras, { regras: todas }).ok).toBe(true);
+  });
 });

@@ -91,6 +91,14 @@ export async function criarPessoaDeTeste(
           "delete from repeticoes_financeiras where criada_por_pessoa_id = $1 or responsavel_id = $1",
           [pessoaId],
         );
+        // Os contratos recorrentes (M10-07) prendem quem criou e o responsável.
+        const contratos =
+          "select id from contratos_financeiros where criado_por_pessoa_id = $1 or responsavel_id = $1";
+        await c.query(`delete from lancamentos_financeiros where contrato_id in (${contratos})`, [pessoaId]);
+        await c.query(`delete from itens_dos_contratos_financeiros where contrato_id in (${contratos})`, [
+          pessoaId,
+        ]);
+        await c.query(`delete from contratos_financeiros where id in (${contratos})`, [pessoaId]);
         // A conta de pagamentos (M10-04) prende quem ligou; os avisos recebidos, a conta.
         await c.query(
           "delete from avisos_de_pagamento where conta_de_pagamentos_id in (select id from contas_de_pagamentos where ligada_por = $1)",

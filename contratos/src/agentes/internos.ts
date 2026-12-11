@@ -30,6 +30,7 @@ import {
   EntradaDePassarParaEspecialista,
 } from "../conversas/especialistas.ts";
 import { PedidoDeCobrancaDoAgente } from "../financeiro/cobrancas.ts";
+import { EntradaDeListarContratos, EntradaDeVerContrato } from "../financeiro/contratos.ts";
 import { FiltroDoFinanceiro } from "../financeiro/financeiro.ts";
 import { FiltroDoFluxoDeCaixa } from "../financeiro/fluxo.ts";
 import { FiltroDeLancamentos, PedidoDeLancamentoDoAgente } from "../financeiro/lancamentos.ts";
@@ -788,6 +789,21 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Gera no Asaas a cobrança do que falta pagar de um lançamento a receber em aberto: forma (boleto, pix, cartao ou o_cliente_escolhe) e, se quiser, o vencimento (sem ele, vale o do lançamento, ou hoje se já passou). O lançamento precisa estar ligado a um contato com CPF ou CNPJ. Uma pessoa aprova antes de a cobrança sair. Devolve o link de pagamento.",
     entrada: PedidoDeCobrancaDoAgente,
+    papeis: ["coordenador", "especialista"],
+  },
+  // Contratos recorrentes (M10-07, decisão 0090): só leitura; criar e mudar ficam com as pessoas.
+  {
+    nome: "listar_contratos",
+    descricao:
+      "Lista os contratos recorrentes com os clientes que quem você atende pode ver: o cliente, os itens, o valor de cada período, a periodicidade (mensal, trimestral ou anual), o dia do vencimento, a vigência (e se renova sozinho), o reajuste anual, o próximo vencimento e a situação (ativo, pausado ou encerrado). Filtre pela situação ou pelo contato.",
+    entrada: EntradaDeListarContratos,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "ver_contrato",
+    descricao:
+      "Mostra um contrato recorrente com os períodos já lançados como contas a receber (os mais novos primeiro), com a situação de cada um (em aberto, atrasado, pago ou cancelado).",
+    entrada: EntradaDeVerContrato,
     papeis: ["coordenador", "especialista"],
   },
   {

@@ -54,12 +54,14 @@ const ASSINATURAS: Record<string, string> = {
   // M10-01: a base do financeiro (decisão 0084).
   listar_categorias_financeiras: "5e8fccbb509d2f0d",
   listar_contas_financeiras: "c9c26dee1a1b09e0",
-  listar_lancamentos: "6bc37d62278b283a",
-  ver_lancamento: "d4c47c5b3fa65464",
-  lancar_despesa: "63307b6aba1734f0",
-  lancar_receita: "bbfbed1ed56c7c94",
+  listar_lancamentos: "c8afedefeb214f75",
+  ver_lancamento: "57d70753c3379c90",
+  lancar_despesa: "2279e0228a6c6e3e",
+  lancar_receita: "43847e32936c38cb",
   ver_cobranca: "10c09e0edfddd938",
   criar_cobranca: "f3eb622e16277e60",
+  ver_contrato: "8cc1b7205389cda1",
+  listar_contratos: "1099e04d81920aeb",
   // M10-03: o fluxo de caixa (decisão 0086).
   ver_fluxo_de_caixa: "7ebf96c0590be963",
 };
@@ -70,7 +72,7 @@ function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {
 }
 
 describe("ferramentas do MCP", () => {
-  it("são as quarenta e seis da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, duas da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05, duas da M10-01, quatro da M10-02 uma da M10-03 e duas da M10-05), com nomes únicos e descrição", () => {
+  it("são as quarenta e oito da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, duas da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05, duas da M10-01, quatro da M10-02, uma da M10-03, duas da M10-05 e duas da M10-07), com nomes únicos e descrição", () => {
     expect(FERRAMENTAS_MCP.map((f) => f.nome)).toEqual([
       "minhas_tarefas",
       "ver_tarefa",
@@ -107,6 +109,8 @@ describe("ferramentas do MCP", () => {
       "lancar_receita",
       "ver_cobranca",
       "criar_cobranca",
+      "listar_contratos",
+      "ver_contrato",
       "listar_contatos",
       "ver_contato",
       "criar_contato",

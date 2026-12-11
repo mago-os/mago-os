@@ -136,6 +136,8 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
       "lancar_receita",
       "ver_cobranca",
       "criar_cobranca",
+      "listar_contratos",
+      "ver_contrato",
       "listar_contatos",
       "ver_contato",
       "criar_contato",
