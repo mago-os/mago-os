@@ -41,6 +41,7 @@ import {
   ResumoDaConversa,
 } from "../conversas/conversas.ts";
 import { Cobranca, PedidoDeCobrancaDoAgente } from "../financeiro/cobrancas.ts";
+import { Contrato, EntradaDeListarContratos, EntradaDeVerContrato } from "../financeiro/contratos.ts";
 import {
   CategoriaFinanceira,
   CentroDeCusto,
@@ -433,6 +434,24 @@ export const FERRAMENTAS_MCP = [
       "Gera no Asaas a cobrança do que falta pagar de um lançamento a receber em aberto: forma (boleto, pix, cartao ou o_cliente_escolhe) e, se quiser, o vencimento (sem ele, vale o do lançamento, ou hoje se já passou). O lançamento precisa estar ligado a um contato com CPF ou CNPJ. Uma pessoa aprova antes de a cobrança sair. Devolve o link de pagamento.",
     entrada: PedidoDeCobrancaDoAgente,
     saida: Type.Object({ cobranca: Cobranca }, { additionalProperties: false }),
+  },
+  // Contratos recorrentes (M10-07, decisão 0090): só leitura, com a permissão do responsável.
+  {
+    nome: "listar_contratos",
+    descricao:
+      "Lista os contratos recorrentes com os clientes que quem você atende pode ver: o cliente, os itens, o valor de cada período, a periodicidade (mensal, trimestral ou anual), o dia do vencimento, a vigência (e se renova sozinho), o reajuste anual, o próximo vencimento e a situação (ativo, pausado ou encerrado). Filtre pela situação ou pelo contato.",
+    entrada: EntradaDeListarContratos,
+    saida: Type.Object({ contratos: Type.Array(Contrato) }, { additionalProperties: false }),
+  },
+  {
+    nome: "ver_contrato",
+    descricao:
+      "Mostra um contrato recorrente com os períodos já lançados como contas a receber (os mais novos primeiro), com a situação de cada um (em aberto, atrasado, pago ou cancelado).",
+    entrada: EntradaDeVerContrato,
+    saida: Type.Object(
+      { contrato: Contrato, lancamentos: Type.Array(Lancamento) },
+      { additionalProperties: false },
+    ),
   },
   // Contatos (M7-01, decisão 0045): com a permissão do responsável pelo agente, como os internos.
   {

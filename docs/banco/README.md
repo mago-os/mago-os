@@ -616,6 +616,41 @@ erDiagram
     text cargo
     integer ordem
   }
+  contratos_financeiros {
+    uuid id PK
+    uuid empresa_id FK
+    text titulo
+    uuid contato_id
+    uuid negocio_id
+    uuid proposta_id
+    bigint valor_centavos
+    text moeda
+    text periodicidade
+    smallint dia_do_vencimento
+    date inicio
+    date fim_da_vigencia
+    smallint meses_de_vigencia
+    boolean renovacao_automatica
+    text reajuste
+    numeric reajuste_percentual
+    text indice_do_reajuste
+    smallint mes_do_reajuste
+    smallint dias_de_antecedencia
+    boolean mandar_cobranca
+    uuid categoria_id
+    uuid centro_de_custo_id
+    uuid conta_id
+    uuid responsavel_id
+    date proximo_vencimento
+    text situacao
+    timestamp_with_time_zone encerrado_em
+    text motivo_do_encerramento
+    uuid criado_por_pessoa_id
+    uuid criado_por_agente_id
+    text observacoes
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+  }
   conversas {
     uuid id PK
     uuid empresa_id FK
@@ -1011,6 +1046,16 @@ erDiagram
     numeric quantidade
     smallint ordem
   }
+  itens_dos_contratos_financeiros {
+    uuid id PK
+    uuid empresa_id FK
+    uuid contrato_id
+    smallint posicao
+    uuid item_do_catalogo_id
+    text nome
+    numeric quantidade
+    bigint preco_centavos
+  }
   lancamentos_financeiros {
     uuid id PK
     uuid empresa_id FK
@@ -1043,6 +1088,7 @@ erDiagram
     timestamp_with_time_zone atualizado_em
     uuid repeticao_id
     uuid aviso_de_pagamento_id
+    uuid contrato_id
   }
   layouts_de_tela {
     uuid id PK
@@ -1914,6 +1960,7 @@ erDiagram
   empresas ||--o{ contatos_de_projeto : "empresa_id"
   empresas ||--o{ contatos_de_tarefa : "empresa_id"
   empresas ||--o{ contatos_em_organizacoes : "empresa_id"
+  empresas ||--o{ contratos_financeiros : "empresa_id"
   empresas ||--o{ conversas : "empresa_id"
   empresas ||--o{ conversas_com_contatos : "empresa_id"
   empresas ||--o{ criterios_de_qualificacao : "empresa_id"
@@ -1946,6 +1993,7 @@ erDiagram
   empresas ||--o{ itens_do_catalogo : "empresa_id"
   empresas ||--o{ itens_do_negocio : "empresa_id"
   empresas ||--o{ itens_do_pacote : "empresa_id"
+  empresas ||--o{ itens_dos_contratos_financeiros : "empresa_id"
   empresas ||--o{ lancamentos_financeiros : "empresa_id"
   empresas ||--o{ layouts_de_tela : "empresa_id"
   empresas ||--o{ links_de_pagamento : "empresa_id"
@@ -2961,6 +3009,48 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | cargo | text | não |  | pessoal | O cargo da pessoa na organização. |
 | ordem | integer | sim | `0` | sistema | Posição na ficha (a primeira aparece na lista). |
 
+### contratos_financeiros
+
+Contratos recorrentes com os clientes (M10-07): cada período vira uma conta a receber, lançada com antecedência. Nunca apagados: encerrados com o motivo.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do contrato. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do contrato. Aponta para empresas.id. |
+| titulo | text | sim |  | empresa | O que é (ex.: Manutenção do site). |
+| contato_id | uuid | sim |  | empresa | O cliente. |
+| negocio_id | uuid | não |  | empresa | O negócio de onde veio, se houver. |
+| proposta_id | uuid | não |  | empresa | A proposta aceita de onde veio, se houver. |
+| valor_centavos | bigint | sim |  | sensivel | Valor de cada período em centavos (a soma dos itens). |
+| moeda | text | sim | `'BRL'::text` | empresa | Moeda do valor (ISO 4217). |
+| periodicidade | text | sim |  | empresa | mensal, trimestral ou anual. |
+| dia_do_vencimento | smallint | sim |  | empresa | Dia do vencimento (no mês menor, o último dia). |
+| inicio | date | sim |  | empresa | Quando o contrato começa. |
+| fim_da_vigencia | date | não |  | empresa | Até quando vale. Vazio: sem prazo. |
+| meses_de_vigencia | smallint | não |  | empresa | Quantos meses cada renovação acrescenta. |
+| renovacao_automatica | boolean | sim | `true` | empresa | No fim da vigência, renova sozinho por mais meses_de_vigencia. |
+| reajuste | text | sim | `'nenhum'::text` | empresa | nenhum, percentual (fixo) ou indice (informado à mão no mês do reajuste). |
+| reajuste_percentual | numeric(5,2) | não |  | empresa | O percentual fixo do reajuste anual. |
+| indice_do_reajuste | text | não |  | empresa | O nome do índice (ex.: IPCA, IGP-M). |
+| mes_do_reajuste | smallint | não |  | empresa | Mês do ano em que o reajuste é proposto (1 a 12). |
+| dias_de_antecedencia | smallint | sim | `10` | empresa | Quantos dias antes do vencimento cada período é lançado. |
+| mandar_cobranca | boolean | sim | `true` | empresa | Com o Asaas ligado, gera a cobrança de cada período e manda pela conversa. |
+| categoria_id | uuid | não |  | empresa | Categoria de receita dos períodos. |
+| centro_de_custo_id | uuid | não |  | empresa | Centro de custo dos períodos, se houver. |
+| conta_id | uuid | não |  | empresa | Conta prevista dos períodos. |
+| responsavel_id | uuid | sim |  | empresa | Pessoa que cuida do contrato e dos períodos. |
+| proximo_vencimento | date | sim |  | sistema | Vencimento do próximo período a lançar. |
+| situacao | text | sim | `'ativo'::text` | empresa | ativo, pausado (não lança) ou encerrado. |
+| encerrado_em | timestamp with time zone | não |  | sistema | Quando foi encerrado. |
+| motivo_do_encerramento | text | não |  | empresa | Por que foi encerrado. |
+| criado_por_pessoa_id | uuid | não |  | sistema | Pessoa que criou. |
+| criado_por_agente_id | uuid | não |  | sistema | Agente que criou (a pedido de uma pessoa). |
+| observacoes | text | não |  | empresa | Observações livres. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
 ### conversas
 
 Conversas de uma pessoa com um agente interno (M4-02). Só a dona vê.
@@ -3587,6 +3677,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | quantidade | numeric(10,2) | sim |  | empresa | Quantidade do item no pacote (até 2 casas). |
 | ordem | smallint | sim | `0` | empresa | Ordem do item no pacote. |
 
+### itens_dos_contratos_financeiros
+
+Os itens de cada contrato (M10-07), com o preço do momento. Mudar os itens muda o valor dos próximos períodos.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do item. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do contrato. Aponta para empresas.id. |
+| contrato_id | uuid | sim |  | sistema | O contrato. |
+| posicao | smallint | sim |  | empresa | Ordem do item no contrato. |
+| item_do_catalogo_id | uuid | não |  | empresa | O item do catálogo, se veio de lá. |
+| nome | text | sim |  | empresa | Nome do item. |
+| quantidade | numeric(12,3) | sim |  | empresa | Quantidade em cada período. |
+| preco_centavos | bigint | sim |  | sensivel | Preço unitário em centavos, no contrato. |
+
 ### lancamentos_financeiros
 
 Contas a pagar e a receber (M10-02). Atrasado é em_aberto com o vencimento antes de hoje no fuso da empresa. Nunca apagados: cancelados com motivo.
@@ -3626,6 +3733,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 | repeticao_id | uuid | não |  | sistema | A repetição que gerou o lançamento (um por mês). |
 | aviso_de_pagamento_id | uuid | não |  | sistema | O aviso do gateway que lançou sozinho (a tarifa da cobrança paga). |
+| contrato_id | uuid | não |  | empresa | O contrato que lançou este período (M10-07). |
 
 ### layouts_de_tela
 

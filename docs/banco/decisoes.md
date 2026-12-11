@@ -799,3 +799,15 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `funis` ganhou `gerar_cobranca_ao_aceitar` e `categoria_da_receita_id`.
 - `cobrancas`: a regra `cobrancas_enviada_diz_quem` virou `cobrancas_enviada_diz_quando`, que aceita o envio feito
   pelo sistema (com `enviada_em` e sem `enviada_por`). Ver decisão 0089.
+
+## 95. Contratos recorrentes (11/12/2026)
+
+- `contratos_financeiros`: o contrato com o cliente, com a periodicidade, o dia do vencimento, a vigência
+  (`fim_da_vigencia` nulo é sem prazo), a renovação, o reajuste anual, a antecedência e o `proximo_vencimento`, que a
+  rotina avança. Não tem política de apagar: encerrado fica para o histórico.
+- `itens_dos_contratos_financeiros`: os itens com o nome e o preço do momento (a posição é única e adiável, para
+  reordenar numa transação).
+- `lancamentos_financeiros.contrato_id`, com o índice único `(empresa_id, contrato_id, competencia)`: um período por
+  competência, nunca em dobro.
+- `contratos_para_gerar(agora)`: `SECURITY DEFINER`, devolve só os ids dos contratos ativos com período a lançar, para
+  a rotina atravessar as empresas. Ver decisão 0090.

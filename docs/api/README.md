@@ -683,6 +683,32 @@ Devolve:
 
 - `cobranca` (objeto, obrigatório)
 
+### `listar_contratos`
+
+Lista os contratos recorrentes com os clientes que quem você atende pode ver: o cliente, os itens, o valor de cada período, a periodicidade (mensal, trimestral ou anual), o dia do vencimento, a vigência (e se renova sozinho), o reajuste anual, o próximo vencimento e a situação (ativo, pausado ou encerrado). Filtre pela situação ou pelo contato.
+
+Recebe:
+
+- `situacao` ("ativo" | "pausado" | "encerrado")
+- `contatoId` (id): Identificador (UUID).
+
+Devolve:
+
+- `contratos` (lista de objeto, obrigatório)
+
+### `ver_contrato`
+
+Mostra um contrato recorrente com os períodos já lançados como contas a receber (os mais novos primeiro), com a situação de cada um (em aberto, atrasado, pago ou cancelado).
+
+Recebe:
+
+- `contratoId` (id, obrigatório): Identificador (UUID).
+
+Devolve:
+
+- `contrato` (objeto, obrigatório): Um contrato recorrente com um cliente.
+- `lancamentos` (lista de objeto, obrigatório)
+
 ### `listar_contatos`
 
 Lista os contatos da empresa (pessoas e organizações de fora: clientes, leads, fornecedores, parceiros) que o seu responsável pode ver, com o nome, os papéis, o e-mail e o telefone principais (até 100). Filtre por texto (nome, e-mail, telefone ou rede), tipo, papel, etiqueta, responsável ou organização.

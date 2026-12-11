@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { type Dialog, expect, type Page, test } from "@playwright/test";
 import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA } from "./ajuda.ts";
 
 /**
@@ -287,5 +287,50 @@ test.describe("financeiro: contas a pagar", () => {
     await lista.getByRole("button", { name: "Desativar" }).click();
     await expect(page.getByText("Link desativado.")).toBeVisible();
     await expect(lista.getByText(/desativado$/)).toBeVisible();
+  });
+  test("cria um contrato mensal, vê na ficha do contato, pausa e encerra", async ({ page }) => {
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Lia!$/ })).toBeVisible();
+    const org = await page.request.post("/api/contatos", {
+      data: { tipo: "organizacao", nome: "Clínica Contrato" },
+    });
+    expect(org.ok(), await org.text()).toBe(true);
+    const contatoId = (await org.json()).contato.id as string;
+
+    await page.goto("/financeiro/a-receber");
+    await page.getByRole("button", { name: "Contratos", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Contratos" })).toBeVisible();
+    await page.getByRole("button", { name: "Novo contrato" }).click();
+    await page.getByLabel("Título").fill("Suporte mensal");
+    await page.getByLabel("Procurar o cliente").fill("Clínica Contrato");
+    await expect(page.getByLabel("Cliente", { exact: true })).toHaveValue(contatoId);
+    await page.getByLabel("Nome", { exact: true }).fill("Suporte");
+    await page.getByLabel("Preço (R$)").fill("300,00");
+    await page.getByLabel("Início").fill("2099-01-01");
+    await page.getByRole("button", { name: "Criar contrato" }).click();
+    await expect(page.getByText("Contrato criado.")).toBeVisible();
+    const lista = page.getByRole("list", { name: "Contratos" });
+    await expect(lista.getByText("Suporte mensal · Clínica Contrato")).toBeVisible();
+    await expect(lista.getByText(/Até 31\/12\/2099, renova sozinho por 12 meses/)).toBeVisible();
+
+    await page.goto(`/contatos/${contatoId}`);
+    await expect(page.getByRole("link", { name: /Suporte mensal/ })).toBeVisible();
+    await page.getByRole("link", { name: /Suporte mensal/ }).click();
+    await expect(page.getByRole("heading", { name: "Contratos" })).toBeVisible();
+    await page.getByRole("button", { name: "Pausar" }).click();
+    await expect(page.getByText("Contrato pausado.")).toBeVisible();
+    await page.getByLabel("Situação").selectOption({ label: "Todos" });
+    // Primeiro o motivo; depois, manter os períodos já lançados.
+    const respostas = [(d: Dialog) => d.accept("O cliente desistiu."), (d: Dialog) => d.dismiss()];
+    page.on("dialog", (d) => void respostas.shift()?.(d));
+    await page.getByRole("button", { name: "Encerrar" }).click();
+    await expect(page.getByText("Contrato encerrado.")).toBeVisible();
+    await expect(page.getByText("Encerrado: O cliente desistiu.")).toBeVisible();
   });
 });

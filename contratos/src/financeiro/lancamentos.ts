@@ -78,6 +78,8 @@ export const Lancamento = Type.Object(
     grupoDeParcelasId: OuNulo(Id),
     /** A repetição mensal que gerou o lançamento (repetir todo mês). */
     repeticaoId: OuNulo(Id),
+    /** O contrato recorrente que lançou este período (M10-07). */
+    contratoId: OuNulo(Id),
     parcela: OuNulo(Type.Integer()),
     deParcelas: OuNulo(Type.Integer()),
     observacoes: OuNulo(Observacoes),

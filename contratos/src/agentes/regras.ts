@@ -466,6 +466,21 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "pede_aprovacao",
     padraoExterno: "pede_aprovacao",
   },
+  // Contratos recorrentes (M10-07): só leitura.
+  {
+    acao: "listar_contratos",
+    nome: "Listar os contratos recorrentes",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "ver_contrato",
+    nome: "Ver um contrato recorrente",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   {
     acao: "pedir_reembolso",
     nome: "Pedir reembolso (Meu financeiro)",

@@ -53,6 +53,7 @@ import { Catalogo } from "./telas/Catalogo";
 import { ChavesDeApi } from "./telas/ChavesDeApi";
 import { ContasDeIa } from "./telas/ContasDeIa";
 import { ListaDeContatos, PaginaDoContato } from "./telas/Contatos";
+import { Contratos } from "./telas/Contratos";
 import { Conversa } from "./telas/Conversa";
 import { AceitarConvite } from "./telas/Convite";
 import { Custos } from "./telas/Custos";
@@ -441,6 +442,15 @@ export function App() {
   )
     conteudo = (
       <FluxoDeCaixa podeEditar={pode("financeiro", "editar")} podeAprovar={pode("financeiro", "aprovar")} />
+    );
+  else if (caminho === "/financeiro/contratos" && temEmpresaAtiva && pode("financeiro", "ver"))
+    conteudo = (
+      <Contratos
+        podeCriar={pode("financeiro", "criar")}
+        podeEditar={pode("financeiro", "editar")}
+        podeAprovar={pode("financeiro", "aprovar")}
+        verSaldos={permissoes?.modulos.financeiro?.verSensiveis === true}
+      />
     );
   else if (caminho === "/financeiro/links-de-pagamento" && temEmpresaAtiva && pode("financeiro", "ver"))
     conteudo = (

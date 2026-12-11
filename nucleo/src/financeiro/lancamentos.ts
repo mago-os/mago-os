@@ -54,6 +54,7 @@ interface LinhaDoLancamento {
   lancado_por_agente_id: string | null;
   grupo_de_parcelas_id: string | null;
   repeticao_id: string | null;
+  contrato_id: string | null;
   parcela: number | null;
   de_parcelas: number | null;
   observacoes: string | null;
@@ -71,7 +72,7 @@ const SELECT = `
          to_char(l.competencia, 'YYYY-MM') as competencia, l.categoria_id, cat.nome as categoria_nome,
          l.centro_de_custo_id, l.conta_id, l.contato_id, ct.nome as contato_nome, l.negocio_id, l.projeto_id,
          l.responsavel_id, p.nome as responsavel_nome, l.lancado_por_pessoa_id, l.lancado_por_agente_id,
-         l.grupo_de_parcelas_id, l.repeticao_id, l.parcela, l.de_parcelas, l.observacoes, l.situacao, l.motivo_do_cancelamento,
+         l.grupo_de_parcelas_id, l.repeticao_id, l.contrato_id, l.parcela, l.de_parcelas, l.observacoes, l.situacao, l.motivo_do_cancelamento,
          to_char(l.pago_em, 'YYYY-MM-DD') as pago_em,
          coalesce((select sum(b.valor_pago_centavos - b.juros_centavos - b.multa_centavos + b.desconto_centavos)
                      from baixas_financeiras b
@@ -109,6 +110,7 @@ function paraLancamento(l: LinhaDoLancamento): Lancamento {
     lancadoPorAgenteId: l.lancado_por_agente_id,
     grupoDeParcelasId: l.grupo_de_parcelas_id,
     repeticaoId: l.repeticao_id,
+    contratoId: l.contrato_id,
     parcela: l.parcela,
     deParcelas: l.de_parcelas,
     observacoes: l.observacoes,
@@ -298,7 +300,7 @@ async function listarComprovantes(c: pg.PoolClient, lancamentoId: string): Promi
 }
 
 /** Confere categoria, centro, conta, responsável, contato, negócio e projeto do pedido nesta empresa. */
-async function conferirLigados(
+export async function conferirLigados(
   c: pg.PoolClient,
   tipo: "receita" | "despesa",
   moeda: string,

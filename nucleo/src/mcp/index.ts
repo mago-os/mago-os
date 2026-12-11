@@ -779,7 +779,9 @@ export async function executar(
     case "lancar_despesa":
     case "lancar_receita":
     case "ver_cobranca":
-    case "criar_cobranca": {
+    case "criar_cobranca":
+    case "listar_contratos":
+    case "ver_contrato": {
       const r = await naEmpresa((c) =>
         c.query<{ responsavel_id: string }>(
           "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",

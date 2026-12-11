@@ -26,6 +26,7 @@ import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
 import { listarEtiquetas, pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { ContratosDoContato } from "./Contratos";
 import { ConversasDoContato } from "./ConversasDoContato";
 import { ConfirmarSegundoFator } from "./DoisFatores";
 import { LancamentosLigados } from "./Lancamentos";
@@ -1053,6 +1054,7 @@ export function PaginaDoContato({ id }: { id: string }) {
         <NegociosDoContato contato={{ id: contato.id, nome: contato.nome }} />
       </Card>
       <LancamentosLigados contatoId={contato.id} />
+      <ContratosDoContato contatoId={contato.id} />
 
       {(ficha.pode.juntar || ficha.pode.apagar) && (
         <Card className="gap-3">

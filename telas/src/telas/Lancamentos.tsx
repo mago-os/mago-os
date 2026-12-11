@@ -58,7 +58,7 @@ const COR_DA_SITUACAO: Record<SituacaoDoLancamento, string> = {
   cancelado: "bg-suave text-texto-2 line-through",
 };
 
-function Situacao({ s }: { s: SituacaoDoLancamento }) {
+export function Situacao({ s }: { s: SituacaoDoLancamento }) {
   return (
     <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", COR_DA_SITUACAO[s])}>
       {NOMES_DAS_SITUACOES_DO_LANCAMENTO[s]}
@@ -795,7 +795,14 @@ export function MenuDoFinanceiro({
   podeAprovar = false,
   verSaldos = false,
 }: {
-  atual: "a-pagar" | "a-receber" | "links-de-pagamento" | "fluxo-de-caixa" | "reembolsos" | "configuracoes";
+  atual:
+    | "a-pagar"
+    | "a-receber"
+    | "contratos"
+    | "links-de-pagamento"
+    | "fluxo-de-caixa"
+    | "reembolsos"
+    | "configuracoes";
   podeAprovar?: boolean;
   /** Quem vê os dados sensíveis do financeiro vê o fluxo de caixa. */
   verSaldos?: boolean;
@@ -803,6 +810,7 @@ export function MenuDoFinanceiro({
   const itens = [
     { id: "a-pagar", nome: "A pagar" },
     { id: "a-receber", nome: "A receber" },
+    { id: "contratos", nome: "Contratos" },
     { id: "links-de-pagamento", nome: "Links de pagamento" },
     ...(verSaldos ? [{ id: "fluxo-de-caixa", nome: "Fluxo de caixa" }] : []),
     ...(podeAprovar ? [{ id: "reembolsos", nome: "Reembolsos" }] : []),

@@ -6,7 +6,8 @@
  * - M10-03 (decisão 0086): ver o fluxo de caixa e os saldos, só se todos que limitam o agente veem os dados
  *   sensíveis. Transferir fica com as pessoas;
  * - M10-05 (decisão 0088): ver as cobranças de um lançamento e gerar a cobrança no gateway (com o alcance de "editar",
- *   e a regra pede a aprovação de uma pessoa antes, decisão D).
+ *   e a regra pede a aprovação de uma pessoa antes, decisão D);
+ * - M10-07 (decisão 0090): listar e ver os contratos recorrentes, só leitura.
  * As mesmas para os internos (com a permissão de quem pediu e a do responsável pelo agente) e para o MCP (com a do
  * responsável pelo agente externo): vale o menor alcance. Os dados sensíveis das contas só vão se todos que limitam o
  * agente podem vê-los.
@@ -15,6 +16,7 @@ import {
   type Alcance,
   conferir,
   conferirPedidoDeLancamento,
+  EntradaDeListarContratos,
   FiltroDeLancamentos,
   FiltroDoFinanceiro,
   FiltroDoFluxoDeCaixa,
@@ -27,6 +29,7 @@ import { comEmpresa } from "../empresa.ts";
 import { filtroDoAlcance } from "../permissoes/calcular.ts";
 import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { gerarCobranca, listarCobrancas, type ServicosDeCobranca } from "./cobrancas.ts";
+import { listarContratos, verContrato } from "./contratos.ts";
 import { calcularFluxoDeCaixa } from "./fluxo.ts";
 import {
   buscarLancamento,
@@ -47,6 +50,8 @@ export const FERRAMENTAS_DO_FINANCEIRO = [
   "lancar_receita",
   "ver_cobranca",
   "criar_cobranca",
+  "listar_contratos",
+  "ver_contrato",
 ] as const;
 export type FerramentaDoFinanceiro = (typeof FERRAMENTAS_DO_FINANCEIRO)[number];
 
@@ -136,6 +141,24 @@ export async function executarFerramentaDoFinanceiro(
   }
 
   if (nome === "ver_cobranca" || nome === "criar_cobranca") return cobrancas(ctx, pessoaId, nome, entrada);
+
+  if (nome === "listar_contratos" || nome === "ver_contrato") {
+    const alcance = filtroDoAlcance(menorAlcance(ctx.permissoes, "ver"), pessoaId, ["financeiro"]);
+    if (!alcance) throw new RecusaDoFinanceiro("Quem você atende não pode ver os contratos.");
+    if (nome === "listar_contratos") {
+      const r = conferir(EntradaDeListarContratos, entrada);
+      if (!r.ok) throw problema(r);
+      return comEmpresa(ctx.poolApp, ctx.empresaId, async (c) => ({
+        contratos: (await listarContratos(c, r.valor, alcance)).slice(0, 100),
+      }));
+    }
+    if (!conferir(Id, entrada.contratoId).ok) throw new RecusaDoFinanceiro("Diga o id do contrato.");
+    const visto = await comEmpresa(ctx.poolApp, ctx.empresaId, async (c) =>
+      verContrato(c, entrada.contratoId as string, alcance, await hojeNaEmpresa(c)),
+    );
+    if (!visto) throw new RecusaDoFinanceiro("Contrato não encontrado entre os que você pode ver.");
+    return visto;
+  }
 
   // lancar_despesa e lancar_receita: criam em aberto, com a permissão de criar de todos que limitam o agente.
   if (menorAlcance(ctx.permissoes, "criar") === "nada")

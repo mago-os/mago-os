@@ -1031,6 +1031,23 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     });
     await usar(x, admin, "GET", "/financeiro/links-de-pagamento");
     await usar(x, admin, "POST", `/financeiro/links-de-pagamento/${linkAvulso.link.id}/desativar`, {});
+    // Contratos recorrentes (M10-07).
+    const contrato = await usar(x, admin, "POST", "/financeiro/contratos", {
+      titulo: `Mensalidade ${M}`,
+      contatoId: ids.contato,
+      itens: [{ nome: "Suporte", quantidade: 1, precoCentavos: 30000 }],
+      periodicidade: "mensal",
+      diaDoVencimento: 10,
+      inicio: "2030-01-01",
+    });
+    await usar(x, admin, "GET", "/financeiro/contratos");
+    await usar(x, admin, "GET", `/financeiro/contratos/${contrato.contrato.id}`);
+    await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}`, { diasDeAntecedencia: 5 });
+    await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}/pausar`, {});
+    await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}/retomar`, {});
+    await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}/encerrar`, {
+      motivo: "Teste",
+    });
     const comFoto = await usar(x, admin, "GET", `/conversas-com-contatos/${ids.conversaComContato}`);
     ids.arquivoDaConversa = comFoto.mensagens.find((y: { arquivo: unknown }) => y.arquivo)?.arquivo.id;
     await usar(
