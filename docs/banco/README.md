@@ -240,6 +240,7 @@ erDiagram
     timestamp_with_time_zone recebido_em
     timestamp_with_time_zone ultima_vez_em
     timestamp_with_time_zone processado_em
+    uuid lancamento_id
   }
   baixas_financeiras {
     uuid id PK
@@ -256,6 +257,7 @@ erDiagram
     timestamp_with_time_zone estornada_em
     uuid estornada_por
     text motivo_do_estorno
+    uuid aviso_de_pagamento_id
   }
   cadencias {
     uuid id PK
@@ -519,6 +521,7 @@ erDiagram
     uuid ligada_por
     timestamp_with_time_zone ligada_em
     timestamp_with_time_zone atualizada_em
+    timestamp_with_time_zone conferida_em
   }
   contas_financeiras {
     uuid id PK
@@ -1001,6 +1004,7 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
     uuid repeticao_id
+    uuid aviso_de_pagamento_id
   }
   layouts_de_tela {
     uuid id PK
@@ -2336,6 +2340,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | recebido_em | timestamp with time zone | sim | `now()` | sistema | A primeira vez que chegou. |
 | ultima_vez_em | timestamp with time zone | sim | `now()` | sistema | A última vez que chegou. |
 | processado_em | timestamp with time zone | não |  | sistema | Quando foi processado. |
+| lancamento_id | uuid | não |  | sistema | O lançamento da cobrança (pela referência que vai ao gateway). |
 
 ### baixas_financeiras
 
@@ -2354,11 +2359,12 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | juros_centavos | bigint | sim | `0` | sensivel | Juros pagos. |
 | multa_centavos | bigint | sim | `0` | sensivel | Multa paga. |
 | desconto_centavos | bigint | sim | `0` | sensivel | Desconto obtido. |
-| feita_por | uuid | sim |  | sistema | Pessoa que deu a baixa. |
+| feita_por | uuid | não |  | sistema | Pessoa que deu a baixa (vazia na baixa automática). |
 | feita_em | timestamp with time zone | sim | `now()` | sistema | Quando a baixa foi registrada. |
 | estornada_em | timestamp with time zone | não |  | sistema | Quando foi estornada. |
 | estornada_por | uuid | não |  | sistema | Pessoa que estornou. |
 | motivo_do_estorno | text | não |  | empresa | Por que foi estornada. |
+| aviso_de_pagamento_id | uuid | não |  | sistema | O aviso do gateway que deu a baixa automática. |
 
 ### cadencias
 
@@ -2748,6 +2754,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | ligada_por | uuid | sim |  | sistema | Pessoa que ligou a conta (ou trocou a chave). |
 | ligada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi ligada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
+| conferida_em | timestamp with time zone | não |  | sistema | A última conferência da chave e dos avisos. |
 
 ### contas_financeiras
 
@@ -3503,6 +3510,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi lançado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 | repeticao_id | uuid | não |  | sistema | A repetição que gerou o lançamento (um por mês). |
+| aviso_de_pagamento_id | uuid | não |  | sistema | O aviso do gateway que lançou sozinho (a tarifa da cobrança paga). |
 
 ### layouts_de_tela
 

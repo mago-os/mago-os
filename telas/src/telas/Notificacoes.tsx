@@ -66,6 +66,9 @@ const NOMES: Record<TipoDeAviso, string> = {
   reembolso_pedido: "Pedido de reembolso para aprovar",
   reembolso_decidido: "Meu reembolso aprovado ou recusado",
   reembolso_pago: "Meu reembolso pago",
+  pagamento_recebido: "Cobrança paga pelo Asaas",
+  pagamento_estornado: "Pagamento estornado no Asaas",
+  pagamentos_com_falha: "Falha na conta do Asaas",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

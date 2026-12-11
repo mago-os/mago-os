@@ -206,6 +206,18 @@ export function criarConectorDoAsaas(o: OpcoesDoAsaas): ConectorDePagamentos {
     async descadastrarAvisos(id) {
       await pedir("DELETE", `/webhooks/${encodeURIComponent(id)}`);
     },
+    async situacaoDosAvisos(id) {
+      try {
+        const r = await pedir<{ enabled?: unknown; interrupted?: unknown }>(
+          "GET",
+          `/webhooks/${encodeURIComponent(id)}`,
+        );
+        return { ligado: r?.enabled !== false, interrompido: r?.interrupted === true };
+      } catch (erro) {
+        if (erro instanceof NaoAchouNoGateway) return null;
+        throw erro;
+      }
+    },
     async criarCliente(cliente) {
       const r = await pedir<{ id?: unknown }>("POST", "/customers", {
         name: cliente.nome,

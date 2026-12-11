@@ -761,3 +761,15 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - A rota pública acha a empresa pela função `conta_de_pagamentos_do_aviso(conta)` (dono do banco, só a empresa, o
   gateway, a situação e o resumo do token), como a página pública da proposta (seção 76). A comparação do token é em
   tempo constante; com o token errado nada é guardado.
+
+## 91. Baixa automática pelos avisos do gateway (11/12/2026)
+
+- A baixa e o lançamento podem vir de um aviso do gateway, sem pessoa: `baixas_financeiras.aviso_de_pagamento_id` (com
+  `feita_por` vazia; CHECK de que só um dos dois existe) e `lancamentos_financeiros.aviso_de_pagamento_id` (a tarifa do
+  gateway). Índices únicos parciais garantem uma baixa por aviso e lançamento e uma tarifa por aviso, mesmo com dois
+  processos ao mesmo tempo.
+- `avisos_de_pagamento` ganhou o lançamento da cobrança (pela referência que vai ao gateway).
+- `contas_de_pagamentos.conferida_em` e a função `contas_de_pagamentos_para_conferir(agora)` (dono do banco, só ids):
+  escolhe as contas ligadas a conferir de 6 em 6 horas e marca a hora no mesmo UPDATE, para duas cópias da API não
+  conferirem duas vezes.
+- Avisos novos: `pagamento_recebido`, `pagamento_estornado` e `pagamentos_com_falha`.

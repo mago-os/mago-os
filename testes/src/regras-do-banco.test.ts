@@ -53,6 +53,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.proposta_do_link": "a empresa e a proposta do link público pelo resumo do código (M9-08, só ids)",
   "public.conta_de_pagamentos_do_aviso":
     "a empresa e o resumo do token da conta, para a rota pública dos avisos do gateway (M10-04, sem a chave)",
+  "public.contas_de_pagamentos_para_conferir":
+    "as contas de pagamentos a conferir de 6 em 6 horas, marcando a hora (M10-04, só ids)",
   "public.empresas_com_visitantes_vencidos":
     "empresas com visitante do site vencido, pedidos antigos ou conversa sem contato de 90 dias (M8-07, só ids)",
   "public.mensagem_nova_do_whatsapp":

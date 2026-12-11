@@ -25,6 +25,7 @@ import type { Cofre } from "../contas-de-ia/cofre.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { CABECALHO_DO_TOKEN_DO_ASAAS, ErroDoGateway } from "./asaas.ts";
+import { processarAvisoDePagamento } from "./baixa-automatica.ts";
 import {
   abrirChave,
   buscarContaDePagamentos,
@@ -34,6 +35,7 @@ import {
   type FabricaDeConectores,
   gerarTokenDosAvisos,
   gravarContaDePagamentos,
+  LEITORES_DE_AVISO,
   listarAvisosRecebidos,
   listarContasDePagamentos,
   marcarFalha,
@@ -304,8 +306,17 @@ export function registrarRotasDosPagamentos(app: FastifyInstance, o: OpcoesDosPa
         return resposta.code(401).send({ code: "NAO_AUTORIZADO", message: "Token inválido." });
       case "invalido":
         return resposta.code(400).send({ code: "PEDIDO_INVALIDO", message: "Aviso sem id ou sem evento." });
-      case "guardado":
-        return { recebido: true, repetido: r.repetido };
+      case "guardado": {
+        // A baixa automática (só o que ainda está "recebido": o repetido já processado não volta).
+        const processado = await processarAvisoDePagamento(
+          poolApp,
+          r.empresaId,
+          r.avisoId,
+          LEITORES_DE_AVISO[g],
+          pedido.log,
+        );
+        return { recebido: true, repetido: r.repetido, processado };
+      }
     }
   });
 }

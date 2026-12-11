@@ -189,6 +189,11 @@ export const TIPOS_DE_AVISO = [
   "reembolso_pedido",
   "reembolso_decidido",
   "reembolso_pago",
+  // M10-04, pagamentos: a cobrança paga pelo gateway e o estorno dela (vão ao responsável pelo lançamento, ou a quem
+  // cuida do financeiro) e a falha da chave ou dos avisos (vai a quem cuida do financeiro).
+  "pagamento_recebido",
+  "pagamento_estornado",
+  "pagamentos_com_falha",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

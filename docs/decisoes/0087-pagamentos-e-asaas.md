@@ -1,7 +1,7 @@
 # 0087 Financeiro: camada de pagamentos e conector Asaas
 
 - **Data:** 11/12/2026
-- **Situação:** proposta (aguarda o "ok" do Sandro no PR)
+- **Situação:** aceita a parte 1 (PR #345, 11/12/2026); a parte 2 aguarda o "ok" do Sandro no PR
 - **Tarefa:** M10-04, cartão #330
 
 ## Contexto
@@ -40,10 +40,26 @@ primeiro com a camada, a conta e os avisos; o segundo com a baixa automática e 
 8. **Testes sem rede:** o Asaas falso (`gatewayFalso`) imita as respostas e guarda o token cadastrado, para o teste
    mandar avisos à rota pública. O conector de verdade é testado com um `fetch` falso.
 
-## Em aberto para o segundo PR (perguntas ao Sandro)
+## Parte 2: baixa automática (respostas do Sandro em 11/12/2026)
 
-- **A. Cartão:** dar baixa na confirmação (o dinheiro fica disponível uns 30 dias depois) ou só no recebimento.
-- **B. Tarifa do Asaas:** lançar a tarifa sozinha como despesa paga na carteira, para o saldo bater com o do Asaas.
+9. **A cobrança leva o id do lançamento** como referência (`externalReference`, gerada na M10-05). Confirmada ou paga,
+   o lançamento a receber ganha a baixa na carteira do gateway, no dia em que o cliente pagou, sem pessoa: a baixa
+   guarda o aviso que a fez e aparece como "baixa automática pelo Asaas". O valor acima do que faltava entra como
+   juros; abaixo, como desconto.
+10. **Cartão: baixa na confirmação** (resposta A), sem esperar os cerca de 30 dias até o dinheiro ficar disponível.
+    O "recebido" que vem depois acha o lançamento pago e é ignorado: uma baixa só.
+11. **Tarifa lançada sozinha** (resposta B): o valor menos o líquido vira uma despesa paga na carteira, na categoria
+    de tarifas quando o plano tem uma ("Tarifas bancárias e de pagamento" nos modelos). O saldo da carteira bate com o
+    do Asaas.
+12. **Estorno ou chargeback no Asaas** não estorna sozinho (o estorno pede motivo e uma pessoa): avisa quem cuida do
+    financeiro e os administradores.
+13. **Nada sem dono:** o pagamento avisa o responsável pelo lançamento (sem ele ativo, quem cuida do financeiro). O
+    que não dá para baixar sozinho (lançamento cancelado, não é a receber, outra moeda, erro) fica "falhou", com o
+    motivo na tela de Pagamentos, e avisa quem cuida do financeiro e os administradores. O aviso nunca volta com erro
+    ao Asaas (já foi guardado), para a fila do Asaas não parar.
+14. **Conferência de 6 em 6 horas** de cada conta ligada: a chave ainda funciona e o endereço dos avisos continua
+    ligado no Asaas (a fila do Asaas para depois de muitas falhas). Na primeira falha a conta passa a "com falha" e
+    avisa uma vez; quando volta, a falha some.
 
 ## Consequências
 

@@ -64,7 +64,8 @@ import { registrarRotasDosConvites } from "./convites/rotas.ts";
 import { registrarRotasDosCustos } from "./custos/index.ts";
 import { registrarRotasDosDadosDaEmpresa } from "./dados-da-empresa/index.ts";
 import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
-import type { FabricaDeConectores } from "./financeiro/pagamentos.ts";
+import { conferirContasDePagamentos } from "./financeiro/baixa-automatica.ts";
+import { conectoresDeVerdade, type FabricaDeConectores } from "./financeiro/pagamentos.ts";
 import { registrarRotasDoFinanceiro } from "./financeiro/rotas.ts";
 import { registrarRotasDoFluxo } from "./financeiro/rotas-do-fluxo.ts";
 import { registrarRotasDosLancamentos } from "./financeiro/rotas-dos-lancamentos.ts";
@@ -921,6 +922,14 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           await avisarMidiasVencendo(banco.pool);
           await gerarRepeticoes(banco.pool);
           await avisarVencimentos(banco.pool);
+          // A conta de pagamentos de cada empresa, de 6 em 6 horas (M10-04): a chave e os avisos no gateway.
+          if (cofre)
+            await conferirContasDePagamentos(
+              banco.pool,
+              cofre,
+              deps.conectoresDePagamento ?? conectoresDeVerdade,
+              config.acesso?.urlPublica ?? "",
+            ).catch((erro) => app.log.error({ erro }, "Pagamentos: falha na conferência das contas"));
           if (devolvidas > 0) app.log.warn({ evento: "agente.sem_sinal", devolvidas }, "Tarefas devolvidas");
         }),
       );

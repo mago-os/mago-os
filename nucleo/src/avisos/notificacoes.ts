@@ -68,6 +68,9 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   reembolso_pedido: "Um pedido de reembolso espera a sua decisão",
   reembolso_decidido: "O seu pedido de reembolso foi decidido",
   reembolso_pago: "O seu reembolso foi pago",
+  pagamento_recebido: "Uma cobrança foi paga",
+  pagamento_estornado: "Um pagamento foi estornado no gateway",
+  pagamentos_com_falha: "A conta de pagamentos está com falha",
 };
 
 /**
