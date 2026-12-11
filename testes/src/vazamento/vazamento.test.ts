@@ -460,6 +460,22 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "GET", "/financeiro/contas");
     await usar(x, admin, "GET", `/financeiro/contas/${ids.contaFinanceira}`);
     await usar(x, admin, "POST", `/financeiro/contas/${ids.contaFinanceira}`, { nome: `Conta ${M} 2` });
+    // Transferências, saldos e fluxo de caixa (M10-03).
+    const caixa = (await usar(x, admin, "POST", "/financeiro/contas", { nome: `Caixa ${M}`, tipo: "caixa" }))
+      .conta.id;
+    const transferiu = await usar(x, admin, "POST", "/financeiro/transferencias", {
+      contaDeSaidaId: ids.contaFinanceira,
+      contaDeEntradaId: caixa,
+      valorCentavos: 1234,
+      feitaEm: "2020-05-10",
+      descricao: `Transferência ${M}`,
+    });
+    await usar(x, admin, "GET", "/financeiro/transferencias?de=2020-01-01");
+    await usar(x, admin, "POST", `/financeiro/transferencias/${transferiu.transferencia.id}/estornar`, {
+      motivo: `Estorno ${M}`,
+    });
+    await usar(x, admin, "GET", "/financeiro/saldos");
+    await usar(x, admin, "GET", `/financeiro/fluxo-de-caixa?agrupar=mes&contaId=${ids.contaFinanceira}`);
     // Contas a pagar e a receber (M10-02): lançar parcelado, mudar, dar baixa, estornar, anexar e cancelar.
     const lancou = await usar(x, admin, "POST", "/financeiro/lancamentos", {
       tipo: "despesa",
@@ -1250,6 +1266,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, k, "GET", `/v1/financeiro/categorias?texto=${M}`);
     await usar(x, k, "GET", "/v1/financeiro/centros-de-custo");
     await usar(x, k, "GET", "/v1/financeiro/contas");
+    await usar(x, k, "GET", "/v1/financeiro/fluxo-de-caixa?agrupar=mes");
     await usar(x, k, "GET", `/v1/financeiro/lancamentos?texto=${M}&situacoes=atrasado,cancelado`);
     await usar(x, k, "GET", `/v1/financeiro/lancamentos/${ids.lancamento}`);
     await usar(x, k, "POST", "/v1/financeiro/lancamentos", {
@@ -1518,6 +1535,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       ],
       ["listar_categorias_financeiras", { texto: M }],
       ["listar_contas_financeiras", {}],
+      ["ver_fluxo_de_caixa", { agrupar: "mes" }],
       ["listar_lancamentos", { texto: M, situacoes: ["atrasado", "pago", "cancelado"] }],
       ["ver_lancamento", { id: ids.lancamento }],
       [
@@ -1628,6 +1646,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await chamar("minhas_tarefas", {});
     await chamar("listar_categorias_financeiras", { texto: M });
     await chamar("listar_contas_financeiras", {});
+    await chamar("ver_fluxo_de_caixa", { agrupar: "mes" });
     await chamar("listar_lancamentos", { texto: M, situacoes: ["atrasado", "pago", "cancelado"] });
     await chamar("ver_lancamento", { id: ids.lancamento });
     await chamar("lancar_despesa", {

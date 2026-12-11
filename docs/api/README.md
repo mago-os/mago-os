@@ -542,6 +542,29 @@ Devolve:
 
 - `contas` (lista de objeto, obrigatório)
 
+### `ver_fluxo_de_caixa`
+
+Mostra o fluxo de caixa da empresa por moeda (sem converter): o realizado (pagamentos e recebimentos já feitos), o previsto (o que falta das contas em aberto; o atrasado conta para hoje) e o saldo no fim de cada período, com o primeiro período em que fica negativo, mais o saldo de hoje de cada conta e o consolidado. Sem período, do começo do mês passado ao fim do mês que vem, por semana; agrupe por dia, semana ou mes. Filtre por conta ou por centro de custo (por centro, só entradas e saídas, sem saldo). Só para quem pode ver os dados sensíveis do financeiro.
+
+Recebe:
+
+- `de` (string): Dia no formato AAAA-MM-DD.
+- `ate` (string): Dia no formato AAAA-MM-DD.
+- `agrupar` ("dia" | "semana" | "mes"): dia, semana (de segunda a domingo) ou mes.
+- `contaId` (id): Identificador (UUID).
+- `centroDeCustoId` (id): Identificador (UUID).
+
+Devolve:
+
+- `de` (string, obrigatório): Dia no formato AAAA-MM-DD.
+- `ate` (string, obrigatório): Dia no formato AAAA-MM-DD.
+- `agrupar` ("dia" | "semana" | "mes", obrigatório): dia, semana (de segunda a domingo) ou mes.
+- `hoje` (string, obrigatório): Dia no formato AAAA-MM-DD.
+- `comSaldo` (boolean, obrigatório): Falso quando filtrado por centro de custo (só entradas e saídas).
+- `moedas` (lista de objeto, obrigatório)
+- `saldos` (lista de objeto, obrigatório)
+- `consolidado` (lista de objeto, obrigatório)
+
 ### `listar_lancamentos`
 
 Lista as contas a pagar (despesas) e a receber (receitas) que quem você atende pode ver, com o valor, a moeda, o vencimento, a situação (em aberto, atrasado, pago ou cancelado) e quanto já foi pago, e os totais por moeda. Sem situação pedida, vêm todos menos os cancelados. Filtre por tipo, situações, período de vencimento (de e ate), categoria, centro de custo, contato, negócio, projeto, responsável ou texto da descrição.

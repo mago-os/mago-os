@@ -731,3 +731,17 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - Avisos novos: `lancamento_vencendo`, `lancamento_vencido`, `reembolso_pedido`, `reembolso_decidido` e
   `reembolso_pago`.
 
+
+## 89. Transferências entre contas, saldo e fluxo de caixa (11/12/2026)
+
+- Uma tabela nova, `transferencias_financeiras`, com `empresa_id` e RLS forçado pela empresa ativa, sem DELETE: a
+  transferência errada é estornada com motivo (quem e quando, amarrados por CHECK), como as baixas (seção 87).
+- As duas contas são da mesma empresa (chaves estrangeiras compostas), diferentes (CHECK) e da mesma moeda: o gatilho
+  `transferencias_financeiras_moeda` recusa a moeda diferente, porque uma conta tem uma moeda só e o saldo soma por
+  moeda, sem converter. A tela e a API já recusam antes, com uma mensagem clara.
+- Saldo e fluxo de caixa **não são gravados**: saem na consulta, do saldo inicial de cada conta (no começo do dia dele),
+  das baixas e das transferências desse dia em diante (sem as estornadas) e, no previsto, do que falta dos lançamentos
+  em aberto. Assim não há total para ficar fora de sincronia quando uma baixa é estornada.
+- A conta criada sem o dia do saldo inicial passa a usar hoje no fuso da empresa, e não o dia do servidor (que no fim da
+  tarde do Brasil já é amanhã e deixava de fora as baixas do dia).
+- O valor é `[sensivel]`: nunca vai à auditoria, que guarda só as duas contas.

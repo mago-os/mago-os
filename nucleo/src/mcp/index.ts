@@ -766,9 +766,10 @@ export async function executar(
         throw e;
       }
     }
-    // Financeiro (M10-01 e M10-02): com a permissão da pessoa responsável pelo agente.
+    // Financeiro (M10-01 a M10-03): com a permissão da pessoa responsável pelo agente.
     case "listar_categorias_financeiras":
     case "listar_contas_financeiras":
+    case "ver_fluxo_de_caixa":
     case "listar_lancamentos":
     case "ver_lancamento":
     case "lancar_despesa":

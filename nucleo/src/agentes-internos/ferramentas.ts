@@ -298,6 +298,7 @@ function fontesDaFerramenta(
     // Financeiro (M10-01): cadastros da empresa, mantidos por quem configura o financeiro.
     case "listar_categorias_financeiras":
     case "listar_contas_financeiras":
+    case "ver_fluxo_de_caixa":
     case "listar_lancamentos":
     case "ver_lancamento":
     case "lancar_despesa":
@@ -836,6 +837,7 @@ async function executarSemMarca(
     // Financeiro (M10-01): com a permissão de quem pediu e a do responsável pelo agente (vale a menor).
     case "listar_categorias_financeiras":
     case "listar_contas_financeiras":
+    case "ver_fluxo_de_caixa":
     case "listar_lancamentos":
     case "ver_lancamento":
     case "lancar_despesa":

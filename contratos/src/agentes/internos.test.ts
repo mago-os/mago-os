@@ -89,6 +89,8 @@ const ASSINATURAS: Record<string, string> = {
   lancar_despesa: "7c47d0b339daef32",
   lancar_receita: "e628db9ef2fc6003",
   pedir_reembolso: "3dfac391926abb1c",
+  // M10-03: o fluxo de caixa (decisão 0086).
+  ver_fluxo_de_caixa: "8726cb75c339de5f",
   // M9-06: o agente SDR (decisão 0074).
   abrir_negocio_do_cliente: "eddd7865c3e88e98",
   atualizar_negocio_do_cliente: "d57fe0a7ec5506db",

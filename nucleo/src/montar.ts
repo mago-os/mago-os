@@ -65,6 +65,7 @@ import { registrarRotasDosCustos } from "./custos/index.ts";
 import { registrarRotasDosDadosDaEmpresa } from "./dados-da-empresa/index.ts";
 import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
 import { registrarRotasDoFinanceiro } from "./financeiro/rotas.ts";
+import { registrarRotasDoFluxo } from "./financeiro/rotas-do-fluxo.ts";
 import { registrarRotasDosLancamentos } from "./financeiro/rotas-dos-lancamentos.ts";
 import { registrarRotasDosReembolsos } from "./financeiro/rotas-dos-reembolsos.ts";
 import { avisarVencimentos, gerarRepeticoes } from "./financeiro/rotina.ts";
@@ -554,6 +555,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDoFinanceiro(app, verificador, banco.pool);
     registrarRotasDosLancamentos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDosReembolsos(app, verificador, banco.pool, servicosDosAnexos);
+    registrarRotasDoFluxo(app, verificador, banco.pool);
     registrarRotasDeVendas(app, verificador, banco.pool);
     // "Criar cadência com IA" (M9-15) usa a IA do coordenador, como a sugestão de critérios.
     registrarRotasDasCadencias(app, verificador, banco.pool, { cofre, modelos: opcoesDoMotor.modelos });

@@ -789,13 +789,17 @@ function Totais({ tipo, totais }: { tipo: Tipo; totais: TotalDaMoeda[] }) {
 export function MenuDoFinanceiro({
   atual,
   podeAprovar = false,
+  verSaldos = false,
 }: {
-  atual: "a-pagar" | "a-receber" | "reembolsos" | "configuracoes";
+  atual: "a-pagar" | "a-receber" | "fluxo-de-caixa" | "reembolsos" | "configuracoes";
   podeAprovar?: boolean;
+  /** Quem vê os dados sensíveis do financeiro vê o fluxo de caixa. */
+  verSaldos?: boolean;
 }) {
   const itens = [
     { id: "a-pagar", nome: "A pagar" },
     { id: "a-receber", nome: "A receber" },
+    ...(verSaldos ? [{ id: "fluxo-de-caixa", nome: "Fluxo de caixa" }] : []),
     ...(podeAprovar ? [{ id: "reembolsos", nome: "Reembolsos" }] : []),
     { id: "configuracoes", nome: "Configurações" },
   ] as const;
@@ -820,11 +824,13 @@ export function Lancamentos({
   podeCriar,
   podeEditar,
   podeAprovar = false,
+  verSaldos = false,
 }: {
   tipo: Tipo;
   podeCriar: boolean;
   podeEditar: boolean;
   podeAprovar?: boolean;
+  verSaldos?: boolean;
 }) {
   const [visao, setVisao] = useState<(typeof VISOES)[number]["id"]>("abertos");
   const [texto, setTexto] = useState("");
@@ -888,7 +894,11 @@ export function Lancamentos({
             </Button>
           )}
         </div>
-        <MenuDoFinanceiro atual={tipo === "despesa" ? "a-pagar" : "a-receber"} podeAprovar={podeAprovar} />
+        <MenuDoFinanceiro
+          atual={tipo === "despesa" ? "a-pagar" : "a-receber"}
+          podeAprovar={podeAprovar}
+          verSaldos={verSaldos}
+        />
       </header>
       {mensagem && <Aviso {...mensagem} />}
       {novo && (

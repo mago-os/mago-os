@@ -1486,6 +1486,21 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
   }
+  transferencias_financeiras {
+    uuid id PK
+    uuid empresa_id FK
+    uuid conta_de_saida_id
+    uuid conta_de_entrada_id
+    bigint valor_centavos
+    text moeda
+    date feita_em
+    text descricao
+    uuid feita_por
+    timestamp_with_time_zone registrada_em
+    timestamp_with_time_zone estornada_em
+    uuid estornada_por
+    text motivo_do_estorno
+  }
   trechos_de_conhecimento {
     uuid id PK
     uuid empresa_id FK
@@ -1875,6 +1890,7 @@ erDiagram
   empresas ||--o{ tarefas : "empresa_id"
   empresas ||--o{ tetos_de_gasto : "empresa_id"
   empresas ||--o{ times_de_vendas : "empresa_id"
+  empresas ||--o{ transferencias_financeiras : "empresa_id"
   empresas ||--o{ trechos_de_conhecimento : "empresa_id"
   empresas ||--o{ versoes_de_instrucoes : "empresa_id"
   empresas ||--o{ versoes_de_skills : "empresa_id"
@@ -4208,6 +4224,28 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | agente_geral_id | uuid | não |  | sistema | O agente geral (vazio: o funil usa o time do funil padrão, e o canal, o agente dele). |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### transferencias_financeiras
+
+Transferências entre duas contas da mesma moeda (M10-03). Não são receita nem despesa; a estornada fica, marcada.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da transferência. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona da transferência. Aponta para empresas.id. |
+| conta_de_saida_id | uuid | sim |  | empresa | Conta de onde o dinheiro saiu. |
+| conta_de_entrada_id | uuid | sim |  | empresa | Conta onde o dinheiro entrou. |
+| valor_centavos | bigint | sim |  | sensivel | Valor transferido, em centavos. |
+| moeda | text | sim |  | empresa | Moeda das duas contas. |
+| feita_em | date | sim |  | empresa | Dia da transferência. |
+| descricao | text | não |  | empresa | Para que foi (opcional). |
+| feita_por | uuid | sim |  | sistema | Pessoa que registrou. |
+| registrada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi registrada. |
+| estornada_em | timestamp with time zone | não |  | sistema | Quando foi estornada. |
+| estornada_por | uuid | não |  | sistema | Pessoa que estornou. |
+| motivo_do_estorno | text | não |  | empresa | Por que foi estornada. |
 
 ### trechos_de_conhecimento
 
