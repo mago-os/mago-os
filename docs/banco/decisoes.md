@@ -745,3 +745,19 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - A conta criada sem o dia do saldo inicial passa a usar hoje no fuso da empresa, e não o dia do servidor (que no fim da
   tarde do Brasil já é amanhã e deixava de fora as baixas do dia).
 - O valor é `[sensivel]`: nunca vai à auditoria, que guarda só as duas contas.
+
+## 90. Conta de pagamentos e avisos do gateway (11/12/2026)
+
+- Duas tabelas novas, `contas_de_pagamentos` e `avisos_de_pagamento`, com `empresa_id` e RLS forçado pela empresa
+  ativa, sem DELETE: a conta desligada fica (os avisos já recebidos continuam presos a ela).
+- Uma conta por gateway por empresa (UNIQUE). A chave de API vai cifrada pelo cofre da empresa (decisão 0021), com o
+  rótulo amarrado ao id da conta: copiada para outra conta ou outra empresa, não abre. Do token dos avisos só fica o
+  SHA-256; o token sai uma vez, no cadastro do endereço no gateway.
+- A conta aponta para uma conta do financeiro (a carteira do gateway, tipo `carteira_de_pagamento`), criada ao ligar,
+  onde vão cair as baixas automáticas.
+- Os avisos são únicos por conta e id do evento: o repetido faz `on conflict do update` só em `vezes` e
+  `ultima_vez_em`, e a resposta diz que é repetido. O corpo é `[sensivel]` (tem dados do cliente e valores) e nunca
+  sai para a tela, que vê só o evento, a cobrança e a situação.
+- A rota pública acha a empresa pela função `conta_de_pagamentos_do_aviso(conta)` (dono do banco, só a empresa, o
+  gateway, a situação e o resumo do token), como a página pública da proposta (seção 76). A comparação do token é em
+  tempo constante; com o token errado nada é guardado.

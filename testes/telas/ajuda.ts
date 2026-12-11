@@ -91,6 +91,12 @@ export async function criarPessoaDeTeste(
           "delete from repeticoes_financeiras where criada_por_pessoa_id = $1 or responsavel_id = $1",
           [pessoaId],
         );
+        // A conta de pagamentos (M10-04) prende quem ligou; os avisos recebidos, a conta.
+        await c.query(
+          "delete from avisos_de_pagamento where conta_de_pagamentos_id in (select id from contas_de_pagamentos where ligada_por = $1)",
+          [pessoaId],
+        );
+        await c.query("delete from contas_de_pagamentos where ligada_por = $1", [pessoaId]);
         // As transferências entre contas (M10-03) prendem quem registrou e quem estornou.
         await c.query("delete from transferencias_financeiras where feita_por = $1 or estornada_por = $1", [
           pessoaId,

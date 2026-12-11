@@ -226,6 +226,21 @@ erDiagram
     integer nivel PK
     timestamp_with_time_zone mandado_em
   }
+  avisos_de_pagamento {
+    uuid id PK
+    uuid empresa_id FK
+    uuid conta_de_pagamentos_id
+    text id_do_evento
+    text evento
+    text cobranca_no_gateway
+    jsonb corpo
+    text situacao
+    text erro
+    integer vezes
+    timestamp_with_time_zone recebido_em
+    timestamp_with_time_zone ultima_vez_em
+    timestamp_with_time_zone processado_em
+  }
   baixas_financeiras {
     uuid id PK
     uuid empresa_id FK
@@ -485,6 +500,25 @@ erDiagram
     text ao_chegar_no_limite
     text modelo_de_transcricao
     integer preco_da_transcricao
+  }
+  contas_de_pagamentos {
+    uuid id PK
+    uuid empresa_id FK
+    text gateway
+    text ambiente
+    text situacao
+    bytea chave_cifrada
+    text final_da_chave
+    text resumo_do_token
+    text avisos_no_gateway_id
+    uuid conta_financeira_id
+    boolean notificacoes_do_gateway
+    text falha
+    timestamp_with_time_zone falhando_desde
+    timestamp_with_time_zone ultimo_aviso_em
+    uuid ligada_por
+    timestamp_with_time_zone ligada_em
+    timestamp_with_time_zone atualizada_em
   }
   contas_financeiras {
     uuid id PK
@@ -1787,6 +1821,7 @@ erDiagram
   acesso_aparelhos ||--o{ assinaturas_de_push : "aparelho_id"
   empresas ||--o{ avisos : "empresa_id"
   empresas ||--o{ avisos_de_gasto : "empresa_id"
+  empresas ||--o{ avisos_de_pagamento : "empresa_id"
   empresas ||--o{ baixas_financeiras : "empresa_id"
   empresas ||--o{ cadencias : "empresa_id"
   empresas ||--o{ canais_de_contato : "empresa_id"
@@ -1807,6 +1842,7 @@ erDiagram
   empresas ||--o{ contadores_da_api : "empresa_id"
   empresas ||--o{ contadores_de_agente : "empresa_id"
   empresas ||--o{ contas_de_ia : "empresa_id"
+  empresas ||--o{ contas_de_pagamentos : "empresa_id"
   empresas ||--o{ contas_financeiras : "empresa_id"
   empresas ||--o{ contatos : "empresa_id"
   empresas ||--o{ contatos_de_projeto : "empresa_id"
@@ -2279,6 +2315,28 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | nivel | integer | sim |  | sistema | 80 ou 100 (%). Chave primária. |
 | mandado_em | timestamp with time zone | sim | `now()` | sistema | Quando o aviso saiu. |
 
+### avisos_de_pagamento
+
+Os avisos recebidos dos gateways (M10-04), um por evento: o repetido só soma em vezes.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do aviso. Aponta para empresas.id. |
+| conta_de_pagamentos_id | uuid | sim |  | sistema | A conta do gateway que avisou. |
+| id_do_evento | text | sim |  | sistema | O id do evento no gateway (o mesmo no aviso repetido). |
+| evento | text | sim |  | sistema | O nome do evento no gateway (ex.: PAYMENT_RECEIVED). |
+| cobranca_no_gateway | text | não |  | sistema | O id da cobrança no gateway, quando o aviso é de uma. |
+| corpo | jsonb | sim |  | sensivel | O aviso como chegou (tem dados do cliente e valores). |
+| situacao | text | sim | `'recebido'::text` | sistema | recebido, processado, ignorado ou falhou. |
+| erro | text | não |  | sistema | Por que falhou, em palavras simples. |
+| vezes | integer | sim | `1` | sistema | Quantas vezes o gateway mandou o mesmo aviso. |
+| recebido_em | timestamp with time zone | sim | `now()` | sistema | A primeira vez que chegou. |
+| ultima_vez_em | timestamp with time zone | sim | `now()` | sistema | A última vez que chegou. |
+| processado_em | timestamp with time zone | não |  | sistema | Quando foi processado. |
+
 ### baixas_financeiras
 
 Pagamentos de cada lançamento (M10-02): vários por lançamento (baixa parcial). O estorno marca a baixa, não apaga.
@@ -2664,6 +2722,32 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | ao_chegar_no_limite | text | sim | `'avisar'::text` | empresa | avisar (só avisa) ou parar (para aos 100%). |
 | modelo_de_transcricao | text | não |  | empresa | O modelo que transcreve os áudios das conversas (M8-08); nulo: esta conta não transcreve. |
 | preco_da_transcricao | integer | não |  | empresa | Preço da transcrição em microdólares por minuto, ajustado pelo administrador (nulo: o de referência). |
+
+### contas_de_pagamentos
+
+A conta da empresa num gateway de pagamento (M10-04): a chave no cofre e onde caem os pagamentos.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador (vai no endereço dos avisos). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona da conta. Aponta para empresas.id. |
+| gateway | text | sim |  | empresa | O gateway (asaas). |
+| ambiente | text | sim |  | empresa | testes (sandbox) ou producao. |
+| situacao | text | sim | `'ligada'::text` | sistema | ligada, com_falha ou desligada. |
+| chave_cifrada | bytea | sim |  | sensivel | A chave de API do gateway, cifrada pelo cofre da empresa. |
+| final_da_chave | text | sim |  | sistema | Os 4 últimos caracteres da chave, para reconhecer na tela. |
+| resumo_do_token | text | sim |  | sensivel | SHA-256 do token que o gateway manda nos avisos (o token não é guardado). |
+| avisos_no_gateway_id | text | não |  | sistema | O id do cadastro do endereço dos avisos no gateway. |
+| conta_financeira_id | uuid | sim |  | empresa | A conta do financeiro onde caem os pagamentos (a carteira do gateway). |
+| notificacoes_do_gateway | boolean | sim | `false` | empresa | Se o gateway manda as notificações dele aos clientes (padrão: não). |
+| falha | text | não |  | sistema | A última falha da chave ou dos avisos, em palavras simples. |
+| falhando_desde | timestamp with time zone | não |  | sistema | Desde quando falha. |
+| ultimo_aviso_em | timestamp with time zone | não |  | sistema | O último aviso certo do gateway. |
+| ligada_por | uuid | sim |  | sistema | Pessoa que ligou a conta (ou trocou a chave). |
+| ligada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi ligada. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
 
 ### contas_financeiras
 

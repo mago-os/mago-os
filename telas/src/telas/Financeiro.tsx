@@ -27,9 +27,10 @@ import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { centavosDoTexto } from "./Catalogo";
 import { MenuDoFinanceiro } from "./Lancamentos";
+import { Pagamentos } from "./Pagamentos";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
-type Aba = "plano" | "centros" | "contas";
+type Aba = "plano" | "centros" | "contas" | "pagamentos";
 type Nome = { id: string; nome: string };
 
 const seletor = "h-11 rounded-md border border-linha bg-cartao px-3 text-base";
@@ -874,6 +875,7 @@ const ABAS: { id: Aba; nome: string }[] = [
   { id: "plano", nome: "Plano de contas" },
   { id: "centros", nome: "Centros de custo" },
   { id: "contas", nome: "Contas" },
+  { id: "pagamentos", nome: "Pagamentos" },
 ];
 
 export function ConfigDoFinanceiro({
@@ -891,12 +893,13 @@ export function ConfigDoFinanceiro({
       <header className="grid gap-1">
         <h1 className="text-2xl font-bold tracking-tight">Financeiro: configurações</h1>
         <p className="text-texto-2">
-          O plano de contas, os centros de custo e as contas que a equipe e os agentes usam nos lançamentos.
+          O plano de contas, os centros de custo, as contas e os pagamentos que a equipe e os agentes usam nos
+          lançamentos.
         </p>
         <MenuDoFinanceiro atual="configuracoes" podeAprovar={podeConfigurar} verSaldos={verSensiveis} />
       </header>
       <div role="tablist" aria-label="Configurações do financeiro" className="flex flex-wrap gap-2">
-        {ABAS.map((a) => (
+        {ABAS.filter((a) => a.id !== "pagamentos" || verSensiveis).map((a) => (
           <Button
             key={a.id}
             role="tab"
@@ -916,6 +919,9 @@ export function ConfigDoFinanceiro({
       {aba === "centros" && <CentrosDeCusto podeConfigurar={podeConfigurar} avisar={setMensagem} />}
       {aba === "contas" && (
         <Contas podeConfigurar={podeConfigurar} verSensiveis={verSensiveis} avisar={setMensagem} />
+      )}
+      {aba === "pagamentos" && verSensiveis && (
+        <Pagamentos podeConfigurar={podeConfigurar} avisar={setMensagem} />
       )}
     </main>
   );

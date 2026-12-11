@@ -1,7 +1,7 @@
 # 0086 Financeiro: transferências, saldo consolidado e fluxo de caixa
 
 - **Data:** 11/12/2026
-- **Situação:** proposta (aguarda o "ok" do Sandro no PR)
+- **Situação:** aceita (o Sandro aprovou o PR #344 em 11/12/2026)
 - **Tarefa:** M10-03, cartão #329
 
 ## Contexto

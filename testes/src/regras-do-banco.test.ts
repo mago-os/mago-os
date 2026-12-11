@@ -51,6 +51,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.empresas_com_cadencias": "a verificação das cadências de follow-up a cada minuto (M9-09, só ids)",
   "public.empresas_com_venda_sem_humano": "o resumo diário da venda sem humano (M9-11, só ids)",
   "public.proposta_do_link": "a empresa e a proposta do link público pelo resumo do código (M9-08, só ids)",
+  "public.conta_de_pagamentos_do_aviso":
+    "a empresa e o resumo do token da conta, para a rota pública dos avisos do gateway (M10-04, sem a chave)",
   "public.empresas_com_visitantes_vencidos":
     "empresas com visitante do site vencido, pedidos antigos ou conversa sem contato de 90 dias (M8-07, só ids)",
   "public.mensagem_nova_do_whatsapp":

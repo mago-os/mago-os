@@ -64,9 +64,11 @@ import { registrarRotasDosConvites } from "./convites/rotas.ts";
 import { registrarRotasDosCustos } from "./custos/index.ts";
 import { registrarRotasDosDadosDaEmpresa } from "./dados-da-empresa/index.ts";
 import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
+import type { FabricaDeConectores } from "./financeiro/pagamentos.ts";
 import { registrarRotasDoFinanceiro } from "./financeiro/rotas.ts";
 import { registrarRotasDoFluxo } from "./financeiro/rotas-do-fluxo.ts";
 import { registrarRotasDosLancamentos } from "./financeiro/rotas-dos-lancamentos.ts";
+import { registrarRotasDosPagamentos } from "./financeiro/rotas-dos-pagamentos.ts";
 import { registrarRotasDosReembolsos } from "./financeiro/rotas-dos-reembolsos.ts";
 import { avisarVencimentos, gerarRepeticoes } from "./financeiro/rotina.ts";
 import { registrarRotasDasInstrucoes } from "./instrucoes/index.ts";
@@ -190,6 +192,8 @@ export interface DependenciasDaApi {
   transcritor?: Transcritor;
   /** Nos testes: a Meta falsa (M8-09). Padrão: a de verdade, quando configurada. */
   carteiroDaMeta?: CarteiroDaMeta;
+  /** Nos testes: o gateway de pagamento falso (M10-04). Padrão: o Asaas de verdade. */
+  conectoresDePagamento?: FabricaDeConectores;
 }
 
 /** As peças de dentro, para os testes rodarem os trabalhos da fila com a mesma montagem (M6-01). */
@@ -556,6 +560,14 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosLancamentos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDosReembolsos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDoFluxo(app, verificador, banco.pool);
+    // Conta de pagamentos e os avisos do gateway (M10-04): a chave no cofre.
+    registrarRotasDosPagamentos(app, {
+      verificador,
+      poolApp: banco.pool,
+      cofre,
+      urlPublica: config.acesso.urlPublica,
+      ...(deps.conectoresDePagamento ? { conectores: deps.conectoresDePagamento } : {}),
+    });
     registrarRotasDeVendas(app, verificador, banco.pool);
     // "Criar cadência com IA" (M9-15) usa a IA do coordenador, como a sugestão de critérios.
     registrarRotasDasCadencias(app, verificador, banco.pool, { cofre, modelos: opcoesDoMotor.modelos });
