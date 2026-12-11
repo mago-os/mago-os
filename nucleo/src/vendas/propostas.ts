@@ -918,7 +918,7 @@ export async function aceitarProposta(
       responsavelId: cuidam[0] ?? null,
       conversaId: l.conversa_id,
       semHumano,
-      itemIds: (await itensDa(c, l.id)).map((i) => i.itemId),
+      itens: await itensDa(c, l.id),
     });
     if (feito) {
       nota = ` ${feito.nota}`;

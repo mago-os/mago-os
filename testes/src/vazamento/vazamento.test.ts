@@ -1045,6 +1045,13 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}`, { diasDeAntecedencia: 5 });
     await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}/pausar`, {});
     await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}/retomar`, {});
+    await dono.query(
+      "update contratos_financeiros set reajuste = 'percentual', reajuste_percentual = 5, mes_do_reajuste = 1, reajuste_pendente = true where id = $1",
+      [contrato.contrato.id],
+    );
+    await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}/reajuste`, {
+      aplicar: false,
+    });
     await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}/encerrar`, {
       motivo: "Teste",
     });

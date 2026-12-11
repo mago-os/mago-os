@@ -194,6 +194,12 @@ export const TIPOS_DE_AVISO = [
   "pagamento_recebido",
   "pagamento_estornado",
   "pagamentos_com_falha",
+  // M10-07, contratos: o reajuste para confirmar, o fim da vigência a 30 dias (renova ou termina), a renovação feita e a
+  // cobrança do período que não saiu (vão ao responsável pelo contrato; sem ele ativo, a quem cuida do financeiro).
+  "contrato_reajuste",
+  "contrato_terminando",
+  "contrato_renovado",
+  "contrato_sem_cobranca",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

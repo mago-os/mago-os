@@ -184,14 +184,14 @@ envio ao contato pela conversa, com o texto e o link.
 - [x] Banco: **contratos** com o contato, itens (do catálogo, com preço do momento), valor, periodicidade (mensal,
   trimestral, anual), dia de vencimento, início, vigência (com renovação automática ou não), índice e mês do
   **reajuste anual** (percentual fixo ou índice informado à mão) e situação (ativo, pausado, encerrado)
-- [ ] Geração automática dos **lançamentos de cada período** (e da cobrança, quando o Asaas está ligado, decisão D),
-  com antecedência configurável, sem gerar em dobro (os lançamentos saíram na primeira parte; a cobrança vem na segunda)
-- [ ] **Reajuste:** no mês do reajuste, o responsável recebe o aviso com o valor novo para confirmar; sem confirmação,
+- [x] Geração automática dos **lançamentos de cada período** (e da cobrança, quando o Asaas está ligado, decisão D),
+  com antecedência configurável, sem gerar em dobro
+- [x] **Reajuste:** no mês do reajuste, o responsável recebe o aviso com o valor novo para confirmar; sem confirmação,
   segue o valor anterior
-- [ ] Avisos de contrato vencendo (30 dias antes) e de renovação ao responsável
+- [x] Avisos de contrato vencendo (30 dias antes) e de renovação ao responsável
 - [x] Tela **Financeiro > Contratos** e na ficha do contato
 - [x] Ferramentas dos agentes: `listar_contratos` e `ver_contrato` (só leitura)
-- [ ] Testes com o relógio falso: geração do mês, fim da vigência, renovação, reajuste e sem duplicar (geração, fim, renovação e sem duplicar na primeira parte; o reajuste na segunda)
+- [x] Testes com o relógio falso: geração do mês, fim da vigência, renovação, reajuste e sem duplicar
 
 ### M10-08 Régua de cobrança
 
@@ -255,5 +255,7 @@ fora.
    desde já, para não refazer.
 2. **Plataformas de venda (B).** Aprovado: Hotmart, Kiwify e Eduzz ficam para o M13 Integrações.
 3. **Canais da régua (C).** Aprovado: WhatsApp e chat do site agora; o e-mail vem com o M13, como nas cadências do M9.
+   Em 11/12/2026 o Sandro confirmou que as cobranças dos contratos recorrentes (M10-07) também vão por e-mail quando o
+   M13 trouxer o canal, pelo próprio Mago OS (não pelas notificações do Asaas, que seguem desligadas).
 4. **Quando a cobrança sai sozinha (D).** Aprovado: a cobrança do aceite da proposta e a da mensalidade saem sozinhas,
    porque o cliente já aceitou o valor. A cobrança avulsa que um agente cria pede aprovação de uma pessoa.

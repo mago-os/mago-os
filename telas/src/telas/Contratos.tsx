@@ -6,6 +6,8 @@ import {
   type CategoriaFinanceira,
   type Contrato,
   dinheiroParaMostrar,
+  FORMAS_DE_PAGAMENTO,
+  type FormaDePagamento,
   type Lancamento,
   MESES_DE_VIGENCIA_PADRAO,
   NOMES_DAS_PERIODICIDADES,
@@ -26,6 +28,7 @@ import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { centavosDoTexto } from "./Catalogo";
+import { NOMES_DAS_FORMAS } from "./Cobrancas";
 import { MenuDoFinanceiro, Seletor, Situacao } from "./Lancamentos";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -84,7 +87,10 @@ export function Contratos({
   const [contratos, setContratos] = useState<Contrato[] | null>(null);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const [criando, setCriando] = useState(busca.has("contatoId") && podeCriar);
-  const [aberto, setAberto] = useState<string | null>(busca.get("id"));
+  // Vindo do aviso (/financeiro/contratos/<id>) ou da ficha do contato (?id=), o contrato já abre.
+  const [aberto, setAberto] = useState<string | null>(
+    busca.get("id") ?? window.location.pathname.split("/financeiro/contratos/")[1] ?? null,
+  );
 
   const carregar = useCallback(async () => {
     const r = await pedir<{ contratos: Contrato[] }>(
@@ -243,7 +249,16 @@ function DetalheDoContrato({
         {k.diasDeAntecedencia === 1 ? "dia" : "dias"} antes do vencimento
         {k.responsavelNome ? ` · responsável: ${k.responsavelNome}` : ""}
       </p>
+      {k.ultimoReajusteEm && <p className="text-texto-2">Último reajuste em {dia(k.ultimoReajusteEm)}.</p>}
       {k.motivoDoEncerramento && <p className="text-texto-2">Encerrado: {k.motivoDoEncerramento}</p>}
+      {k.reajustePendente && (
+        <ReajusteParaConfirmar
+          contrato={k}
+          podeEditar={podeEditar}
+          ocupado={ocupado}
+          decidir={(corpo, sucesso) => void postar(`/financeiro/contratos/${k.id}/reajuste`, corpo, sucesso)}
+        />
+      )}
       {visto.lancamentos.length > 0 && (
         <ul className="grid gap-1" aria-label={`Períodos de ${k.titulo}`}>
           {visto.lancamentos.map((l) => (
@@ -299,6 +314,71 @@ function DetalheDoContrato({
         </div>
       )}
     </div>
+  );
+}
+
+/** O valor de cada período com o percentual, arredondando cada item como o servidor. */
+function valorReajustado(k: Contrato, percentual: number): number {
+  const fator = 1 + percentual / 100;
+  return Math.round(k.itens.reduce((t, i) => t + i.quantidade * Math.round(i.precoCentavos * fator), 0));
+}
+
+function ReajusteParaConfirmar({
+  contrato: k,
+  podeEditar,
+  ocupado,
+  decidir,
+}: {
+  contrato: Contrato;
+  podeEditar: boolean;
+  ocupado: boolean;
+  decidir: (corpo: { aplicar: boolean; percentual?: number }, sucesso: string) => void;
+}) {
+  const [texto, setTexto] = useState(k.reajustePendentePercentual?.toLocaleString("pt-BR") ?? "");
+  const percentual = Number(texto.replace(",", "."));
+  const valido = percentual >= 0.01 && percentual <= 100;
+  return (
+    <section aria-label="Reajuste para confirmar" className="grid gap-2 rounded-md bg-suave p-3">
+      <p className="font-medium">Reajuste para confirmar</p>
+      <p className="text-texto-2">
+        {k.reajuste === "indice"
+          ? `Informe o percentual do ${k.indiceDoReajuste} acumulado em 12 meses.`
+          : `Reajuste de ${k.reajustePendentePercentual?.toLocaleString("pt-BR")}% previsto no contrato.`}{" "}
+        Sem confirmação até o período do mês do reajuste ser lançado, segue o valor atual.
+      </p>
+      {k.reajuste === "indice" && (
+        <Campo
+          id={`reajuste-${k.id}`}
+          rotulo="Percentual (%)"
+          inputMode="decimal"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+      )}
+      {valido && (
+        <p>
+          Valor de cada período: {dinheiroParaMostrar(k.valorCentavos, k.moeda)} passa a{" "}
+          <span className="font-medium">{dinheiroParaMostrar(valorReajustado(k, percentual), k.moeda)}</span>
+        </p>
+      )}
+      {podeEditar && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={ocupado || !valido}
+            onClick={() => decidir({ aplicar: true, percentual }, "Reajuste aplicado.")}
+          >
+            Aplicar reajuste
+          </Button>
+          <Button
+            variant="contorno"
+            disabled={ocupado}
+            onClick={() => decidir({ aplicar: false }, "O valor foi mantido.")}
+          >
+            Manter o valor
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -398,6 +478,7 @@ function FormularioDoContrato({
       diaDoVencimento: Number(f.get("dia")),
       diasDeAntecedencia: Number(f.get("antecedencia")),
       mandarCobranca: f.get("mandarCobranca") === "on",
+      formaDePagamento: String(f.get("forma")) as FormaDePagamento,
       categoriaId: String(f.get("categoria") ?? "") || null,
       reajuste,
       reajustePercentual:
@@ -664,6 +745,18 @@ function FormularioDoContrato({
         <input type="checkbox" name="mandarCobranca" defaultChecked={k?.mandarCobranca ?? true} />
         Com o Asaas ligado, gerar a cobrança e mandar pela conversa
       </label>
+      <Seletor
+        id="contrato-forma"
+        name="forma"
+        rotulo="Forma da cobrança"
+        defaultValue={k?.formaDePagamento ?? "o_cliente_escolhe"}
+      >
+        {FORMAS_DE_PAGAMENTO.map((x) => (
+          <option key={x} value={x}>
+            {NOMES_DAS_FORMAS[x]}
+          </option>
+        ))}
+      </Seletor>
       <Campo
         id="contrato-observacoes"
         name="observacoes"

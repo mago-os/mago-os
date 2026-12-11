@@ -811,3 +811,14 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   competência, nunca em dobro.
 - `contratos_para_gerar(agora)`: `SECURITY DEFINER`, devolve só os ids dos contratos ativos com período a lançar, para
   a rotina atravessar as empresas. Ver decisão 0090.
+
+## 96. Contratos: cobrança, reajuste e avisos (11/12/2026)
+
+- `contratos_financeiros` ganhou `forma_de_pagamento` (a da cobrança de cada período), o reajuste que espera
+  confirmação (`reajuste_pendente` e `reajuste_pendente_percentual`, com a regra de só existir com reajuste),
+  `reajuste_conferido_em` (o mês do reajuste já conferido, para avisar uma vez por ano), `ultimo_reajuste_em` e
+  `avisou_fim_em` (o fim da vigência que já teve o aviso de 30 dias).
+- `contratos_para_gerar` passou a trazer também o contrato com o reajuste a conferir; `contratos_para_avisar` traz o
+  fim da vigência a 30 dias. As duas são `SECURITY DEFINER` e devolvem só ids.
+- `avisos` ganhou os tipos `contrato_reajuste`, `contrato_terminando`, `contrato_renovado` e `contrato_sem_cobranca`.
+  Ver decisão 0090.

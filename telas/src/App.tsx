@@ -443,7 +443,11 @@ export function App() {
     conteudo = (
       <FluxoDeCaixa podeEditar={pode("financeiro", "editar")} podeAprovar={pode("financeiro", "aprovar")} />
     );
-  else if (caminho === "/financeiro/contratos" && temEmpresaAtiva && pode("financeiro", "ver"))
+  else if (
+    (caminho === "/financeiro/contratos" || caminho.startsWith("/financeiro/contratos/")) &&
+    temEmpresaAtiva &&
+    pode("financeiro", "ver")
+  )
     conteudo = (
       <Contratos
         podeCriar={pode("financeiro", "criar")}

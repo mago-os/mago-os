@@ -11,10 +11,16 @@
  *    ganha mais `mesesDeVigencia`; sem renovação, encerra sozinho depois do último período.
  * 4. Pausado não lança; ao retomar, segue do próximo vencimento que ainda não passou.
  * 5. Valores nunca vão à auditoria nem aos registros.
+ * 6. Com o Asaas ligado e `mandarCobranca`, cada período lançado ganha a cobrança na forma do contrato, mandada pela
+ *    conversa aberta do contato (segunda parte).
+ * 7. Reajuste anual: uma semana antes de lançar o período do mês do reajuste (a partir de um ano de contrato), o
+ *    responsável recebe o aviso com o valor novo para confirmar (no índice, ele informa o percentual). Sem confirmação
+ *    até o período ser lançado, segue o valor anterior.
  */
 import { type Static, Type } from "typebox";
 import { Moeda } from "../catalogo/catalogo.ts";
 import { conferir, DataHora, Dia, Id, OuNulo, type Problema, Texto } from "../comum.ts";
+import { FormaDePagamento } from "./pagamentos.ts";
 
 export const PERIODICIDADES = ["mensal", "trimestral", "anual"] as const;
 export const Periodicidade = Type.Enum(PERIODICIDADES, { description: "mensal, trimestral ou anual." });
@@ -100,6 +106,12 @@ export const Contrato = Type.Object(
     mesDoReajuste: OuNulo(Type.Integer()),
     diasDeAntecedencia: Type.Integer(),
     mandarCobranca: Type.Boolean(),
+    formaDePagamento: FormaDePagamento,
+    /** O aviso do reajuste foi ao responsável e espera a confirmação. */
+    reajustePendente: Type.Boolean(),
+    /** O percentual proposto (no índice, nulo até quem confirma informar). */
+    reajustePendentePercentual: OuNulo(Type.Number()),
+    ultimoReajusteEm: OuNulo(Dia),
     categoriaId: OuNulo(Id),
     centroDeCustoId: OuNulo(Id),
     contaId: OuNulo(Id),
@@ -161,6 +173,7 @@ export const PedidoDeContrato = Type.Object(
     ...camposDoReajuste,
     diasDeAntecedencia: Type.Optional(Type.Integer({ minimum: 0, maximum: 60 })),
     mandarCobranca: Type.Optional(Type.Boolean()),
+    formaDePagamento: Type.Optional(FormaDePagamento),
     categoriaId: Type.Optional(OuNulo(Id)),
     centroDeCustoId: Type.Optional(OuNulo(Id)),
     contaId: Type.Optional(OuNulo(Id)),
@@ -183,6 +196,7 @@ export const PedidoDeMudarContrato = Type.Object(
     ...camposDoReajuste,
     diasDeAntecedencia: Type.Optional(Type.Integer({ minimum: 0, maximum: 60 })),
     mandarCobranca: Type.Optional(Type.Boolean()),
+    formaDePagamento: Type.Optional(FormaDePagamento),
     categoriaId: Type.Optional(OuNulo(Id)),
     centroDeCustoId: Type.Optional(OuNulo(Id)),
     contaId: Type.Optional(OuNulo(Id)),
@@ -203,6 +217,16 @@ export const PedidoDeEncerrarContrato = Type.Object(
   { additionalProperties: false },
 );
 export type PedidoDeEncerrarContrato = Static<typeof PedidoDeEncerrarContrato>;
+
+/** Confirmar (aplicar) ou recusar (manter o valor) o reajuste avisado. No índice, aplicar pede o percentual. */
+export const PedidoDeReajuste = Type.Object(
+  {
+    aplicar: Type.Boolean(),
+    percentual: Type.Optional(Percentual),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeReajuste = Static<typeof PedidoDeReajuste>;
 
 export const FiltroDeContratos = Type.Object(
   {

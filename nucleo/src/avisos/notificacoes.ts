@@ -71,6 +71,10 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   pagamento_recebido: "Uma cobrança foi paga",
   pagamento_estornado: "Um pagamento foi estornado no gateway",
   pagamentos_com_falha: "A conta de pagamentos está com falha",
+  contrato_reajuste: "Um reajuste de contrato espera a sua confirmação",
+  contrato_terminando: "Um contrato está perto do fim da vigência",
+  contrato_renovado: "Um contrato foi renovado",
+  contrato_sem_cobranca: "A cobrança de um contrato não foi mandada",
 };
 
 /**

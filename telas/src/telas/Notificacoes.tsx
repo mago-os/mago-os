@@ -69,6 +69,10 @@ const NOMES: Record<TipoDeAviso, string> = {
   pagamento_recebido: "Cobrança paga pelo Asaas",
   pagamento_estornado: "Pagamento estornado no Asaas",
   pagamentos_com_falha: "Falha na conta do Asaas",
+  contrato_reajuste: "Reajuste de contrato para confirmar",
+  contrato_terminando: "Contrato perto do fim da vigência",
+  contrato_renovado: "Contrato renovado",
+  contrato_sem_cobranca: "Cobrança de contrato que não saiu",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
