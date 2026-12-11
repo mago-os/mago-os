@@ -26,8 +26,14 @@ quando eles param sozinhos.
 | M10-06 | Cobrança gerada pelo aceite da proposta, inclusive na venda sem humano | M10-05 | M |
 | M10-07 | Recorrência e contratos: mensalidades, vigência e reajuste anual | M10-05 | G |
 | M10-08 | Régua de cobrança enviada por agente, que para sozinha quando o pagamento chega | M10-05 | M |
+| M10-09 | Caixa única de arquivos recebidos, para qualquer canal | M10-02 | M |
+| M10-10 | WhatsApp da equipe recebe fotos e documentos (Meta e Evolution) | M10-09 | M |
+| M10-11 | Botão de anexar no chat do app com o agente | M10-09 | M |
+| M10-12 | Agente aprova reembolsos e dá baixa, opcional e desligado por padrão | M10-02 | M |
 
-Cartões no quadro: issues #327 (M10-01) a #334 (M10-08).
+Cartões no quadro: issues #327 (M10-01) a #334 (M10-08), #339 (M10-09), #341 (M10-10), #340 (M10-11) e #342
+(M10-12). As quatro últimas foram aprovadas pelo Sandro em 11/12/2026, depois da M10-02, e não mudam a ordem das
+outras.
 
 A ordem da tabela é a de construção. Cada tarefa G é quebrada em dois PRs quando passar de um dia. A M9-10 (WhatsApp
 oficial das empresas) continua esperando a aprovação da Meta e entra em qualquer ponto da fila.
@@ -80,31 +86,33 @@ Precisa da aprovação do Sandro (estrutura do banco de um módulo novo e dados 
 
 ### M10-02 Contas a pagar e a receber
 
-- [ ] Banco: **lançamentos** de receita ou despesa, com descrição, valor, moeda, vencimento, competência, categoria,
+**Feita em 11/12/2026** (PRs #337 e #338, decisão 0085).
+
+- [x] Banco: **lançamentos** de receita ou despesa, com descrição, valor, moeda, vencimento, competência, categoria,
   centro de custo, conta prevista, contato (cliente ou fornecedor), negócio e projeto ligados, responsável e situação
   (em aberto, pago, atrasado, cancelado). O valor pago, a data do pagamento e a conta onde caiu ficam na baixa
-- [ ] **Parcelas**: dividir em N parcelas (iguais ou com valores próprios), cada uma com o próprio vencimento e baixa;
+- [x] **Parcelas**: dividir em N parcelas (iguais ou com valores próprios), cada uma com o próprio vencimento e baixa;
   editar ou cancelar "esta e as seguintes"
-- [ ] **Repetir todo mês** (Sandro, 10/12/2026, decisão 0085): despesa ou receita fixa (aluguel, internet,
+- [x] **Repetir todo mês** (Sandro, 10/12/2026, decisão 0085): despesa ou receita fixa (aluguel, internet,
   assinatura) lançada uma vez e gerada sozinha todo mês, dois meses à frente, até parar de repetir. Contratos com
   clientes, com cobrança, seguem na M10-07
-- [ ] **Comprovantes e anexos** (boleto, nota, recibo) pelos anexos do núcleo, guardados no depósito
-- [ ] **Baixa manual** total ou parcial (com juros, multa e desconto), estorno da baixa com motivo, tudo auditado
-- [ ] "Atrasado" calculado pelo vencimento no fuso da empresa; aviso de vencendo (na véspera) e de vencido ao
+- [x] **Comprovantes e anexos** (boleto, nota, recibo) pelos anexos do núcleo, guardados no depósito
+- [x] **Baixa manual** total ou parcial (com juros, multa e desconto), estorno da baixa com motivo, tudo auditado
+- [x] "Atrasado" calculado pelo vencimento no fuso da empresa; aviso de vencendo (na véspera) e de vencido ao
   responsável, conforme as preferências da pessoa (app, Telegram ou WhatsApp)
-- [ ] Telas **Financeiro > A pagar** e **A receber**: lista com filtros (período, situação, categoria, contato,
+- [x] Telas **Financeiro > A pagar** e **A receber**: lista com filtros (período, situação, categoria, contato,
   centro de custo), totais do filtro e a ficha do lançamento. Na ficha do contato e do negócio, os lançamentos ligados
-- [ ] Ferramentas dos agentes: `listar_lancamentos`, `ver_lancamento` e `lancar_despesa`/`lancar_receita` (criam em
+- [x] Ferramentas dos agentes: `listar_lancamentos`, `ver_lancamento` e `lancar_despesa`/`lancar_receita` (criam em
   aberto; dar baixa fica com as pessoas). Assim "lança uma despesa de 120 reais de Hostinger no projeto X" pelo
   Telegram funciona, como está no plano
-- [ ] **Meu financeiro, para todos** (Sandro, 10/12/2026): toda pessoa ativa da empresa, mesmo sem acesso ao
+- [x] **Meu financeiro, para todos** (Sandro, 10/12/2026): toda pessoa ativa da empresa, mesmo sem acesso ao
   módulo, lança as próprias despesas para reembolso com o comprovante, acompanha cada pedido (enviado, aprovado,
   recusado com o motivo, pago) e guarda os próprios dados para receber (chave Pix ou conta, `[sensivel]`). Não vê
   nada de mais ninguém. Quem tem "aprovar" no financeiro aprova ou recusa (o gestor da área financeiro e, sem ele,
   os administradores); aprovado vira conta a pagar para a pessoa e, pago, avisa a pessoa. Ferramenta dos agentes
   `pedir_reembolso` (o agente age pela pessoa que pediu, por exemplo pelo Telegram)
-- [ ] API pública, MCP e webhooks (lançamento criado, pago e cancelado, só os ids)
-- [ ] Testes com o relógio falso (atrasado, véspera), parcelas, baixa parcial, estorno, reembolso (pedido, aprovação,
+- [x] API pública, MCP e webhooks (lançamento criado, pago e cancelado, só os ids)
+- [x] Testes com o relógio falso (atrasado, véspera), parcelas, baixa parcial, estorno, reembolso (pedido, aprovação,
   recusa, quem não é da área não vê o resto), isolamento e vazamento
 
 ### M10-03 Transferências, saldo consolidado e fluxo de caixa
@@ -187,6 +195,47 @@ Precisa da aprovação do Sandro (mensagens enviadas para fora sem uma pessoa a 
 - [ ] Régua padrão por empresa e opção de régua própria por contrato
 - [ ] Na ficha do lançamento: em que passo está e o que foi enviado
 - [ ] Testes com o relógio falso: passos, parar ao pagar, parar ao responder, silêncio e isolamento
+
+### M10-09 Caixa única de arquivos recebidos
+
+Aprovada pelo Sandro em 11/12/2026. Precisa da aprovação dele (banco com isolamento e contratos das ferramentas).
+
+- [ ] O que hoje vale só para o Telegram (`arquivos_do_telegram`) passa a valer para qualquer canal (telegram,
+  whatsapp, app), com a migração dos dados
+- [ ] Mesmas regras: guarda por 24 horas, antivírus e tipo real conferidos, só quem mandou usa, um uso por arquivo
+- [ ] `pedir_reembolso` e `anexar_arquivo` aceitam arquivo de qualquer canal
+- [ ] Testes: isolamento, vazamento, uso por outra pessoa e uso duplo recusados, limpeza depois de 24 horas
+
+### M10-10 WhatsApp da equipe recebe fotos e documentos
+
+Aprovada pelo Sandro em 11/12/2026, nos dois caminhos do WhatsApp da equipe.
+
+- [ ] Meta (API oficial): ler imagem e documento, pedir o endereço da mídia pelo id e baixar na hora (vence em minutos)
+- [ ] Evolution: baixar a mídia pela API da Evolution
+- [ ] Guardar na caixa da M10-09, com aviso claro quando o tipo não é aceito; resposta dentro da janela de 24 horas
+- [ ] Testes com o carteiro falso dos dois caminhos: reembolso pelo WhatsApp, arquivo recusado, isolamento
+
+### M10-11 Botão de anexar no chat do app
+
+Aprovada pelo Sandro em 11/12/2026, para quem não usa Telegram nem WhatsApp.
+
+- [ ] Rota de envio pelo chat do app, com as mesmas conferências
+- [ ] Botão de anexar (câmera no celular, arquivo no computador), com prévia e remoção antes de enviar
+- [ ] O agente usa o arquivo como nos outros canais (reembolso, anexar a uma tarefa)
+- [ ] Testes de rota (isolamento e vazamento) e de tela (celular e computador)
+
+### M10-12 Agente aprova reembolsos e dá baixa
+
+Aprovada pelo Sandro em 11/12/2026 como mudança de escopo (até aqui, dar baixa ficava só com as pessoas). Precisa da
+aprovação dele (contratos, pagamentos e escopo). Dar baixa é registrar o pagamento; enviar dinheiro de verdade fica
+fora.
+
+- [ ] Ferramentas `decidir_reembolso` e `dar_baixa`, com a regra no catálogo de ações e padrão **bloqueado**; cada
+  empresa pode mudar para "pede aprovação" ou "executa"
+- [ ] Travas em qualquer modo: nunca passa da permissão de quem comanda o agente, ninguém aprova o próprio pedido nem
+  por meio de um agente, e um teto de valor por empresa acima do qual sempre vai para uma pessoa
+- [ ] Auditoria de cada decisão e baixa feita por agente
+- [ ] Testes de cada modo, das travas, de isolamento e de "nada sem dono" do pedido de aprovação
 
 ## Decisões do Sandro (escopo aprovado em 10/12/2026)
 
