@@ -324,6 +324,14 @@ export async function atualizarCobrancaPeloAviso(
   return true;
 }
 
+/** A empresa tem a conta do Asaas ligada (M10-06 e M10-07). */
+export async function asaasLigado(c: pg.PoolClient): Promise<boolean> {
+  const r = await c.query(
+    "select 1 from contas_de_pagamentos where empresa_id = empresa_ativa() and gateway = 'asaas' and situacao <> 'desligada'",
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
 // ---------- Enviar ao contato (M10-05, segunda parte) ----------
 
 /**

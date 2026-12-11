@@ -1,7 +1,7 @@
 # 0090 Financeiro: contratos recorrentes (mensalidades, vigência e reajuste)
 
 - **Data:** 11/12/2026
-- **Situação:** primeira parte proposta (aguarda o "ok" do Sandro no PR)
+- **Situação:** proposta (as duas partes aguardam o "ok" do Sandro nos PRs)
 - **Tarefa:** M10-07, cartão #333
 
 ## Contexto
@@ -28,12 +28,28 @@ reajuste com confirmação, avisos de fim e renovação e o contrato nascido do 
 5. **Encerrar** pede o motivo e pode cancelar os períodos já lançados e ainda sem pagamento. Contrato não se apaga:
    encerrado fica para o histórico.
 6. **Mudar os itens ou o valor** vale para os próximos períodos; os já lançados ficam como estão.
-7. **Reajuste anual guardado desde já** (nenhum, percentual fixo ou índice com o nome informado à mão, e o mês). A
-   aplicação, com o aviso ao responsável para confirmar o valor novo, vem na segunda parte; sem confirmação, segue o
-   valor anterior.
+7. **Reajuste anual com confirmação** (nenhum, percentual fixo ou índice com o nome informado à mão, e o mês). Uma
+   semana antes de lançar o período do mês do reajuste, a partir de um ano de contrato, o responsável recebe o aviso.
+   No percentual fixo, a tela mostra o valor novo pronto; no índice, ele informa o percentual e a tela calcula. Ele
+   aplica (cada item sobe o percentual, arredondando o centavo) ou mantém o valor. Sem decisão até o período ser
+   lançado, segue o valor anterior e o reajuste deixa de esperar. O texto do aviso não leva valores (como os outros
+   avisos do financeiro, que podem chegar por push e pelo Telegram); o valor novo aparece na tela do contrato.
 8. **Ferramentas dos agentes só de leitura** (`listar_contratos` e `ver_contrato`), com o alcance de quem pediram;
    criar e mudar contratos fica com as pessoas.
-9. **Quem cuida (regra 13):** o responsável é obrigatório e é quem recebe os períodos lançados.
+9. **Quem cuida (regra 13):** o responsável é obrigatório e é quem recebe os períodos lançados e os avisos; desligado,
+   os avisos vão a quem cuida do financeiro (o gestor da área e, sem ele, os administradores).
+10. **Cobrança de cada período (segunda parte):** com o Asaas ligado, `mandar_cobranca` (ligado por padrão) e o
+    contrato em real, cada período lançado ganha a cobrança na forma do contrato (o cliente escolhe, por padrão), e o
+    link vai pela conversa aberta mais recente do contato, como mensagem da empresa (decisão D da spec: o cliente já
+    contratou o valor). Sem conversa aberta, ou com o Asaas recusando, o lançamento fica e o aviso ao responsável diz
+    o que fazer.
+11. **Avisos do fim:** 30 dias antes do fim da vigência, o responsável é avisado de que o contrato termina ou de que
+    renova sozinho (para encerrar antes, se for o caso), uma vez por fim; ao renovar, outro aviso com o fim novo.
+12. **Contrato a partir do aceite da proposta:** os itens do catálogo marcados como mensais ou anuais viram um contrato
+    por periodicidade, no preço da proposta (com o desconto), na forma de pagamento dela, com a categoria do funil e
+    quem cuida do negócio como responsável. O dia do vencimento é o do primeiro vencimento do aceite, e o contrato
+    lança a partir do período seguinte, porque o primeiro já está na conta a receber do aceite. Se o contrato não puder
+    ser criado (um item arquivado, por exemplo), o aceite segue e o aviso diz para criar à mão.
 
 ## Alternativas descartadas
 
@@ -46,4 +62,5 @@ reajuste com confirmação, avisos de fim e renovação e o contrato nascido do 
 
 - `lancamentos_financeiros` ganhou `contrato_id`, que aparece no formato do lançamento (as ferramentas de lançamento
   mudaram de assinatura por isso).
-- A segunda parte acrescenta a cobrança de cada período, o reajuste, os avisos e o contrato criado pelo aceite.
+- O aceite com item recorrente deixou de pedir para lançar os períodos seguintes à mão (decisão 0089, item 7).
+- Ainda sem teste contra o sandbox de verdade do Asaas: os testes usam o Asaas falso.

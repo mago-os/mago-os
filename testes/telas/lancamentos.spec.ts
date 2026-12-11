@@ -1,4 +1,6 @@
 import { type Dialog, expect, type Page, test } from "@playwright/test";
+import pg from "pg";
+import { BANCO_DONO } from "../../playwright.config.ts";
 import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA } from "./ajuda.ts";
 
 /**
@@ -313,11 +315,31 @@ test.describe("financeiro: contas a pagar", () => {
     await page.getByLabel("Nome", { exact: true }).fill("Suporte");
     await page.getByLabel("Preço (R$)").fill("300,00");
     await page.getByLabel("Início").fill("2099-01-01");
+    await page.getByLabel("Forma da cobrança").selectOption({ label: "Pix" });
     await page.getByRole("button", { name: "Criar contrato" }).click();
     await expect(page.getByText("Contrato criado.")).toBeVisible();
     const lista = page.getByRole("list", { name: "Contratos" });
     await expect(lista.getByText("Suporte mensal · Clínica Contrato")).toBeVisible();
     await expect(lista.getByText(/Até 31\/12\/2099, renova sozinho por 12 meses/)).toBeVisible();
+
+    // O reajuste pelo índice espera a confirmação (como a rotina deixa uma semana antes do mês do reajuste).
+    const banco = new pg.Client({ connectionString: BANCO_DONO });
+    await banco.connect();
+    await banco.query(
+      `update contratos_financeiros set reajuste = 'indice', indice_do_reajuste = 'IPCA', mes_do_reajuste = 1,
+              reajuste_pendente = true where contato_id = $1`,
+      [contatoId],
+    );
+    await banco.end();
+    await page.reload();
+    await lista.getByRole("button", { name: /Suporte mensal/ }).click();
+    const reajuste = page.getByRole("region", { name: "Reajuste para confirmar" });
+    await expect(reajuste.getByText(/Informe o percentual do IPCA/)).toBeVisible();
+    await reajuste.getByLabel("Percentual (%)").fill("10");
+    await expect(reajuste.getByText(/R\$\s?300,00 passa a R\$\s?330,00/)).toBeVisible();
+    await reajuste.getByRole("button", { name: "Aplicar reajuste" }).click();
+    await expect(page.getByText("Reajuste aplicado.")).toBeVisible();
+    await expect(lista.getByText(/R\$\s?330,00/).first()).toBeVisible();
 
     await page.goto(`/contatos/${contatoId}`);
     await expect(page.getByRole("link", { name: /Suporte mensal/ })).toBeVisible();

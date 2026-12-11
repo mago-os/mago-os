@@ -7,12 +7,14 @@
  *    conversa da proposta (decisão D: o cliente já aceitou o valor). Na venda sem humano, gera e manda mesmo sem a
  *    opção, porque não há pessoa na conversa para cobrar.
  * 3. Sem o Asaas (ou sem a opção), o lançamento nasce em aberto e o aviso do aceite pede para cobrar.
- * 4. Itens recorrentes (mensal ou anual): por enquanto entra o primeiro período, e o aviso lembra que os seguintes
- *    ficam para a mensalidade (M10-07).
+ * 4. Itens recorrentes do catálogo (mensal ou anual): o primeiro período entra na conta a receber do aceite, e o
+ *    aceite cria o contrato recorrente (M10-07, um por periodicidade) com esses itens, no preço da proposta, que lança
+ *    os períodos seguintes sozinho. Se o contrato não puder ser criado, o aceite segue e o aviso diz o motivo.
  */
 import type { CondicoesDePagamento, Lancamento } from "@mago-os/contratos";
 import type pg from "pg";
-import { cancelarCobranca, gerarCobranca, type ServicosDeCobranca } from "./cobrancas.ts";
+import { asaasLigado, cancelarCobranca, gerarCobranca, type ServicosDeCobranca } from "./cobrancas.ts";
+import { criarContrato, vencimentoSeguinte } from "./contratos.ts";
 import { buscarLancamento, criarLancamento, hojeNaEmpresa } from "./lancamentos.ts";
 import { quemCuidaDoFinanceiro } from "./reembolsos.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
@@ -35,8 +37,14 @@ export interface AceiteParaCobrar {
   conversaId: string | null;
   /** A venda sem humano (M9-11): gera e manda a cobrança mesmo sem a opção do funil. */
   semHumano: boolean;
-  /** Os itens do catálogo da proposta (para achar os recorrentes). */
-  itemIds: string[];
+  /** Os itens da proposta (os recorrentes viram o contrato). */
+  itens: {
+    itemId: string;
+    nome: string;
+    quantidade: number;
+    precoCentavos: number;
+    descontoPorcento: number;
+  }[];
 }
 
 export interface CobrancaDoAceite {
@@ -56,13 +64,6 @@ const somarDias = (dia: string, n: number) => {
 };
 
 const diaBr = (dia: string) => dia.split("-").reverse().join("/");
-
-async function asaasLigado(c: pg.PoolClient): Promise<boolean> {
-  const r = await c.query(
-    "select 1 from contas_de_pagamentos where empresa_id = empresa_ativa() and gateway = 'asaas' and situacao <> 'desligada'",
-  );
-  return (r.rowCount ?? 0) > 0;
-}
 
 /** Cria a conta a receber do aceite e, se for o caso, as cobranças. Devolve nulo se a proposta não tem valor. */
 export async function cobrarOAceite(
@@ -84,13 +85,16 @@ export async function cobrarOAceite(
       [a.funilId],
     )
   ).rows[0];
-  const recorrentes = (
-    await c.query<{ nome: string }>(
-      `select nome from itens_do_catalogo
-        where empresa_id = empresa_ativa() and id = any($1::uuid[]) and recorrencia <> 'avulso' order by nome`,
-      [a.itemIds],
-    )
-  ).rows.map((x) => x.nome);
+  const recorrencia = new Map(
+    (
+      await c.query<{ id: string; recorrencia: "mensal" | "anual" }>(
+        `select id, recorrencia from itens_do_catalogo
+          where empresa_id = empresa_ativa() and id = any($1::uuid[]) and recorrencia <> 'avulso'`,
+        [a.itens.map((i) => i.itemId)],
+      )
+    ).rows.map((x) => [x.id, x.recorrencia]),
+  );
+  const recorrentes = a.itens.filter((i) => recorrencia.has(i.itemId)).map((i) => i.nome);
   const responsavel = a.responsavelId ?? (await quemCuidaDoFinanceiro(c))[0] ?? null;
   if (!responsavel) throw new RecusaDoFinanceiro("Ninguém ativo para cuidar da conta a receber.");
   const hoje = await hojeNaEmpresa(c);
@@ -112,10 +116,11 @@ export async function cobrarOAceite(
       responsavelId: responsavel,
       ...(recorrentes.length
         ? {
-            observacoes: `Itens recorrentes (só o primeiro período): ${recorrentes.join(", ")}.`.slice(
-              0,
-              2000,
-            ),
+            observacoes:
+              `Itens recorrentes (o primeiro período; os seguintes vêm do contrato): ${recorrentes.join(", ")}.`.slice(
+                0,
+                2000,
+              ),
           }
         : {}),
     },
@@ -126,9 +131,12 @@ export async function cobrarOAceite(
     a.propostaId,
     primeiro,
   ]);
-  const lembrete = recorrentes.length
-    ? ` Os itens recorrentes (${recorrentes.join(", ")}) entraram só no primeiro período: lance os seguintes.`
-    : "";
+  const lembrete = await contratoDoAceite(c, a, recorrencia, {
+    responsavel,
+    categoria: funil?.categoria ?? null,
+    vencimento,
+    hoje,
+  });
   const deParcelas = a.pagamento.parcelas > 1 ? ` em ${a.pagamento.parcelas} parcelas` : "";
   const semCobrar = `A conta a receber foi lançada${deParcelas}, com vencimento em ${diaBr(vencimento)}: cobre o cliente.${lembrete}`;
   const gerar = (funil?.gerar || a.semHumano) && servicos && a.moeda === "BRL" && (await asaasLigado(c));
@@ -206,4 +214,69 @@ export async function cobrarOAceite(
     mensagemId: m.rows[0]?.id as string,
     nota: `A cobrança foi gerada no Asaas e mandada pela conversa${deParcelas ? ` (a primeira de ${a.pagamento.parcelas} parcelas)` : ""}.${lembrete}`,
   };
+}
+
+/**
+ * O contrato recorrente dos itens mensais ou anuais da proposta (um por periodicidade): começa no aceite, vence no
+ * mesmo dia do primeiro vencimento e lança a partir do período seguinte (o primeiro já está na conta do aceite).
+ * Devolve a frase para o aviso. Se não der para criar (item arquivado, por exemplo), o aceite segue e a frase diz.
+ */
+async function contratoDoAceite(
+  c: pg.PoolClient,
+  a: AceiteParaCobrar,
+  recorrencia: Map<string, "mensal" | "anual">,
+  d: { responsavel: string; categoria: string | null; vencimento: string; hoje: string },
+): Promise<string> {
+  const criados: string[] = [];
+  let falha = "";
+  for (const periodicidade of ["mensal", "anual"] as const) {
+    const itens = a.itens.filter((i) => recorrencia.get(i.itemId) === periodicidade);
+    if (!itens.length) continue;
+    const ambos = new Set(recorrencia.values()).size > 1;
+    try {
+      await c.query("savepoint contrato_do_aceite");
+      await criarContrato(
+        c,
+        { pessoaId: d.responsavel },
+        {
+          titulo: `Proposta Nº ${a.numero}: ${a.titulo}${ambos ? ` (${periodicidade})` : ""}`.slice(0, 200),
+          contatoId: a.contatoId,
+          negocioId: a.negocioId,
+          itens: itens.map((i) => ({
+            itemId: i.itemId,
+            nome: i.nome,
+            quantidade: i.quantidade,
+            precoCentavos: Math.round(i.precoCentavos * (1 - i.descontoPorcento / 100)),
+          })),
+          moeda: a.moeda as Lancamento["moeda"],
+          periodicidade,
+          diaDoVencimento: Number(d.vencimento.slice(8, 10)),
+          inicio: d.hoje,
+          primeiroVencimento: vencimentoSeguinte(
+            d.vencimento,
+            periodicidade,
+            Number(d.vencimento.slice(8, 10)),
+          ),
+          formaDePagamento: a.pagamento.forma,
+          ...(d.categoria ? { categoriaId: d.categoria } : {}),
+          responsavelId: d.responsavel,
+        },
+        d.hoje,
+        { propostaId: a.propostaId },
+      );
+      await c.query("release savepoint contrato_do_aceite");
+      criados.push(periodicidade === "mensal" ? "mensal" : "anual");
+    } catch (erro) {
+      await c.query("rollback to savepoint contrato_do_aceite");
+      const motivo = erro instanceof RecusaDoFinanceiro ? ` (${erro.message})` : "";
+      falha += ` Os itens recorrentes (${itens.map((i) => i.nome).join(", ")}) entraram só no primeiro período e o contrato não foi criado${motivo}: crie em Financeiro > Contratos.`;
+    }
+  }
+  if (!criados.length) return falha;
+  return (
+    (criados.length > 1
+      ? " Os itens recorrentes viraram os contratos mensal e anual, que lançam os próximos períodos sozinhos."
+      : ` Os itens recorrentes viraram um contrato ${criados[0]}, que lança os próximos períodos sozinho.`) +
+    falha
+  );
 }

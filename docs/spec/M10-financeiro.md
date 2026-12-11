@@ -184,14 +184,14 @@ envio ao contato pela conversa, com o texto e o link.
 - [x] Banco: **contratos** com o contato, itens (do catálogo, com preço do momento), valor, periodicidade (mensal,
   trimestral, anual), dia de vencimento, início, vigência (com renovação automática ou não), índice e mês do
   **reajuste anual** (percentual fixo ou índice informado à mão) e situação (ativo, pausado, encerrado)
-- [ ] Geração automática dos **lançamentos de cada período** (e da cobrança, quando o Asaas está ligado, decisão D),
-  com antecedência configurável, sem gerar em dobro (os lançamentos saíram na primeira parte; a cobrança vem na segunda)
-- [ ] **Reajuste:** no mês do reajuste, o responsável recebe o aviso com o valor novo para confirmar; sem confirmação,
+- [x] Geração automática dos **lançamentos de cada período** (e da cobrança, quando o Asaas está ligado, decisão D),
+  com antecedência configurável, sem gerar em dobro
+- [x] **Reajuste:** no mês do reajuste, o responsável recebe o aviso com o valor novo para confirmar; sem confirmação,
   segue o valor anterior
-- [ ] Avisos de contrato vencendo (30 dias antes) e de renovação ao responsável
+- [x] Avisos de contrato vencendo (30 dias antes) e de renovação ao responsável
 - [x] Tela **Financeiro > Contratos** e na ficha do contato
 - [x] Ferramentas dos agentes: `listar_contratos` e `ver_contrato` (só leitura)
-- [ ] Testes com o relógio falso: geração do mês, fim da vigência, renovação, reajuste e sem duplicar (geração, fim, renovação e sem duplicar na primeira parte; o reajuste na segunda)
+- [x] Testes com o relógio falso: geração do mês, fim da vigência, renovação, reajuste e sem duplicar
 
 ### M10-08 Régua de cobrança
 

@@ -73,7 +73,12 @@ import { registrarRotasDosContratos } from "./financeiro/rotas-dos-contratos.ts"
 import { registrarRotasDosLancamentos } from "./financeiro/rotas-dos-lancamentos.ts";
 import { registrarRotasDosPagamentos } from "./financeiro/rotas-dos-pagamentos.ts";
 import { registrarRotasDosReembolsos } from "./financeiro/rotas-dos-reembolsos.ts";
-import { avisarVencimentos, gerarContratos, gerarRepeticoes } from "./financeiro/rotina.ts";
+import {
+  avisarFimDosContratos,
+  avisarVencimentos,
+  gerarContratos,
+  gerarRepeticoes,
+} from "./financeiro/rotina.ts";
 import { registrarRotasDasInstrucoes } from "./instrucoes/index.ts";
 import { registrarRotasDosLayouts } from "./layouts/index.ts";
 import { registrarServidorMcp } from "./mcp/index.ts";
@@ -582,7 +587,10 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       ...(deps.conectoresDePagamento ? { conectores: deps.conectoresDePagamento } : {}),
     });
     // Contratos recorrentes (M10-07): cada período vira uma conta a receber.
-    registrarRotasDosContratos(app, verificador, banco.pool);
+    registrarRotasDosContratos(app, verificador, banco.pool, {
+      pagamentos: cofre ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade } : null,
+      enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+    });
     registrarRotasDeVendas(app, verificador, banco.pool);
     // "Criar cadência com IA" (M9-15) usa a IA do coordenador, como a sugestão de critérios.
     registrarRotasDasCadencias(app, verificador, banco.pool, { cofre, modelos: opcoesDoMotor.modelos });
@@ -936,7 +944,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           await avisarChavesVencendo(banco.pool);
           await avisarMidiasVencendo(banco.pool);
           await gerarRepeticoes(banco.pool);
-          await gerarContratos(banco.pool);
+          await gerarContratos(banco.pool, new Date(), {
+            pagamentos: cofre
+              ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade }
+              : null,
+            enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+          });
+          await avisarFimDosContratos(banco.pool);
           await avisarVencimentos(banco.pool);
           // A conta de pagamentos de cada empresa, de 6 em 6 horas (M10-04): a chave e os avisos no gateway.
           if (cofre)

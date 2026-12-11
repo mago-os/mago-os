@@ -1,6 +1,8 @@
 /**
  * Rotas dos contratos recorrentes (M10-07, decisão 0090): ver com "ver" no financeiro (no alcance), criar com
- * "criar", mudar, pausar, retomar e encerrar com "editar" (no alcance). Os valores nunca entram na auditoria.
+ * "criar", mudar, pausar, retomar, encerrar e decidir o reajuste com "editar" (no alcance). Os valores nunca entram na
+ * auditoria. Com o Asaas, cada período lançado aqui (ao criar, mudar ou retomar) ganha a cobrança, e a mensagem com o
+ * link vai à fila de envio depois do commit.
  */
 import {
   conferir,
@@ -8,6 +10,7 @@ import {
   conferirPedidoDeMudarContrato,
   FiltroDeContratos,
   PedidoDeEncerrarContrato,
+  PedidoDeReajuste,
   type Problema,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -16,9 +19,12 @@ import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import type { ServicosDeCobranca } from "./cobrancas.ts";
 import {
   buscarContrato,
+  type CobrarPeriodos,
   criarContrato,
+  decidirReajuste,
   encerrarContrato,
   listarContratos,
   mudarContrato,
@@ -41,11 +47,24 @@ function invalido(resposta: FastifyReply, problemas: Problema[]) {
 const naoEncontrado = (resposta: FastifyReply) =>
   resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Contrato não encontrado." });
 
+export interface OpcoesDosContratos {
+  /** O cofre e os conectores do Asaas (sem eles, só os lançamentos). */
+  pagamentos?: ServicosDeCobranca | null;
+  /** Leva a mensagem com o link da cobrança à fila de envio. */
+  enviar?: (empresaId: string, mensagemId: string) => Promise<void>;
+}
+
 export function registrarRotasDosContratos(
   app: FastifyInstance,
   verificador: Verificador,
   poolApp: pg.Pool,
+  opcoes: OpcoesDosContratos = {},
 ): void {
+  const cobrarDe = (pedido: FastifyRequest): CobrarPeriodos | null =>
+    opcoes.pagamentos ? { servicos: opcoes.pagamentos, empresaId: acessoDo(pedido).sessao.empresaId } : null;
+  const mandar = async (pedido: FastifyRequest, mensagens: string[]) => {
+    for (const m of mensagens) await opcoes.enviar?.(acessoDo(pedido).sessao.empresaId, m);
+  };
   const naEmpresa = <T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) => {
     const { sessao } = acessoDo(pedido);
     return comPessoa(poolApp, sessao.pessoa.id, sessao.empresaId, trabalho);
@@ -106,11 +125,20 @@ export function registrarRotasDosContratos(
     if (!r.ok) return invalido(resposta, r.problemas);
     const { sessao } = acessoDo(pedido);
     return comRecusa(resposta, async () => {
-      const contrato = await naEmpresa(pedido, async (c) => {
-        const id = await criarContrato(c, { pessoaId: sessao.pessoa.id }, r.valor, await hojeNaEmpresa(c));
-        return buscarContrato(c, id, { tipo: "tudo" });
+      const feito = await naEmpresa(pedido, async (c) => {
+        const { id, mensagens } = await criarContrato(
+          c,
+          { pessoaId: sessao.pessoa.id },
+          r.valor,
+          await hojeNaEmpresa(c),
+          {},
+          cobrarDe(pedido),
+        );
+        return { contrato: await buscarContrato(c, id, { tipo: "tudo" }), mensagens };
       });
+      const contrato = feito.contrato;
       if (!contrato) return naoEncontrado(resposta);
+      await mandar(pedido, feito.mensagens);
       await registrar(pedido, "financeiro.criou_contrato", contrato.id, {
         periodicidade: contrato.periodicidade,
         itens: contrato.itens.length,
@@ -126,13 +154,15 @@ export function registrarRotasDosContratos(
     if (!r.ok) return invalido(resposta, r.problemas);
     const { filtro } = acessoDo(pedido);
     return comRecusa(resposta, async () => {
-      const contrato = await naEmpresa(pedido, async (c) => {
+      const feito = await naEmpresa(pedido, async (c) => {
         const k = await buscarContrato(c, id, filtro);
         if (!k) return null;
-        await mudarContrato(c, k, r.valor, await hojeNaEmpresa(c));
-        return buscarContrato(c, id, { tipo: "tudo" });
+        const mensagens = await mudarContrato(c, k, r.valor, await hojeNaEmpresa(c), cobrarDe(pedido));
+        return { contrato: await buscarContrato(c, id, { tipo: "tudo" }), mensagens };
       });
-      if (!contrato) return naoEncontrado(resposta);
+      const contrato = feito?.contrato;
+      if (!feito || !contrato) return naoEncontrado(resposta);
+      await mandar(pedido, feito.mensagens);
       await registrar(pedido, "financeiro.mudou_contrato", id, { campos: Object.keys(r.valor).sort() });
       return { contrato };
     });
@@ -147,13 +177,15 @@ export function registrarRotasDosContratos(
       if (!UUID.test(id)) return naoEncontrado(resposta);
       const { filtro } = acessoDo(pedido);
       return comRecusa(resposta, async () => {
-        const contrato = await naEmpresa(pedido, async (c) => {
+        const feito = await naEmpresa(pedido, async (c) => {
           const k = await buscarContrato(c, id, filtro);
           if (!k) return null;
-          await pausarOuRetomar(c, k, pausar, await hojeNaEmpresa(c));
-          return buscarContrato(c, id, { tipo: "tudo" });
+          const mensagens = await pausarOuRetomar(c, k, pausar, await hojeNaEmpresa(c), cobrarDe(pedido));
+          return { contrato: await buscarContrato(c, id, { tipo: "tudo" }), mensagens };
         });
-        if (!contrato) return naoEncontrado(resposta);
+        const contrato = feito?.contrato;
+        if (!feito || !contrato) return naoEncontrado(resposta);
+        await mandar(pedido, feito.mensagens);
         await registrar(
           pedido,
           pausar ? "financeiro.pausou_contrato" : "financeiro.retomou_contrato",
@@ -180,6 +212,30 @@ export function registrarRotasDosContratos(
       if (!feito) return naoEncontrado(resposta);
       await registrar(pedido, "financeiro.encerrou_contrato", id, { cancelados: feito.cancelados.length });
       return feito;
+    });
+  });
+
+  app.post("/financeiro/contratos/:id/reajuste", exigir("editar"), async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!UUID.test(id)) return naoEncontrado(resposta);
+    const r = conferir(PedidoDeReajuste, pedido.body);
+    if (!r.ok) return invalido(resposta, r.problemas);
+    const { filtro } = acessoDo(pedido);
+    return comRecusa(resposta, async () => {
+      const contrato = await naEmpresa(pedido, async (c) => {
+        const k = await buscarContrato(c, id, filtro);
+        if (!k) return null;
+        await decidirReajuste(c, k, r.valor, await hojeNaEmpresa(c));
+        return buscarContrato(c, id, { tipo: "tudo" });
+      });
+      if (!contrato) return naoEncontrado(resposta);
+      await registrar(
+        pedido,
+        r.valor.aplicar ? "financeiro.reajustou_contrato" : "financeiro.manteve_valor_do_contrato",
+        id,
+        {},
+      );
+      return { contrato };
     });
   });
 }

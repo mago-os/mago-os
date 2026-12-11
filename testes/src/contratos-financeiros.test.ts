@@ -4,12 +4,20 @@
  *   dia do mês menor), com os itens do catálogo e o preço do momento;
  * - fim da vigência sem renovação encerra; com renovação, ganha mais meses e segue; trimestral pula três meses;
  * - pausado não lança; encerrar pode cancelar os períodos em aberto; mudar os itens vale para os próximos;
- * - só quem vê o financeiro vê; "meus" vê só os seus; outra empresa não vê; as ferramentas dos agentes leem.
+ * - só quem vê o financeiro vê; "meus" vê só os seus; outra empresa não vê; as ferramentas dos agentes leem;
+ * - reajuste (segunda parte): no primeiro ano, nada; uma semana antes do período do mês do reajuste, o aviso ao
+ *   responsável, uma vez; confirmado, o período sai com o valor novo; o índice pede o percentual; sem confirmação,
+ *   segue o valor anterior e o reajuste deixa de esperar;
+ * - avisos: 30 dias antes do fim (termina ou renova), uma vez por fim, e a renovação feita.
  */
 import { embaralharSenha } from "@mago-os/nucleo/acesso";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { modelosFalsos } from "@mago-os/nucleo/contas-de-ia";
-import { executarFerramentaDoFinanceiro, gerarContratos } from "@mago-os/nucleo/financeiro";
+import {
+  avisarFimDosContratos,
+  executarFerramentaDoFinanceiro,
+  gerarContratos,
+} from "@mago-os/nucleo/financeiro";
 import { catalogoDeModulos, permissoesNaEmpresa } from "@mago-os/nucleo/permissoes";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -111,6 +119,16 @@ describe.skipIf(!bancoDisponivel)("contratos recorrentes", () => {
 
   /** Roda a rotina num instante do relógio falso (meio-dia em São Paulo). */
   const rodar = (diaSp: string) => gerarContratos(api.poolApp, new Date(`${diaSp}T15:00:00Z`));
+
+  const avisos = async (tipo: string, texto: string) =>
+    (
+      await dono.query<{ texto: string }>(
+        "select texto from avisos where pessoa_id = $1 and tipo = $2 and texto like $3 order by criado_em, id",
+        [P.ana, tipo, `%${texto}%`],
+      )
+    ).rows.map((a) => a.texto);
+
+  const UM_ITEM = [{ nome: "Suporte", quantidade: 1, precoCentavos: 10_000 }];
 
   beforeAll(async () => {
     banco = await criarBancoTemporario();
@@ -247,6 +265,121 @@ describe.skipIf(!bancoDisponivel)("contratos recorrentes", () => {
     expect(await periodos(k.id)).toHaveLength(2);
     const deNovo = await pedir("POST", `/financeiro/contratos/${k.id}/retomar`, C.ana as string, {});
     expect(deNovo.statusCode).toBe(400);
+  });
+
+  it("reajuste: aviso uma semana antes do período do mês, uma vez; confirmado vale; sem confirmação segue o valor", async () => {
+    const fixo = await criar({
+      titulo: "Reajuste fixo",
+      itens: UM_ITEM,
+      inicio: "2031-01-01",
+      fimDaVigencia: null,
+      reajuste: "percentual",
+      reajustePercentual: 10,
+      mesDoReajuste: 1,
+    });
+    const indice = await criar({
+      titulo: "Reajuste pelo índice",
+      itens: UM_ITEM,
+      inicio: "2031-01-01",
+      fimDaVigencia: null,
+      reajuste: "indice",
+      indiceDoReajuste: "IPCA",
+      mesDoReajuste: 1,
+    });
+    const ver = async (id: string) =>
+      (await pedir("GET", `/financeiro/contratos/${id}`, C.ana as string)).json().contrato as {
+        reajustePendente: boolean;
+        reajustePendentePercentual: number | null;
+        valorCentavos: number;
+        ultimoReajusteEm: string | null;
+      };
+    // O primeiro ano não reajusta (janeiro de 2031 é o mês do início).
+    await rodar("2031-12-20");
+    expect((await periodos(fixo.id)).map((p) => p.valor)).toEqual(Array(12).fill(10_000));
+    expect((await ver(fixo.id)).reajustePendente).toBe(false);
+    expect(await avisos("contrato_reajuste", "Reajuste fixo")).toEqual([]);
+    // Uma semana antes de lançar o período de janeiro de 2032 (vence dia 10, lança dia 31/12).
+    await rodar("2031-12-24");
+    await rodar("2031-12-25");
+    expect(await avisos("contrato_reajuste", "Reajuste fixo")).toEqual([
+      'O contrato "Reajuste fixo" com Clínica Sorriso tem o reajuste de 10% em janeiro. Confira o valor novo e confirme até 30/12/2031; sem confirmação, segue o valor atual.',
+    ]);
+    expect(await avisos("contrato_reajuste", "Reajuste pelo índice")).toHaveLength(1);
+    expect(await ver(fixo.id)).toMatchObject({ reajustePendente: true, reajustePendentePercentual: 10 });
+    expect(await ver(indice.id)).toMatchObject({ reajustePendente: true, reajustePendentePercentual: null });
+    const confirmou = await pedir("POST", `/financeiro/contratos/${fixo.id}/reajuste`, C.ana as string, {
+      aplicar: true,
+    });
+    expect(confirmou.statusCode, confirmou.body).toBe(200);
+    expect(confirmou.json().contrato).toMatchObject({
+      valorCentavos: 11_000,
+      reajustePendente: false,
+      ultimoReajusteEm: expect.any(String),
+    });
+    const semPercentual = await pedir(
+      "POST",
+      `/financeiro/contratos/${indice.id}/reajuste`,
+      C.ana as string,
+      {
+        aplicar: true,
+      },
+    );
+    expect(semPercentual.statusCode).toBe(400);
+    expect(semPercentual.json().message).toMatch(/percentual/);
+    // O período de janeiro sai: o fixo com o valor novo; o índice, sem confirmação, com o anterior.
+    await rodar("2031-12-31");
+    expect((await periodos(fixo.id)).at(-1)).toMatchObject({ vencimento: "2032-01-10", valor: 11_000 });
+    expect((await periodos(indice.id)).at(-1)).toMatchObject({ vencimento: "2032-01-10", valor: 10_000 });
+    expect((await ver(indice.id)).reajustePendente).toBe(false);
+    const tarde = await pedir("POST", `/financeiro/contratos/${indice.id}/reajuste`, C.ana as string, {
+      aplicar: true,
+      percentual: 4.5,
+    });
+    expect(tarde.statusCode).toBe(400);
+    expect(tarde.json().message).toMatch(/Não há reajuste/);
+  });
+
+  it("avisa 30 dias antes do fim, uma vez por fim, e quando renova sozinho", async () => {
+    await criar({
+      titulo: "Curto sem renovar",
+      itens: UM_ITEM,
+      inicio: "2032-01-01",
+      mesesDeVigencia: 3,
+      renovacaoAutomatica: false,
+    });
+    await criar({ titulo: "Curto que renova", itens: UM_ITEM, inicio: "2032-01-01", mesesDeVigencia: 3 });
+    const avisar = (diaSp: string) => avisarFimDosContratos(api.poolApp, new Date(`${diaSp}T15:00:00Z`));
+    await avisar("2032-02-28");
+    expect(await avisos("contrato_terminando", "Curto")).toEqual([]);
+    await avisar("2032-03-01");
+    await avisar("2032-03-02");
+    expect(await avisos("contrato_terminando", "Curto")).toEqual([
+      'O contrato "Curto sem renovar" com Clínica Sorriso termina em 31/03/2032, sem renovação automática. Combine a renovação com o cliente, se for o caso.',
+      'O contrato "Curto que renova" com Clínica Sorriso termina em 31/03/2032 e renova sozinho por mais 3 meses. Se não for renovar, encerre antes.',
+    ]);
+    await rodar("2032-03-31");
+    expect(await avisos("contrato_renovado", "Curto")).toEqual([
+      'O contrato "Curto que renova" com Clínica Sorriso foi renovado sozinho até 30/06/2032.',
+    ]);
+    // O fim novo ganha o seu aviso.
+    await avisar("2032-05-31");
+    expect(await avisos("contrato_terminando", "Curto que renova")).toHaveLength(2);
+    // Nada sem dono (regra 13): o responsável desligado, o aviso vai a quem cuida do financeiro.
+    const zeca = await pessoa("Zeca Saiu", "zeca@ctr.invalid", "Um", "funcionario", "financeiro");
+    await criar({
+      titulo: "Do Zeca",
+      itens: UM_ITEM,
+      inicio: "2032-01-01",
+      mesesDeVigencia: 3,
+      renovacaoAutomatica: false,
+      responsavelId: zeca,
+    });
+    await dono.query(
+      "update vinculos set situacao = 'desligado', desligado_em = now() where pessoa_id = $1",
+      [zeca],
+    );
+    await avisar("2032-03-03");
+    expect(await avisos("contrato_terminando", "Do Zeca")).toHaveLength(1);
   });
 
   it("recusa o que não fecha: reajuste incompleto, item fora do catálogo sem preço, contato de outra empresa", async () => {

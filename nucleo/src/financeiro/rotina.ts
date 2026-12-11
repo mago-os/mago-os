@@ -4,12 +4,14 @@
  *    no dia seguinte ao vencimento sem baixa. Vão ao responsável; sem responsável ativo, ao gestor da área
  *    financeiro e, sem ele, aos administradores (regra 13: nunca sem destinatário). Sem o valor no texto.
  * 2. Repetir todo mês: gera os meses que faltam de cada repetição ativa, até dois à frente.
- * 3. Contratos (M10-07): lança os períodos que chegaram à antecedência, renova ou encerra no fim da vigência.
+ * 3. Contratos (M10-07): lança os períodos que chegaram à antecedência (com a cobrança, com o Asaas), confere o
+ *    reajuste do ano, renova ou encerra no fim da vigência e avisa 30 dias antes do fim.
  */
 import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa } from "../empresa.ts";
-import { gerarPeriodos } from "./contratos.ts";
+import type { ServicosDeCobranca } from "./cobrancas.ts";
+import { avisarFimDoContrato, gerarPeriodos } from "./contratos.ts";
 import { gerarRepeticao, hojeNaEmpresa } from "./lancamentos.ts";
 import { quemCuidaDoFinanceiro } from "./reembolsos.ts";
 
@@ -79,16 +81,45 @@ export async function gerarRepeticoes(poolApp: pg.Pool, agora = new Date()): Pro
   return gerados;
 }
 
-/** Lança os períodos dos contratos ativos que chegaram à antecedência. Devolve quantos lançamentos foram gerados. */
-export async function gerarContratos(poolApp: pg.Pool, agora = new Date()): Promise<number> {
+/** Para a rotina dos contratos: o Asaas (a cobrança de cada período) e a fila de envio das mensagens. */
+export interface OpcoesDaRotinaDosContratos {
+  pagamentos?: ServicosDeCobranca | null;
+  enviar?: (empresaId: string, mensagemId: string) => Promise<void>;
+}
+
+/**
+ * Lança os períodos dos contratos ativos que chegaram à antecedência (com a cobrança, se o Asaas estiver ligado) e
+ * confere o reajuste do ano. Devolve quantos lançamentos foram gerados.
+ */
+export async function gerarContratos(
+  poolApp: pg.Pool,
+  agora = new Date(),
+  opcoes: OpcoesDaRotinaDosContratos = {},
+): Promise<number> {
   const r = await poolApp.query<{ empresa_id: string; contrato_id: string }>(
     "select * from contratos_para_gerar($1)",
     [agora],
   );
   let gerados = 0;
-  for (const l of r.rows)
-    await comEmpresa(poolApp, l.empresa_id, async (c) => {
-      gerados += (await gerarPeriodos(c, l.contrato_id, await hojeNaEmpresa(c, agora))).ids.length;
-    });
+  for (const l of r.rows) {
+    const cobrar = opcoes.pagamentos ? { servicos: opcoes.pagamentos, empresaId: l.empresa_id } : null;
+    const feito = await comEmpresa(poolApp, l.empresa_id, async (c) =>
+      gerarPeriodos(c, l.contrato_id, await hojeNaEmpresa(c, agora), cobrar),
+    );
+    gerados += feito.ids.length;
+    for (const m of feito.mensagens) await opcoes.enviar?.(l.empresa_id, m);
+  }
   return gerados;
+}
+
+/** O aviso de 30 dias antes do fim da vigência de cada contrato. Devolve quantos foram avisados. */
+export async function avisarFimDosContratos(poolApp: pg.Pool, agora = new Date()): Promise<number> {
+  const r = await poolApp.query<{ empresa_id: string; contrato_id: string }>(
+    "select * from contratos_para_avisar($1)",
+    [agora],
+  );
+  let avisados = 0;
+  for (const l of r.rows)
+    if (await comEmpresa(poolApp, l.empresa_id, (c) => avisarFimDoContrato(c, l.contrato_id))) avisados++;
+  return avisados;
 }

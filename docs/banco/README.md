@@ -650,6 +650,12 @@ erDiagram
     text observacoes
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
+    text forma_de_pagamento
+    boolean reajuste_pendente
+    numeric reajuste_pendente_percentual
+    date reajuste_conferido_em
+    date ultimo_reajuste_em
+    date avisou_fim_em
   }
   conversas {
     uuid id PK
@@ -3050,6 +3056,12 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | observacoes | text | não |  | empresa | Observações livres. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+| forma_de_pagamento | text | sim | `'o_cliente_escolhe'::text` | empresa | Forma da cobrança de cada período no Asaas: boleto, pix, cartao ou o_cliente_escolhe. |
+| reajuste_pendente | boolean | sim | `false` | sistema | O aviso do reajuste foi ao responsável e espera a confirmação (vale até o período do mês do reajuste ser lançado). |
+| reajuste_pendente_percentual | numeric(5,2) | não |  | empresa | Percentual proposto no aviso (no índice, nulo até quem confirma informar). |
+| reajuste_conferido_em | date | não |  | sistema | Primeiro dia do mês do reajuste já conferido (não avisa duas vezes no mesmo ano). |
+| ultimo_reajuste_em | date | não |  | sistema | Dia em que o último reajuste foi confirmado. |
+| avisou_fim_em | date | não |  | sistema | Fim da vigência que já teve o aviso de 30 dias antes. |
 
 ### conversas
 

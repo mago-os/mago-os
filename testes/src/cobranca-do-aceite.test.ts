@@ -4,13 +4,15 @@
  * - sem o Asaas: o aceite cria a conta a receber (valor, contato, negócio, condições da proposta) em aberto e o aviso
  *   do aceite pede para cobrar; o aceite repetido não cria outra;
  * - com o Asaas e "gerar cobrança ao aceitar": as parcelas viram lançamentos com a cobrança de cada uma, na categoria
- *   do funil, e a primeira vai pela conversa; o item recorrente entra só no primeiro período e o aviso lembra;
+ *   do funil, e a primeira vai pela conversa; o item recorrente entra no primeiro período e vira o contrato mensal
+ *   (M10-07), que lança o período seguinte com a cobrança mandada pela conversa;
  * - o contato sem CPF: a conta a receber nasce, a cobrança não, e o aviso diz o motivo.
  */
 
 import { embaralharSenha } from "@mago-os/nucleo/acesso";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { modelosFalsos } from "@mago-os/nucleo/contas-de-ia";
+import { gerarContratos } from "@mago-os/nucleo/financeiro";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bancoDisponivel } from "./preparar-banco.ts";
@@ -294,7 +296,7 @@ describe.skipIf(!bancoDisponivel)("cobrança gerada pelo aceite da proposta", ()
     ]);
     expect(parcelas.rows.every((p) => p.categoria_id === ids.receita)).toBe(true);
     expect(parcelas.rows[0]?.observacoes).toMatch(
-      /Itens recorrentes \(só o primeiro período\): Manutenção mensal/,
+      /Itens recorrentes \(o primeiro período; os seguintes vêm do contrato\): Manutenção mensal/,
     );
     const cobrancas = await dono.query<{
       lancamento_id: string;
@@ -322,7 +324,73 @@ describe.skipIf(!bancoDisponivel)("cobrança gerada pelo aceite da proposta", ()
     expect(aviso).toMatch(
       /A cobrança foi gerada no Asaas e mandada pela conversa \(a primeira de 3 parcelas\)\./,
     );
-    expect(aviso).toMatch(/Os itens recorrentes \(Manutenção mensal\) entraram só no primeiro período/);
+    expect(aviso).toMatch(
+      /Os itens recorrentes viraram um contrato mensal, que lança os próximos períodos sozinho\./,
+    );
+    // O contrato do item recorrente: começa hoje, vence no mesmo dia e o primeiro período já está na conta do aceite.
+    const hoje = new Date().toISOString().slice(0, 10);
+    const contrato = await dono.query(
+      `select periodicidade, valor_centavos::int as valor, forma_de_pagamento as forma, dia_do_vencimento as dia,
+              inicio::text, proximo_vencimento::text as proximo, responsavel_id, categoria_id, negocio_id
+         from contratos_financeiros where proposta_id = (select id from propostas where negocio_id = $1)`,
+      [negocioId],
+    );
+    const mes = new Date(`${hoje.slice(0, 7)}-01T12:00:00Z`);
+    mes.setUTCMonth(mes.getUTCMonth() + 1);
+    const ultimo = new Date(Date.UTC(mes.getUTCFullYear(), mes.getUTCMonth() + 1, 0)).getUTCDate();
+    const proximo = `${mes.toISOString().slice(0, 7)}-${String(Math.min(Number(hoje.slice(8, 10)), ultimo)).padStart(2, "0")}`;
+    expect(contrato.rows).toEqual([
+      {
+        periodicidade: "mensal",
+        valor: 30_000,
+        forma: "boleto",
+        dia: Number(hoje.slice(8, 10)),
+        inicio: hoje,
+        proximo,
+        responsavel_id: ids.rita,
+        categoria_id: ids.receita,
+        negocio_id: negocioId,
+      },
+    ]);
+  });
+
+  it("o período seguinte do contrato nasce pela rotina, com a cobrança mandada pela conversa", async () => {
+    const k = (
+      await dono.query<{ id: string; proximo: string }>(
+        "select id, proximo_vencimento::text as proximo from contratos_financeiros order by criado_em desc limit 1",
+      )
+    ).rows[0] as { id: string; proximo: string };
+    const enviadas: string[] = [];
+    const opcoes = {
+      pagamentos: { cofre: api.cofre, conectores: api.gateway.conectores },
+      enviar: async (_: string, m: string) => {
+        enviadas.push(m);
+      },
+    };
+    const dezAntes = new Date(`${k.proximo}T12:00:00Z`);
+    dezAntes.setUTCDate(dezAntes.getUTCDate() - 10);
+    expect(await gerarContratos(api.poolApp, dezAntes, opcoes)).toBe(1);
+    expect(await gerarContratos(api.poolApp, dezAntes, opcoes)).toBe(0);
+    const periodo = await dono.query<{ id: string; valor: number; vencimento: string }>(
+      "select id, valor_centavos::int as valor, vencimento::text from lancamentos_financeiros where contrato_id = $1",
+      [k.id],
+    );
+    expect(periodo.rows).toEqual([{ id: expect.any(String), valor: 30_000, vencimento: k.proximo }]);
+    const cobranca = await dono.query<{ forma: string; link: string; enviada: boolean }>(
+      "select forma, link, enviada_em is not null as enviada from cobrancas where lancamento_id = $1",
+      [periodo.rows[0]?.id],
+    );
+    expect(cobranca.rows).toEqual([{ forma: "boleto", link: expect.any(String), enviada: true }]);
+    expect(enviadas).toHaveLength(1);
+    const msg = await dono.query<{ texto: string; autor: string }>(
+      "select texto, autor from mensagens_com_contatos where id = $1",
+      [enviadas[0]],
+    );
+    expect(msg.rows[0]?.autor).toBe("sistema");
+    expect(msg.rows[0]?.texto).toMatch(
+      /^Olá, Clara! Segue o link para pagar Proposta Nº \d+: Site com manutenção/,
+    );
+    expect(msg.rows[0]?.texto).toContain(cobranca.rows[0]?.link);
   });
 
   it("o contato sem CPF: a conta a receber nasce, a cobrança não, e o aviso diz o motivo", async () => {
