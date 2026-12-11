@@ -7,6 +7,7 @@
 -- 4. lancamentos_para_avisar(agora) e repeticoes_para_gerar(agora): o que a rotina do sistema cuida em todas as
 --    empresas (só ids), às 8h no fuso de cada uma. Avisos novos: lancamento_vencendo, lancamento_vencido,
 --    reembolso_pedido, reembolso_decidido e reembolso_pago.
+-- 5. Webhooks lancamento.criado, lancamento.pago e lancamento.cancelado (gatilho, só os ids).
 -- Nada se apaga de vez. Explicado em docs/banco/decisoes.md, seção 88.
 
 -- Up Migration
@@ -23,6 +24,7 @@ CREATE TABLE public.repeticoes_financeiras (
   centro_de_custo_id uuid,
   conta_id uuid,
   contato_id uuid,
+  negocio_id uuid,
   projeto_id uuid,
   responsavel_id uuid,
   criada_por_pessoa_id uuid,
@@ -42,6 +44,8 @@ CREATE TABLE public.repeticoes_financeiras (
     REFERENCES public.contas_financeiras (empresa_id, id),
   CONSTRAINT repeticoes_financeiras_contato FOREIGN KEY (empresa_id, contato_id)
     REFERENCES public.contatos (empresa_id, id) ON DELETE SET NULL (contato_id),
+  CONSTRAINT repeticoes_financeiras_negocio FOREIGN KEY (empresa_id, negocio_id)
+    REFERENCES public.negocios (empresa_id, id) ON DELETE SET NULL (negocio_id),
   CONSTRAINT repeticoes_financeiras_projeto FOREIGN KEY (empresa_id, projeto_id)
     REFERENCES public.projetos (empresa_id, id) ON DELETE SET NULL (projeto_id),
   CONSTRAINT repeticoes_financeiras_responsavel FOREIGN KEY (empresa_id, responsavel_id)
@@ -67,6 +71,7 @@ COMMENT ON COLUMN public.repeticoes_financeiras.categoria_id IS '[empresa] Categ
 COMMENT ON COLUMN public.repeticoes_financeiras.centro_de_custo_id IS '[empresa] Centro de custo, se houver.';
 COMMENT ON COLUMN public.repeticoes_financeiras.conta_id IS '[empresa] Conta prevista.';
 COMMENT ON COLUMN public.repeticoes_financeiras.contato_id IS '[empresa] Cliente ou fornecedor.';
+COMMENT ON COLUMN public.repeticoes_financeiras.negocio_id IS '[empresa] Negócio ligado (ex.: o contrato mensal).';
 COMMENT ON COLUMN public.repeticoes_financeiras.projeto_id IS '[empresa] Projeto ligado.';
 COMMENT ON COLUMN public.repeticoes_financeiras.responsavel_id IS '[empresa] Pessoa que cuida dos lançamentos gerados.';
 COMMENT ON COLUMN public.repeticoes_financeiras.criada_por_pessoa_id IS '[sistema] Pessoa que criou.';
@@ -102,6 +107,7 @@ CREATE TABLE public.reembolsos (
   comprovante_tamanho bigint NOT NULL CHECK (comprovante_tamanho BETWEEN 1 AND 26214400),
   comprovante_caminho text NOT NULL CHECK (length(comprovante_caminho) BETWEEN 1 AND 300),
   pedido_por_agente_id uuid,
+  arquivo_do_telegram_id uuid,
   situacao text NOT NULL DEFAULT 'enviado' CHECK (situacao IN ('enviado', 'aprovado', 'recusado', 'pago')),
   motivo_da_recusa text CHECK (length(trim(motivo_da_recusa)) BETWEEN 1 AND 500),
   decidido_por uuid,
@@ -128,6 +134,8 @@ CREATE TABLE public.reembolsos (
 );
 CREATE INDEX reembolsos_da_pessoa ON public.reembolsos (empresa_id, pessoa_id, criado_em DESC);
 CREATE INDEX reembolsos_por_situacao ON public.reembolsos (empresa_id, situacao, criado_em);
+CREATE UNIQUE INDEX reembolsos_do_arquivo_do_telegram
+  ON public.reembolsos (empresa_id, arquivo_do_telegram_id) WHERE arquivo_do_telegram_id IS NOT NULL;
 CREATE UNIQUE INDEX reembolsos_do_lancamento ON public.reembolsos (empresa_id, lancamento_id) WHERE lancamento_id IS NOT NULL;
 COMMENT ON TABLE public.reembolsos IS
   'Pedidos de reembolso do "Meu financeiro" (M10-02): a pessoa pede, quem aprova no financeiro decide; aprovado vira conta a pagar.';
@@ -144,6 +152,7 @@ COMMENT ON COLUMN public.reembolsos.comprovante_tipo IS '[sistema] Formato do co
 COMMENT ON COLUMN public.reembolsos.comprovante_tamanho IS '[sistema] Tamanho do comprovante em bytes.';
 COMMENT ON COLUMN public.reembolsos.comprovante_caminho IS '[sistema] Onde o comprovante está no depósito.';
 COMMENT ON COLUMN public.reembolsos.pedido_por_agente_id IS '[sistema] Agente que fez o pedido pela pessoa.';
+COMMENT ON COLUMN public.reembolsos.arquivo_do_telegram_id IS '[sistema] O arquivo do Telegram usado como comprovante (um pedido por arquivo).';
 COMMENT ON COLUMN public.reembolsos.situacao IS '[empresa] enviado, aprovado, recusado ou pago.';
 COMMENT ON COLUMN public.reembolsos.motivo_da_recusa IS '[empresa] Por que foi recusado.';
 COMMENT ON COLUMN public.reembolsos.decidido_por IS '[sistema] Pessoa que aprovou ou recusou.';
@@ -260,7 +269,64 @@ ALTER TABLE public.avisos ADD CONSTRAINT avisos_tipo_check CHECK (tipo IN (
   'cadencia_respondida', 'negocio_para_voce', 'resumo_da_venda_sem_humano', 'lancamento_vencendo',
   'lancamento_vencido', 'reembolso_pedido', 'reembolso_decidido', 'reembolso_pago'));
 
+ALTER TABLE public.webhooks DROP CONSTRAINT webhooks_eventos_check;
+ALTER TABLE public.webhooks ADD CONSTRAINT webhooks_eventos_check CHECK (
+  cardinality(eventos) >= 1 AND (
+    (agente_id IS NULL AND eventos <@ ARRAY['tarefa.criada', 'tarefa.atualizada', 'tarefa.concluida',
+      'tarefa.comentada', 'contato.criado', 'contato.atualizado', 'aprovacao.pedida', 'aprovacao.respondida',
+      'conversa.aberta', 'conversa.mensagem_recebida', 'conversa.passada_para_pessoa', 'conversa.resolvida',
+      'negocio.criado', 'negocio.mudou_de_etapa', 'negocio.ganho', 'negocio.perdido',
+      'proposta.enviada', 'proposta.aceita', 'proposta.recusada',
+      'lancamento.criado', 'lancamento.pago', 'lancamento.cancelado']::text[])
+    OR (agente_id IS NOT NULL AND eventos <@ ARRAY['agente.tarefa_recebida', 'agente.mencionado',
+      'agente.aprovacao_respondida']::text[])));
+
+-- Webhooks do lançamento: criado, pago (por completo) e cancelado. Só os ids, nunca o valor.
+CREATE FUNCTION public.avisos_de_webhook_do_lancamento() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = public, pg_temp
+  AS $$
+  DECLARE
+    evento text;
+  BEGIN
+    IF TG_OP = 'INSERT' THEN
+      evento := 'lancamento.criado';
+    ELSIF NEW.situacao IS DISTINCT FROM OLD.situacao AND NEW.situacao = 'pago' THEN
+      evento := 'lancamento.pago';
+    ELSIF NEW.situacao IS DISTINCT FROM OLD.situacao AND NEW.situacao = 'cancelado' THEN
+      evento := 'lancamento.cancelado';
+    END IF;
+    IF evento IS NULL OR NOT EXISTS (
+      SELECT 1 FROM public.webhooks w WHERE w.empresa_id = NEW.empresa_id AND w.situacao = 'ligado') THEN
+      RETURN NULL;
+    END IF;
+    PERFORM public.gravar_aviso_de_webhook(NEW.empresa_id, evento, jsonb_build_object('tipo', 'lancamento',
+      'id', NEW.id, 'tipoDoLancamento', NEW.tipo, 'situacao', NEW.situacao, 'contatoId', NEW.contato_id,
+      'negocioId', NEW.negocio_id, 'grupoDeParcelasId', NEW.grupo_de_parcelas_id, 'repeticaoId', NEW.repeticao_id));
+    RETURN NULL;
+  END
+  $$;
+COMMENT ON FUNCTION public.avisos_de_webhook_do_lancamento() IS 'Avisos de webhook do lançamento, só com os ids.';
+CREATE TRIGGER avisos_de_webhook_do_lancamento AFTER INSERT OR UPDATE OF situacao ON public.lancamentos_financeiros
+  FOR EACH ROW EXECUTE FUNCTION public.avisos_de_webhook_do_lancamento();
+
 -- Down Migration
+
+DROP TRIGGER avisos_de_webhook_do_lancamento ON public.lancamentos_financeiros;
+DROP FUNCTION public.avisos_de_webhook_do_lancamento();
+DELETE FROM public.entregas_de_webhook WHERE evento LIKE 'lancamento.%';
+UPDATE public.webhooks SET eventos = array(SELECT e FROM unnest(eventos) e WHERE e NOT LIKE 'lancamento.%')
+  WHERE eventos && ARRAY['lancamento.criado', 'lancamento.pago', 'lancamento.cancelado']::text[];
+DELETE FROM public.webhooks WHERE cardinality(eventos) = 0;
+ALTER TABLE public.webhooks DROP CONSTRAINT webhooks_eventos_check;
+ALTER TABLE public.webhooks ADD CONSTRAINT webhooks_eventos_check CHECK (
+  cardinality(eventos) >= 1 AND (
+    (agente_id IS NULL AND eventos <@ ARRAY['tarefa.criada', 'tarefa.atualizada', 'tarefa.concluida',
+      'tarefa.comentada', 'contato.criado', 'contato.atualizado', 'aprovacao.pedida', 'aprovacao.respondida',
+      'conversa.aberta', 'conversa.mensagem_recebida', 'conversa.passada_para_pessoa', 'conversa.resolvida',
+      'negocio.criado', 'negocio.mudou_de_etapa', 'negocio.ganho', 'negocio.perdido',
+      'proposta.enviada', 'proposta.aceita', 'proposta.recusada']::text[])
+    OR (agente_id IS NOT NULL AND eventos <@ ARRAY['agente.tarefa_recebida', 'agente.mencionado',
+      'agente.aprovacao_respondida']::text[])));
 
 DELETE FROM public.avisos
  WHERE tipo IN ('lancamento_vencendo', 'lancamento_vencido', 'reembolso_pedido', 'reembolso_decidido', 'reembolso_pago');

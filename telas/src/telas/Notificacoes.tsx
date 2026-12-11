@@ -61,6 +61,11 @@ const NOMES: Record<TipoDeAviso, string> = {
   cadencia_respondida: "Cliente respondeu ao follow-up",
   negocio_para_voce: "Negócio novo que ficou comigo",
   resumo_da_venda_sem_humano: "Resumo diário da venda sem humano",
+  lancamento_vencendo: "Conta para vencer",
+  lancamento_vencido: "Conta vencida sem pagamento",
+  reembolso_pedido: "Pedido de reembolso para aprovar",
+  reembolso_decidido: "Meu reembolso aprovado ou recusado",
+  reembolso_pago: "Meu reembolso pago",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

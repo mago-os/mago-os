@@ -398,14 +398,14 @@ export const FERRAMENTAS_MCP = [
   {
     nome: "lancar_despesa",
     descricao:
-      "Lança uma conta a pagar (despesa) em aberto: descrição, valor em centavos (12000 = R$ 120,00), vencimento e, se souber, categoria (de despesa, de listar_categorias_financeiras), centro de custo, conta, contato (fornecedor), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos). Não dá baixa: pagar fica com as pessoas.",
+      "Lança uma conta a pagar (despesa) em aberto: descrição, valor em centavos (12000 = R$ 120,00), vencimento e, se souber, categoria (de despesa, de listar_categorias_financeiras), centro de custo, conta, contato (fornecedor), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos); para uma conta fixa de todo mês (aluguel, assinatura, mensalidade), mande repetirTodoMes. Não dá baixa: pagar fica com as pessoas.",
     entrada: PedidoDeLancamentoDoAgente,
     saida: Type.Object({ lancamento: Lancamento, parcelas: Type.Integer() }, { additionalProperties: false }),
   },
   {
     nome: "lancar_receita",
     descricao:
-      "Lança uma conta a receber (receita) em aberto: descrição, valor em centavos (150000 = R$ 1.500,00), vencimento e, se souber, categoria (de receita, de listar_categorias_financeiras), centro de custo, conta, contato (cliente), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos). Não dá baixa: receber fica com as pessoas.",
+      "Lança uma conta a receber (receita) em aberto: descrição, valor em centavos (150000 = R$ 1.500,00), vencimento e, se souber, categoria (de receita, de listar_categorias_financeiras), centro de custo, conta, contato (cliente), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos); para uma conta fixa de todo mês (aluguel, assinatura, mensalidade), mande repetirTodoMes. Não dá baixa: receber fica com as pessoas.",
     entrada: PedidoDeLancamentoDoAgente,
     saida: Type.Object({ lancamento: Lancamento, parcelas: Type.Integer() }, { additionalProperties: false }),
   },

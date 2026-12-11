@@ -443,6 +443,13 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: "executa",
   },
+  {
+    acao: "pedir_reembolso",
+    nome: "Pedir reembolso (Meu financeiro)",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
   // Contatos (M7-01, decisão 0045): ler executa; criar, atualizar e ligar executam com a permissão de quem pediu.
   // Juntar e apagar são de alto risco (só no app). Também pelo MCP, com a permissão do responsável pelo agente.
   {

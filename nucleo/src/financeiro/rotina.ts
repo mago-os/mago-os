@@ -1,0 +1,78 @@
+/**
+ * O que o sistema cuida no financeiro todo dia (M10-02, decisão 0085), rodando a cada minuto e agindo só uma vez:
+ * 1. Avisos de vencimento, a partir das 8h no fuso da empresa: na véspera (vence amanhã, ou hoje se lançado tarde) e
+ *    no dia seguinte ao vencimento sem baixa. Vão ao responsável; sem responsável ativo, ao gestor da área
+ *    financeiro e, sem ele, aos administradores (regra 13: nunca sem destinatário). Sem o valor no texto.
+ * 2. Repetir todo mês: gera os meses que faltam de cada repetição ativa, até dois à frente.
+ */
+import type pg from "pg";
+import { criarAviso } from "../avisos/index.ts";
+import { comEmpresa } from "../empresa.ts";
+import { gerarRepeticao, hojeNaEmpresa } from "./lancamentos.ts";
+import { quemCuidaDoFinanceiro } from "./reembolsos.ts";
+
+const dataBr = (d: string) => d.split("-").reverse().join("/");
+
+/** Manda os avisos de vencimento que faltam. Devolve quantos lançamentos foram avisados. */
+export async function avisarVencimentos(poolApp: pg.Pool, agora = new Date()): Promise<number> {
+  const r = await poolApp.query<{ empresa_id: string; lancamento_id: string; aviso: "vencendo" | "vencido" }>(
+    "select * from lancamentos_para_avisar($1)",
+    [agora],
+  );
+  let avisados = 0;
+  for (const l of r.rows) {
+    await comEmpresa(poolApp, l.empresa_id, async (c) => {
+      const vencido = l.aviso === "vencido";
+      const m = await c.query<{
+        descricao: string;
+        tipo: string;
+        vencimento: string;
+        responsavel_id: string | null;
+      }>(
+        `update lancamentos_financeiros
+            set avisou_vencido_em = case when $2 then now() else avisou_vencido_em end,
+                avisou_vencendo_em = coalesce(avisou_vencendo_em, now())
+          where empresa_id = empresa_ativa() and id = $1 and situacao = 'em_aberto'
+            and (case when $2 then avisou_vencido_em is null else avisou_vencendo_em is null end)
+          returning descricao, tipo, to_char(vencimento, 'YYYY-MM-DD') as vencimento, responsavel_id`,
+        [l.lancamento_id, vencido],
+      );
+      const x = m.rows[0];
+      if (!x) return;
+      avisados++;
+      const ativo = x.responsavel_id
+        ? await c.query(
+            "select 1 from vinculos where empresa_id = empresa_ativa() and pessoa_id = $1 and situacao = 'ativo'",
+            [x.responsavel_id],
+          )
+        : null;
+      const quem = ativo?.rowCount ? [x.responsavel_id as string] : await quemCuidaDoFinanceiro(c);
+      const conta = x.tipo === "despesa" ? "A conta a pagar" : "A conta a receber";
+      const texto = vencido
+        ? `${conta} "${x.descricao}" venceu em ${dataBr(x.vencimento)} e ainda não tem baixa.`
+        : `${conta} "${x.descricao}" vence em ${dataBr(x.vencimento)}.`;
+      for (const pessoaId of quem)
+        await criarAviso(c, {
+          pessoaId,
+          tipo: vencido ? "lancamento_vencido" : "lancamento_vencendo",
+          texto,
+          link: x.tipo === "despesa" ? "/financeiro/a-pagar" : "/financeiro/a-receber",
+        });
+    });
+  }
+  return avisados;
+}
+
+/** Gera os meses que faltam das repetições ativas. Devolve quantos lançamentos foram gerados. */
+export async function gerarRepeticoes(poolApp: pg.Pool, agora = new Date()): Promise<number> {
+  const r = await poolApp.query<{ empresa_id: string; repeticao_id: string }>(
+    "select * from repeticoes_para_gerar($1)",
+    [agora],
+  );
+  let gerados = 0;
+  for (const l of r.rows)
+    await comEmpresa(poolApp, l.empresa_id, async (c) => {
+      gerados += (await gerarRepeticao(c, l.repeticao_id, await hojeNaEmpresa(c, agora))).length;
+    });
+  return gerados;
+}

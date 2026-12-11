@@ -35,6 +35,7 @@ export * from "./conversas/conversas.ts";
 export * from "./conversas/especialistas.ts";
 export * from "./financeiro/financeiro.ts";
 export * from "./financeiro/lancamentos.ts";
+export * from "./financeiro/reembolsos.ts";
 export * from "./identidade/documento.ts";
 export * from "./identidade/empresa.ts";
 export * from "./identidade/pessoa.ts";

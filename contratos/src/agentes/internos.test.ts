@@ -86,8 +86,9 @@ const ASSINATURAS: Record<string, string> = {
   listar_contas_financeiras: "9838863cfb74ba01",
   listar_lancamentos: "3fc128e1a719b109",
   ver_lancamento: "8065edcdaab7abcb",
-  lancar_despesa: "86c92aa77682a4c6",
-  lancar_receita: "f7dd8e91752d7893",
+  lancar_despesa: "7c47d0b339daef32",
+  lancar_receita: "e628db9ef2fc6003",
+  pedir_reembolso: "3dfac391926abb1c",
   // M9-06: o agente SDR (decisão 0074).
   abrir_negocio_do_cliente: "eddd7865c3e88e98",
   atualizar_negocio_do_cliente: "d57fe0a7ec5506db",

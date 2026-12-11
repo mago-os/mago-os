@@ -66,6 +66,8 @@ import { registrarRotasDosDadosDaEmpresa } from "./dados-da-empresa/index.ts";
 import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
 import { registrarRotasDoFinanceiro } from "./financeiro/rotas.ts";
 import { registrarRotasDosLancamentos } from "./financeiro/rotas-dos-lancamentos.ts";
+import { registrarRotasDosReembolsos } from "./financeiro/rotas-dos-reembolsos.ts";
+import { avisarVencimentos, gerarRepeticoes } from "./financeiro/rotina.ts";
 import { registrarRotasDasInstrucoes } from "./instrucoes/index.ts";
 import { registrarRotasDosLayouts } from "./layouts/index.ts";
 import { registrarServidorMcp } from "./mcp/index.ts";
@@ -551,6 +553,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDoFinanceiro(app, verificador, banco.pool);
     registrarRotasDosLancamentos(app, verificador, banco.pool, servicosDosAnexos);
+    registrarRotasDosReembolsos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDeVendas(app, verificador, banco.pool);
     // "Criar cadência com IA" (M9-15) usa a IA do coordenador, como a sugestão de critérios.
     registrarRotasDasCadencias(app, verificador, banco.pool, { cofre, modelos: opcoesDoMotor.modelos });
@@ -902,6 +905,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           const devolvidas = await verificarAgentesVivos({ ...opcoesDosAgentes, log: app.log });
           await avisarChavesVencendo(banco.pool);
           await avisarMidiasVencendo(banco.pool);
+          await gerarRepeticoes(banco.pool);
+          await avisarVencimentos(banco.pool);
           if (devolvidas > 0) app.log.warn({ evento: "agente.sem_sinal", devolvidas }, "Tarefas devolvidas");
         }),
       );

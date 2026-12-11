@@ -19,10 +19,13 @@ import {
   type MotivoDaPassagem,
   type NomeDeFerramentaInterna,
   type PapelDeAgente,
+  PedidoDeReembolsoDoAgente,
   type Responsavel,
   type Rotina,
   TAMANHO_MAXIMO_DO_ARQUIVO_DO_TELEGRAM,
   type Tarefa,
+  TIPOS_DE_COMPROVANTE,
+  type TipoDeComprovante,
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { criarEvento, fusoDaPessoa, listarAgenda, quemVeDe, RecusaDaAgenda } from "../agenda/servico.ts";
@@ -53,6 +56,9 @@ import { quemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
 import { resumoDeCustos } from "../custos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
 import { eFerramentaDoFinanceiro, executarFerramentaDoFinanceiro } from "../financeiro/ferramentas.ts";
+import { hojeNaEmpresa } from "../financeiro/lancamentos.ts";
+import { buscarReembolso, pedirReembolso } from "../financeiro/reembolsos.ts";
+import { guardarComprovante } from "../financeiro/rotas-dos-lancamentos.ts";
 import { RecusaDoFinanceiro } from "../financeiro/servico.ts";
 import { idsForaDaEmpresa, NAO_ENCONTRADO_NA_EMPRESA, uuidsDe } from "../ids-da-empresa.ts";
 import { skillsDoAgente } from "../instrucoes/servico.ts";
@@ -296,6 +302,7 @@ function fontesDaFerramenta(
     case "ver_lancamento":
     case "lancar_despesa":
     case "lancar_receita":
+    case "pedir_reembolso":
       return null;
     case "ver_contato":
       return typeof entrada.contatoId === "string" ? { contatos: [entrada.contatoId] } : null;
@@ -853,6 +860,106 @@ async function executarSemMarca(
         return { conteudo };
       } catch (erro) {
         if (erro instanceof RecusaDoFinanceiro) throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
+    }
+    // Meu financeiro (M10-02): o reembolso é sempre de quem pediu, com um arquivo que ela mandou pelo Telegram.
+    case "pedir_reembolso": {
+      const anexos = ctx.opcoesMcp.anexos ?? null;
+      const telegram = ctx.opcoesMcp.telegram ?? null;
+      if (!anexos || !telegram) throw new RecusaDaFerramenta("Os arquivos não estão ligados neste ambiente.");
+      const r = conferir(PedidoDeReembolsoDoAgente, entrada);
+      if (!r.ok)
+        throw new RecusaDaFerramenta(
+          `Confira ${r.problemas[0]?.caminho || "o pedido"}: ${r.problemas[0]?.mensagem}.`,
+        );
+      const arquivo = await naEmpresa(async (c) => {
+        const q = await c.query<{
+          nome: string;
+          tipo: string;
+          id_no_telegram: string;
+          vale: boolean;
+          usado: boolean;
+        }>(
+          `select a.nome, a.tipo, a.id_no_telegram, a.situacao = 'esperando' and a.vence_em > now() as vale,
+                  exists (select 1 from reembolsos x where x.empresa_id = a.empresa_id and x.arquivo_do_telegram_id = a.id)
+                    as usado
+             from arquivos_do_telegram a where a.id = $1 and a.empresa_id = empresa_ativa() and a.pessoa_id = $2`,
+          [r.valor.arquivoId, pessoaId],
+        );
+        const a = q.rows[0];
+        if (!a)
+          throw new RecusaDaFerramenta(
+            "Arquivo não encontrado entre os que quem pediu mandou pelo Telegram (veja arquivos_recebidos).",
+          );
+        if (a.usado)
+          throw new RecusaDaFerramenta("Esse arquivo já é o comprovante de outro pedido de reembolso.");
+        if (!a.vale)
+          throw new RecusaDaFerramenta(
+            "Esse arquivo venceu ou já foi usado. Peça à pessoa para mandar de novo.",
+          );
+        if (!(TIPOS_DE_COMPROVANTE as readonly string[]).includes(a.tipo))
+          throw new RecusaDaFerramenta("O comprovante precisa ser uma foto (JPG, PNG ou WebP) ou um PDF.");
+        return a as typeof a & { tipo: TipoDeComprovante };
+      });
+      let dados: Buffer;
+      try {
+        dados = await telegram.baixar(arquivo.id_no_telegram);
+      } catch (erro) {
+        ctx.log.warn({ erro }, "Telegram: o comprovante não foi baixado");
+        throw new RecusaDaFerramenta(
+          "Não consegui pegar o arquivo no Telegram agora. Peça à pessoa para mandar de novo.",
+        );
+      }
+      try {
+        const guardado = await guardarComprovante(
+          anexos,
+          ctx.empresaId,
+          arquivo.tipo,
+          dados.toString("base64"),
+        );
+        const reembolso = await naEmpresa(async (c) => {
+          const id = await pedirReembolso(
+            c,
+            {
+              pessoaId,
+              agenteId: ctx.agente.id,
+              arquivoDoTelegramId: r.valor.arquivoId,
+              descricao: r.valor.descricao,
+              valorCentavos: r.valor.valorCentavos,
+              moeda: r.valor.moeda ?? "BRL",
+              gastoEm: r.valor.gastoEm,
+              categoriaId: r.valor.categoriaId ?? null,
+              comprovante: {
+                nome: arquivo.nome,
+                tipo: arquivo.tipo,
+                tamanho: guardado.tamanho,
+                caminho: guardado.caminho,
+              },
+            },
+            await hojeNaEmpresa(c),
+          );
+          return buscarReembolso(c, id);
+        });
+        if (reembolso)
+          await auditar(
+            ctx.poolApp,
+            {
+              empresaId: ctx.empresaId,
+              ator: { tipo: "agente", agenteId: ctx.agente.id },
+              acao: "financeiro.pediu_reembolso",
+              alvo: { tipo: "reembolso", id: reembolso.id },
+              origem: ctx.opcoesMcp.origem,
+              rastreio: null,
+              detalhes: { execucaoId, pedidoPor: pessoaId },
+            },
+            ctx.log,
+          );
+        return { conteudo: { reembolso } };
+      } catch (erro) {
+        if (erro instanceof RecusaDoFinanceiro) throw new RecusaDaFerramenta(erro.message);
+        if ((erro as { code?: string }).code === "23505")
+          throw new RecusaDaFerramenta("Esse arquivo já é o comprovante de outro pedido de reembolso.");
         throw erro;
       }
     }

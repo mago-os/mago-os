@@ -2,7 +2,7 @@
  * Rotas das contas a pagar e a receber (M10-02, decisão 0085). Módulo "financeiro":
  * - ver: listar e ver lançamentos (no alcance de "ver") e baixar os comprovantes;
  * - criar: lançar (uma vez ou parcelado);
- * - editar: mudar, cancelar, dar baixa, estornar e anexar comprovante (no alcance de "editar").
+ * - editar: mudar, cancelar, parar de repetir, dar baixa, estornar e anexar comprovante (no alcance de "editar").
  * Dar baixa e estornar pedem o segundo fator ligado (o plano: quem mexe em pagamentos usa 2FA). Os valores nunca
  * entram na auditoria.
  */
@@ -16,6 +16,7 @@ import {
   PedidoDeCancelarLancamento,
   PedidoDeComprovante,
   PedidoDeEstorno,
+  PedidoDePararDeRepetir,
   type Problema,
   TAMANHO_MAXIMO_DO_COMPROVANTE,
 } from "@mago-os/contratos";
@@ -41,6 +42,7 @@ import {
   lancamentoDaBaixa,
   listarLancamentos,
   mudarLancamento,
+  pararDeRepetir,
   verLancamento,
 } from "./lancamentos.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
@@ -145,7 +147,7 @@ export function registrarRotasDosLancamentos(
     const { sessao } = acessoDo(pedido);
     return comRecusa(resposta, async () => {
       const feito = await naEmpresa(pedido, async (c) => {
-        const ids = await criarLancamento(c, { pessoaId: sessao.pessoa.id }, r.valor);
+        const ids = await criarLancamento(c, { pessoaId: sessao.pessoa.id }, r.valor, await hojeNaEmpresa(c));
         return {
           ids,
           lancamento: await buscarLancamento(c, ids[0] as string, { tipo: "tudo" }, await hojeNaEmpresa(c)),
@@ -196,6 +198,23 @@ export function registrarRotasDosLancamentos(
       if (!ids) return naoEncontrado(resposta);
       await registrar(pedido, "financeiro.cancelou", id, { lancamentos: ids.length });
       return { cancelados: ids };
+    });
+  });
+
+  app.post("/financeiro/lancamentos/:id/parar-de-repetir", exigir("editar"), async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!UUID.test(id)) return naoEncontrado(resposta);
+    const r = conferir(PedidoDePararDeRepetir, pedido.body ?? {});
+    if (!r.ok) return invalido(resposta, r.problemas);
+    const { filtro } = acessoDo(pedido);
+    return comRecusa(resposta, async () => {
+      const feito = await naEmpresa(pedido, async (c) => {
+        const l = await buscarLancamento(c, id, filtro, await hojeNaEmpresa(c));
+        return l ? pararDeRepetir(c, l, r.valor.cancelarEmAberto ?? false) : null;
+      });
+      if (!feito) return naoEncontrado(resposta);
+      await registrar(pedido, "financeiro.parou_de_repetir", id, { cancelados: feito.cancelados.length });
+      return feito;
     });
   });
 
