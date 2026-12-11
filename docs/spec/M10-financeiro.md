@@ -134,8 +134,8 @@ só entradas e saídas, sem saldo; transferir pede o 2FA e não vira ferramenta 
 
 Precisa da aprovação do Sandro (pagamentos e chaves de terceiros).
 
-**Primeira parte em 11/12/2026** (decisão 0087): a camada, a conta Asaas, o webhook e a tela. A baixa automática e os
-avisos de falha entram na segunda parte.
+**Feita em 11/12/2026** (decisão 0087), em dois PRs: a camada, a conta Asaas, o webhook e a tela; depois a baixa
+automática (cartão na confirmação, tarifa lançada sozinha como despesa paga) e os avisos de falha.
 
 - [x] **Camada de pagamentos** própria (contrato em `@mago-os/contratos`): criar cliente no gateway, criar cobrança,
   consultar, cancelar, criar assinatura e receber avisos. O Asaas é o primeiro conector; o Stripe e os outros entram
@@ -144,12 +144,12 @@ avisos de falha entram na segunda parte.
   núcleo (o mesmo das contas de IA), ambiente de testes ou produção, passo a passo na tela e um teste de conexão
 - [x] **Webhook do Asaas** em rota pública por empresa, com o token próprio de autenticação (nunca a chave da API),
   tratando o aviso repetido sem baixa em dobro (o Asaas entrega "pelo menos uma vez")
-- [ ] **Baixa automática**: cobrança paga dá baixa no lançamento, na conta "carteira Asaas", e avisa o responsável;
+- [x] **Baixa automática**: cobrança paga dá baixa no lançamento, na conta "carteira Asaas", e avisa o responsável;
   falha do webhook ou da chave avisa os administradores (nada sem dono)
 - [x] As notificações do próprio Asaas ficam desligadas por padrão para os clientes criados pelo Mago OS (a régua é a
   do Mago OS, sem mensagem em dobro), com a opção de ligar
 - [x] Tela **Financeiro > Configurações > Pagamentos**
-- [ ] Testes com um Asaas falso (pago, repetido, cancelado, token errado), isolamento e vazamento da rota pública
+- [x] Testes com um Asaas falso (pago, repetido, cancelado, token errado), isolamento e vazamento da rota pública
 
 ### M10-05 Cobranças por boleto, Pix, cartão e link de pagamento
 

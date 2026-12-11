@@ -55,7 +55,7 @@ const ASSINATURAS: Record<string, string> = {
   listar_categorias_financeiras: "5e8fccbb509d2f0d",
   listar_contas_financeiras: "c9c26dee1a1b09e0",
   listar_lancamentos: "6bc37d62278b283a",
-  ver_lancamento: "350051ae0413e420",
+  ver_lancamento: "d4c47c5b3fa65464",
   lancar_despesa: "63307b6aba1734f0",
   lancar_receita: "bbfbed1ed56c7c94",
   // M10-03: o fluxo de caixa (decisão 0086).

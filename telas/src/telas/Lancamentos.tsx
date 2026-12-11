@@ -390,6 +390,7 @@ function LinhaDaBaixa({
       <span className="text-sm text-texto-2">
         em {dia(b.pagoEm)} · {contas.find((c) => c.id === b.contaId)?.nome ?? "conta"}
         {extras.length ? ` · ${extras.join(", ")}` : ""}
+        {b.automatica ? " · baixa automática pelo Asaas" : ""}
       </span>
       {b.estornadaEm ? (
         <span className="text-sm">Estornada: {b.motivoDoEstorno}</span>

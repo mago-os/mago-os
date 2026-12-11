@@ -11,6 +11,7 @@
 import { embaralharSenha } from "@mago-os/nucleo/acesso";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { modelosFalsos } from "@mago-os/nucleo/contas-de-ia";
+import { conferirContasDePagamentos } from "@mago-os/nucleo/financeiro";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bancoDisponivel } from "./preparar-banco.ts";
@@ -26,6 +27,7 @@ describe.skipIf(!bancoDisponivel)("financeiro: conta de pagamentos e avisos do A
   let api: ApiDeTeste;
   const E: Record<string, string> = {};
   const C: Record<string, string> = {};
+  const P: Record<string, string> = {};
   let ip = 0;
   let contaId = "";
 
@@ -118,8 +120,8 @@ describe.skipIf(!bancoDisponivel)("financeiro: conta de pagamentos e avisos do A
       ]);
       E[nome] = e.rows[0]?.id as string;
     }
-    await pessoa("Ana Admin", "ana@pag.invalid", "Um", "administrador", null);
-    await pessoa("Mia Membro", "mia@pag.invalid", "Um", "funcionario", "financeiro");
+    P.ana = await pessoa("Ana Admin", "ana@pag.invalid", "Um", "administrador", null);
+    P.mia = await pessoa("Mia Membro", "mia@pag.invalid", "Um", "funcionario", "financeiro");
     await pessoa("Rui Sem 2FA", "rui@pag.invalid", "Um", "gestor_area", "financeiro");
     await pessoa("Otto Outra", "otto@pag.invalid", "Dois", "administrador", null);
     for (const k of ["ana", "mia", "otto"]) C[k] = await entrar(`${k}@pag.invalid`);
@@ -204,15 +206,16 @@ describe.skipIf(!bancoDisponivel)("financeiro: conta de pagamentos e avisos do A
     const url = `/publico/pagamentos/asaas/${contaId}`;
     const a = await avisar(url, cadastro.token, pago("evt_um"));
     expect(a.statusCode, a.body).toBe(200);
-    expect(a.json()).toEqual({ recebido: true, repetido: false });
+    // Sem a referência de um lançamento: guardado e ignorado (cobrança feita fora do Mago OS).
+    expect(a.json()).toEqual({ recebido: true, repetido: false, processado: "ignorado" });
     const b = await avisar(url, cadastro.token, pago("evt_um"));
-    expect(b.json()).toEqual({ recebido: true, repetido: true });
+    expect(b.json()).toEqual({ recebido: true, repetido: true, processado: "ignorado" });
     const lista = (await pedir("GET", "/financeiro/pagamentos", C.ana as string)).json();
     expect(lista.avisos).toEqual([
       expect.objectContaining({
         evento: "PAYMENT_RECEIVED",
         cobrancaNoGateway: "pay_1",
-        situacao: "recebido",
+        situacao: "ignorado",
         vezes: 2,
       }),
     ]);
@@ -300,6 +303,201 @@ describe.skipIf(!bancoDisponivel)("financeiro: conta de pagamentos e avisos do A
         )
       ).rows[0],
     ).toEqual({ n: 1 });
+  });
+
+  // ---------- Baixa automática (parte 2) ----------
+
+  const hoje = new Date().toISOString().slice(0, 10);
+  let receita = "";
+  let tarifas = "";
+  let preparado = false;
+
+  async function aReceber(descricao: string, valorCentavos: number) {
+    if (!preparado) {
+      preparado = true;
+      await dono.query("update empresas set fuso_horario = 'UTC'");
+      const m = await pedir("POST", "/financeiro/categorias/modelo", C.ana as string, {
+        modelo: "servicos",
+        modo: "trocar",
+      });
+      expect(m.statusCode, m.body).toBe(200);
+      const cats = (await pedir("GET", "/financeiro/categorias", C.ana as string)).json().categorias as {
+        id: string;
+        tipo: string;
+        nivel: number;
+        nome: string;
+      }[];
+      receita = [...cats].filter((c) => c.tipo === "receita").sort((a, b) => b.nivel - a.nivel)[0]
+        ?.id as string;
+      tarifas = cats.find((c) => c.tipo === "despesa" && /^tarifa/i.test(c.nome))?.id ?? "";
+    }
+    const r = await pedir("POST", "/financeiro/lancamentos", C.ana as string, {
+      tipo: "receita",
+      descricao,
+      valorCentavos,
+      vencimento: hoje,
+      categoriaId: receita,
+      responsavelId: P.mia,
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    return (r.json().ids as string[])[0] as string;
+  }
+
+  const cobranca = (evento: string, id: string, lancamentoId: string, valor: number, liquido: number) => ({
+    id,
+    event: evento,
+    dateCreated: `${hoje} 10:00:00`,
+    payment: {
+      id: `pay_${lancamentoId.slice(-6)}`,
+      value: valor,
+      netValue: liquido,
+      billingType: evento === "PAYMENT_CONFIRMED" ? "CREDIT_CARD" : "PIX",
+      status:
+        evento === "PAYMENT_CONFIRMED"
+          ? "CONFIRMED"
+          : evento === "PAYMENT_REFUNDED"
+            ? "REFUNDED"
+            : "RECEIVED",
+      dueDate: hoje,
+      clientPaymentDate: hoje,
+      confirmedDate: hoje,
+      externalReference: lancamentoId,
+    },
+  });
+
+  const avisarAgora = (corpo: unknown) =>
+    avisar(`/publico/pagamentos/asaas/${contaId}`, cadastroUnico().token, corpo);
+
+  const lancamento = async (id: string) => {
+    const r = await pedir("GET", `/financeiro/lancamentos/${id}`, C.ana as string);
+    expect(r.statusCode, r.body).toBe(200);
+    return r.json();
+  };
+
+  const avisosDe = async (email: string, tipo: string) =>
+    (
+      await dono.query<{ texto: string }>(
+        "select texto from avisos where tipo = $1 and pessoa_id = (select id from pessoas where email = $2)",
+        [tipo, email],
+      )
+    ).rows.map((x) => x.texto);
+
+  it("Pix pago: baixa na carteira, tarifa lançada como despesa paga, avisa o responsável, uma vez só", async () => {
+    const id = await aReceber("Consultoria Pix", 10_000);
+    const r = await avisarAgora(cobranca("PAYMENT_RECEIVED", "evt_pix", id, 100, 98.01));
+    expect(r.json()).toEqual({ recebido: true, repetido: false, processado: "processado" });
+    const ficha = await lancamento(id);
+    expect(ficha.lancamento.situacao).toBe("pago");
+    const carteira = (await pedir("GET", "/financeiro/pagamentos", C.ana as string)).json().contas[0]
+      .contaFinanceiraId as string;
+    expect(ficha.baixas).toEqual([
+      expect.objectContaining({
+        valorPagoCentavos: 10_000,
+        contaId: carteira,
+        pagoEm: hoje,
+        automatica: true,
+        feitaPor: null,
+      }),
+    ]);
+    const tarifa = await dono.query<{
+      valor_centavos: string;
+      situacao: string;
+      categoria_id: string | null;
+    }>(
+      "select valor_centavos, situacao, categoria_id from lancamentos_financeiros where descricao = 'Tarifa do Asaas: Consultoria Pix'",
+    );
+    expect(tarifas).not.toBe("");
+    expect(tarifa.rows).toEqual([{ valor_centavos: "199", situacao: "pago", categoria_id: tarifas }]);
+    expect(await avisosDe("mia@pag.invalid", "pagamento_recebido")).toEqual([
+      expect.stringContaining('"Consultoria Pix" foi paga'),
+    ]);
+    // O saldo da carteira bate com o líquido do Asaas.
+    const saldos = (await pedir("GET", "/financeiro/saldos", C.ana as string)).json().saldos as {
+      contaId: string;
+      saldoCentavos: number;
+    }[];
+    expect(saldos.find((s) => s.contaId === carteira)?.saldoCentavos).toBe(9_801);
+    // O mesmo aviso de novo não dá outra baixa.
+    const deNovo = await avisarAgora(cobranca("PAYMENT_RECEIVED", "evt_pix", id, 100, 98.01));
+    expect(deNovo.json()).toMatchObject({ repetido: true });
+    expect((await lancamento(id)).baixas).toHaveLength(1);
+    expect(await avisosDe("mia@pag.invalid", "pagamento_recebido")).toHaveLength(1);
+  });
+
+  it("cartão: a baixa sai na confirmação; o recebido depois é ignorado", async () => {
+    const id = await aReceber("Curso no cartão", 50_000);
+    const c1 = await avisarAgora(cobranca("PAYMENT_CONFIRMED", "evt_cartao_1", id, 500, 480.51));
+    expect(c1.json().processado).toBe("processado");
+    expect((await lancamento(id)).lancamento.situacao).toBe("pago");
+    const c2 = await avisarAgora(cobranca("PAYMENT_RECEIVED", "evt_cartao_2", id, 500, 480.51));
+    expect(c2.json().processado).toBe("ignorado");
+    expect((await lancamento(id)).baixas).toHaveLength(1);
+    const lancadas = await dono.query(
+      "select 1 from lancamentos_financeiros where descricao = 'Tarifa do Asaas: Curso no cartão'",
+    );
+    expect(lancadas.rowCount).toBe(1);
+    expect(await avisosDe("mia@pag.invalid", "pagamento_recebido")).toEqual(
+      expect.arrayContaining([expect.stringContaining('"Curso no cartão" foi confirmada no Asaas')]),
+    );
+  });
+
+  it("pago com juros vira juros; estorno no Asaas avisa quem cuida e não estorna sozinho", async () => {
+    const id = await aReceber("Atrasado com juros", 10_000);
+    await avisarAgora(cobranca("PAYMENT_RECEIVED", "evt_juros", id, 102.5, 100.51));
+    const ficha = await lancamento(id);
+    expect(ficha.baixas[0]).toMatchObject({ valorPagoCentavos: 10_250, jurosCentavos: 250 });
+    const e = await avisarAgora(cobranca("PAYMENT_REFUNDED", "evt_estorno", id, 102.5, 100.51));
+    expect(e.json().processado).toBe("processado");
+    expect((await lancamento(id)).lancamento.situacao).toBe("pago");
+    expect(await avisosDe("ana@pag.invalid", "pagamento_estornado")).toEqual([
+      expect.stringContaining('"Atrasado com juros" foi estornado no Asaas'),
+    ]);
+  });
+
+  it("lançamento cancelado: o aviso falha e avisa quem cuida dos pagamentos", async () => {
+    const id = await aReceber("Cancelado antes", 3_000);
+    const cancelou = await pedir("POST", `/financeiro/lancamentos/${id}/cancelar`, C.ana as string, {
+      motivo: "Cliente desistiu",
+    });
+    expect(cancelou.statusCode, cancelou.body).toBeLessThan(300);
+    const r = await avisarAgora(cobranca("PAYMENT_RECEIVED", "evt_cancelado", id, 30, 29));
+    expect(r.statusCode).toBe(200);
+    expect(r.json().processado).toBe("falhou");
+    expect(await avisosDe("ana@pag.invalid", "pagamentos_com_falha")).toEqual([
+      expect.stringContaining('"Cancelado antes" foi paga, mas o lançamento está cancelado'),
+    ]);
+    const lista = (await pedir("GET", "/financeiro/pagamentos", C.ana as string)).json().avisos as {
+      situacao: string;
+    }[];
+    expect(lista[0]?.situacao).toBe("falhou");
+  });
+
+  it("a conferência de 6 em 6 horas avisa uma vez quando os avisos param no Asaas e limpa quando voltam", async () => {
+    await dono.query(
+      "update contas_de_pagamentos set ligada_em = now() - interval '1 day', conferida_em = null",
+    );
+    const conferir = () => conferirContasDePagamentos(api.poolApp, api.cofre, api.gateway.conectores, SITE);
+    api.gateway.avisosInterrompidos = true;
+    expect(await conferir()).toBe(1);
+    expect(await conferir()).toBe(0);
+    await dono.query("update contas_de_pagamentos set conferida_em = null");
+    expect(await conferir()).toBe(1);
+    const conta = (await pedir("GET", "/financeiro/pagamentos", C.ana as string)).json().contas[0];
+    expect(conta).toMatchObject({
+      situacao: "com_falha",
+      falha: expect.stringMatching(/parou de mandar os avisos/),
+    });
+    expect(
+      (await avisosDe("ana@pag.invalid", "pagamentos_com_falha")).filter((t) =>
+        t.includes("parou de mandar"),
+      ),
+    ).toHaveLength(1);
+    api.gateway.avisosInterrompidos = false;
+    await dono.query("update contas_de_pagamentos set conferida_em = null");
+    await conferir();
+    expect((await pedir("GET", "/financeiro/pagamentos", C.ana as string)).json().contas[0].situacao).toBe(
+      "ligada",
+    );
   });
 
   it("desligar tira o cadastro e a rota pública para de receber", async () => {

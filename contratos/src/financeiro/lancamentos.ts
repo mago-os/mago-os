@@ -102,7 +102,10 @@ export const Baixa = Type.Object(
     jurosCentavos: CentavosOuZero,
     multaCentavos: CentavosOuZero,
     descontoCentavos: CentavosOuZero,
-    feitaPor: Id,
+    /** Quem deu a baixa; vazio na baixa automática (M10-04). */
+    feitaPor: OuNulo(Id),
+    /** A baixa veio sozinha, do aviso de pagamento do gateway (M10-04). */
+    automatica: Type.Boolean(),
     feitaEm: DataHora,
     estornadaEm: OuNulo(DataHora),
     motivoDoEstorno: OuNulo(Type.String()),

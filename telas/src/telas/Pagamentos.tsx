@@ -301,8 +301,9 @@ export function Pagamentos({
                   {a.cobrancaNoGateway ? ` · ${a.cobrancaNoGateway}` : ""}
                   {a.vezes > 1 ? ` · chegou ${a.vezes} vezes` : ""}
                 </span>
-                <span className="text-texto-2">
+                <span className={a.situacao === "falhou" ? "text-perigo" : "text-texto-2"}>
                   {quando(a.recebidoEm)} · {NOMES_DOS_AVISOS[a.situacao]}
+                  {a.situacao === "falhou" && a.erro ? `: ${a.erro}` : ""}
                 </span>
               </li>
             ))}

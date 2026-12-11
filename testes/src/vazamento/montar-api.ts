@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { criarPoolDoLogin } from "@mago-os/nucleo/acesso";
 import type { BancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import type { Config } from "@mago-os/nucleo/config";
-import { type modelosFalsos, provedoresFalsos } from "@mago-os/nucleo/contas-de-ia";
+import { type Cofre, criarCofre, type modelosFalsos, provedoresFalsos } from "@mago-os/nucleo/contas-de-ia";
 import { type EvolutionFalsa, evolutionFalsa } from "@mago-os/nucleo/conversas";
 import { type GatewayFalso, gatewayFalso } from "@mago-os/nucleo/financeiro";
 import { montarApi } from "@mago-os/nucleo/montar";
@@ -40,6 +40,8 @@ export interface ApiDeTeste {
   evolution: EvolutionFalsa;
   /** O gateway de pagamento falso (M10-04): guarda os endereços dos avisos com o token. */
   gateway: GatewayFalso;
+  /** O cofre da API (a mesma chave mestra), para os testes chamarem as rotinas que abrem segredos. */
+  cofre: Cofre;
   fechar(): Promise<void>;
 }
 
@@ -151,6 +153,7 @@ export async function montarApiDeTeste(
   return {
     evolution,
     gateway,
+    cofre: criarCofre(config.cofre as NonNullable<Config["cofre"]>),
     app,
     rotas,
     poolApp,

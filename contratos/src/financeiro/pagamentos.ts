@@ -198,6 +198,8 @@ export interface ConectorDePagamentos {
   cadastrarAvisos(endereco: string, token: string, email: string): Promise<{ id: string }>;
   /** Tira o cadastro dos avisos (ao desligar ou trocar a conta). */
   descadastrarAvisos(id: string): Promise<void>;
+  /** Se o cadastro dos avisos continua ligado no gateway (nulo se sumiu). */
+  situacaoDosAvisos(id: string): Promise<{ ligado: boolean; interrompido: boolean } | null>;
   criarCliente(cliente: ClienteParaOGateway): Promise<{ id: string }>;
   criarCobranca(cobranca: CobrancaParaOGateway): Promise<CobrancaNoGateway>;
   consultarCobranca(id: string): Promise<CobrancaNoGateway | null>;
@@ -214,6 +216,8 @@ export const AvisoRecebido = Type.Object(
     evento: Type.String(),
     cobrancaNoGateway: OuNulo(Type.String()),
     situacao: Type.Enum(["recebido", "processado", "ignorado", "falhou"] as const),
+    /** Por que foi ignorado ou falhou, em palavras simples. */
+    erro: OuNulo(Type.String()),
     recebidoEm: DataHora,
     vezes: Type.Integer({ minimum: 1 }),
   },

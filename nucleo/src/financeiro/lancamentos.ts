@@ -238,13 +238,15 @@ export async function verLancamento(
     juros_centavos: string;
     multa_centavos: string;
     desconto_centavos: string;
-    feita_por: string;
+    feita_por: string | null;
+    automatica: boolean;
     feita_em: Date;
     estornada_em: Date | null;
     motivo_do_estorno: string | null;
   }>(
     `select id, to_char(pago_em, 'YYYY-MM-DD') as pago_em, conta_id, valor_pago_centavos, juros_centavos,
-            multa_centavos, desconto_centavos, feita_por, feita_em, estornada_em, motivo_do_estorno
+            multa_centavos, desconto_centavos, feita_por, aviso_de_pagamento_id is not null as automatica, feita_em,
+            estornada_em, motivo_do_estorno
        from baixas_financeiras where empresa_id = empresa_ativa() and lancamento_id = $1 order by feita_em`,
     [id],
   );
@@ -257,6 +259,7 @@ export async function verLancamento(
     multaCentavos: Number(x.multa_centavos),
     descontoCentavos: Number(x.desconto_centavos),
     feitaPor: x.feita_por,
+    automatica: x.automatica,
     feitaEm: x.feita_em.toISOString(),
     estornadaEm: x.estornada_em?.toISOString() ?? null,
     motivoDoEstorno: x.motivo_do_estorno,
@@ -605,7 +608,7 @@ async function sincronizarReembolso(
 }
 
 /** Recalcula a situação pelo que foi pago: pago quando o quitado cobre o valor, em aberto quando não. */
-async function recalcular(c: pg.PoolClient, lancamentoId: string): Promise<"em_aberto" | "pago"> {
+export async function recalcular(c: pg.PoolClient, lancamentoId: string): Promise<"em_aberto" | "pago"> {
   const r = await c.query<{ situacao: "em_aberto" | "pago" }>(
     `update lancamentos_financeiros l
         set situacao = x.situacao, pago_em = x.pago_em, atualizado_em = now()

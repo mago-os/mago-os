@@ -17,6 +17,8 @@ export interface GatewayFalso {
   /** Saldo que o gateway responde, em centavos. */
   saldoCentavos: number;
   foraDoAr: boolean;
+  /** A fila dos avisos parou no gateway (muitas falhas na entrega). */
+  avisosInterrompidos: boolean;
   /** Os pedidos, na ordem (método e caminho, como no Asaas). */
   pedidos: string[];
 }
@@ -30,6 +32,7 @@ export function gatewayFalso(): GatewayFalso {
     assinaturas: [],
     saldoCentavos: 123_456,
     foraDoAr: false,
+    avisosInterrompidos: false,
     pedidos: [],
     conectores: (gateway: GatewayDePagamento, ambiente, chave): ConectorDePagamentos => {
       const conferir = (pedido: string) => {
@@ -57,6 +60,11 @@ export function gatewayFalso(): GatewayFalso {
           const a = g.avisos.get(id);
           if (!a || a.chave !== chave) throw new ErroDoGateway("O Asaas não achou o que foi pedido.");
           g.avisos.delete(id);
+        },
+        async situacaoDosAvisos(id) {
+          conferir(`GET /webhooks/${id}`);
+          const a = g.avisos.get(id);
+          return a ? { ligado: true, interrompido: g.avisosInterrompidos } : null;
         },
         async criarCliente(c) {
           conferir("POST /customers");

@@ -221,19 +221,26 @@ export async function desligarConta(c: pg.PoolClient, id: string): Promise<void>
   );
 }
 
-/** Marca a falha (a chave parou de funcionar) ou a limpa (voltou). */
-export async function marcarFalha(c: pg.PoolClient, id: string, falha: string | null): Promise<void> {
-  await c.query(
+/**
+ * Marca a falha (a chave ou os avisos pararam) ou a limpa (voltou). Devolve verdadeiro quando a conta acabou de passar
+ * a "com falha" (para avisar uma vez só).
+ */
+export async function marcarFalha(c: pg.PoolClient, id: string, falha: string | null): Promise<boolean> {
+  const r = await c.query<{ passou: boolean }>(
     falha
-      ? `update contas_de_pagamentos
-            set situacao = 'com_falha', falha = $2, falhando_desde = coalesce(falhando_desde, now()),
+      ? `update contas_de_pagamentos n
+            set situacao = 'com_falha', falha = $2, falhando_desde = coalesce(n.falhando_desde, now()),
                 atualizada_em = now()
-          where id = $1 and situacao <> 'desligada'`
+           from contas_de_pagamentos v
+          where n.id = $1 and v.id = n.id and n.situacao <> 'desligada'
+          returning v.situacao = 'ligada' as passou`
       : `update contas_de_pagamentos
             set situacao = 'ligada', falha = null, falhando_desde = null, atualizada_em = now()
-          where id = $1 and situacao = 'com_falha'`,
+          where id = $1 and situacao = 'com_falha'
+          returning false as passou`,
     falha ? [id, falha.slice(0, 500)] : [id],
   );
+  return r.rows[0]?.passou === true;
 }
 
 export async function listarAvisosRecebidos(c: pg.PoolClient, contaId: string): Promise<AvisoRecebido[]> {
@@ -242,10 +249,11 @@ export async function listarAvisosRecebidos(c: pg.PoolClient, contaId: string): 
     evento: string;
     cobranca_no_gateway: string | null;
     situacao: AvisoRecebido["situacao"];
+    erro: string | null;
     recebido_em: Date;
     vezes: number;
   }>(
-    `select id, evento, cobranca_no_gateway, situacao, recebido_em, vezes from avisos_de_pagamento
+    `select id, evento, cobranca_no_gateway, situacao, erro, recebido_em, vezes from avisos_de_pagamento
       where conta_de_pagamentos_id = $1 order by recebido_em desc limit 30`,
     [contaId],
   );
@@ -254,6 +262,7 @@ export async function listarAvisosRecebidos(c: pg.PoolClient, contaId: string): 
     evento: l.evento,
     cobrancaNoGateway: l.cobranca_no_gateway,
     situacao: l.situacao,
+    erro: l.erro,
     recebidoEm: l.recebido_em.toISOString(),
     vezes: l.vezes,
   }));
