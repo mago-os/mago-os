@@ -3,9 +3,13 @@
  * (o desafio e a assinatura), o vínculo por código com as travas, a conversa com o coordenador (a resposta volta ao
  * WhatsApp), as palavras nova, tarefas, empresa, ajuda e sair, os pedidos de aprovação com os botões e o código do
  * autenticador (com as travas do Telegram), os avisos dentro e fora da janela de 24 horas (por modelo, até 10 por dia),
- * o resumo do dia, as preferências, a mensagem repetida, o aviso de outro número e o isolamento.
+ * o resumo do dia, as preferências, a mensagem repetida, o aviso de outro número e o isolamento. A foto e o documento
+ * (M10-10, decisão 0093) chegam pelos dois caminhos e esperam o uso na caixa única de arquivos recebidos.
  */
 import { randomBytes } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AvisoDaMeta } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { registrarRotasDosAgentes } from "@mago-os/nucleo/agentes";
@@ -14,11 +18,15 @@ import {
   registrarRotasDaConversa,
   rodarExecucao,
 } from "@mago-os/nucleo/agentes-internos";
+import { antivirusDeTeste } from "@mago-os/nucleo/anexos/antivirus";
+import { criarDepositoEmDisco, type DepositoEmDisco } from "@mago-os/nucleo/anexos/deposito";
+import { cuidarDosAnexos } from "@mago-os/nucleo/anexos/servico";
 import { criarAviso } from "@mago-os/nucleo/avisos";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import {
   criarCofre,
   modelosFalsos,
+  type PedidoAoModelo,
   provedoresFalsos,
   registrarRotasDasContasDeIa,
 } from "@mago-os/nucleo/contas-de-ia";
@@ -65,6 +73,7 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
   let poolApp: pg.Pool;
   let app: FastifyInstance;
   let carteiro: CarteiroFalsoDaMeta;
+  let deposito: DepositoEmDisco;
   let opcoes: OpcoesDoWhatsapp;
   let motor: OpcoesDoMotor;
   let empresaId: string;
@@ -219,9 +228,11 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
     );
     const acordar = (empresa: string, execucaoId: string) => fila.push({ empresaId: empresa, execucaoId });
     carteiro = carteiroFalsoDaMeta();
+    deposito = criarDepositoEmDisco(SITE, await mkdtemp(join(tmpdir(), "anexos-whatsapp-")));
     opcoes = {
       poolApp,
       carteiro,
+      deposito,
       numeroId: NUMERO_ID,
       // M8-13: o número do Mago OS fala só com a empresa da Nolask (aqui, a 4xpert faz esse papel).
       empresaDoMagoOs: empresaId,
@@ -271,6 +282,7 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
         urlPublica: SITE,
         log: app.log,
         origem: { canal: "sistema", ip: null, aparelho: null },
+        anexos: { deposito, antivirus: antivirusDeTeste },
       },
       log: SILENCIO,
       acordar,
@@ -387,13 +399,131 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
       [ids.ana],
     );
     expect(c.rows[0]?.canal).toBe("whatsapp");
-    // Foto não é aceita por enquanto; "ajuda" lista as palavras.
-    await tratarAvisoDaMeta(opcoes, aviso(ANA, { type: "image" }));
-    expect(doNumero(ANA).at(-1)).toMatch(/^Por aqui, por enquanto, só texto/);
+    // Áudio não é aceito por enquanto (foto e documento, sim: M10-10); "ajuda" lista as palavras.
+    await tratarAvisoDaMeta(opcoes, aviso(ANA, { type: "audio", audio: { id: "midia-audio" } }));
+    expect(doNumero(ANA).at(-1)).toBe(
+      "Por aqui entendo texto, fotos e documentos. Esse tipo de mensagem ainda não.",
+    );
     await mandar(ANA, "ajuda");
     expect(doNumero(ANA).at(-1)).toMatch(/nova: começar uma conversa nova/);
     await mandar(ANA, "nova");
     expect(doNumero(ANA).at(-1)).toBe("Pronto, conversa nova. Pode mandar o pedido.");
+  });
+
+  // M10-10: a foto e o documento chegam, são baixados da Meta na hora e esperam o uso na caixa única.
+  const PDF = Buffer.from("%PDF-1.4\n% recibo\n%%EOF");
+  const doUsuario = (p: PedidoAoModelo) =>
+    JSON.stringify(p.partes.filter((x) => x.papel === "usuario").at(-1));
+  const idDoArquivo = (texto: string) => /id ([0-9a-f-]{36})\]/.exec(texto)?.[1] ?? "";
+  const documento = (id: string, filename: string, extra: Record<string, unknown> = {}) => ({
+    type: "document",
+    document: { id, filename, mime_type: "application/pdf", ...extra },
+  });
+
+  it("o documento pela Meta é baixado na hora, guardado na caixa e vira o comprovante do reembolso (M10-10)", async () => {
+    carteiro.midias.set("midia-recibo", { dados: PDF, tipo: "application/pdf" });
+    let recebido = "";
+    let resultado = "";
+    roteiro = [
+      (p) => {
+        recebido = doUsuario(p);
+        const entrada = {
+          descricao: "Almoço com o cliente",
+          valorCentavos: 4590,
+          gastoEm: "2020-01-03",
+          arquivoId: idDoArquivo(recebido),
+        };
+        return { chamadas: [{ id: "p1", nome: "pedir_reembolso", entrada }] };
+      },
+      (p) => {
+        resultado = JSON.stringify(p.partes.at(-1));
+        return { chamadas: [{ id: "r", nome: "responder", entrada: { texto: "Pedi o reembolso." } }] };
+      },
+    ];
+    await tratarAvisoDaMeta(
+      opcoes,
+      aviso(ANA, documento("midia-recibo", "recibo.pdf", { caption: "reembolso do almoço" })),
+    );
+    await rodarEEntregar();
+    expect(recebido).toContain("reembolso do almoço");
+    expect(recebido).toContain(
+      "[Arquivo recebido pelo WhatsApp, esperando uma tarefa: recibo.pdf (application/pdf, 1 KB), id ",
+    );
+    expect(resultado).toContain("Almoço com o cliente");
+    expect(doNumero(ANA).at(-1)).toBe("Pedi o reembolso.");
+    const id = idDoArquivo(recebido);
+    const a = await dono.query(
+      "select empresa_id, pessoa_id, canal, nome, tipo, tamanho::int as tamanho, situacao, caminho from arquivos_recebidos where id = $1",
+      [id],
+    );
+    expect(a.rows).toEqual([
+      {
+        empresa_id: empresaId,
+        pessoa_id: ids.ana,
+        canal: "whatsapp",
+        nome: "recibo.pdf",
+        tipo: "application/pdf",
+        tamanho: PDF.length,
+        situacao: "usado",
+        caminho: null,
+      },
+    ]);
+    const r = await dono.query<{ comprovante_caminho: string; comprovante_tipo: string; valor: number }>(
+      "select comprovante_caminho, comprovante_tipo, valor_centavos::int as valor from reembolsos where arquivo_do_telegram_id = $1",
+      [id],
+    );
+    expect(r.rows[0]).toMatchObject({ comprovante_tipo: "application/pdf", valor: 4590 });
+    expect(await deposito.info(r.rows[0]?.comprovante_caminho as string)).not.toBeNull();
+    // O guardado na caixa sai do depósito pela fila; o comprovante tem a cópia dele.
+    await cuidarDosAnexos(poolApp, { deposito, antivirus: antivirusDeTeste }, SILENCIO);
+    expect(await deposito.info(`caixa/${empresaId}/${id}`)).toBeNull();
+  });
+
+  it("a foto entra com o nome da hora; o tipo que roda programa, o grande e o que não chegou recebem o aviso (M10-10)", async () => {
+    carteiro.midias.set("midia-foto", { dados: Buffer.from([0x89, 0x50, 0x4e, 0x47]), tipo: "image/png" });
+    roteiro = [() => ({ chamadas: [{ id: "r", nome: "responder", entrada: { texto: "Recebi a foto." } }] })];
+    await tratarAvisoDaMeta(
+      opcoes,
+      aviso(ANA, { type: "image", image: { id: "midia-foto", mime_type: "image/png" } }),
+    );
+    await rodarEEntregar();
+    expect(doNumero(ANA).at(-1)).toBe("Recebi a foto.");
+    const foto = await dono.query<{ id: string; nome: string; situacao: string; caminho: string }>(
+      "select id, nome, situacao, caminho from arquivos_recebidos where pessoa_id = $1 and tipo = 'image/png'",
+      [ids.ana],
+    );
+    expect(foto.rows).toHaveLength(1);
+    expect(foto.rows[0]?.nome).toMatch(/^foto-\d{8}-\d{6}\.png$/);
+    expect(foto.rows[0]?.situacao).toBe("esperando");
+    expect(foto.rows[0]?.caminho).toBe(`caixa/${empresaId}/${foto.rows[0]?.id}`);
+    expect(await deposito.info(foto.rows[0]?.caminho as string)).not.toBeNull();
+    const contar = async () =>
+      Number((await dono.query("select count(*) as n from arquivos_recebidos")).rows[0]?.n ?? 0);
+    const antes = await contar();
+    // O tipo que roda programa: recusado antes de baixar (a mídia nem existe na Meta falsa).
+    await tratarAvisoDaMeta(
+      opcoes,
+      aviso(ANA, documento("midia-programa", "instalar.exe", { mime_type: "application/octet-stream" })),
+    );
+    expect(doNumero(ANA).at(-1)).toBe(
+      "Esse tipo de arquivo não é aceito (pode rodar um programa). Mande outro formato, como PDF ou imagem.",
+    );
+    carteiro.midias.set("midia-grande", {
+      dados: PDF,
+      tipo: "application/pdf",
+      tamanho: 25 * 1024 * 1024 + 1,
+    });
+    await tratarAvisoDaMeta(opcoes, aviso(ANA, documento("midia-grande", "contrato.pdf")));
+    expect(doNumero(ANA).at(-1)).toBe("Esse arquivo passa de 25 MB, o limite para o Mago OS receber.");
+    await tratarAvisoDaMeta(opcoes, aviso(ANA, documento("midia-sumiu", "nota.pdf")));
+    expect(doNumero(ANA).at(-1)).toBe("Não consegui receber o arquivo. Mande de novo, por favor.");
+    // Número sem vínculo: a resposta fixa, e nada é baixado nem guardado.
+    await tratarAvisoDaMeta(opcoes, aviso("5511911110009", { type: "image", image: { id: "midia-foto" } }));
+    expect(doNumero("5511911110009")).toEqual([
+      "Para usar o Mago OS pelo WhatsApp, vincule o número em Meu perfil, no app.",
+    ]);
+    expect(await contar()).toBe(antes);
+    expect(fila).toHaveLength(0);
   });
 
   it("o número do Mago OS é só da empresa da Nolask (M8-13); o aviso de outro número da Meta é ignorado", async () => {
@@ -589,8 +719,7 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
         message,
       };
     };
-    const chegar = async (de: string, message: Record<string, unknown>) => {
-      const data = dadosDaEvolution(de, message);
+    const chegarDados = async (data: ReturnType<typeof dadosDaEvolution>) => {
       const lida = lerMensagemDaEvolution(data);
       if (lida.ignorar) throw new Error("mensagem ignorada");
       return receberDaEquipeNaEvolution(
@@ -600,8 +729,11 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
         instancia,
         data,
         lida.mensagem,
+        lida.arquivo,
       );
     };
+    const chegar = (de: string, message: Record<string, unknown>) =>
+      chegarDados(dadosDaEvolution(de, message));
     const texto = (de: string, t: string) => chegar(de, { conversation: t });
     const paraLoja = (numero: string) =>
       evo.enviadas.filter((e) => e.instancia === instancia && e.para === numero);
@@ -744,6 +876,73 @@ describe.skipIf(!bancoDisponivel)("WhatsApp da plataforma", () => {
         [ids.gil],
       );
       expect(motivo.rows[0]).toEqual({ aprovacao_id: segunda, acao: "recusar" });
+    });
+
+    it("foto e documento pelo número da empresa (M10-10): baixados da Evolution para a caixa da empresa, só de quem mandou", async () => {
+      await dono.query("delete from pedidos_de_codigo_no_whatsapp where pessoa_id = $1", [ids.gil]);
+      const foto = dadosDaEvolution(GIL, {
+        imageMessage: { mimetype: "image/jpeg", caption: "nota do táxi" },
+      });
+      evo.arquivos.set(foto.key.id, {
+        base64: Buffer.from([0xff, 0xd8, 0xff, 0xe0]).toString("base64"),
+        mime: "image/jpeg",
+      });
+      expect(await chegarDados(foto)).toBe(true);
+      const guardado = await dono.query<{ id: string; empresa_id: string; nome: string; caminho: string }>(
+        "select id, empresa_id, nome, caminho from arquivos_recebidos where pessoa_id = $1 and canal = 'whatsapp'",
+        [ids.gil],
+      );
+      expect(guardado.rows).toHaveLength(1);
+      const g = guardado.rows[0] as { id: string; empresa_id: string; nome: string; caminho: string };
+      expect(g.empresa_id).toBe(lojaId);
+      expect(g.nome).toMatch(/^foto-\d{8}-\d{6}\.jpg$/);
+      expect(g.caminho).toBe(`caixa/${lojaId}/${g.id}`);
+      expect(await deposito.info(g.caminho)).not.toBeNull();
+      // Na Loja, o coordenador ainda está pausado: o arquivo espera do mesmo jeito (24 horas), como no Telegram.
+      expect(paraLoja(GIL).at(-1)?.texto).toBe(
+        "Coordenador está pausado agora. O administrador escolhe o modelo de IA e liga em Agentes, no app.",
+      );
+      // Isolamento: a 4xpert não vê o arquivo da Loja, e a Ana não o usa no reembolso.
+      const visto = await comEmpresa(poolApp, empresaId, (c) =>
+        c.query("select 1 from arquivos_recebidos where id = $1", [g.id]),
+      );
+      expect(visto.rowCount).toBe(0);
+      let resultado = "";
+      roteiro = [
+        () => ({
+          chamadas: [
+            {
+              id: "p1",
+              nome: "pedir_reembolso",
+              entrada: { descricao: "Táxi", valorCentavos: 1000, gastoEm: "2020-01-03", arquivoId: g.id },
+            },
+          ],
+        }),
+        (p) => {
+          resultado = JSON.stringify(p.partes.at(-1));
+          return { chamadas: [{ id: "r", nome: "responder", entrada: { texto: "Não deu." } }] };
+        },
+      ];
+      await mandar(ANA, "nova pede o reembolso do táxi");
+      await rodarEEntregar();
+      expect(resultado).toContain("Arquivo não encontrado entre os que quem pediu mandou");
+      // O tipo que roda programa e o arquivo que a Evolution não tem recebem o aviso, sem guardar nada.
+      expect(
+        await chegar(GIL, {
+          documentMessage: { fileName: "virus.exe", mimetype: "application/x-msdownload" },
+        }),
+      ).toBe(true);
+      expect(paraLoja(GIL).at(-1)?.texto).toBe(
+        "Esse tipo de arquivo não é aceito (pode rodar um programa). Mande outro formato, como PDF ou imagem.",
+      );
+      expect(
+        await chegar(GIL, { documentMessage: { fileName: "nota.pdf", mimetype: "application/pdf" } }),
+      ).toBe(true);
+      expect(paraLoja(GIL).at(-1)?.texto).toBe("Não consegui receber o arquivo. Mande de novo, por favor.");
+      // A foto de um cliente segue para a caixa de clientes: nada entra na caixa de arquivos da equipe.
+      expect(await chegar(CLIENTE, { imageMessage: { mimetype: "image/jpeg" } })).toBe(false);
+      const total = await dono.query("select 1 from arquivos_recebidos where empresa_id = $1", [lojaId]);
+      expect(total.rowCount).toBe(1);
     });
 
     it("o vínculo de um número não vale em outro, e o número só de equipe responde a quem não é da equipe", async () => {

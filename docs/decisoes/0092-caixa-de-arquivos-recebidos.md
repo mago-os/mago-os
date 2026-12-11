@@ -1,7 +1,7 @@
 # 0092 Caixa única de arquivos recebidos
 
 - **Data:** 11/12/2026
-- **Situação:** proposta (aguarda o "ok" do Sandro no PR: mexe no banco com isolamento e nos contratos das ferramentas)
+- **Situação:** aceita (o Sandro deu o "ok" no PR em 11/12/2026, com um uso por arquivo)
 - **Tarefa:** M10-09, cartão #339
 
 ## Contexto

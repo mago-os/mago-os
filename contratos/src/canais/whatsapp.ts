@@ -76,6 +76,17 @@ export type SituacaoDoWhatsapp = Static<typeof SituacaoDoWhatsapp>;
 
 const Texto = Type.String({ maxLength: 8000 });
 
+/**
+ * Foto ou documento que chega (M10-10): o id serve para pedir à Meta o endereço do arquivo, que vale por 5 minutos e
+ * pede o token. A legenda conta como texto da pessoa; o nome vem só no documento.
+ */
+const MidiaDaMeta = Type.Object({
+  id: Type.String({ minLength: 1, maxLength: 200 }),
+  mime_type: Type.Optional(Type.String({ maxLength: 200 })),
+  caption: Type.Optional(Texto),
+  filename: Type.Optional(Type.String({ maxLength: 1000 })),
+});
+
 export const MensagemDaMeta = Type.Object({
   id: Type.String({ minLength: 1, maxLength: 200 }),
   /** O número de quem mandou, só dígitos (wa_id). */
@@ -96,6 +107,10 @@ export const MensagemDaMeta = Type.Object({
   button: Type.Optional(
     Type.Object({ payload: Type.Optional(Type.String({ maxLength: 256 })), text: Texto }),
   ),
+  /** Foto (M10-10). */
+  image: Type.Optional(MidiaDaMeta),
+  /** Documento (M10-10): PDF, planilha, texto e outros, com o nome do arquivo. */
+  document: Type.Optional(MidiaDaMeta),
 });
 export type MensagemDaMeta = Static<typeof MensagemDaMeta>;
 
@@ -145,7 +160,11 @@ export const RESPOSTAS_DO_WHATSAPP = {
   codigoInvalido: "Esse código não vale. Gere um novo em Meu perfil, no app (ele vale 10 minutos).",
   travado: "Muitos códigos errados. Espere 15 minutos e gere um código novo em Meu perfil.",
   desvinculado: "Pronto, este WhatsApp não está mais ligado ao Mago OS.",
-  soTexto: "Por aqui, por enquanto, só texto: mande o arquivo pelo app ou pelo Telegram.",
+  // M10-10: foto e documento chegam; áudio, vídeo, figurinha e o resto ainda não.
+  soTexto: "Por aqui entendo texto, fotos e documentos. Esse tipo de mensagem ainda não.",
+  /** O arquivo não veio do WhatsApp (a Meta ou a Evolution não entregou): nada foi guardado. */
+  arquivoNaoChegou: "Não consegui receber o arquivo. Mande de novo, por favor.",
+  arquivosDesligados: "Receber arquivos pelo WhatsApp ainda não está ligado neste ambiente.",
   semAutenticador:
     "Você não usa app autenticador, então este pedido se aprova só no app. Recusar dá para fazer por aqui.",
   aprovacoesTravadas:

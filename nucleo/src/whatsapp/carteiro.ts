@@ -28,11 +28,41 @@ export interface CarteiroDaEquipe {
   enviarModelo(para: string, modelo: string, valores: string[]): Promise<string>;
 }
 
+/**
+ * A foto ou o documento baixado (M10-10): os bytes e o tipo que o provedor informou. "grande": passou do limite, e o
+ * resto não foi lido.
+ */
+export type MidiaBaixada = { dados: Buffer; tipo: string | null } | "grande";
+
 export interface CarteiroDaMeta extends CarteiroDaEquipe {
   /** O número do Mago OS (só dígitos), para o link do wa.me. Vazio até a Meta responder (descobrirNumero). */
   numero: string;
   /** Pergunta à Meta o número do id configurado (ao subir a API). */
   descobrirNumero(): Promise<string>;
+  /**
+   * A foto ou o documento que chegou (M10-10): pede à Meta o endereço pelo id da mídia e baixa na hora, com o token
+   * (o endereço vence em 5 minutos). Lê no máximo o limite.
+   */
+  baixarMidia(id: string, limite: number): Promise<MidiaBaixada>;
+}
+
+/** Lê o corpo até o limite; passou dele, para de ler e devolve "grande". */
+export async function lerAteOLimite(r: Response, limite: number): Promise<MidiaBaixada> {
+  const declarado = Number(r.headers.get("content-length") ?? "");
+  if (Number.isFinite(declarado) && declarado > limite) {
+    await r.body?.cancel().catch(() => {});
+    return "grande";
+  }
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  if (r.body)
+    for await (const parte of r.body) {
+      total += parte.byteLength;
+      // Sair do laço solta o resto do corpo.
+      if (total > limite) return "grande";
+      partes.push(parte);
+    }
+  return { dados: Buffer.concat(partes), tipo: r.headers.get("content-type") };
 }
 
 /** Erro de uma chamada à Meta, sem o token. foraDaJanela: a Meta recusou porque a janela de 24 horas fechou. */
@@ -49,11 +79,16 @@ export class ErroDaMeta extends Error {
 
 const VERSAO_DA_API = "v21.0";
 
-export function carteiroDaMeta(c: { token: string; numeroId: string }): CarteiroDaMeta {
+export function carteiroDaMeta(c: {
+  token: string;
+  numeroId: string;
+  buscar?: typeof fetch;
+}): CarteiroDaMeta {
+  const buscar = c.buscar ?? fetch;
   const mandar = async (tipo: string, corpo: Record<string, unknown>): Promise<string> => {
     let r: Response;
     try {
-      r = await fetch(
+      r = await buscar(
         `https://graph.facebook.com/${VERSAO_DA_API}/${encodeURIComponent(c.numeroId)}/messages`,
         {
           method: "POST",
@@ -76,7 +111,7 @@ export function carteiroDaMeta(c: { token: string; numeroId: string }): Carteiro
     oficial: true,
     numero: "",
     async descobrirNumero() {
-      const r = await fetch(
+      const r = await buscar(
         `https://graph.facebook.com/${VERSAO_DA_API}/${encodeURIComponent(c.numeroId)}?fields=display_phone_number`,
         { headers: { authorization: `Bearer ${c.token}` }, signal: AbortSignal.timeout(15_000) },
       ).catch(() => null);
@@ -86,6 +121,36 @@ export function carteiroDaMeta(c: { token: string; numeroId: string }): Carteiro
       if (!/^[0-9]{8,15}$/.test(numero)) throw new ErroDaMeta("número", r.status, null);
       carteiro.numero = numero;
       return numero;
+    },
+    async baixarMidia(id, limite) {
+      // O phone_number_id faz a Meta conferir que a mídia é deste número.
+      const r = await buscar(
+        `https://graph.facebook.com/${VERSAO_DA_API}/${encodeURIComponent(id)}?phone_number_id=${encodeURIComponent(c.numeroId)}`,
+        { headers: { authorization: `Bearer ${c.token}` }, signal: AbortSignal.timeout(15_000) },
+      ).catch(() => null);
+      if (!r?.ok) throw new ErroDaMeta("mídia", r?.status ?? 0, null);
+      const json = (await r.json().catch(() => null)) as {
+        url?: unknown;
+        mime_type?: unknown;
+        file_size?: unknown;
+      } | null;
+      const url = typeof json?.url === "string" && URL.canParse(json.url) ? new URL(json.url) : null;
+      // O token só vai para um endereço https (o que a própria Meta devolveu).
+      if (url?.protocol !== "https:") throw new ErroDaMeta("mídia", r.status, null);
+      if (typeof json?.file_size === "number" && json.file_size > limite) return "grande";
+      const b = await buscar(url, {
+        headers: { authorization: `Bearer ${c.token}` },
+        signal: AbortSignal.timeout(60_000),
+      }).catch(() => null);
+      if (!b?.ok) throw new ErroDaMeta("mídia", b?.status ?? 0, null);
+      const baixada = await lerAteOLimite(b, limite).catch(() => {
+        throw new ErroDaMeta("mídia", 0, null);
+      });
+      if (baixada === "grande") return baixada;
+      return {
+        dados: baixada.dados,
+        tipo: typeof json?.mime_type === "string" ? json.mime_type : baixada.tipo,
+      };
     },
     enviarTexto: (para, texto) =>
       mandar("texto", {
@@ -133,6 +198,8 @@ export interface EnvioFalsoDaMeta {
 
 export interface CarteiroFalsoDaMeta extends CarteiroDaMeta {
   enviados: EnvioFalsoDaMeta[];
+  /** As mídias que a Meta teria (pelo id); "tamanho" finge um arquivo maior sem ocupar memória. */
+  midias: Map<string, { dados: Buffer; tipo: string; tamanho?: number }>;
   /** Os números com a janela fechada: texto e botões são recusados como a Meta faz (131047). */
   janelaFechada: Set<string>;
   foraDoAr: boolean;
@@ -147,8 +214,16 @@ export function carteiroFalsoDaMeta(numero = "15551536171"): CarteiroFalsoDaMeta
       return numero;
     },
     enviados: [],
+    midias: new Map(),
     janelaFechada: new Set(),
     foraDoAr: false,
+    async baixarMidia(id, limite) {
+      if (falso.foraDoAr) throw new ErroDaMeta("mídia", 0, null);
+      const m = falso.midias.get(id);
+      if (!m) throw new ErroDaMeta("mídia", 404, null);
+      if ((m.tamanho ?? m.dados.length) > limite) return "grande";
+      return { dados: m.dados, tipo: m.tipo };
+    },
     async enviarTexto(para, texto) {
       if (falso.foraDoAr) throw new ErroDaMeta("texto", 0, null);
       if (falso.janelaFechada.has(para)) throw new ErroDaMeta("texto", 400, 131047);

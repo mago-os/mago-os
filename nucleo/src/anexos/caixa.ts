@@ -29,6 +29,14 @@ export function arquivoQueRodaPrograma(a: { nome: string; tipo: string }): boole
 /** Por que o arquivo não entrou na caixa (a mensagem vai para quem mandou). */
 export class RecusaDaCaixa extends Error {}
 
+/** As recusas da caixa, como chegam a quem mandou (o WhatsApp confere o tamanho e o tipo antes de baixar). */
+export const RECUSAS_DA_CAIXA = {
+  vazio: "O arquivo chegou vazio.",
+  grande: "Esse arquivo passa de 25 MB, o limite para o Mago OS receber.",
+  programa:
+    "Esse tipo de arquivo não é aceito (pode rodar um programa). Mande outro formato, como PDF ou imagem.",
+} as const;
+
 /**
  * Guarda na caixa um arquivo que chegou com os bytes (WhatsApp e app). Confere o tamanho e o tipo que roda programa;
  * o antivírus e o tipo real são conferidos no uso (anexo ou comprovante), como no Telegram. Devolve o id.
@@ -50,13 +58,9 @@ export async function guardarArquivoRecebido(
     .trim()
     .slice(0, 200);
   const tipo = a.tipo.toLowerCase();
-  if (a.dados.length === 0) throw new RecusaDaCaixa("O arquivo chegou vazio.");
-  if (a.dados.length > TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO)
-    throw new RecusaDaCaixa("Esse arquivo passa de 25 MB, o limite para o Mago OS receber.");
-  if (!nome || arquivoQueRodaPrograma({ nome, tipo }))
-    throw new RecusaDaCaixa(
-      "Esse tipo de arquivo não é aceito (pode rodar um programa). Mande outro formato, como PDF ou imagem.",
-    );
+  if (a.dados.length === 0) throw new RecusaDaCaixa(RECUSAS_DA_CAIXA.vazio);
+  if (a.dados.length > TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO) throw new RecusaDaCaixa(RECUSAS_DA_CAIXA.grande);
+  if (!nome || arquivoQueRodaPrograma({ nome, tipo })) throw new RecusaDaCaixa(RECUSAS_DA_CAIXA.programa);
   const id = randomUUID();
   const caminho = `caixa/${empresaId}/${id}`;
   await deposito.gravar(caminho, a.dados, tipo);

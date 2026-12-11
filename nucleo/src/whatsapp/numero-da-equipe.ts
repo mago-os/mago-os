@@ -6,13 +6,22 @@
  * Num número de clientes e equipe, a mensagem de um celular vinculado (ou um código de vínculo) vai para a equipe; a de
  * qualquer outra pessoa segue para a caixa de clientes. Num número só de equipe, quem não é da equipe recebe a resposta
  * fixa e nada é gravado.
+ *
+ * A foto e o documento de quem é da equipe (M10-10) são baixados da Evolution na hora, com a mensagem como chegou no
+ * aviso (a Evolution não guarda as mensagens no banco dela), e esperam o uso na caixa única de arquivos recebidos.
  */
 import { type MensagemQueChegou, RESPOSTAS_DO_WHATSAPP, respostaNumerada } from "@mago-os/contratos";
 import type pg from "pg";
-import { nomeDaInstancia } from "../conversas/evolution.ts";
+import { mensagemComArquivo } from "../conversas/envio.ts";
+import { type ClienteDaEvolution, nomeDaInstancia } from "../conversas/evolution.ts";
 import { comEmpresa } from "../empresa.ts";
 import { type CarteiroDaEquipe, carteiroDaEvolution, type EnvioPelaEvolution } from "./carteiro.ts";
-import { type OpcoesDoWhatsapp, reconhecerWhatsapp, tratarMensagemDaEquipe } from "./servico.ts";
+import {
+  type ArquivoDoWhatsapp,
+  type OpcoesDoWhatsapp,
+  reconhecerWhatsapp,
+  tratarMensagemDaEquipe,
+} from "./servico.ts";
 
 export interface NumeroDaEquipe {
   canalId: string;
@@ -71,17 +80,44 @@ export function eVotoDeEnquete(data: unknown): boolean {
   return !!d.message?.pollUpdateMessage;
 }
 
+/** A foto ou o documento da mensagem (M10-10), baixado da Evolution só quando a pessoa é da equipe; ou nulo. */
+function arquivoDaEvolution(
+  cliente: Pick<ClienteDaEvolution, "baixarArquivo">,
+  instancia: string,
+  data: unknown,
+  mensagem: Omit<MensagemQueChegou, "canalId">,
+  arquivo: { nome: string; mime: string | null } | null,
+): ArquivoDoWhatsapp | null {
+  const tipoDaMensagem = mensagem.tipo === "foto" || mensagem.tipo === "documento" ? mensagem.tipo : null;
+  const original = mensagemComArquivo(data);
+  if (!tipoDaMensagem || !arquivo || !original) return null;
+  return {
+    tipoDaMensagem,
+    nome: tipoDaMensagem === "documento" ? arquivo.nome : null,
+    tipo: arquivo.mime,
+    async baixar(limite) {
+      const b = await cliente.baixarArquivo(instancia, original);
+      if (!b) return null;
+      // O base64 tem 4 letras para cada 3 bytes: o que passa do limite nem é decodificado.
+      if (Math.floor((b.base64.length * 3) / 4) > limite + 2) return "grande";
+      const dados = Buffer.from(b.base64, "base64");
+      return dados.length > limite ? "grande" : { dados, tipo: b.mime };
+    },
+  };
+}
+
 /**
  * A mensagem que chegou num número da empresa pela Evolution (antes da caixa de clientes). Verdadeiro: era da equipe
  * (ou o número é só de equipe) e já foi tratada; falso: segue para a caixa de clientes.
  */
 export async function receberDaEquipeNaEvolution(
   o: OpcoesDoWhatsapp,
-  cliente: EnvioPelaEvolution,
+  cliente: EnvioPelaEvolution & Pick<ClienteDaEvolution, "baixarArquivo">,
   quem: { empresaId: string; canalId: string },
   instancia: string,
   data: unknown,
   mensagem: Omit<MensagemQueChegou, "canalId">,
+  arquivo: { nome: string; mime: string | null } | null = null,
 ): Promise<boolean> {
   const finalidade = await comEmpresa(o.poolApp, quem.empresaId, async (c) => {
     const r = await c.query<{ finalidade: string }>(
@@ -112,6 +148,7 @@ export async function receberDaEquipeNaEvolution(
     texto: mensagem.texto ?? "",
     botao: null,
     soTexto: mensagem.tipo === "texto",
+    arquivo: arquivoDaEvolution(cliente, instancia, data, mensagem, arquivo),
   });
   if (tratada) return true;
   if (finalidade !== "equipe") return false;

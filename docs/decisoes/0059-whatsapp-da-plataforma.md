@@ -67,7 +67,7 @@ seu olho estão marcados com **pede o seu olho**.
    - A empresa troca com "empresa".
    - As respostas vão como texto.
    - Neste começo, foto, documento e áudio que chegam recebem "Por aqui, por enquanto, só texto: mande o arquivo pelo
-     app ou pelo Telegram".
+     app ou pelo Telegram". Desde a M10-10 (decisão 0093), foto e documento chegam e esperam o uso na caixa única.
 6. **Aprovações.**
    - Chegam com dois botões, Aprovar e Recusar. O que exige o app autenticador pede o código de 6 números, como no
      Telegram (M5-04).
