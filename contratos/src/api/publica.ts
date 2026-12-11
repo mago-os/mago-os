@@ -42,6 +42,7 @@ import {
   ContaFinanceira,
   FiltroDoFinanceiro,
 } from "../financeiro/financeiro.ts";
+import { FiltroDoFluxoDeCaixa, FluxoDeCaixa } from "../financeiro/fluxo.ts";
 import {
   FiltroDeLancamentos,
   Lancamento,
@@ -511,6 +512,21 @@ export const ROTAS_DA_API_PUBLICA: readonly RotaDaApiPublica[] = [
     entrada: FiltroDoFinanceiro,
     saida: Lista("contas", ContaFinanceira),
     exemplo: { situacao: "todas" },
+  },
+  // Fluxo de caixa (M10-03, decisão 0086): só leitura, só para quem vê os dados sensíveis do financeiro.
+  {
+    id: "verFluxoDeCaixa",
+    metodo: "GET",
+    caminho: "/v1/financeiro/fluxo-de-caixa",
+    modulo: "financeiro",
+    precisa: "ler",
+    acao: "ver",
+    resumo: "Ver o fluxo de caixa e os saldos",
+    descricao:
+      "O fluxo de caixa por moeda (sem converter): o realizado (baixas e transferências) e o previsto (o que falta dos lançamentos em aberto; o atrasado conta para hoje), com o saldo no fim de cada período e o primeiro período negativo, mais o saldo de hoje de cada conta e o consolidado. Sem período, do começo do mês passado ao fim do mês que vem, por semana. Filtre por de, ate, agrupar (dia, semana ou mes), contaId ou centroDeCustoId (por centro, sem saldo). Só se a pessoa da chave pode ver os dados sensíveis do financeiro.",
+    entrada: FiltroDoFluxoDeCaixa,
+    saida: FluxoDeCaixa,
+    exemplo: { agrupar: "mes" },
   },
   // Contas a pagar e a receber (M10-02, decisão 0085): ler e lançar em aberto. Dar baixa fica pela tela (pede 2FA).
   {

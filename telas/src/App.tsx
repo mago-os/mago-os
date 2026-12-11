@@ -61,6 +61,7 @@ import { AtivarDoisFatores, ConfirmarSegundoFator } from "./telas/DoisFatores";
 import { Empresas } from "./telas/Empresas";
 import { PaginaDaExecucao } from "./telas/Execucoes";
 import { ConfigDoFinanceiro } from "./telas/Financeiro";
+import { FluxoDeCaixa } from "./telas/FluxoDeCaixa";
 import { Instrucoes } from "./telas/Instrucoes";
 import { Lancamentos } from "./telas/Lancamentos";
 import { MeuFinanceiro, Reembolsos } from "./telas/MeuFinanceiro";
@@ -428,10 +429,20 @@ export function App() {
         podeCriar={pode("financeiro", "criar")}
         podeEditar={pode("financeiro", "editar")}
         podeAprovar={pode("financeiro", "aprovar")}
+        verSaldos={permissoes?.modulos.financeiro?.verSensiveis === true}
       />
     );
+  else if (
+    caminho === "/financeiro/fluxo-de-caixa" &&
+    temEmpresaAtiva &&
+    pode("financeiro", "ver") &&
+    permissoes?.modulos.financeiro?.verSensiveis === true
+  )
+    conteudo = (
+      <FluxoDeCaixa podeEditar={pode("financeiro", "editar")} podeAprovar={pode("financeiro", "aprovar")} />
+    );
   else if (caminho === "/financeiro/reembolsos" && temEmpresaAtiva && pode("financeiro", "aprovar"))
-    conteudo = <Reembolsos />;
+    conteudo = <Reembolsos verSaldos={permissoes?.modulos.financeiro?.verSensiveis === true} />;
   else if (caminho === "/meu-financeiro" && temEmpresaAtiva) conteudo = <MeuFinanceiro />;
   else if (caminho === "/financeiro/configuracoes" && temEmpresaAtiva && pode("financeiro", "ver"))
     conteudo = (

@@ -91,6 +91,10 @@ export async function criarPessoaDeTeste(
           "delete from repeticoes_financeiras where criada_por_pessoa_id = $1 or responsavel_id = $1",
           [pessoaId],
         );
+        // As transferências entre contas (M10-03) prendem quem registrou e quem estornou.
+        await c.query("delete from transferencias_financeiras where feita_por = $1 or estornada_por = $1", [
+          pessoaId,
+        ]);
         await c.query(
           "delete from agentes where responsavel_id = $1 and tipo = 'interno' and papel = 'especialista'",
           [pessoaId],

@@ -30,6 +30,7 @@ import {
   EntradaDePassarParaEspecialista,
 } from "../conversas/especialistas.ts";
 import { FiltroDoFinanceiro } from "../financeiro/financeiro.ts";
+import { FiltroDoFluxoDeCaixa } from "../financeiro/fluxo.ts";
 import { FiltroDeLancamentos, PedidoDeLancamentoDoAgente } from "../financeiro/lancamentos.ts";
 import { PedidoDeReembolsoDoAgente } from "../financeiro/reembolsos.ts";
 import { PedidoDeRotina } from "../rotinas/rotinas.ts";
@@ -733,6 +734,15 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Lista as contas bancárias, caixas, cartões e carteiras de pagamento da empresa (só as ativas, se não pedir outra situação), com o tipo, o banco, a moeda e qual é a padrão para receber. Saldo inicial, agência e número só vêm para quem pode ver os dados sensíveis do financeiro.",
     entrada: FiltroDoFinanceiro,
+    papeis: ["coordenador", "especialista"],
+  },
+  // Fluxo de caixa (M10-03, decisão 0086): só leitura e só para quem vê os dados sensíveis. Transferir fica com as
+  // pessoas (mexe no dinheiro das contas e pede 2FA).
+  {
+    nome: "ver_fluxo_de_caixa",
+    descricao:
+      "Mostra o fluxo de caixa da empresa por moeda (sem converter): o realizado (pagamentos e recebimentos já feitos), o previsto (o que falta das contas em aberto; o atrasado conta para hoje) e o saldo no fim de cada período, com o primeiro período em que fica negativo, mais o saldo de hoje de cada conta e o consolidado. Sem período, do começo do mês passado ao fim do mês que vem, por semana; agrupe por dia, semana ou mes. Filtre por conta ou por centro de custo (por centro, só entradas e saídas, sem saldo). Só para quem pode ver os dados sensíveis do financeiro.",
+    entrada: FiltroDoFluxoDeCaixa,
     papeis: ["coordenador", "especialista"],
   },
   // Contas a pagar e a receber (M10-02, decisão 0085): ler e lançar em aberto; dar baixa fica com as pessoas.

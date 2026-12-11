@@ -129,6 +129,7 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
       "atualizar_item_do_catalogo",
       "listar_categorias_financeiras",
       "listar_contas_financeiras",
+      "ver_fluxo_de_caixa",
       "listar_lancamentos",
       "ver_lancamento",
       "lancar_despesa",

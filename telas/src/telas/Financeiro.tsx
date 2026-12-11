@@ -893,7 +893,7 @@ export function ConfigDoFinanceiro({
         <p className="text-texto-2">
           O plano de contas, os centros de custo e as contas que a equipe e os agentes usam nos lançamentos.
         </p>
-        <MenuDoFinanceiro atual="configuracoes" podeAprovar={podeConfigurar} />
+        <MenuDoFinanceiro atual="configuracoes" podeAprovar={podeConfigurar} verSaldos={verSensiveis} />
       </header>
       <div role="tablist" aria-label="Configurações do financeiro" className="flex flex-wrap gap-2">
         {ABAS.map((a) => (

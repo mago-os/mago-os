@@ -515,7 +515,10 @@ export async function criarConta(
     const r = await c.query<LinhaDaConta>(
       `insert into contas_financeiras (empresa_id, nome, tipo, banco, codigo_do_banco, agencia, numero, moeda,
          saldo_inicial_centavos, saldo_inicial_em, padrao_para_receber, criado_por)
-       values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, coalesce($9::date, current_date), $10, $11)
+       values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8,
+         -- Sem dia, hoje no fuso da empresa (o saldo conta as baixas e transferências desse dia em diante).
+         coalesce($9::date, (select (now() at time zone coalesce(fuso_horario, 'UTC'))::date
+                               from empresas where id = empresa_ativa())), $10, $11)
        returning ${COLUNAS_DA_CONTA}`,
       [
         pedido.nome.trim(),

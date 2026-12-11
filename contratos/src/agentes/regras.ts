@@ -413,6 +413,14 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: "executa",
   },
+  // Fluxo de caixa (M10-03, decisão 0086): ver executa (só leitura). Transferir não vira ferramenta.
+  {
+    acao: "ver_fluxo_de_caixa",
+    nome: "Ver o fluxo de caixa e os saldos",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   // Contas a pagar e a receber (M10-02, decisão 0085): ler executa; lançar cria em aberto e executa com a permissão
   // de quem pediu. Dar baixa, estornar e cancelar não viram ferramenta.
   {

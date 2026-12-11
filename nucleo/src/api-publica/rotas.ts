@@ -199,6 +199,8 @@ function paraTela(rota: RotaDaApiPublica, id: string, q: Record<string, unknown>
         url: `/financeiro/lancamentos${queryInterna(q, {})}`,
         saida: (b) => ({ lancamentos: b.lancamentos, totais: b.totais }),
       };
+    case "verFluxoDeCaixa":
+      return { metodo: "GET", url: `/financeiro/fluxo-de-caixa${queryInterna(q, {})}` };
     case "verLancamento":
       return { metodo: "GET", url: `/financeiro/lancamentos/${id}` };
     case "criarLancamento":
@@ -363,6 +365,12 @@ function paraMcp(
         args: filtro,
         saida: (r) => ({ lancamentos: r.lancamentos, totais: r.totais }),
       };
+    }
+    case "verFluxoDeCaixa": {
+      const filtro: Record<string, unknown> = {};
+      for (const k of ["de", "ate", "agrupar", "contaId", "centroDeCustoId"])
+        if (typeof q[k] === "string" && q[k]) filtro[k] = q[k];
+      return { ferramenta: "ver_fluxo_de_caixa", args: filtro };
     }
     case "verLancamento":
       return { ferramenta: "ver_lancamento", args: { id } };

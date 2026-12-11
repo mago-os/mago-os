@@ -2,7 +2,9 @@
  * Ferramentas do financeiro para os agentes (regra 12):
  * - M10-01 (decisão 0084): listar o plano de contas e as contas, só leitura;
  * - M10-02 (decisão 0085): listar e ver lançamentos, e lançar despesa e receita (criam em aberto). Dar baixa,
- *   estornar e cancelar ficam com as pessoas.
+ *   estornar e cancelar ficam com as pessoas;
+ * - M10-03 (decisão 0086): ver o fluxo de caixa e os saldos, só se todos que limitam o agente veem os dados
+ *   sensíveis. Transferir fica com as pessoas.
  * As mesmas para os internos (com a permissão de quem pediu e a do responsável pelo agente) e para o MCP (com a do
  * responsável pelo agente externo): vale o menor alcance. Os dados sensíveis das contas só vão se todos que limitam o
  * agente podem vê-los.
@@ -13,6 +15,7 @@ import {
   conferirPedidoDeLancamento,
   FiltroDeLancamentos,
   FiltroDoFinanceiro,
+  FiltroDoFluxoDeCaixa,
   Id,
 } from "@mago-os/contratos";
 import type pg from "pg";
@@ -20,6 +23,7 @@ import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { comEmpresa } from "../empresa.ts";
 import { filtroDoAlcance } from "../permissoes/calcular.ts";
 import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
+import { calcularFluxoDeCaixa } from "./fluxo.ts";
 import {
   buscarLancamento,
   criarLancamento,
@@ -32,6 +36,7 @@ import { listarCategorias, listarCentrosDeCusto, listarContas, RecusaDoFinanceir
 export const FERRAMENTAS_DO_FINANCEIRO = [
   "listar_categorias_financeiras",
   "listar_contas_financeiras",
+  "ver_fluxo_de_caixa",
   "listar_lancamentos",
   "ver_lancamento",
   "lancar_despesa",
@@ -84,6 +89,15 @@ export async function executarFerramentaDoFinanceiro(
     throw new RecusaDoFinanceiro("Quem você atende não pode ver o financeiro.");
   if (nome === "listar_categorias_financeiras" || nome === "listar_contas_financeiras")
     return listarCadastros(ctx, nome, entrada);
+  if (nome === "ver_fluxo_de_caixa") {
+    if (!ctx.permissoes.every((p) => p.modulos.get("financeiro")?.verSensiveis === true))
+      throw new RecusaDoFinanceiro("Quem você atende não pode ver saldos nem o fluxo de caixa.");
+    const r = conferir(FiltroDoFluxoDeCaixa, entrada);
+    if (!r.ok) throw problema(r);
+    return comEmpresa(ctx.poolApp, ctx.empresaId, async (c) => ({
+      ...(await calcularFluxoDeCaixa(c, r.valor, await hojeNaEmpresa(c))),
+    }));
+  }
   const pessoaId = ctx.pessoaId;
   if (!pessoaId) throw new RecusaDoFinanceiro("Não sei em nome de quem você está agindo.");
 

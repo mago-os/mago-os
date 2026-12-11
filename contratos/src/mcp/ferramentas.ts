@@ -46,6 +46,7 @@ import {
   ContaFinanceira,
   FiltroDoFinanceiro,
 } from "../financeiro/financeiro.ts";
+import { FiltroDoFluxoDeCaixa, FluxoDeCaixa } from "../financeiro/fluxo.ts";
 import {
   FiltroDeLancamentos,
   Lancamento,
@@ -376,6 +377,14 @@ export const FERRAMENTAS_MCP = [
       "Lista as contas bancárias, caixas, cartões e carteiras de pagamento da empresa (só as ativas, se não pedir outra situação), com o tipo, o banco, a moeda e qual é a padrão para receber. Saldo inicial, agência e número só vêm para quem pode ver os dados sensíveis do financeiro.",
     entrada: FiltroDoFinanceiro,
     saida: Type.Object({ contas: Type.Array(ContaFinanceira) }, { additionalProperties: false }),
+  },
+  // Fluxo de caixa (M10-03, decisão 0086): só leitura, só se o responsável vê os dados sensíveis do financeiro.
+  {
+    nome: "ver_fluxo_de_caixa",
+    descricao:
+      "Mostra o fluxo de caixa da empresa por moeda (sem converter): o realizado (pagamentos e recebimentos já feitos), o previsto (o que falta das contas em aberto; o atrasado conta para hoje) e o saldo no fim de cada período, com o primeiro período em que fica negativo, mais o saldo de hoje de cada conta e o consolidado. Sem período, do começo do mês passado ao fim do mês que vem, por semana; agrupe por dia, semana ou mes. Filtre por conta ou por centro de custo (por centro, só entradas e saídas, sem saldo). Só para quem pode ver os dados sensíveis do financeiro.",
+    entrada: FiltroDoFluxoDeCaixa,
+    saida: FluxoDeCaixa,
   },
   // Contas a pagar e a receber (M10-02, decisão 0085): ler e lançar em aberto, com a permissão do responsável.
   {

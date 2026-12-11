@@ -557,7 +557,7 @@ function DetalheDoReembolso({
   );
 }
 
-export function Reembolsos() {
+export function Reembolsos({ verSaldos = false }: { verSaldos?: boolean }) {
   const [visao, setVisao] = useState<(typeof VISOES)[number]["id"]>("enviado");
   const [lista, setLista] = useState<Reembolso[] | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
@@ -582,7 +582,7 @@ export function Reembolsos() {
         <p className="text-texto-2">
           Os pedidos da equipe. Aprovado vira uma conta a pagar com você como responsável.
         </p>
-        <MenuDoFinanceiro atual="reembolsos" podeAprovar />
+        <MenuDoFinanceiro atual="reembolsos" podeAprovar verSaldos={verSaldos} />
       </header>
       {mensagem && <Aviso {...mensagem} />}
       {aberto && (

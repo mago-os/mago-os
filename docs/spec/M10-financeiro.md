@@ -117,15 +117,18 @@ Precisa da aprovação do Sandro (estrutura do banco de um módulo novo e dados 
 
 ### M10-03 Transferências, saldo consolidado e fluxo de caixa
 
-- [ ] **Transferência entre contas** (sai de uma, entra na outra, mesma moeda), sem virar receita nem despesa
-- [ ] **Saldo** de cada conta (saldo inicial mais baixas e transferências) e **saldo consolidado** por moeda
-- [ ] **Fluxo de caixa realizado e previsto** por dia, semana e mês: o realizado vem das baixas, o previsto dos
+**Feita em 11/12/2026** (decisão 0086). O atrasado entra no previsto como de hoje; por centro de custo, o fluxo mostra
+só entradas e saídas, sem saldo; transferir pede o 2FA e não vira ferramenta dos agentes.
+
+- [x] **Transferência entre contas** (sai de uma, entra na outra, mesma moeda), sem virar receita nem despesa
+- [x] **Saldo** de cada conta (saldo inicial mais baixas e transferências) e **saldo consolidado** por moeda
+- [x] **Fluxo de caixa realizado e previsto** por dia, semana e mês: o realizado vem das baixas, o previsto dos
   lançamentos em aberto (e, depois da M10-07, das mensalidades futuras), com o saldo projetado e o destaque dos dias em
   que fica negativo
-- [ ] Tela **Financeiro > Fluxo de caixa** com o gráfico e a tabela, filtro por conta e centro de custo, e exportação
+- [x] Tela **Financeiro > Fluxo de caixa** com o gráfico e a tabela, filtro por conta e centro de custo, e exportação
   em CSV
-- [ ] Ferramenta dos agentes: `ver_fluxo_de_caixa` (só leitura, só para quem pode ver saldos)
-- [ ] Testes de unidade dos cálculos (moedas separadas, transferência, estorno) e de permissão
+- [x] Ferramenta dos agentes: `ver_fluxo_de_caixa` (só leitura, só para quem pode ver saldos)
+- [x] Testes de unidade dos cálculos (moedas separadas, transferência, estorno) e de permissão
 
 ### M10-04 Camada de pagamentos e conector Asaas
 
