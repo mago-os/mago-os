@@ -708,3 +708,26 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   (seção 6) estourou as 64 travas por transação do padrão do PostgreSQL ("out of shared memory"). O banco local e o
   da verificação do GitHub passam a ter `max_locks_per_transaction = 256`. A produção sobe só as migrações novas e
   não precisa; uma instalação nova do zero precisa do mesmo ajuste.
+
+## 88. Meu financeiro, repetir todo mês e avisos de vencimento (11/12/2026)
+
+- Três tabelas novas (`repeticoes_financeiras`, `reembolsos` e `dados_para_receber`), todas com `empresa_id` e RLS
+  forçado pela empresa ativa. Repetições e reembolsos não têm DELETE (a repetição é encerrada, o pedido é recusado);
+  os dados para receber a pessoa pode apagar, e saem junto com o vínculo.
+- O lançamento ganhou `repeticao_id`, com um lançamento por repetição e competência (índice único parcial). Assim a
+  rotina pode rodar de novo sem gerar o mesmo mês duas vezes (`on conflict do nothing`), e a repetição guarda até onde
+  já gerou (`gerada_ate`). Um lançamento não é ao mesmo tempo parcela e repetição (CHECK).
+- O pedido de reembolso guarda o próprio comprovante (caminho no depósito, tipo e tamanho), a decisão (quem e quando,
+  amarrados à situação por CHECK), o motivo da recusa e a conta a pagar criada na aprovação (uma por pedido). Quando
+  vem de um agente, guarda o arquivo do Telegram usado, único por empresa, para o mesmo recibo não virar dois pedidos.
+- Os dados para receber (chave Pix, banco, agência, conta e titular) são `[sensivel]`: só a pessoa e quem vê os dados
+  sensíveis do financeiro os leem. Valores e chaves nunca entram na auditoria nem nos webhooks.
+- Duas funções como dono do banco, só com ids, para a rotina que roda a cada minuto em todas as empresas:
+  `lancamentos_para_avisar(agora)` (em aberto, a partir das 8h no fuso de cada empresa, que vencem hoje ou amanhã ou já
+  venceram e ainda não avisaram) e `repeticoes_para_gerar(agora)` (ativas com meses a gerar até dois à frente). O
+  `avisou_*_em` é marcado no mesmo UPDATE que escolhe quem avisar, para dois processos não avisarem duas vezes.
+- Gatilho `avisos_de_webhook_do_lancamento`, como o das propostas (seção 76): `lancamento.criado` no INSERT e
+  `lancamento.pago` e `lancamento.cancelado` na troca de situação, gravados na mesma transação e só com os ids.
+- Avisos novos: `lancamento_vencendo`, `lancamento_vencido`, `reembolso_pedido`, `reembolso_decidido` e
+  `reembolso_pago`.
+

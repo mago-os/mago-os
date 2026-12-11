@@ -589,6 +589,17 @@ erDiagram
     text pergunta
     smallint pontos
   }
+  dados_para_receber {
+    uuid empresa_id PK
+    uuid pessoa_id PK
+    text tipo_da_chave_pix
+    text chave_pix
+    text banco
+    text agencia
+    text conta
+    text titular
+    timestamp_with_time_zone atualizado_em
+  }
   documentos_de_conhecimento {
     uuid id PK
     uuid empresa_id FK
@@ -955,6 +966,7 @@ erDiagram
     timestamp_with_time_zone avisou_vencido_em
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
+    uuid repeticao_id
   }
   layouts_de_tela {
     uuid id PK
@@ -1282,6 +1294,30 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
   }
+  reembolsos {
+    uuid id PK
+    uuid empresa_id FK
+    uuid pessoa_id
+    text descricao
+    bigint valor_centavos
+    text moeda
+    date gasto_em
+    uuid categoria_id
+    text comprovante_nome
+    text comprovante_tipo
+    bigint comprovante_tamanho
+    text comprovante_caminho
+    uuid pedido_por_agente_id
+    uuid arquivo_do_telegram_id
+    text situacao
+    text motivo_da_recusa
+    uuid decidido_por
+    timestamp_with_time_zone decidido_em
+    uuid lancamento_id
+    date pago_em
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+  }
   regras_de_agente {
     uuid empresa_id FK
     uuid agente_id PK
@@ -1297,6 +1333,30 @@ erDiagram
     time_without_time_zone silencio_fim
     smallint limite_por_semana
     timestamp_with_time_zone atualizado_em
+  }
+  repeticoes_financeiras {
+    uuid id PK
+    uuid empresa_id FK
+    text tipo
+    text descricao
+    bigint valor_centavos
+    text moeda
+    smallint dia_do_vencimento
+    uuid categoria_id
+    uuid centro_de_custo_id
+    uuid conta_id
+    uuid contato_id
+    uuid negocio_id
+    uuid projeto_id
+    uuid responsavel_id
+    uuid criada_por_pessoa_id
+    uuid criada_por_agente_id
+    text observacoes
+    date gerada_ate
+    text situacao
+    timestamp_with_time_zone encerrada_em
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone atualizada_em
   }
   respostas_prontas {
     uuid id PK
@@ -1740,6 +1800,7 @@ erDiagram
   empresas ||--o{ conversas : "empresa_id"
   empresas ||--o{ conversas_com_contatos : "empresa_id"
   empresas ||--o{ criterios_de_qualificacao : "empresa_id"
+  empresas ||--o{ dados_para_receber : "empresa_id"
   empresas ||--o{ documentos_de_conhecimento : "empresa_id"
   empresas ||--o{ entregas_de_webhook : "empresa_id"
   empresas ||--o{ envios_de_cadencia : "empresa_id"
@@ -1799,8 +1860,10 @@ erDiagram
   empresas ||--o{ preferencias_de_notificacao : "empresa_id"
   empresas ||--o{ projetos : "empresa_id"
   empresas ||--o{ propostas : "empresa_id"
+  empresas ||--o{ reembolsos : "empresa_id"
   empresas ||--o{ regras_de_agente : "empresa_id"
   empresas ||--o{ regras_de_cadencia : "empresa_id"
+  empresas ||--o{ repeticoes_financeiras : "empresa_id"
   empresas ||--o{ respostas_prontas : "empresa_id"
   empresas ||--o{ resumos_da_venda_sem_humano : "empresa_id"
   empresas ||--o{ rotinas : "empresa_id"
@@ -2745,6 +2808,24 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | pergunta | text | sim |  | empresa | O que o agente precisa descobrir. |
 | pontos | smallint | sim |  | empresa | Pontos que o "sim" soma na nota. |
 
+### dados_para_receber
+
+Como cada pessoa recebe os reembolsos (M10-02): chave Pix ou conta. Só a pessoa e quem vê os dados sensíveis do financeiro veem.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Chave primária. |
+| pessoa_id | uuid | sim |  | sistema | A pessoa dona dos dados. Chave primária. |
+| tipo_da_chave_pix | text | não |  | sensivel | Tipo da chave Pix. |
+| chave_pix | text | não |  | sensivel | Chave Pix. |
+| banco | text | não |  | sensivel | Banco da conta. |
+| agencia | text | não |  | sensivel | Agência. |
+| conta | text | não |  | sensivel | Número da conta. |
+| titular | text | não |  | sensivel | Nome do titular, se não for a própria pessoa. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
 ### documentos_de_conhecimento
 
 Documentos da base de conhecimento (M9-14) que os agentes consultam: textos escritos na tela e arquivos.
@@ -3321,6 +3402,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | avisou_vencido_em | timestamp with time zone | não |  | sistema | Quando o aviso de vencido saiu. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi lançado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+| repeticao_id | uuid | não |  | sistema | A repetição que gerou o lançamento (um por mês). |
 
 ### layouts_de_tela
 
@@ -3830,6 +3912,37 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a versão foi criada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
+### reembolsos
+
+Pedidos de reembolso do "Meu financeiro" (M10-02): a pessoa pede, quem aprova no financeiro decide; aprovado vira conta a pagar.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do pedido. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do pedido. Aponta para empresas.id. |
+| pessoa_id | uuid | sim |  | pessoal | Quem pediu (e recebe o reembolso). |
+| descricao | text | sim |  | pessoal | O que foi pago (ex.: Uber para o cliente X). |
+| valor_centavos | bigint | sim |  | pessoal | Valor em centavos. |
+| moeda | text | sim | `'BRL'::text` | pessoal | Moeda do valor (ISO 4217). |
+| gasto_em | date | sim |  | pessoal | Dia do gasto. |
+| categoria_id | uuid | não |  | empresa | Categoria de despesa, se a pessoa souber. |
+| comprovante_nome | text | sim |  | pessoal | Nome do arquivo do comprovante. |
+| comprovante_tipo | text | sim |  | sistema | Formato do comprovante (imagem ou PDF). |
+| comprovante_tamanho | bigint | sim |  | sistema | Tamanho do comprovante em bytes. |
+| comprovante_caminho | text | sim |  | sistema | Onde o comprovante está no depósito. |
+| pedido_por_agente_id | uuid | não |  | sistema | Agente que fez o pedido pela pessoa. |
+| arquivo_do_telegram_id | uuid | não |  | sistema | O arquivo do Telegram usado como comprovante (um pedido por arquivo). |
+| situacao | text | sim | `'enviado'::text` | empresa | enviado, aprovado, recusado ou pago. |
+| motivo_da_recusa | text | não |  | empresa | Por que foi recusado. |
+| decidido_por | uuid | não |  | sistema | Pessoa que aprovou ou recusou. |
+| decidido_em | timestamp with time zone | não |  | sistema | Quando foi decidido. |
+| lancamento_id | uuid | não |  | sistema | A conta a pagar criada na aprovação. |
+| pago_em | date | não |  | empresa | Dia em que a conta a pagar foi paga. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi pedido. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
 ### regras_de_agente
 
 Ajustes das regras por ação de cada agente (o padrão vem do catálogo) e o contador de aprovações seguidas.
@@ -3859,6 +3972,37 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | silencio_fim | time without time zone | sim | `'08:00:00'::time without time zone` | empresa | Fim do horário de silêncio. |
 | limite_por_semana | smallint | sim | `3` | empresa | Mensagens automáticas por contato em 7 dias. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### repeticoes_financeiras
+
+Despesas e receitas fixas que se repetem todo mês (M10-02, decisão 0085). A rotina gera os lançamentos até dois meses à frente.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da repetição. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona da repetição. Aponta para empresas.id. |
+| tipo | text | sim |  | empresa | receita ou despesa. |
+| descricao | text | sim |  | empresa | O que é (ex.: Aluguel do escritório). |
+| valor_centavos | bigint | sim |  | sensivel | Valor de cada mês em centavos. |
+| moeda | text | sim | `'BRL'::text` | empresa | Moeda do valor (ISO 4217). |
+| dia_do_vencimento | smallint | sim |  | empresa | Dia do vencimento (no mês menor, o último dia). |
+| categoria_id | uuid | não |  | empresa | Categoria do plano de contas. |
+| centro_de_custo_id | uuid | não |  | empresa | Centro de custo, se houver. |
+| conta_id | uuid | não |  | empresa | Conta prevista. |
+| contato_id | uuid | não |  | empresa | Cliente ou fornecedor. |
+| negocio_id | uuid | não |  | empresa | Negócio ligado (ex.: o contrato mensal). |
+| projeto_id | uuid | não |  | empresa | Projeto ligado. |
+| responsavel_id | uuid | não |  | empresa | Pessoa que cuida dos lançamentos gerados. |
+| criada_por_pessoa_id | uuid | não |  | sistema | Pessoa que criou. |
+| criada_por_agente_id | uuid | não |  | sistema | Agente que criou (a pedido de uma pessoa). |
+| observacoes | text | não |  | empresa | Observações livres. |
+| gerada_ate | date | sim |  | sistema | Competência do último lançamento gerado (dia 1 do mês). |
+| situacao | text | sim | `'ativa'::text` | empresa | ativa ou encerrada (parou de repetir). |
+| encerrada_em | timestamp with time zone | não |  | sistema | Quando parou de repetir. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### respostas_prontas
 

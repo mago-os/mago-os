@@ -33,6 +33,10 @@ export const EVENTOS_DE_WEBHOOK = [
   "proposta.enviada",
   "proposta.aceita",
   "proposta.recusada",
+  // Contas a pagar e a receber (M10-02, decisão 0085): só os ids, nunca os valores.
+  "lancamento.criado",
+  "lancamento.pago",
+  "lancamento.cancelado",
 ] as const;
 export const EventoDeWebhook = Type.Enum(EVENTOS_DE_WEBHOOK);
 export type EventoDeWebhook = Static<typeof EventoDeWebhook>;
@@ -70,6 +74,9 @@ export const NOMES_DOS_EVENTOS_DE_WEBHOOK: Record<EventoDeWebhook, string> = {
   "proposta.enviada": "Proposta enviada ao contato",
   "proposta.aceita": "Proposta aceita pelo contato",
   "proposta.recusada": "Proposta recusada pelo contato",
+  "lancamento.criado": "Conta a pagar ou a receber lançada",
+  "lancamento.pago": "Conta a pagar ou a receber paga por completo",
+  "lancamento.cancelado": "Conta a pagar ou a receber cancelada",
 };
 
 /** Só https, sem usuário e senha no endereço, até 500 caracteres. O núcleo também recusa IP de rede interna. */

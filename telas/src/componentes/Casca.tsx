@@ -17,6 +17,7 @@ import {
   MonitorSmartphone,
   Moon,
   PanelsTopLeft,
+  Receipt,
   Shield,
   Sun,
   UserRound,
@@ -59,6 +60,7 @@ export const MENU_DA_PESSOA: ItemDoMenu[] = [
   { caminho: "/projetos", nome: "Projetos", icone: FolderKanban },
   { caminho: "/paineis", nome: "Painéis", icone: PanelsTopLeft },
   { caminho: "/perfil", nome: "Meu perfil", icone: UserRound },
+  { caminho: "/meu-financeiro", nome: "Meu financeiro", icone: Receipt },
   { caminho: "/aparelhos", nome: "Meus aparelhos", icone: MonitorSmartphone },
 ];
 

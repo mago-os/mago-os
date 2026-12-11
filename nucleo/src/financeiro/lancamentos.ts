@@ -11,6 +11,7 @@ import {
   type FiltroDeLancamentos,
   type Lancamento,
   type LancamentoCompleto,
+  MESES_A_FRENTE_DA_REPETICAO,
   type PedidoDeBaixa,
   type PedidoDeLancamento,
   type PedidoDeMudarLancamento,
@@ -18,8 +19,10 @@ import {
   somarMeses,
   type TipoDeComprovante,
   type TotalDaMoeda,
+  vencimentoNoMes,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { criarAviso } from "../avisos/index.ts";
 import type { Filtro } from "../permissoes/calcular.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
 
@@ -50,6 +53,7 @@ interface LinhaDoLancamento {
   lancado_por_pessoa_id: string | null;
   lancado_por_agente_id: string | null;
   grupo_de_parcelas_id: string | null;
+  repeticao_id: string | null;
   parcela: number | null;
   de_parcelas: number | null;
   observacoes: string | null;
@@ -67,7 +71,7 @@ const SELECT = `
          to_char(l.competencia, 'YYYY-MM') as competencia, l.categoria_id, cat.nome as categoria_nome,
          l.centro_de_custo_id, l.conta_id, l.contato_id, ct.nome as contato_nome, l.negocio_id, l.projeto_id,
          l.responsavel_id, p.nome as responsavel_nome, l.lancado_por_pessoa_id, l.lancado_por_agente_id,
-         l.grupo_de_parcelas_id, l.parcela, l.de_parcelas, l.observacoes, l.situacao, l.motivo_do_cancelamento,
+         l.grupo_de_parcelas_id, l.repeticao_id, l.parcela, l.de_parcelas, l.observacoes, l.situacao, l.motivo_do_cancelamento,
          to_char(l.pago_em, 'YYYY-MM-DD') as pago_em,
          coalesce((select sum(b.valor_pago_centavos - b.juros_centavos - b.multa_centavos + b.desconto_centavos)
                      from baixas_financeiras b
@@ -104,6 +108,7 @@ function paraLancamento(l: LinhaDoLancamento): Lancamento {
     lancadoPorPessoaId: l.lancado_por_pessoa_id,
     lancadoPorAgenteId: l.lancado_por_agente_id,
     grupoDeParcelasId: l.grupo_de_parcelas_id,
+    repeticaoId: l.repeticao_id,
     parcela: l.parcela,
     deParcelas: l.de_parcelas,
     observacoes: l.observacoes,
@@ -355,9 +360,15 @@ export async function criarLancamento(
   c: pg.PoolClient,
   quem: QuemLanca,
   p: PedidoDeLancamento,
+  hoje?: string,
 ): Promise<string[]> {
   const moeda = p.moeda ?? "BRL";
   await conferirLigados(c, p.tipo, moeda, p);
+  if (p.repetirTodoMes) {
+    if (p.parcelas !== undefined)
+      throw new RecusaDoFinanceiro("Escolha parcelar ou repetir todo mês, não os dois.");
+    return criarRepeticao(c, quem, p, hoje ?? (await hojeNaEmpresa(c)));
+  }
   const parcelas: { valor: number; vencimento: string }[] =
     p.parcelas === undefined
       ? [{ valor: p.valorCentavos, vencimento: p.vencimento }]
@@ -409,12 +420,21 @@ export async function criarLancamento(
   return ids;
 }
 
-/** Os lançamentos que o pedido alcança: só este, ou este e as parcelas seguintes ainda em aberto. */
+/** Os lançamentos que o pedido alcança: só este, ou este e as parcelas (ou os meses) seguintes ainda em aberto. */
 async function alvos(
   c: pg.PoolClient,
   l: Lancamento,
   aplicarEm: "esta" | "esta_e_as_seguintes" | undefined,
 ): Promise<string[]> {
+  if (aplicarEm === "esta_e_as_seguintes" && l.repeticaoId) {
+    const r = await c.query<{ id: string }>(
+      `select id from lancamentos_financeiros
+        where empresa_id = empresa_ativa() and repeticao_id = $1 and competencia >= $2 and situacao = 'em_aberto'
+        order by competencia for update`,
+      [l.repeticaoId, `${l.competencia}-01`],
+    );
+    return r.rows.map((x) => x.id);
+  }
   if (aplicarEm !== "esta_e_as_seguintes" || !l.grupoDeParcelasId) return [l.id];
   const r = await c.query<{ id: string }>(
     `select id from lancamentos_financeiros
@@ -480,6 +500,27 @@ export async function mudarLancamento(
         where empresa_id = empresa_ativa() and id = any($1::uuid[])`,
       params,
     );
+  // Num mês repetido, "esta e as seguintes" muda também os meses que ainda vão ser gerados.
+  if (aplicarEm === "esta_e_as_seguintes" && l.repeticaoId) {
+    const setsDoModelo: string[] = [];
+    const paramsDoModelo: unknown[] = [l.repeticaoId];
+    for (const [campo, valor] of Object.entries(mudancas)) {
+      const coluna = COLUNAS[campo];
+      if (!coluna || campo === "vencimento" || campo === "competencia") continue;
+      paramsDoModelo.push(
+        typeof valor === "string" && (campo === "descricao" || campo === "observacoes")
+          ? valor.trim() || null
+          : valor,
+      );
+      setsDoModelo.push(`${coluna} = $${paramsDoModelo.length}`);
+    }
+    if (setsDoModelo.length)
+      await c.query(
+        `update repeticoes_financeiras set ${setsDoModelo.join(", ")}, atualizada_em = now()
+          where empresa_id = empresa_ativa() and id = $1`,
+        paramsDoModelo,
+      );
+  }
   return { campos: Object.keys(mudancas).filter((k) => k in COLUNAS), ids };
 }
 
@@ -507,7 +548,60 @@ export async function cancelarLancamento(
       returning l.id`,
     [ids, motivo.trim()],
   );
-  return r.rows.map((x) => x.id);
+  // Cancelar este e os meses seguintes de uma repetição é parar de repetir.
+  if (aplicarEm === "esta_e_as_seguintes" && l.repeticaoId) await encerrarRepeticao(c, l.repeticaoId);
+  const cancelados = r.rows.map((x) => x.id);
+  await reembolsosDosCancelados(c, cancelados, motivo.trim());
+  return cancelados;
+}
+
+/** A conta de um reembolso aprovado foi cancelada: o pedido fica recusado com o motivo, e a pessoa é avisada. */
+async function reembolsosDosCancelados(c: pg.PoolClient, ids: string[], motivo: string): Promise<void> {
+  if (ids.length === 0) return;
+  const r = await c.query<{ id: string; pessoa_id: string; descricao: string }>(
+    `update reembolsos set situacao = 'recusado', motivo_da_recusa = $2, lancamento_id = null, atualizado_em = now()
+      where empresa_id = empresa_ativa() and lancamento_id = any($1::uuid[]) and situacao = 'aprovado'
+      returning id, pessoa_id, descricao`,
+    [ids, `A conta a pagar foi cancelada: ${motivo}`.slice(0, 500)],
+  );
+  for (const x of r.rows)
+    await criarAviso(c, {
+      pessoaId: x.pessoa_id,
+      tipo: "reembolso_decidido",
+      texto: `O seu reembolso "${x.descricao}" foi recusado: a conta a pagar foi cancelada.`,
+      link: "/meu-financeiro",
+    });
+}
+
+/** Quando a conta de um reembolso fica paga, o pedido fica pago e a pessoa é avisada; com o estorno, volta. */
+async function sincronizarReembolso(
+  c: pg.PoolClient,
+  lancamentoId: string,
+  situacao: "em_aberto" | "pago",
+): Promise<void> {
+  if (situacao === "pago") {
+    const r = await c.query<{ pessoa_id: string; descricao: string }>(
+      `update reembolsos r set situacao = 'pago', pago_em = l.pago_em, atualizado_em = now()
+         from lancamentos_financeiros l
+        where r.empresa_id = empresa_ativa() and r.lancamento_id = $1 and r.situacao = 'aprovado'
+          and l.empresa_id = r.empresa_id and l.id = r.lancamento_id
+        returning r.pessoa_id, r.descricao`,
+      [lancamentoId],
+    );
+    for (const x of r.rows)
+      await criarAviso(c, {
+        pessoaId: x.pessoa_id,
+        tipo: "reembolso_pago",
+        texto: `O seu reembolso "${x.descricao}" foi pago.`,
+        link: "/meu-financeiro",
+      });
+  } else {
+    await c.query(
+      `update reembolsos set situacao = 'aprovado', pago_em = null, atualizado_em = now()
+        where empresa_id = empresa_ativa() and lancamento_id = $1 and situacao = 'pago'`,
+      [lancamentoId],
+    );
+  }
 }
 
 /** Recalcula a situação pelo que foi pago: pago quando o quitado cobre o valor, em aberto quando não. */
@@ -530,7 +624,9 @@ async function recalcular(c: pg.PoolClient, lancamentoId: string): Promise<"em_a
       returning l.situacao`,
     [lancamentoId],
   );
-  return r.rows[0]?.situacao ?? "em_aberto";
+  const situacao = r.rows[0]?.situacao ?? "em_aberto";
+  await sincronizarReembolso(c, lancamentoId, situacao);
+  return situacao;
 }
 
 /** Dá baixa (total ou parcial). Devolve a baixa e a situação nova do lançamento. */
@@ -550,7 +646,11 @@ export async function darBaixa(
   if (!atual) throw new RecusaDoFinanceiro("Lançamento não encontrado.");
   if (atual.situacao === "pago") throw new RecusaDoFinanceiro("Esse lançamento já está pago.");
   if (atual.situacao === "cancelado") throw new RecusaDoFinanceiro("Esse lançamento foi cancelado.");
-  if (p.pagoEm > hoje) throw new RecusaDoFinanceiro("A data do pagamento não pode ser no futuro.");
+  // Um dia de folga: quem está noutro fuso (ou perto da meia-noite) já pode estar no dia seguinte.
+  const amanha = new Date(`${hoje}T00:00:00Z`);
+  amanha.setUTCDate(amanha.getUTCDate() + 1);
+  if (p.pagoEm > amanha.toISOString().slice(0, 10))
+    throw new RecusaDoFinanceiro("A data do pagamento não pode ser no futuro.");
   const contaId = p.contaId ?? atual.contaId;
   if (!contaId) throw new RecusaDoFinanceiro("Escolha a conta onde o dinheiro entrou ou saiu.");
   await conferirConta(c, contaId, atual.moeda);
@@ -675,4 +775,133 @@ export function comprovanteConfere(tipo: TipoDeComprovante, d: Buffer): boolean 
     case "application/pdf":
       return d.length > 5 && d.subarray(0, 5).toString("latin1") === "%PDF-";
   }
+}
+
+/** Repetir todo mês: cria a repetição, lança o primeiro mês e gera os seguintes até dois à frente. */
+async function criarRepeticao(
+  c: pg.PoolClient,
+  quem: QuemLanca,
+  p: PedidoDeLancamento,
+  hoje: string,
+): Promise<string[]> {
+  const competencia = p.competencia ? `${p.competencia}-01` : competenciaDo(p.vencimento);
+  const rep = await c.query<{ id: string }>(
+    `insert into repeticoes_financeiras
+       (empresa_id, tipo, descricao, valor_centavos, moeda, dia_do_vencimento, categoria_id, centro_de_custo_id, conta_id,
+        contato_id, negocio_id, projeto_id, responsavel_id, criada_por_pessoa_id, criada_por_agente_id, observacoes,
+        gerada_ate)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) returning id`,
+    [
+      p.tipo,
+      p.descricao.trim(),
+      p.valorCentavos,
+      p.moeda ?? "BRL",
+      Number(p.vencimento.slice(8, 10)),
+      p.categoriaId ?? null,
+      p.centroDeCustoId ?? null,
+      p.contaId ?? null,
+      p.contatoId ?? null,
+      p.negocioId ?? null,
+      p.projetoId ?? null,
+      p.responsavelId ?? quem.pessoaId,
+      quem.agenteId ? null : quem.pessoaId,
+      quem.agenteId ?? null,
+      p.observacoes?.trim() || null,
+      competencia,
+    ],
+  );
+  const repeticaoId = rep.rows[0]?.id as string;
+  const primeiro = await inserirMesDaRepeticao(c, repeticaoId, competencia, p.vencimento);
+  const seguintes = await gerarRepeticao(c, repeticaoId, hoje);
+  return [primeiro, ...seguintes].filter((x): x is string => x !== null);
+}
+
+/** Lança um mês da repetição (com os dados atuais do modelo). Nulo se esse mês já existe. */
+async function inserirMesDaRepeticao(
+  c: pg.PoolClient,
+  repeticaoId: string,
+  competencia: string,
+  vencimento: string,
+): Promise<string | null> {
+  const r = await c.query<{ id: string }>(
+    `insert into lancamentos_financeiros
+       (empresa_id, tipo, descricao, valor_centavos, moeda, vencimento, competencia, categoria_id, centro_de_custo_id,
+        conta_id, contato_id, negocio_id, projeto_id, responsavel_id, lancado_por_pessoa_id, lancado_por_agente_id,
+        observacoes, repeticao_id)
+     select empresa_id, tipo, descricao, valor_centavos, moeda, $2, $3, categoria_id, centro_de_custo_id, conta_id,
+            contato_id, negocio_id, projeto_id, responsavel_id, criada_por_pessoa_id, criada_por_agente_id, observacoes, id
+       from repeticoes_financeiras where empresa_id = empresa_ativa() and id = $1
+     on conflict (empresa_id, repeticao_id, competencia) where repeticao_id is not null do nothing
+     returning id`,
+    [repeticaoId, vencimento, competencia],
+  );
+  return r.rows[0]?.id ?? null;
+}
+
+/**
+ * Gera os meses que faltam de uma repetição ativa, até dois meses à frente de hoje (no máximo 24 de uma vez).
+ * Devolve os ids novos. Usado ao criar e pela rotina diária.
+ */
+export async function gerarRepeticao(c: pg.PoolClient, repeticaoId: string, hoje: string): Promise<string[]> {
+  const r = await c.query<{ gerada_ate: string; dia_do_vencimento: number; situacao: string }>(
+    `select to_char(gerada_ate, 'YYYY-MM-DD') as gerada_ate, dia_do_vencimento, situacao
+       from repeticoes_financeiras where empresa_id = empresa_ativa() and id = $1 for update`,
+    [repeticaoId],
+  );
+  const rep = r.rows[0];
+  if (rep?.situacao !== "ativa") return [];
+  const limite = somarMeses(`${hoje.slice(0, 7)}-01`, MESES_A_FRENTE_DA_REPETICAO);
+  const ids: string[] = [];
+  let mes = rep.gerada_ate;
+  for (let i = 0; i < 24; i++) {
+    const proximo = somarMeses(mes, 1);
+    if (proximo > limite) break;
+    const id = await inserirMesDaRepeticao(
+      c,
+      repeticaoId,
+      proximo,
+      vencimentoNoMes(proximo.slice(0, 7), rep.dia_do_vencimento),
+    );
+    if (id) ids.push(id);
+    mes = proximo;
+  }
+  if (mes !== rep.gerada_ate)
+    await c.query(
+      "update repeticoes_financeiras set gerada_ate = $2, atualizada_em = now() where empresa_id = empresa_ativa() and id = $1",
+      [repeticaoId, mes],
+    );
+  return ids;
+}
+
+async function encerrarRepeticao(c: pg.PoolClient, repeticaoId: string): Promise<boolean> {
+  const r = await c.query(
+    `update repeticoes_financeiras set situacao = 'encerrada', encerrada_em = now(), atualizada_em = now()
+      where empresa_id = empresa_ativa() and id = $1 and situacao = 'ativa'`,
+    [repeticaoId],
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
+/**
+ * Parar de repetir: encerra a repetição do lançamento e, se pedido, cancela os meses depois dele ainda em aberto e
+ * sem pagamento. Devolve os ids cancelados.
+ */
+export async function pararDeRepetir(
+  c: pg.PoolClient,
+  l: Lancamento,
+  cancelarEmAberto: boolean,
+): Promise<{ encerrou: boolean; cancelados: string[] }> {
+  if (!l.repeticaoId) throw new RecusaDoFinanceiro("Esse lançamento não se repete.");
+  const encerrou = await encerrarRepeticao(c, l.repeticaoId);
+  if (!cancelarEmAberto) return { encerrou, cancelados: [] };
+  const r = await c.query<{ id: string }>(
+    `update lancamentos_financeiros x set situacao = 'cancelado', cancelado_em = now(),
+            motivo_do_cancelamento = 'Parou de repetir todo mês.', atualizado_em = now()
+      where x.empresa_id = empresa_ativa() and x.repeticao_id = $1 and x.competencia > $2 and x.situacao = 'em_aberto'
+        and not exists (select 1 from baixas_financeiras b
+                         where b.empresa_id = x.empresa_id and b.lancamento_id = x.id and b.estornada_em is null)
+      returning x.id`,
+    [l.repeticaoId, `${l.competencia}-01`],
+  );
+  return { encerrou, cancelados: r.rows.map((x) => x.id) };
 }

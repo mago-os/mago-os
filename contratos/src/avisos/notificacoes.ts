@@ -116,6 +116,9 @@ export const AVISOS_URGENTES_NO_TELEGRAM = [
   "cadencia_respondida",
   // 08/12/2026: um negócio novo do canal ou de um agente ficou com você (nada nasce sem dono).
   "negocio_para_voce",
+  // M10-02: a conta vence amanhã ou venceu sem baixa.
+  "lancamento_vencendo",
+  "lancamento_vencido",
 ] as const satisfies readonly TipoDeAviso[];
 
 /**

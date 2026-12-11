@@ -120,7 +120,12 @@ export async function executarFerramentaDoFinanceiro(
   const r = conferirPedidoDeLancamento({ ...entrada, tipo });
   if (!r.ok) throw problema(r);
   const feito = await comEmpresa(ctx.poolApp, ctx.empresaId, async (c) => {
-    const ids = await criarLancamento(c, { pessoaId, agenteId: ctx.agenteId ?? null }, r.valor);
+    const ids = await criarLancamento(
+      c,
+      { pessoaId, agenteId: ctx.agenteId ?? null },
+      r.valor,
+      await hojeNaEmpresa(c),
+    );
     return {
       ids,
       lancamento: await buscarLancamento(c, ids[0] as string, { tipo: "tudo" }, await hojeNaEmpresa(c)),

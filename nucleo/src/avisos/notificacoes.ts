@@ -63,6 +63,11 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   cadencia_respondida: "Um cliente respondeu ao follow-up",
   negocio_para_voce: "Um negócio novo ficou com você",
   resumo_da_venda_sem_humano: "O resumo diário da venda sem humano",
+  lancamento_vencendo: "Uma conta está para vencer",
+  lancamento_vencido: "Uma conta venceu sem pagamento",
+  reembolso_pedido: "Um pedido de reembolso espera a sua decisão",
+  reembolso_decidido: "O seu pedido de reembolso foi decidido",
+  reembolso_pago: "O seu reembolso foi pago",
 };
 
 /**

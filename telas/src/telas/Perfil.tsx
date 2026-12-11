@@ -110,9 +110,17 @@ export function MeuPerfil() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold tracking-tight">Meu perfil</h1>
         {/* No celular, Meus aparelhos saiu do menu de baixo para dar lugar a Projetos (M3-01). */}
-        <a href="/aparelhos" className="text-sm text-texto-2 underline underline-offset-2 hover:text-tinta">
-          Meus aparelhos
-        </a>
+        <span className="flex gap-4">
+          <a
+            href="/meu-financeiro"
+            className="text-sm text-texto-2 underline underline-offset-2 hover:text-tinta"
+          >
+            Meu financeiro
+          </a>
+          <a href="/aparelhos" className="text-sm text-texto-2 underline underline-offset-2 hover:text-tinta">
+            Meus aparelhos
+          </a>
+        </span>
       </div>
       <Dados perfil={perfil} aoSalvar={carregar} />
       {perfil.temSenha && <Senha comConfirmacao={comConfirmacao} />}

@@ -54,10 +54,10 @@ const ASSINATURAS: Record<string, string> = {
   // M10-01: a base do financeiro (decisão 0084).
   listar_categorias_financeiras: "5e8fccbb509d2f0d",
   listar_contas_financeiras: "c9c26dee1a1b09e0",
-  listar_lancamentos: "bad53a3bd870f4c3",
-  ver_lancamento: "0f9c1ae87db89e8c",
-  lancar_despesa: "4aef2e86dc6541a6",
-  lancar_receita: "16097a0e58da93ac",
+  listar_lancamentos: "6bc37d62278b283a",
+  ver_lancamento: "350051ae0413e420",
+  lancar_despesa: "63307b6aba1734f0",
+  lancar_receita: "bbfbed1ed56c7c94",
 };
 
 function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {

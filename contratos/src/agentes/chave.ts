@@ -181,6 +181,14 @@ export const TIPOS_DE_AVISO = [
   "negocio_para_voce",
   // M9-11: o resumo diário da venda sem humano de um canal (vai ao responsável pelo agente geral do canal).
   "resumo_da_venda_sem_humano",
+  // M10-02: a conta vence amanhã (ou hoje) e venceu sem baixa (vão ao responsável pelo lançamento; sem ele ativo, ao
+  // gestor da área financeiro e aos administradores).
+  "lancamento_vencendo",
+  "lancamento_vencido",
+  // M10-02, Meu financeiro: o pedido de reembolso (vai a quem aprova), a decisão e o pagamento (vão a quem pediu).
+  "reembolso_pedido",
+  "reembolso_decidido",
+  "reembolso_pago",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

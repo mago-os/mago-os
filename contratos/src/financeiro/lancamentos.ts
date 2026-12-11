@@ -9,6 +9,9 @@
  * 3. Baixa: várias por lançamento. O lançamento fica pago quando o que foi pago (sem juros e multa, com o desconto)
  *    cobre o valor. O estorno, com motivo, marca a baixa e o lançamento volta a ficar em aberto.
  * 4. Nada é apagado de vez: o lançamento é cancelado com o motivo.
+ * 6. Repetir todo mês (pergunta B do Sandro): o lançamento vira o primeiro de uma repetição, e a rotina gera os meses
+ *    seguintes, até dois à frente, no mesmo dia (ou no último dia do mês menor). "Esta e as seguintes" num mês
+ *    repetido muda também a repetição; parar de repetir encerra e pode cancelar os meses em aberto.
  * 5. Valores nunca vão à auditoria nem aos registros.
  */
 import { type Static, Type } from "typebox";
@@ -73,6 +76,8 @@ export const Lancamento = Type.Object(
     lancadoPorPessoaId: OuNulo(Id),
     lancadoPorAgenteId: OuNulo(Id),
     grupoDeParcelasId: OuNulo(Id),
+    /** A repetição mensal que gerou o lançamento (repetir todo mês). */
+    repeticaoId: OuNulo(Id),
     parcela: OuNulo(Type.Integer()),
     deParcelas: OuNulo(Type.Integer()),
     observacoes: OuNulo(Observacoes),
@@ -162,6 +167,12 @@ export const PedidoDeLancamento = Type.Object(
         Type.Array(ParcelaPropria, { minItems: 2, maxItems: MAXIMO_DE_PARCELAS }),
       ]),
     ),
+    repetirTodoMes: Type.Optional(
+      Type.Boolean({
+        description:
+          "Despesa ou receita fixa (aluguel, internet, assinatura): lança este mês e gera os seguintes sozinho, até parar de repetir. Não junta com parcelas.",
+      }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -185,13 +196,20 @@ function parcelasSomamOValor(p: PedidoDeLancamento): Problema[] {
     : [{ caminho: "/parcelas", mensagem: "a soma das parcelas precisa ser igual ao valor" }];
 }
 
+function repetirSemParcelas(p: PedidoDeLancamento): Problema[] {
+  return p.repetirTodoMes && p.parcelas !== undefined
+    ? [{ caminho: "/repetirTodoMes", mensagem: "escolha parcelar ou repetir todo mês, não os dois" }]
+    : [];
+}
+
 export function conferirPedidoDeLancamento(valor: unknown) {
-  return conferir(PedidoDeLancamento, valor, [semDescricaoVazia, parcelasSomamOValor]);
+  return conferir(PedidoDeLancamento, valor, [semDescricaoVazia, parcelasSomamOValor, repetirSemParcelas]);
 }
 
 export const APLICAR_EM = ["esta", "esta_e_as_seguintes"] as const;
 export const AplicarEm = Type.Enum(APLICAR_EM, {
-  description: "Numa parcela: só esta (padrão) ou esta e as seguintes ainda em aberto.",
+  description:
+    "Numa parcela ou num mês repetido: só esta (padrão) ou esta e as seguintes ainda em aberto (no repetido, muda também os meses que ainda vão ser gerados).",
 });
 
 /** Mudar um lançamento em aberto. O vencimento só muda com "esta". */
@@ -318,4 +336,21 @@ export function somarMeses(dia: string, meses: number): string {
   const ultimo = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
   alvo.setUTCDate(Math.min(d, ultimo));
   return alvo.toISOString().slice(0, 10);
+}
+
+/** Parar de repetir todo mês. Com cancelarEmAberto, os meses já gerados e ainda em aberto (sem pagamento) são cancelados. */
+export const PedidoDePararDeRepetir = Type.Object(
+  { cancelarEmAberto: Type.Optional(Type.Boolean()) },
+  { additionalProperties: false },
+);
+export type PedidoDePararDeRepetir = Static<typeof PedidoDePararDeRepetir>;
+
+/** Quantos meses à frente a repetição mantém lançados. */
+export const MESES_A_FRENTE_DA_REPETICAO = 2;
+
+/** O dia do vencimento no mês da competência ("AAAA-MM"): o dia pedido, ou o último dia do mês menor. */
+export function vencimentoNoMes(competencia: string, dia: number): string {
+  const [a, m] = competencia.split("-").map(Number) as [number, number];
+  const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  return `${competencia}-${String(Math.min(dia, ultimo)).padStart(2, "0")}`;
 }

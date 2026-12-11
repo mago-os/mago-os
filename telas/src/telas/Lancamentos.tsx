@@ -1,6 +1,6 @@
 /**
  * Financeiro > A pagar e A receber (M10-02, decisão 0085): a lista com filtros e os totais por moeda, lançar (uma vez
- * ou parcelado) e o lançamento aberto, com as parcelas, as baixas (dar baixa e estornar), os comprovantes, mudar e
+ * ou parcelado, ou repetindo todo mês) e o lançamento aberto, com as parcelas, as baixas (dar baixa e estornar), os comprovantes, mudar e
  * cancelar. O servidor decide o que a pessoa vê (o membro da área, só os seus) e pede o segundo fator para pagamentos.
  */
 import {
@@ -65,7 +65,7 @@ function Situacao({ s }: { s: SituacaoDoLancamento }) {
   );
 }
 
-function Seletor({
+export function Seletor({
   id,
   rotulo,
   children,
@@ -83,7 +83,7 @@ function Seletor({
   );
 }
 
-function Cabecalho({ titulo, aoFechar }: { titulo: string; aoFechar: () => void }) {
+export function Cabecalho({ titulo, aoFechar }: { titulo: string; aoFechar: () => void }) {
   return (
     <div className="flex items-start justify-between gap-2">
       <CardTitulo>{titulo}</CardTitulo>
@@ -126,6 +126,7 @@ function NovoLancamento({
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const [enviando, setEnviando] = useState(false);
   const [moeda, setMoeda] = useState<Moeda>("BRL");
+  const [repetir, setRepetir] = useState(false);
   const moedas = [...new Set<Moeda>(["BRL", ...contas.map((c) => c.moeda)])];
 
   async function enviar(e: React.FormEvent<HTMLFormElement>) {
@@ -148,7 +149,8 @@ function NovoLancamento({
       const v = String(f.get(k) ?? "").trim();
       if (v) corpo[k] = v;
     }
-    if (parcelas > 1) corpo.parcelas = parcelas;
+    if (repetir) corpo.repetirTodoMes = true;
+    else if (parcelas > 1) corpo.parcelas = parcelas;
     setEnviando(true);
     const r = await pedir<{ ids: string[] }>("POST", "/financeiro/lancamentos", corpo);
     setEnviando(false);
@@ -156,7 +158,13 @@ function NovoLancamento({
       setMensagem({ tipo: "erro", texto: r.mensagem ?? "Não deu certo. Tente de novo." });
       return;
     }
-    aoLancar(r.dados.ids.length > 1 ? `Lançado em ${r.dados.ids.length} parcelas.` : "Lançado.");
+    aoLancar(
+      repetir
+        ? `Lançado e repetindo todo mês (${r.dados.ids.length} ${r.dados.ids.length > 1 ? "meses lançados" : "mês lançado"} por enquanto).`
+        : r.dados.ids.length > 1
+          ? `Lançado em ${r.dados.ids.length} parcelas.`
+          : "Lançado.",
+    );
   }
 
   return (
@@ -206,7 +214,19 @@ function NovoLancamento({
           min={1}
           max={360}
           defaultValue={1}
+          disabled={repetir}
         />
+        <label className="flex items-center gap-2 text-sm md:col-span-2">
+          <input
+            id="lanc-repetir"
+            type="checkbox"
+            checked={repetir}
+            onChange={(e) => setRepetir(e.target.checked)}
+            className="h-5 w-5"
+          />
+          Repetir todo mês (aluguel, internet, assinatura): os próximos meses são lançados sozinhos, no mesmo
+          dia
+        </label>
         <Seletor id="lanc-categoria" name="categoriaId" rotulo="Categoria" defaultValue="">
           <option value="">Sem categoria</option>
           {categorias.map((c) => (
@@ -248,7 +268,7 @@ function NovoLancamento({
   );
 }
 
-function lerArquivo(arquivo: File): Promise<string> {
+export function lerArquivo(arquivo: File): Promise<string> {
   return new Promise((ok, falha) => {
     const leitor = new FileReader();
     leitor.onload = () => ok(String(leitor.result).split(",")[1] ?? "");
@@ -493,9 +513,32 @@ function DetalheDoLancamento({
     setMensagem({
       tipo: "ok",
       texto:
-        r.dados.cancelados.length > 1 ? `${r.dados.cancelados.length} parcelas canceladas.` : "Cancelado.",
+        r.dados.cancelados.length > 1 ? `${r.dados.cancelados.length} lançamentos cancelados.` : "Cancelado.",
     });
     setAcao(null);
+    aoMudar();
+    await carregar();
+  }
+
+  async function pararDeRepetir() {
+    const cancelar = window.confirm(
+      "Parar de repetir todo mês. Cancelar também os meses depois deste que já foram lançados e ainda estão em aberto?",
+    );
+    const r = await pedir<{ encerrou: boolean; cancelados: string[] }>(
+      "POST",
+      `/financeiro/lancamentos/${id}/parar-de-repetir`,
+      { cancelarEmAberto: cancelar },
+    );
+    if (!r.ok || !r.dados) {
+      setMensagem({ tipo: "erro", texto: r.mensagem ?? "Não deu certo. Tente de novo." });
+      return;
+    }
+    setMensagem({
+      tipo: "ok",
+      texto: r.dados.cancelados.length
+        ? `Parou de repetir. ${r.dados.cancelados.length} ${r.dados.cancelados.length > 1 ? "meses cancelados" : "mês cancelado"}.`
+        : "Parou de repetir. Os meses já lançados continuam.",
+    });
     aoMudar();
     await carregar();
   }
@@ -509,11 +552,15 @@ function DetalheDoLancamento({
     );
   const { lancamento: l, baixas, comprovantes, parcelas } = completo;
   const aberto = l.situacao === "em_aberto" || l.situacao === "atrasado";
-  const temSeguintes = Boolean(l.grupoDeParcelasId && l.parcela && l.deParcelas && l.parcela < l.deParcelas);
+  const temSeguintes =
+    Boolean(l.repeticaoId) ||
+    Boolean(l.grupoDeParcelasId && l.parcela && l.deParcelas && l.parcela < l.deParcelas);
   const AplicarEm = (
     <Seletor id="lanc-aplicar" name="aplicarEm" rotulo="Aplicar em" defaultValue="esta">
-      <option value="esta">Só nesta parcela</option>
-      <option value="esta_e_as_seguintes">Nesta e nas seguintes em aberto</option>
+      <option value="esta">{l.repeticaoId ? "Só neste mês" : "Só nesta parcela"}</option>
+      <option value="esta_e_as_seguintes">
+        {l.repeticaoId ? "Neste mês e nos próximos" : "Nesta e nas seguintes em aberto"}
+      </option>
     </Seletor>
   );
 
@@ -527,6 +574,9 @@ function DetalheDoLancamento({
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xl font-bold">{dinheiro(l.valorCentavos, l.moeda)}</span>
         <Situacao s={l.situacao} />
+        {l.repeticaoId && (
+          <span className="rounded-full bg-suave px-2 py-0.5 text-xs text-texto-2">Repete todo mês</span>
+        )}
         <span className="text-sm text-texto-2">
           vence em {dia(l.vencimento)}
           {l.pagoEm ? ` · pago em ${dia(l.pagoEm)}` : ""}
@@ -580,6 +630,13 @@ function DetalheDoLancamento({
               Cancelar lançamento
             </Button>
           )}
+        </div>
+      )}
+      {podeEditar && l.repeticaoId && (
+        <div>
+          <Button variant="contorno" onClick={() => void pararDeRepetir()}>
+            Parar de repetir
+          </Button>
         </div>
       )}
       {acao === "baixa" && <DarBaixa l={l} contas={contas} aoFeito={atualizar} avisar={setMensagem} />}
@@ -729,10 +786,17 @@ function Totais({ tipo, totais }: { tipo: Tipo; totais: TotalDaMoeda[] }) {
 }
 
 /** Os atalhos entre as telas do financeiro. */
-export function MenuDoFinanceiro({ atual }: { atual: "a-pagar" | "a-receber" | "configuracoes" }) {
+export function MenuDoFinanceiro({
+  atual,
+  podeAprovar = false,
+}: {
+  atual: "a-pagar" | "a-receber" | "reembolsos" | "configuracoes";
+  podeAprovar?: boolean;
+}) {
   const itens = [
     { id: "a-pagar", nome: "A pagar" },
     { id: "a-receber", nome: "A receber" },
+    ...(podeAprovar ? [{ id: "reembolsos", nome: "Reembolsos" }] : []),
     { id: "configuracoes", nome: "Configurações" },
   ] as const;
   return (
@@ -755,10 +819,12 @@ export function Lancamentos({
   tipo,
   podeCriar,
   podeEditar,
+  podeAprovar = false,
 }: {
   tipo: Tipo;
   podeCriar: boolean;
   podeEditar: boolean;
+  podeAprovar?: boolean;
 }) {
   const [visao, setVisao] = useState<(typeof VISOES)[number]["id"]>("abertos");
   const [texto, setTexto] = useState("");
@@ -768,7 +834,10 @@ export function Lancamentos({
   const [totais, setTotais] = useState<TotalDaMoeda[]>([]);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const [novo, setNovo] = useState(false);
-  const [aberto, setAberto] = useState<string | null>(null);
+  // Vindo do contato ou do negócio (?id=), o lançamento já abre.
+  const [aberto, setAberto] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get("id"),
+  );
 
   const carregar = useCallback(async () => {
     const q = new URLSearchParams({ tipo });
@@ -819,7 +888,7 @@ export function Lancamentos({
             </Button>
           )}
         </div>
-        <MenuDoFinanceiro atual={tipo === "despesa" ? "a-pagar" : "a-receber"} />
+        <MenuDoFinanceiro atual={tipo === "despesa" ? "a-pagar" : "a-receber"} podeAprovar={podeAprovar} />
       </header>
       {mensagem && <Aviso {...mensagem} />}
       {novo && (
@@ -912,5 +981,50 @@ export function Lancamentos({
         </Card>
       )}
     </main>
+  );
+}
+
+/**
+ * Os lançamentos ligados a um contato ou a um negócio (M10-02), na página dele. Só aparece para quem vê o
+ * financeiro: sem a permissão, a API recusa e a seção não aparece.
+ */
+export function LancamentosLigados({ contatoId, negocioId }: { contatoId?: string; negocioId?: string }) {
+  const [lista, setLista] = useState<Lancamento[] | null>(null);
+  useEffect(() => {
+    const q = contatoId ? `contatoId=${contatoId}` : `negocioId=${negocioId}`;
+    void pedir<{ lancamentos: Lancamento[] }>("GET", `/financeiro/lancamentos?${q}`).then((r) => {
+      setLista(r.ok && r.dados ? r.dados.lancamentos : null);
+    });
+  }, [contatoId, negocioId]);
+  if (lista === null) return null;
+  return (
+    <Card className="gap-2">
+      <CardTitulo>Financeiro</CardTitulo>
+      {lista.length === 0 ? (
+        <CardDescricao>Nenhuma conta a pagar ou a receber ligada.</CardDescricao>
+      ) : (
+        <ul className="grid gap-1 text-sm">
+          {lista.map((l) => (
+            <li key={l.id}>
+              <a
+                href={`/financeiro/${l.tipo === "despesa" ? "a-pagar" : "a-receber"}?id=${l.id}`}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border-t border-linha py-2 first:border-t-0 hover:bg-suave"
+              >
+                <span className="grid min-w-0 flex-1">
+                  <span className="truncate">
+                    {l.tipo === "despesa" ? "A pagar: " : "A receber: "}
+                    {l.descricao}
+                    {l.parcela ? ` (${l.parcela}/${l.deParcelas})` : ""}
+                  </span>
+                  <span className="text-xs text-texto-2">vence em {dia(l.vencimento)}</span>
+                </span>
+                <span className="font-medium">{dinheiro(l.valorCentavos, l.moeda)}</span>
+                <Situacao s={l.situacao} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
