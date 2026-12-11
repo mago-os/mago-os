@@ -76,10 +76,19 @@ export async function criarPessoaDeTeste(
         const seus =
           "select id from lancamentos_financeiros where lancado_por_pessoa_id = $1 or responsavel_id = $1 " +
           "union select lancamento_id from baixas_financeiras where feita_por = $1";
+        // Os pedidos de reembolso (M10-02) prendem a pessoa, quem decidiu e a conta a pagar.
+        await c.query(
+          `delete from reembolsos where pessoa_id = $1 or decidido_por = $1 or lancamento_id in (${seus})`,
+          [pessoaId],
+        );
         await c.query(`delete from comprovantes_financeiros where lancamento_id in (${seus})`, [pessoaId]);
         await c.query(`delete from baixas_financeiras where lancamento_id in (${seus})`, [pessoaId]);
         await c.query(
           "delete from lancamentos_financeiros where lancado_por_pessoa_id = $1 or responsavel_id = $1",
+          [pessoaId],
+        );
+        await c.query(
+          "delete from repeticoes_financeiras where criada_por_pessoa_id = $1 or responsavel_id = $1",
           [pessoaId],
         );
         await c.query(

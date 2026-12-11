@@ -63,6 +63,7 @@ import { PaginaDaExecucao } from "./telas/Execucoes";
 import { ConfigDoFinanceiro } from "./telas/Financeiro";
 import { Instrucoes } from "./telas/Instrucoes";
 import { Lancamentos } from "./telas/Lancamentos";
+import { MeuFinanceiro, Reembolsos } from "./telas/MeuFinanceiro";
 import { NovaConta } from "./telas/NovaConta";
 import { Paineis } from "./telas/Paineis";
 import { AvisoDaParada } from "./telas/Parada";
@@ -426,8 +427,12 @@ export function App() {
         tipo={caminho === "/financeiro/a-pagar" ? "despesa" : "receita"}
         podeCriar={pode("financeiro", "criar")}
         podeEditar={pode("financeiro", "editar")}
+        podeAprovar={pode("financeiro", "aprovar")}
       />
     );
+  else if (caminho === "/financeiro/reembolsos" && temEmpresaAtiva && pode("financeiro", "aprovar"))
+    conteudo = <Reembolsos />;
+  else if (caminho === "/meu-financeiro" && temEmpresaAtiva) conteudo = <MeuFinanceiro />;
   else if (caminho === "/financeiro/configuracoes" && temEmpresaAtiva && pode("financeiro", "ver"))
     conteudo = (
       <ConfigDoFinanceiro

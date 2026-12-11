@@ -135,9 +135,16 @@ export interface NovoReembolso {
   comprovante: { nome: string; tipo: TipoDeComprovante; tamanho: number; caminho: string };
 }
 
+const somarDias = (dia: string, dias: number) => {
+  const d = new Date(`${dia}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+};
+
 /** Grava o pedido e avisa quem cuida do financeiro. Devolve o id. */
 export async function pedirReembolso(c: pg.PoolClient, p: NovoReembolso, hoje: string): Promise<string> {
-  if (p.gastoEm > hoje) throw new RecusaDoFinanceiro("A data do gasto não pode ser no futuro.");
+  // Um dia de folga: quem está noutro fuso (ou perto da meia-noite) já pode estar no dia seguinte.
+  if (p.gastoEm > somarDias(hoje, 1)) throw new RecusaDoFinanceiro("A data do gasto não pode ser no futuro.");
   if (p.categoriaId) {
     const cat = await c.query<{ tipo: string; situacao: string }>(
       "select tipo, situacao from categorias_financeiras where empresa_id = empresa_ativa() and id = $1",
@@ -180,11 +187,6 @@ export async function pedirReembolso(c: pg.PoolClient, p: NovoReembolso, hoje: s
   return r.rows[0]?.id as string;
 }
 
-const somarDias = (dia: string, dias: number) => {
-  const d = new Date(`${dia}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + dias);
-  return d.toISOString().slice(0, 10);
-};
 
 /**
  * Aprova (cria a conta a pagar, com quem aprova como responsável e a data escolhida, ou daqui a 7 dias) ou recusa
