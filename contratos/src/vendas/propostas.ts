@@ -10,6 +10,45 @@
 import { type Static, Type } from "typebox";
 import { Moeda, PrecoEmCentavos } from "../catalogo/catalogo.ts";
 import { conferir, DataHora, Dia, Id, OuNulo, type Problema, Texto } from "../comum.ts";
+import { dinheiroParaMostrar } from "../financeiro/financeiro.ts";
+import { dividirEmParcelas } from "../financeiro/lancamentos.ts";
+import { FormaDePagamento } from "../financeiro/pagamentos.ts";
+
+/**
+ * As condições de pagamento (M10-06, decisão 0089): em quantas parcelas mensais (1: à vista), a forma e quantos dias
+ * depois do aceite vence a primeira. O aceite cria a conta a receber nessas condições.
+ */
+export const CondicoesDePagamento = Type.Object(
+  {
+    parcelas: Type.Integer({ minimum: 1, maximum: 12 }),
+    forma: FormaDePagamento,
+    diasParaPagar: Type.Integer({ minimum: 0, maximum: 90 }),
+  },
+  { additionalProperties: false },
+);
+export type CondicoesDePagamento = Static<typeof CondicoesDePagamento>;
+
+const FORMA_NO_TEXTO: Record<FormaDePagamento, string> = {
+  boleto: "por boleto",
+  pix: "por Pix",
+  cartao: "no cartão de crédito",
+  o_cliente_escolhe: "por boleto, Pix ou cartão",
+};
+
+/** As condições de pagamento em uma frase (no PDF, na página pública e na tela). */
+export function textoDoPagamento(p: CondicoesDePagamento, valorCentavos: number, moeda: Moeda): string {
+  const quando =
+    p.diasParaPagar === 0
+      ? "no dia do aceite"
+      : `${p.diasParaPagar} ${p.diasParaPagar === 1 ? "dia" : "dias"} depois do aceite`;
+  if (p.parcelas === 1) return `À vista, ${FORMA_NO_TEXTO[p.forma]}, com vencimento ${quando}.`;
+  const [primeira = 0, outra = 0] = dividirEmParcelas(valorCentavos, p.parcelas);
+  const valores =
+    primeira === outra
+      ? `de ${dinheiroParaMostrar(outra, moeda)}`
+      : `(a primeira de ${dinheiroParaMostrar(primeira, moeda)} e as outras de ${dinheiroParaMostrar(outra, moeda)})`;
+  return `Em ${p.parcelas} parcelas mensais ${valores}, ${FORMA_NO_TEXTO[p.forma]}, a primeira com vencimento ${quando}.`;
+}
 
 export const SITUACOES_DE_PROPOSTA = [
   "rascunho",
@@ -85,6 +124,7 @@ export const Proposta = Type.Object(
     valorCentavos: PrecoEmCentavos,
     moeda: Moeda,
     condicoes: Condicoes,
+    pagamento: CondicoesDePagamento,
     validaAte: Dia,
     /** O endereço público (só depois de enviada e enquanto vale). */
     link: OuNulo(Type.String()),
@@ -95,6 +135,8 @@ export const Proposta = Type.Object(
     aceite: OuNulo(AceiteDaProposta),
     /** O projeto criado pelo aceite, se o funil tem um espaço para projetos. */
     projetoId: OuNulo(Id),
+    /** A conta a receber (a primeira parcela) criada pelo aceite (M10-06). */
+    lancamentoId: OuNulo(Id),
     pdfSha256: OuNulo(Type.String({ pattern: "^[0-9a-f]{64}$" })),
     criadaEm: DataHora,
   },
@@ -117,6 +159,7 @@ export const PedidoDeProposta = Type.Object(
       ),
     ),
     condicoes: Type.Optional(Condicoes),
+    pagamento: Type.Optional(CondicoesDePagamento),
     validaAte: Type.Optional(Dia),
   },
   { additionalProperties: false },
@@ -136,6 +179,7 @@ export const PedidoDeMudarProposta = Type.Partial(
         { minItems: 1, maxItems: 50 },
       ),
       condicoes: Condicoes,
+      pagamento: CondicoesDePagamento,
       validaAte: Dia,
     },
     { additionalProperties: false },
@@ -178,6 +222,7 @@ export const PropostaPublica = Type.Object(
     valorCentavos: PrecoEmCentavos,
     moeda: Moeda,
     condicoes: Type.String(),
+    pagamento: CondicoesDePagamento,
     validaAte: Dia,
     situacao: SituacaoDaProposta,
     /** Por onde o código chega (o telefone ou o chat mascarado), ou nulo se não dá para aceitar por aqui. */

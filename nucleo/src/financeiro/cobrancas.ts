@@ -27,7 +27,8 @@ export interface ServicosDeCobranca {
 }
 
 export interface AutorDaCobranca {
-  pessoaId: string;
+  /** Nula: o sistema (a cobrança gerada pelo aceite da proposta, M10-06). */
+  pessoaId: string | null;
   agenteId: string | null;
 }
 

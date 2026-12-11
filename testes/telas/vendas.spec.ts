@@ -298,6 +298,14 @@ test.describe("vendas", () => {
     const opcoes = await propostas.locator("select option").allTextContents();
     expect(opcoes.some((o) => o.includes(telefone))).toBe(true);
     expect(opcoes.some((o) => o.includes(telefoneDoOutro))).toBe(false);
+    // M10-06: as condições de pagamento do rascunho (2 parcelas por Pix, 1º vencimento 5 dias depois do aceite).
+    await propostas.getByRole("button", { name: "Editar" }).click();
+    await propostas.getByLabel("Parcelas").selectOption({ label: "2 parcelas mensais" });
+    await propostas.getByLabel("Forma").selectOption({ label: "Pix" });
+    await propostas.getByLabel("Dias até o 1º vencimento").fill("5");
+    await propostas.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByText("Proposta salva.")).toBeVisible();
+    await expect(propostas.getByText(/Em 2 parcelas mensais de R\$ 2\.500,00/)).toBeVisible();
     await propostas.getByRole("button", { name: "Gerar o link para copiar" }).click();
     await expect(page.getByText("Link da proposta pronto para copiar.")).toBeVisible();
     await expect(propostas.getByRole("link", { name: "Baixar o PDF" })).toBeVisible();
@@ -311,6 +319,7 @@ test.describe("vendas", () => {
     await page.goto(new URL(link).pathname);
     await expect(page.getByRole("heading", { name: /^Proposta Nº \d+$/ })).toBeVisible();
     await expect(page.getByText("Total: R$ 5.000,00")).toBeVisible();
+    await expect(page.getByText(/Em 2 parcelas mensais de R\$ 2\.500,00/)).toBeVisible();
     await page.getByLabel("Seu nome completo").fill("Lucas Lead");
     await page.getByRole("button", { name: "Receber o código" }).click();
     await expect(
@@ -336,6 +345,8 @@ test.describe("vendas", () => {
       page.getByRole("region", { name: "Propostas" }).getByText(/Aceita por Lucas Lead/),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Baixar o comprovante" })).toBeVisible();
+    // Sem o Asaas, o aceite lançou a conta a receber (as duas parcelas) e a proposta leva até ela.
+    await expect(page.getByRole("link", { name: "Ver a conta a receber" })).toBeVisible();
     await c.end();
   });
   test("cadências (M9-09): cria a cadência, as regras, liga numa etapa e põe o negócio na ficha", async ({

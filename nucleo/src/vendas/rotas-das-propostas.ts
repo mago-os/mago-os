@@ -306,6 +306,8 @@ export function registrarRotasDasPropostas(app: FastifyInstance, o: OpcoesDasRot
         aceitarProposta(c, o, alvo.empresaId, alvo.propostaId, r.valor, daOrigem(pedido)),
       );
       if ("erro" in feito) return resposta.code(400).send({ code: "CODIGO_ERRADO", message: feito.erro });
+      // A cobrança mandada pela conversa (M10-06) vai à fila depois do commit.
+      if (feito.mensagemDaCobranca) await o.enviar(alvo.empresaId, feito.mensagemDaCobranca);
       await registrarPublico(alvo.empresaId, "proposta.aceita", alvo.propostaId, pedido);
       return { situacao: feito.situacao, aceitaEm: feito.aceite?.em ?? null };
     });

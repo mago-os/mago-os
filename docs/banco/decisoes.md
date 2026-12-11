@@ -790,3 +790,12 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `cobrancas` ganhou `link_de_pagamento_id` (o pagamento que chegou por um link vira um lançamento a receber com a
   cobrança dele, e a baixa segue a de sempre) e `enviada_em`/`enviada_por` (a última vez que uma pessoa mandou a
   cobrança ao contato pela conversa).
+
+## 94. Cobrança gerada pelo aceite da proposta (11/12/2026)
+
+- `propostas` ganhou as condições de pagamento (`parcelas`, `forma_de_pagamento`, `dias_para_pagar`) e
+  `lancamento_id`, a conta a receber que o aceite criou (a primeira parcela). Com a linha travada no aceite, ela
+  garante que o aceite repetido não duplica. Se o lançamento for apagado, só `lancamento_id` volta a nulo.
+- `funis` ganhou `gerar_cobranca_ao_aceitar` e `categoria_da_receita_id`.
+- `cobrancas`: a regra `cobrancas_enviada_diz_quem` virou `cobrancas_enviada_diz_quando`, que aceita o envio feito
+  pelo sistema (com `enviada_em` e sem `enviada_por`). Ver decisão 0089.

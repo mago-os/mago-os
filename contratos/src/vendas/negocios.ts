@@ -86,6 +86,10 @@ export const Funil = Type.Object(
     espacoParaProjetoId: OuNulo(Id),
     /** M9-15: a cadência usada nas etapas abertas sem cadência própria (nulo: nenhuma). */
     cadenciaPadraoId: Type.Optional(OuNulo(Id)),
+    /** M10-06: com o Asaas ligado, o aceite gera as cobranças e manda a primeira pela conversa. */
+    gerarCobrancaAoAceitar: Type.Optional(Type.Boolean()),
+    /** M10-06: a categoria de receita das contas a receber criadas pelo aceite (nula: sem categoria). */
+    categoriaDaReceitaId: Type.Optional(OuNulo(Id)),
   },
   { additionalProperties: false },
 );
@@ -102,6 +106,9 @@ export const PedidoDeFunil = Type.Object(
     espacoParaProjetoId: Type.Optional(OuNulo(Id)),
     /** M9-15: precisa estar ligada quando é escolhida. */
     cadenciaPadraoId: Type.Optional(OuNulo(Id)),
+    gerarCobrancaAoAceitar: Type.Optional(Type.Boolean()),
+    /** Uma categoria de receita da empresa. */
+    categoriaDaReceitaId: Type.Optional(OuNulo(Id)),
     etapas: Type.Array(
       Type.Object(
         {

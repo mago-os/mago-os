@@ -676,7 +676,7 @@ export const FERRAMENTAS_INTERNAS = [
   {
     nome: "criar_proposta",
     descricao:
-      "Cria o rascunho de uma proposta para um negócio que quem pediu pode editar: sem itens, vêm os do negócio, com o preço de agora no catálogo; condições e validade opcionais (validade padrão: 15 dias). O rascunho não sai da empresa: o envio é com enviar_proposta.",
+      "Cria o rascunho de uma proposta para um negócio que quem pediu pode editar: sem itens, vêm os do negócio, com o preço de agora no catálogo; condições, pagamento (parcelas mensais, forma e dias até o primeiro vencimento; padrão: à vista em 3 dias) e validade opcionais (validade padrão: 15 dias). O rascunho não sai da empresa: o envio é com enviar_proposta.",
     entrada: EntradaDeCriarProposta,
     papeis: ["coordenador", "especialista"],
   },

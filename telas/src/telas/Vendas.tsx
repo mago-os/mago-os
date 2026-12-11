@@ -6,6 +6,8 @@
  * M9-09: as cadências de follow-up (a página fica em Cadencias.tsx; aqui, o botão, a etapa e o cartão na ficha).
  */
 import {
+  FORMAS_DE_PAGAMENTO,
+  type FormaDePagamento,
   type Funil,
   type Midia,
   type MotivoDePerda,
@@ -24,6 +26,7 @@ import {
   TAMANHO_MAXIMO_DA_MIDIA,
   TIPOS_DE_MIDIA,
   type TipoDeEtapa,
+  textoDoPagamento,
 } from "@mago-os/contratos";
 import {
   ArrowDown,
@@ -49,6 +52,7 @@ import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { CadenciaDoNegocio, RegrasDasCadencias, useCadencias } from "./Cadencias";
 import { centavosDoTexto } from "./Catalogo";
+import { NOMES_DAS_FORMAS } from "./Cobrancas";
 import { LancamentosLigados } from "./Lancamentos";
 import {
   CampoDaNotaQuente,
@@ -887,6 +891,11 @@ function PropostasDoNegocio({
     const r = await pedir<{ proposta: Proposta }>("POST", `/vendas/propostas/${p.id}`, {
       titulo: String(f.get("titulo")).trim(),
       condicoes: String(f.get("condicoes")),
+      pagamento: {
+        parcelas: Number(f.get("parcelas")),
+        forma: String(f.get("forma")) as FormaDePagamento,
+        diasParaPagar: Number(f.get("diasParaPagar")),
+      },
       validaAte: String(f.get("validaAte")),
     });
     if (r.ok) setEditando(null);
@@ -961,6 +970,9 @@ function PropostasDoNegocio({
               <span className="ml-auto">{precoParaMostrar(p.valorCentavos, p.moeda, "avulso")}</span>
             </div>
             <span className="text-xs text-texto-2">
+              {textoDoPagamento(p.pagamento, p.valorCentavos, p.moeda)}
+            </span>
+            <span className="text-xs text-texto-2">
               {p.titulo} · válida até {dia(p.validaAte)}
               {p.vistaEm ? ` · vista em ${new Date(p.vistaEm).toLocaleString("pt-BR")}` : ""}
             </span>
@@ -980,6 +992,14 @@ function PropostasDoNegocio({
                   rel="noreferrer"
                 >
                   Baixar o PDF
+                </a>
+              )}
+              {p.lancamentoId && (
+                <a
+                  className="text-sm underline-offset-2 hover:underline"
+                  href={`/financeiro/a-receber?id=${p.lancamentoId}`}
+                >
+                  Ver a conta a receber
                 </a>
               )}
               {p.aceite && (
@@ -1047,6 +1067,49 @@ function PropostasDoNegocio({
                     defaultValue={p.condicoes}
                   />
                 </label>
+                <fieldset className="grid gap-2 sm:grid-cols-3">
+                  <legend className="mb-1 text-sm font-medium">Pagamento</legend>
+                  <label className="grid gap-1.5 text-sm" htmlFor={`proposta-parcelas-${p.id}`}>
+                    Parcelas
+                    <select
+                      id={`proposta-parcelas-${p.id}`}
+                      name="parcelas"
+                      className={seletor}
+                      defaultValue={p.pagamento.parcelas}
+                    >
+                      {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n === 1 ? "À vista" : `${n} parcelas mensais`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-1.5 text-sm" htmlFor={`proposta-forma-${p.id}`}>
+                    Forma
+                    <select
+                      id={`proposta-forma-${p.id}`}
+                      name="forma"
+                      className={seletor}
+                      defaultValue={p.pagamento.forma}
+                    >
+                      {FORMAS_DE_PAGAMENTO.map((x) => (
+                        <option key={x} value={x}>
+                          {NOMES_DAS_FORMAS[x]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Campo
+                    id={`proposta-dias-${p.id}`}
+                    name="diasParaPagar"
+                    type="number"
+                    min={0}
+                    max={90}
+                    rotulo="Dias até o 1º vencimento"
+                    required
+                    defaultValue={p.pagamento.diasParaPagar}
+                  />
+                </fieldset>
                 <Campo
                   id={`proposta-validade-${p.id}`}
                   name="validaAte"
@@ -1469,9 +1532,21 @@ function EditorDeFunil({
   // M9-08: o espaço onde nasce o projeto quando uma proposta deste funil é aceita.
   const [espaco, setEspaco] = useState(funil?.espacoParaProjetoId ?? "");
   const [espacos, setEspacos] = useState<{ id: string; nome: string }[]>([]);
+  // M10-06: gerar a cobrança ao aceitar e a categoria de receita das contas a receber do aceite.
+  const [gerarCobranca, setGerarCobranca] = useState(funil?.gerarCobrancaAoAceitar ?? false);
+  const [categoria, setCategoria] = useState(funil?.categoriaDaReceitaId ?? "");
+  const [categorias, setCategorias] = useState<{ id: string; nome: string }[]>([]);
   useEffect(() => {
     void pedir<{ espacos: { id: string; nome: string }[] }>("GET", "/espacos").then((r) =>
       setEspacos(r.dados?.espacos ?? []),
+    );
+    void pedir<{ categorias: { id: string; nome: string; tipo: string; situacao: string }[] }>(
+      "GET",
+      "/financeiro/categorias?tipo=receita",
+    ).then((r) =>
+      setCategorias(
+        (r.dados?.categorias ?? []).filter((c) => c.tipo === "receita" && c.situacao === "ativa"),
+      ),
     );
   }, []);
   // M9-09: a cadência em que o negócio entra ao chegar à etapa aberta. M9-15: a cadência padrão do funil, usada nas
@@ -1513,6 +1588,8 @@ function EditorDeFunil({
       padrao,
       espacoParaProjetoId: espaco || null,
       cadenciaPadraoId: cadenciaPadrao || null,
+      gerarCobrancaAoAceitar: gerarCobranca,
+      ...(categorias.length || categoria ? { categoriaDaReceitaId: categoria || null } : {}),
       etapas: etapas.map((e) => ({
         ...(e.id ? { id: e.id } : {}),
         nome: e.nome.trim(),
@@ -1563,6 +1640,33 @@ function EditorDeFunil({
           ))}
         </select>
       </div>
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" checked={gerarCobranca} onChange={(e) => setGerarCobranca(e.target.checked)} />
+        Gerar cobrança ao aceitar (com o Asaas ligado, a cobrança vai sozinha pela conversa)
+      </label>
+      {(categorias.length > 0 || categoria) && (
+        <div className="grid gap-1.5">
+          <label htmlFor="funil-categoria" className="text-sm font-medium">
+            Categoria da receita das propostas aceitas
+          </label>
+          <select
+            id="funil-categoria"
+            className={seletor}
+            value={categoria}
+            onChange={(e) => setCategoria(e.target.value)}
+          >
+            <option value="">Sem categoria</option>
+            {categoria && !categorias.some((k) => k.id === categoria) && (
+              <option value={categoria}>Categoria arquivada</option>
+            )}
+            {categorias.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.nome}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {cadencias && (cadencias.length > 0 || cadenciaPadrao) && (
         <div className="grid gap-1.5">
           <label htmlFor="funil-cadencia-padrao" className="text-sm font-medium">

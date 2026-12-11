@@ -8,7 +8,9 @@
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import {
   CODIGOS_A_CADA_15_MINUTOS,
+  type CondicoesDePagamento,
   DIAS_DE_VALIDADE_DA_PROPOSTA,
+  type FormaDePagamento,
   MINUTOS_DO_CODIGO,
   type PedidoDeEnviarProposta,
   type PedidoDeMudarProposta,
@@ -17,12 +19,15 @@ import {
   type PropostaPublica,
   type SituacaoDaProposta,
   TENTATIVAS_DO_CODIGO,
+  textoDoPagamento,
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { avisarPessoas } from "../agenda/servico.ts";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { criarMensagemQueSai } from "../conversas/envio.ts";
 import { buscarConversa, type QuemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
+import { cobrarOAceite } from "../financeiro/aceite.ts";
+import type { ServicosDeCobranca } from "../financeiro/cobrancas.ts";
 import { criarProjeto } from "../projetos/servico.ts";
 import { fusoDaEmpresa } from "../tarefas/planejamento.ts";
 import { pdfDaProposta, pdfDoComprovante } from "./pdf-da-proposta.ts";
@@ -47,6 +52,8 @@ export interface OpcoesDasPropostas {
   urlPublica: string;
   /** Leva a mensagem que sai (o link, o código) à fila de envio. */
   enviar(empresaId: string, mensagemId: string): Promise<void>;
+  /** O cofre e os conectores do gateway: o aceite gera a cobrança (M10-06). Sem eles, só a conta a receber. */
+  pagamentos?: ServicosDeCobranca | null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -75,6 +82,10 @@ interface LinhaDaProposta {
   valor_centavos: string;
   moeda: Proposta["moeda"];
   condicoes: string;
+  parcelas: number;
+  forma_de_pagamento: FormaDePagamento;
+  dias_para_pagar: number;
+  lancamento_id: string | null;
   valida_ate: string;
   token_hash: string | null;
   conversa_id: string | null;
@@ -100,7 +111,8 @@ interface LinhaDaProposta {
 }
 
 const COLUNAS = `p.id, p.negocio_id, n.contato_id, k.nome as contato_nome, p.numero, p.versao, p.titulo, p.situacao,
-  p.valor_centavos, p.moeda, p.condicoes, to_char(p.valida_ate, 'YYYY-MM-DD') as valida_ate, p.token_hash,
+  p.valor_centavos, p.moeda, p.condicoes, p.parcelas, p.forma_de_pagamento, p.dias_para_pagar, p.lancamento_id,
+  to_char(p.valida_ate, 'YYYY-MM-DD') as valida_ate, p.token_hash,
   p.conversa_id, p.pdf_caminho, p.pdf_sha256, p.enviada_em, p.enviada_por, p.vista_em, p.recusada_em,
   p.motivo_da_recusa, p.aceite_travado_ate, p.projeto_id, p.criada_por, p.criada_em,
   a.nome as aceite_nome, a.aceito_em as aceite_em, a.ip as aceite_ip, a.aparelho as aceite_aparelho,
@@ -149,6 +161,12 @@ async function itensDa(c: pg.PoolClient, propostaId: string): Promise<Proposta["
   }));
 }
 
+const pagamentoDa = (l: LinhaDaProposta): CondicoesDePagamento => ({
+  parcelas: l.parcelas,
+  forma: l.forma_de_pagamento,
+  diasParaPagar: l.dias_para_pagar,
+});
+
 const temLink = (s: SituacaoDaProposta) =>
   s === "enviada" || s === "vista" || s === "aceita" || s === "recusada";
 
@@ -169,6 +187,7 @@ async function paraProposta(
     valorCentavos: Number(l.valor_centavos),
     moeda: l.moeda,
     condicoes: l.condicoes,
+    pagamento: pagamentoDa(l),
     validaAte: l.valida_ate,
     link:
       o && l.token_hash && temLink(l.situacao) ? `${o.urlPublica}/p/${codigoDoLink(o.segredo, l.id)}` : null,
@@ -189,6 +208,7 @@ async function paraProposta(
           }
         : null,
     projetoId: l.projeto_id,
+    lancamentoId: l.lancamento_id,
     pdfSha256: l.pdf_sha256,
     criadaEm: l.criada_em.toISOString(),
   };
@@ -343,8 +363,8 @@ export async function criarProposta(
   );
   const r = await c.query<{ id: string }>(
     `insert into propostas (empresa_id, negocio_id, numero, titulo, valor_centavos, moeda, condicoes, valida_ate,
-       criada_por, criada_por_agente_id)
-     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+       criada_por, criada_por_agente_id, parcelas, forma_de_pagamento, dias_para_pagar)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
     [
       negocio.id,
       n.rows[0]?.n ?? 1,
@@ -355,6 +375,9 @@ export async function criarProposta(
       validaAte,
       autor.pessoaId,
       autor.agenteId,
+      p.pagamento?.parcelas ?? 1,
+      p.pagamento?.forma ?? "o_cliente_escolhe",
+      p.pagamento?.diasParaPagar ?? 3,
     ],
   );
   const id = r.rows[0]?.id as string;
@@ -394,9 +417,11 @@ export async function mudarProposta(
   if (negocio.situacao !== "aberto") throw new RecusaDeVendas("O negócio já foi fechado.");
   const itens = m.itens ? await itensDoCatalogo(c, m.itens, l.moeda) : await itensDa(c, l.id);
   conferirTotal(itens);
+  const pagamento = m.pagamento ?? pagamentoDa(l);
   if (l.situacao === "rascunho") {
     await c.query(
-      `update propostas set titulo = $2, condicoes = $3, valida_ate = $4, valor_centavos = $5, atualizada_em = now()
+      `update propostas set titulo = $2, condicoes = $3, valida_ate = $4, valor_centavos = $5, parcelas = $6,
+              forma_de_pagamento = $7, dias_para_pagar = $8, atualizada_em = now()
         where id = $1 and empresa_id = empresa_ativa()`,
       [
         l.id,
@@ -404,6 +429,9 @@ export async function mudarProposta(
         m.condicoes?.trim() ?? l.condicoes,
         m.validaAte ?? l.valida_ate,
         somaDos(itens),
+        pagamento.parcelas,
+        pagamento.forma,
+        pagamento.diasParaPagar,
       ],
     );
     if (m.itens) await gravarItens(c, l.id, itens);
@@ -418,8 +446,8 @@ export async function mudarProposta(
   );
   const r = await c.query<{ id: string }>(
     `insert into propostas (empresa_id, negocio_id, numero, versao, titulo, valor_centavos, moeda, condicoes, valida_ate,
-       criada_por, criada_por_agente_id)
-     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
+       criada_por, criada_por_agente_id, parcelas, forma_de_pagamento, dias_para_pagar)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
     [
       l.negocio_id,
       l.numero,
@@ -431,6 +459,9 @@ export async function mudarProposta(
       m.validaAte ?? l.valida_ate,
       autor.pessoaId,
       autor.agenteId,
+      pagamento.parcelas,
+      pagamento.forma,
+      pagamento.diasParaPagar,
     ],
   );
   const nova = r.rows[0]?.id as string;
@@ -505,6 +536,7 @@ export async function enviarProposta(
     itens,
     valorCentavos: Number(l.valor_centavos),
     condicoes: l.condicoes,
+    pagamento: textoDoPagamento(pagamentoDa(l), Number(l.valor_centavos), l.moeda),
   });
   const caminho = `propostas/${empresaId}/${l.id}.pdf`;
   await o.arquivos.deposito.gravar(caminho, pdf, "application/pdf");
@@ -620,6 +652,7 @@ export async function abrirPropostaPublica(
     valorCentavos: Number(l.valor_centavos),
     moeda: l.moeda,
     condicoes: l.condicoes,
+    pagamento: pagamentoDa(l),
     validaAte: l.valida_ate,
     situacao: l.situacao,
     codigoPor: conversa ? mascarar(conversa.provedor, conversa.identificador) : null,
@@ -727,12 +760,12 @@ async function quemCuida(
  */
 export async function aceitarProposta(
   c: pg.PoolClient,
-  o: Pick<OpcoesDasPropostas, "arquivos">,
+  o: Pick<OpcoesDasPropostas, "arquivos" | "pagamentos">,
   empresaId: string,
   propostaId: string,
   pedido: { nome: string; codigo: string },
   origem: { ip: string | null; aparelho: string | null },
-): Promise<Proposta | { erro: string }> {
+): Promise<(Proposta & { mensagemDaCobranca: string | null }) | { erro: string }> {
   await vencerAsAntigas(c);
   const l = await linhaDa(c, propostaId, true);
   if (!l) throw new RecusaDeVendas("Esta proposta não pode mais ser aceita.");
@@ -856,6 +889,43 @@ export async function aceitarProposta(
       ]);
     }
   });
+  // A conta a receber e, com o Asaas e a opção do funil (ou na venda sem humano), a cobrança (M10-06).
+  let nota = "";
+  let mensagemDaCobranca: string | null = null;
+  let responsavelDaConta: string | null = null;
+  await semTravar("lançar a conta a receber", async () => {
+    const projeto = (
+      await c.query<{ projeto_id: string | null; agente: string | null }>(
+        "select projeto_id, enviada_por_agente_id as agente from propostas where id = $1 and empresa_id = empresa_ativa()",
+        [l.id],
+      )
+    ).rows[0];
+    const { vendaSemHumanoDaConversa } = await import("./venda-sem-humano.ts");
+    const semHumano =
+      !!projeto?.agente && !!l.conversa_id && !!(await vendaSemHumanoDaConversa(c, l.conversa_id));
+    const feito = await cobrarOAceite(c, o.pagamentos ?? null, empresaId, {
+      propostaId: l.id,
+      numero: l.numero,
+      titulo: l.titulo,
+      valorCentavos: Number(l.valor_centavos),
+      moeda: l.moeda,
+      pagamento: pagamentoDa(l),
+      contatoId: l.contato_id,
+      contatoNome: l.contato_nome,
+      negocioId: l.negocio_id,
+      funilId: negocio.funilId,
+      projetoId: projeto?.projeto_id ?? null,
+      responsavelId: cuidam[0] ?? null,
+      conversaId: l.conversa_id,
+      semHumano,
+      itemIds: (await itensDa(c, l.id)).map((i) => i.itemId),
+    });
+    if (feito) {
+      nota = ` ${feito.nota}`;
+      mensagemDaCobranca = feito.mensagemId;
+      responsavelDaConta = feito.responsavelId;
+    }
+  });
   // O comprovante (PDF), com as provas.
   if (o.arquivos) {
     const fuso = await fusoDaEmpresa(c);
@@ -894,11 +964,15 @@ export async function aceitarProposta(
   }
   await avisarPessoas(c, {
     tipo: "proposta_aceita",
-    texto: `${l.contato_nome} aceitou a proposta Nº ${l.numero} (“${l.titulo}”).${faltou.length ? ` Não deu para ${faltou.join(" nem ")}: faça pela tela.` : ""}`,
+    texto: `${l.contato_nome} aceitou a proposta Nº ${l.numero} (“${l.titulo}”).${nota}${faltou.length ? ` Não deu para ${faltou.join(" nem ")}: faça pela tela.` : ""}`,
     link: `/vendas/${l.negocio_id}`,
-    para: cuidam,
+    // Sem ninguém cuidando do negócio, o aviso vai a quem ficou responsável pela conta a receber (regra 13).
+    para: cuidam.length ? cuidam : responsavelDaConta ? [responsavelDaConta] : [],
   });
-  return paraProposta(c, null, (await linhaDa(c, l.id)) as LinhaDaProposta);
+  return {
+    ...(await paraProposta(c, null, (await linhaDa(c, l.id)) as LinhaDaProposta)),
+    mensagemDaCobranca,
+  };
 }
 
 /** A recusa, com o motivo opcional; avisa quem cuida. */

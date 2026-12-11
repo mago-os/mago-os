@@ -915,6 +915,8 @@ erDiagram
     uuid cadencia_de_nutricao_id
     boolean perder_sem_resposta
     uuid cadencia_padrao_id
+    boolean gerar_cobranca_ao_aceitar
+    uuid categoria_da_receita_id
   }
   identificadores_de_contato {
     uuid id PK
@@ -1385,6 +1387,10 @@ erDiagram
     uuid criada_por_agente_id
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
+    smallint parcelas
+    text forma_de_pagamento
+    smallint dias_para_pagar
+    uuid lancamento_id
   }
   reembolsos {
     uuid id PK
@@ -2637,7 +2643,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
 | link_de_pagamento_id | uuid | não |  | sistema | O link avulso que gerou a cobrança (o cliente pagou por ele). |
 | enviada_em | timestamp with time zone | não |  | sistema | A última vez que a cobrança foi mandada ao contato pela conversa. |
-| enviada_por | uuid | não |  | sistema | Pessoa que mandou a cobrança ao contato. |
+| enviada_por | uuid | não |  | sistema | Pessoa que mandou a cobrança ao contato (nula com enviada_em: mandada pelo sistema). |
 
 ### codigos_do_telegram
 
@@ -3429,6 +3435,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | cadencia_de_nutricao_id | uuid | não |  | empresa | Nutrir: a cadência em que o negócio entra. |
 | perder_sem_resposta | boolean | sim | `false` | empresa | Nutrir: sem resposta até o fim da cadência, o negócio vira perdido (motivo "Parou de responder"). |
 | cadencia_padrao_id | uuid | não |  | empresa | A cadência usada nas etapas abertas sem cadência própria que usam a padrão (nula: nenhuma). |
+| gerar_cobranca_ao_aceitar | boolean | sim | `false` | empresa | Com o Asaas ligado, o aceite gera as cobranças e manda a primeira pela conversa. |
+| categoria_da_receita_id | uuid | não |  | empresa | Categoria das contas a receber criadas pelo aceite. |
 
 ### identificadores_de_contato
 
@@ -4151,6 +4159,10 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criada_por_agente_id | uuid | não |  | sistema | Agente que criou. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a versão foi criada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+| parcelas | smallint | sim | `1` | empresa | Em quantas parcelas mensais (1: à vista). |
+| forma_de_pagamento | text | sim | `'o_cliente_escolhe'::text` | empresa | boleto, pix, cartao ou o_cliente_escolhe. |
+| dias_para_pagar | smallint | sim | `3` | empresa | Dias entre o aceite e o primeiro vencimento. |
+| lancamento_id | uuid | não |  | sistema | A conta a receber (primeira parcela) criada pelo aceite. |
 
 ### reembolsos
 
