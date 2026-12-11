@@ -288,6 +288,23 @@ test.describe("financeiro: contas a pagar", () => {
     await expect(page.getByText("Link desativado.")).toBeVisible();
     await expect(lista.getByText(/desativado$/)).toBeVisible();
   });
+});
+
+// Os contratos (M10-07) com uma pessoa própria: cada conta tem um limite de entradas seguidas.
+test.describe("financeiro: contratos", () => {
+  let admin: PessoaDeTeste;
+
+  test.beforeAll(async () => {
+    admin = await criarPessoaDeTeste(`contratos-adm-${test.info().project.name}`, {
+      nome: "Lia Contratos",
+      perfil: "administrador",
+    });
+  });
+
+  test.afterAll(async () => {
+    await admin.limpar();
+  });
+
   test("cria um contrato mensal, vê na ficha do contato, pausa e encerra", async ({ page }) => {
     await autenticadorVirtual(page);
     await ipProprio(page);
