@@ -128,9 +128,12 @@ export async function listarFunis(c: pg.PoolClient, comArquivados = false): Prom
     etapas: Funil["etapas"];
     espaco: string | null;
     cadencia_padrao: string | null;
+    gerar_cobranca: boolean;
+    categoria: string | null;
   }>(
     `select f.id, f.nome, f.padrao, f.arquivado, f.espaco_para_projeto_id as espaco,
-            f.cadencia_padrao_id as cadencia_padrao,
+            f.cadencia_padrao_id as cadencia_padrao, f.gerar_cobranca_ao_aceitar as gerar_cobranca,
+            f.categoria_da_receita_id as categoria,
             coalesce((select json_agg(json_build_object('id', e.id, 'nome', e.nome, 'tipo', e.tipo, 'ordem', e.ordem,
                                                     'cadenciaId', e.cadencia_id,
                                                     'usaCadenciaPadrao', e.usa_cadencia_padrao)
@@ -139,10 +142,12 @@ export async function listarFunis(c: pg.PoolClient, comArquivados = false): Prom
        from funis f where f.empresa_id = empresa_ativa() ${comArquivados ? "" : "and not f.arquivado"}
       order by f.padrao desc, f.ordem, f.nome`,
   );
-  return r.rows.map(({ espaco, cadencia_padrao, ...f }) => ({
+  return r.rows.map(({ espaco, cadencia_padrao, gerar_cobranca, categoria, ...f }) => ({
     ...f,
     espacoParaProjetoId: espaco,
     cadenciaPadraoId: cadencia_padrao,
+    gerarCobrancaAoAceitar: gerar_cobranca,
+    categoriaDaReceitaId: categoria,
   }));
 }
 
@@ -284,6 +289,26 @@ export async function salvarFunil(c: pg.PoolClient, id: string | null, p: Pedido
       [funilId, p.espacoParaProjetoId],
     );
   }
+  // M10-06: gerar a cobrança ao aceitar e a categoria de receita (uma categoria de receita ativa desta empresa).
+  if (p.categoriaDaReceitaId) {
+    const k = await c.query(
+      "select 1 from categorias_financeiras where id = $1 and empresa_id = empresa_ativa() and tipo = 'receita' and situacao = 'ativa'",
+      [p.categoriaDaReceitaId],
+    );
+    if (!k.rowCount) throw new RecusaDeVendas("Escolha uma categoria de receita ativa desta empresa.");
+  }
+  if (p.gerarCobrancaAoAceitar !== undefined || p.categoriaDaReceitaId !== undefined)
+    await c.query(
+      `update funis set gerar_cobranca_ao_aceitar = coalesce($2, gerar_cobranca_ao_aceitar),
+              categoria_da_receita_id = case when $3 then $4::uuid else categoria_da_receita_id end
+        where id = $1 and empresa_id = empresa_ativa()`,
+      [
+        funilId,
+        p.gerarCobrancaAoAceitar ?? null,
+        p.categoriaDaReceitaId !== undefined,
+        p.categoriaDaReceitaId ?? null,
+      ],
+    );
   if (p.padrao) {
     await c.query(
       "update funis set padrao = false where empresa_id = empresa_ativa() and padrao and id <> $1",

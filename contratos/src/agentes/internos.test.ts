@@ -109,7 +109,7 @@ const ASSINATURAS: Record<string, string> = {
   marcar_perdido_do_cliente: "eec759a497b671e6",
   passar_para_especialista: "bec1eb0e575c3e24",
   // M9-08: as propostas (decisão 0076).
-  criar_proposta: "407d2b023ecb4ab3",
+  criar_proposta: "685e020494729d3c",
   enviar_proposta: "3c6bd8bd7e6b20ef",
   ver_proposta: "97d662b5b0e50a7b",
   // M9-14: a base de conhecimento (decisão 0081).

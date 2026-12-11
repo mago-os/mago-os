@@ -24,6 +24,8 @@ export interface DadosDoPdfDaProposta {
   }[];
   valorCentavos: number;
   condicoes: string;
+  /** As condições de pagamento em uma frase (M10-06). */
+  pagamento: string;
 }
 
 export interface DadosDoComprovante {
@@ -268,6 +270,9 @@ export async function pdfDaProposta(d: DadosDoPdfDaProposta): Promise<Buffer> {
     color: TINTA,
   });
   f.y -= 26;
+  f.pular(6);
+  f.texto("Pagamento", { tamanho: 11, negrito: true });
+  f.texto(d.pagamento, { tamanho: 10 });
   if (d.condicoes.trim()) {
     f.pular(6);
     f.texto("Condições", { tamanho: 11, negrito: true });

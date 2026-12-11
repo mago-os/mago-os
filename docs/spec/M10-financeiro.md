@@ -169,14 +169,14 @@ envio ao contato pela conversa, com o texto e o link.
 
 ### M10-06 Cobrança gerada pelo aceite da proposta
 
-- [ ] Ao aceitar a proposta (M9-08), nasce o **lançamento a receber** com os itens, o contato, o negócio e o
+- [x] Ao aceitar a proposta (M9-08), nasce o **lançamento a receber** com os itens, o contato, o negócio e o
   projeto, nas condições da proposta (à vista ou parcelado, forma de pagamento)
-- [ ] Opção no funil: **"Gerar cobrança ao aceitar"** (com o Asaas ligado), que gera e envia a cobrança sozinha pela
+- [x] Opção no funil: **"Gerar cobrança ao aceitar"** (com o Asaas ligado), que gera e envia a cobrança sozinha pela
   conversa (decisão D: o cliente já aceitou o valor). Itens recorrentes do catálogo viram mensalidade (M10-07)
-- [ ] Na venda sem humano (M9-11), o agente informa o link de pagamento na conversa e o resumo diário passa a mostrar
+- [x] Na venda sem humano (M9-11), o agente informa o link de pagamento na conversa e o resumo diário passa a mostrar
   as cobranças geradas e pagas
-- [ ] Sem o Asaas ligado: o lançamento nasce em aberto e o responsável pelo negócio é avisado para cobrar
-- [ ] Testes: aceite gera o lançamento uma vez só (aceite repetido não duplica), parcelas, item recorrente e o caminho
+- [x] Sem o Asaas ligado: o lançamento nasce em aberto e o responsável pelo negócio é avisado para cobrar
+- [x] Testes: aceite gera o lançamento uma vez só (aceite repetido não duplica), parcelas, item recorrente e o caminho
   sem o Asaas
 
 ### M10-07 Recorrência e contratos

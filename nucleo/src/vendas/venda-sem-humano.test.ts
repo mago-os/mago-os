@@ -36,9 +36,11 @@ describe("venda sem humano", () => {
         perdidos: 2,
         propostasEnviadas: 3,
         descontosDados: 0,
+        cobrancasGeradas: 1,
+        cobrancasPagas: 0,
       }),
     ).toBe(
-      "Venda sem humano no canal WhatsApp vendas, 09/12/2026: 1 negócio ganho (R$ 2.500,00), 2 perdidos, 3 propostas enviadas, 0 descontos dados.",
+      "Venda sem humano no canal WhatsApp vendas, 09/12/2026: 1 negócio ganho (R$ 2.500,00), 2 perdidos, 3 propostas enviadas, 0 descontos dados, 1 cobrança gerada, 0 cobranças pagas.",
     );
   });
 });

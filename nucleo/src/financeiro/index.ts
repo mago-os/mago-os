@@ -1,3 +1,4 @@
+export * from "./aceite.ts";
 export * from "./asaas.ts";
 export * from "./baixa-automatica.ts";
 export * from "./cobrancas.ts";

@@ -235,6 +235,8 @@ export async function resumoDoDia(
     perdidos: number;
     propostas: number;
     descontos: number;
+    geradas: number;
+    pagas: number;
   }>(
     `with janela as (
        select ($2::date::timestamp at time zone $3) as de, (($2::date + 1)::timestamp at time zone $3) as ate
@@ -255,6 +257,12 @@ export async function resumoDoDia(
                         join conversas_com_contatos cv on cv.id = p.conversa_id and cv.empresa_id = p.empresa_id
                        where p.negocio_id = d.id and p.empresa_id = empresa_ativa() and p.situacao = 'aceita'
                          and p.enviada_por_agente_id is not null and cv.canal_id = $1)
+     ), do_aceite as (
+       -- Os negócios com proposta do agente aceita neste canal (as cobranças geradas pelo aceite, M10-06).
+       select p.negocio_id from propostas p
+         join conversas_com_contatos cv on cv.id = p.conversa_id and cv.empresa_id = p.empresa_id
+        where p.empresa_id = empresa_ativa() and p.situacao = 'aceita' and p.enviada_por_agente_id is not null
+          and p.lancamento_id is not null and cv.canal_id = $1
      )
      select
        (select count(*)::int from ganhos) as ganhos,
@@ -270,7 +278,15 @@ export async function resumoDoDia(
            and p.conversa_id in (select id from conversas_com_contatos where canal_id = $1 and empresa_id = empresa_ativa())) as propostas,
        (select count(*)::int from do_canal d, janela j, acontecimentos_de_negocio a
          where a.negocio_id = d.id and a.empresa_id = empresa_ativa() and a.tipo = 'mudou' and a.agente_id is not null
-           and a.detalhes ? 'descontoPorcento' and a.criado_em >= j.de and a.criado_em < j.ate) as descontos`,
+           and a.detalhes ? 'descontoPorcento' and a.criado_em >= j.de and a.criado_em < j.ate) as descontos,
+       (select count(*)::int from cobrancas cb, janela j
+         where cb.empresa_id = empresa_ativa() and cb.criada_em >= j.de and cb.criada_em < j.ate
+           and exists (select 1 from do_aceite x where x.negocio_id = (select negocio_id from lancamentos_financeiros l
+                         where l.id = cb.lancamento_id and l.empresa_id = cb.empresa_id))) as geradas,
+       (select count(*)::int from cobrancas cb
+         where cb.empresa_id = empresa_ativa() and cb.paga_em = $2::date
+           and exists (select 1 from do_aceite x where x.negocio_id = (select negocio_id from lancamentos_financeiros l
+                         where l.id = cb.lancamento_id and l.empresa_id = cb.empresa_id))) as pagas`,
     [canalId, dia, fuso],
   );
   const l = r.rows[0];
@@ -282,6 +298,8 @@ export async function resumoDoDia(
     perdidos: l?.perdidos ?? 0,
     propostasEnviadas: l?.propostas ?? 0,
     descontosDados: l?.descontos ?? 0,
+    cobrancasGeradas: l?.geradas ?? 0,
+    cobrancasPagas: l?.pagas ?? 0,
   };
 }
 
@@ -294,6 +312,8 @@ export function textoDoResumo(canal: string, r: ResumoDaVendaSemHumano): string 
     plural(r.perdidos, "perdido", "perdidos"),
     plural(r.propostasEnviadas, "proposta enviada", "propostas enviadas"),
     plural(r.descontosDados, "desconto dado", "descontos dados"),
+    plural(r.cobrancasGeradas, "cobrança gerada", "cobranças geradas"),
+    plural(r.cobrancasPagas, "cobrança paga", "cobranças pagas"),
   ];
   const [a, m, d] = r.dia.split("-");
   return `Venda sem humano no canal ${canal}, ${d}/${m}/${a}: ${partes.join(", ")}.`.slice(0, 500);

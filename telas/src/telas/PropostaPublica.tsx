@@ -3,7 +3,7 @@
  * condições e a validade; o PDF; o aceite simples (o nome e o código que chega pela conversa) e a recusa com o motivo
  * opcional.
  */
-import { type PropostaPublica as Dados, precoParaMostrar } from "@mago-os/contratos";
+import { type PropostaPublica as Dados, precoParaMostrar, textoDoPagamento } from "@mago-os/contratos";
 import { CheckCircle2, FileText } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
@@ -132,6 +132,10 @@ export function PropostaPublica({ codigo }: { codigo: string }) {
         <div className="flex justify-end border-t border-linha px-4 py-3 text-lg font-semibold">
           Total: {precoParaMostrar(dados.valorCentavos, dados.moeda, "avulso")}
         </div>
+      </Card>
+      <Card className="gap-1">
+        <CardTitulo>Pagamento</CardTitulo>
+        <p className="text-sm">{textoDoPagamento(dados.pagamento, dados.valorCentavos, dados.moeda)}</p>
       </Card>
       {dados.condicoes.trim() && (
         <Card className="gap-1">

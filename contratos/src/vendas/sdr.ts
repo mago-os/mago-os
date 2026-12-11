@@ -120,6 +120,9 @@ export const ResumoDaVendaSemHumano = Type.Object(
     perdidos: Type.Integer({ minimum: 0 }),
     propostasEnviadas: Type.Integer({ minimum: 0 }),
     descontosDados: Type.Integer({ minimum: 0 }),
+    /** M10-06: as cobranças geradas pelo aceite das propostas do agente, e as pagas no dia. */
+    cobrancasGeradas: Type.Integer({ minimum: 0 }),
+    cobrancasPagas: Type.Integer({ minimum: 0 }),
   },
   { additionalProperties: false },
 );
