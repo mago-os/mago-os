@@ -420,7 +420,9 @@ export function App() {
   else if (negocioAberto && temEmpresaAtiva && pode("vendas", "ver"))
     conteudo = <PaginaDoNegocio id={negocioAberto} podeEditar={pode("vendas", "editar")} />;
   else if (
-    (caminho === "/financeiro/a-pagar" || caminho === "/financeiro/a-receber") &&
+    (caminho === "/financeiro/a-pagar" ||
+      caminho === "/financeiro/a-receber" ||
+      caminho.startsWith("/financeiro/a-receber/")) &&
     temEmpresaAtiva &&
     pode("financeiro", "ver")
   )

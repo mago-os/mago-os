@@ -197,15 +197,20 @@ envio ao contato pela conversa, com o texto e o link.
 
 Precisa da aprovação do Sandro (mensagens enviadas para fora sem uma pessoa a cada vez).
 
-- [ ] **Régua** da empresa: passos antes e depois do vencimento (por exemplo, 3 dias antes, no dia, 3 e 7 dias
+- [x] **Régua** da empresa: passos antes e depois do vencimento (por exemplo, 3 dias antes, no dia, 3 e 7 dias
   depois), cada um com o texto ou "o agente escreve a partir desta orientação", reaproveitando o motor das cadências
   (M9-09 e M9-15)
-- [ ] Canais: WhatsApp e chat do site (decisão C; e-mail no M13), com o link da cobrança em cada passo
-- [ ] **Para sozinha** quando o pagamento chega (baixa manual ou do Asaas) e quando o contato responde, avisando o
+- [x] Canais: WhatsApp e chat do site (decisão C; e-mail no M13), com o link da cobrança em cada passo
+- [x] **Para sozinha** quando o pagamento chega (baixa manual ou do Asaas) e quando o contato responde, avisando o
   responsável; respeita o horário de silêncio, o limite por contato e quem pediu para sair
-- [ ] Régua padrão por empresa e opção de régua própria por contrato
-- [ ] Na ficha do lançamento: em que passo está e o que foi enviado
-- [ ] Testes com o relógio falso: passos, parar ao pagar, parar ao responder, silêncio e isolamento
+- [x] Régua padrão por empresa e opção de régua própria por contrato
+- [x] Na ficha do lançamento: em que passo está e o que foi enviado
+- [x] Testes com o relógio falso: passos, parar ao pagar, parar ao responder, silêncio e isolamento
+
+Feito em 11/12/2026 (decisão 0091): a régua nasce desligada; só entram as contas com cobrança no Asaas (cada passo
+leva o link); a régua e as cadências somam no mesmo limite por semana; quando o contato responde, a régua daquela
+conta para, o responsável é avisado e pode retomar na ficha. O passo escrito pelo agente usa uma execução própria
+(`regua`), que só lê a ficha e responde.
 
 ### M10-09 Caixa única de arquivos recebidos
 

@@ -28,6 +28,7 @@ import {
   registrarRotasDosCanais,
 } from "@mago-os/nucleo/conversas";
 import { comEmpresa } from "@mago-os/nucleo/empresa";
+import { cuidarDaReguaDeCobranca } from "@mago-os/nucleo/financeiro";
 import { catalogoDeModulos, criarVerificador } from "@mago-os/nucleo/permissoes";
 import {
   cuidarDasCadencias,
@@ -1179,5 +1180,86 @@ describe.skipIf(!bancoDisponivel)("cadências de follow-up", () => {
     expect((await salvarOFunil({ padrao: daOlga })).statusCode).toBe(400);
     const daAna = (await pedir("GET", "/vendas/cadencias", "ana@cad.invalid")).json().cadencias as Cadencia[];
     expect(daAna.map((k) => k.id)).not.toContain(daOlga);
+  });
+  it("régua de cobrança (M10-08): o lembrete escrito pelo agente sai pela conversa e leva sempre o link da cobrança", async () => {
+    // Uma conta a receber com a cobrança no Asaas (direto no banco) e a régua padrão ligada, com o passo do agente.
+    await dono.query("update contatos set sem_mensagens_automaticas_em = null where id = $1", [ids.contato]);
+    await dono.query("delete from regras_de_cadencia where empresa_id = $1", [ids.empresa]);
+    await dono.query("update agentes set situacao = 'ativo' where id = $1", [ids.sdr]);
+    await dono.query(
+      "update execucoes_de_agente set situacao = 'falhou', terminada_em = now() where empresa_id = $1 and situacao in ('na_fila', 'rodando')",
+      [ids.empresa],
+    );
+    const contaFin = (
+      await dono.query<{ id: string }>(
+        "insert into contas_financeiras (empresa_id, nome, tipo) values ($1, 'Asaas', 'carteira_de_pagamento') returning id",
+        [ids.empresa],
+      )
+    ).rows[0]?.id;
+    const pagamentos = (
+      await dono.query<{ id: string }>(
+        `insert into contas_de_pagamentos (empresa_id, gateway, ambiente, chave_cifrada, final_da_chave, resumo_do_token,
+           conta_financeira_id, ligada_por)
+         values ($1, 'asaas', 'testes', '\\x00', 'abcd', repeat('a', 64), $2, $3) returning id`,
+        [ids.empresa, contaFin, ids.ana],
+      )
+    ).rows[0]?.id;
+    const venc = "2030-06-10";
+    const lancamento = (
+      await dono.query<{ id: string }>(
+        `insert into lancamentos_financeiros (empresa_id, tipo, descricao, valor_centavos, vencimento, competencia, contato_id)
+         values ($1, 'receita', 'Site: parcela 1', 120000, $2, '2030-06-01', $3) returning id`,
+        [ids.empresa, venc, ids.contato],
+      )
+    ).rows[0]?.id as string;
+    const link = "https://sandbox.asaas.com/i/regua123";
+    await dono.query(
+      `insert into cobrancas (empresa_id, conta_de_pagamentos_id, lancamento_id, contato_id, cobranca_no_gateway, forma,
+         valor_centavos, vencimento, link, criada_em)
+       values ($1, $2, $3, $4, 'pay_regua', 'pix', 120000, $5, $6, '2030-06-01')`,
+      [ids.empresa, pagamentos, lancamento, ids.contato, venc, link],
+    );
+    const regua = (
+      await dono.query<{ id: string }>(
+        "insert into reguas_de_cobranca (empresa_id, nome, ativa, padrao) values ($1, 'Padrão', true, true) returning id",
+        [ids.empresa],
+      )
+    ).rows[0]?.id;
+    await dono.query(
+      "insert into passos_de_regua (empresa_id, regua_id, ordem, dias, modo, texto) values ($1, $2, 0, 0, 'agente', $3)",
+      [ids.empresa, regua, "Lembre com gentileza que vence hoje."],
+    );
+    filaDoAgente.length = 0;
+    const r = await cuidarDaReguaDeCobranca(
+      { poolApp, enviar: async () => {}, acordar, log: { error: (o) => console.error(o) } },
+      new Date(`${venc}T15:00:00Z`),
+    );
+    expect(r).toEqual({ enviados: 1, pararam: 0 });
+    expect(filaDoAgente).toHaveLength(1);
+    // O agente esquece o link: ele vai no fim.
+    roteiro = [responde("Oi, Dra. Clara! Só lembrando que a parcela do site vence hoje.")];
+    const e = filaDoAgente.shift() as { empresaId: string; execucaoId: string };
+    await rodarExecucao(motor, e.empresaId, e.execucaoId);
+    const pedidoAoModelo = pedidos.at(-1);
+    expect(pedidoAoModelo?.sistema).toContain("Lembre com gentileza que vence hoje.");
+    expect(pedidoAoModelo?.sistema).toContain(link);
+    expect(pedidoAoModelo?.ferramentas.map((f) => f.nome).sort()).toEqual(
+      ["consultar_base_de_conhecimento", "responder_ao_cliente", "ver_ficha_do_cliente"].sort(),
+    );
+    const m = (
+      await dono.query<{ id: string; texto: string; autor: string }>(
+        `select id, texto, autor from mensagens_com_contatos where conversa_id = $1 and direcao = 'saiu'
+          order by recebida_em desc, id desc limit 1`,
+        [ids.conversa],
+      )
+    ).rows[0];
+    expect(m).toMatchObject({
+      autor: "agente",
+      texto: `Oi, Dra. Clara! Só lembrando que a parcela do site vence hoje.\n${link}`,
+    });
+    const envio = await dono.query("select mensagem_id from envios_de_regua where execucao_id = $1", [
+      e.execucaoId,
+    ]);
+    expect(envio.rows[0]).toEqual({ mensagem_id: m?.id });
   });
 });

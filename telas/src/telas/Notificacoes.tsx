@@ -73,6 +73,7 @@ const NOMES: Record<TipoDeAviso, string> = {
   contrato_terminando: "Contrato perto do fim da vigência",
   contrato_renovado: "Contrato renovado",
   contrato_sem_cobranca: "Cobrança de contrato que não saiu",
+  regua_parada: "Régua de cobrança parada",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

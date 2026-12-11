@@ -66,7 +66,9 @@ import { registrarRotasDosDadosDaEmpresa } from "./dados-da-empresa/index.ts";
 import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
 import { conferirContasDePagamentos } from "./financeiro/baixa-automatica.ts";
 import { conectoresDeVerdade, type FabricaDeConectores } from "./financeiro/pagamentos.ts";
+import { cuidarDaReguaDeCobranca } from "./financeiro/regua.ts";
 import { registrarRotasDoFinanceiro } from "./financeiro/rotas.ts";
+import { registrarRotasDaRegua } from "./financeiro/rotas-da-regua.ts";
 import { registrarRotasDasCobrancas } from "./financeiro/rotas-das-cobrancas.ts";
 import { registrarRotasDoFluxo } from "./financeiro/rotas-do-fluxo.ts";
 import { registrarRotasDosContratos } from "./financeiro/rotas-dos-contratos.ts";
@@ -591,6 +593,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       pagamentos: cofre ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade } : null,
       enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
     });
+    // A régua de cobrança (M10-08).
+    registrarRotasDaRegua(app, verificador, banco.pool);
     registrarRotasDeVendas(app, verificador, banco.pool);
     // "Criar cadência com IA" (M9-15) usa a IA do coordenador, como a sugestão de critérios.
     registrarRotasDasCadencias(app, verificador, banco.pool, { cofre, modelos: opcoesDoMotor.modelos });
@@ -781,6 +785,15 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           });
           if (r.enviados + r.responderam + r.sairam > 0)
             app.log.info({ evento: "vendas.cadencias", ...r }, "Cadências de follow-up: passos e respostas");
+          // A régua de cobrança (M10-08), na mesma volta: os lembretes somam no limite por semana das cadências.
+          const regua = await cuidarDaReguaDeCobranca({
+            poolApp: banco.pool,
+            enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+            acordar: (empresaId, execucaoId) => acordarAgente(empresaId, execucaoId),
+            log: app.log,
+          });
+          if (regua.enviados + regua.pararam > 0)
+            app.log.info({ evento: "financeiro.regua", ...regua }, "Régua de cobrança: lembretes e paradas");
         }),
       );
     });

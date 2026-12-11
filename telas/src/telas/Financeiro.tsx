@@ -28,9 +28,10 @@ import { Aviso } from "./Acesso";
 import { centavosDoTexto } from "./Catalogo";
 import { MenuDoFinanceiro } from "./Lancamentos";
 import { Pagamentos } from "./Pagamentos";
+import { ReguasDeCobranca } from "./Reguas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
-type Aba = "plano" | "centros" | "contas" | "pagamentos";
+type Aba = "plano" | "centros" | "contas" | "pagamentos" | "regua";
 type Nome = { id: string; nome: string };
 
 const seletor = "h-11 rounded-md border border-linha bg-cartao px-3 text-base";
@@ -876,6 +877,7 @@ const ABAS: { id: Aba; nome: string }[] = [
   { id: "centros", nome: "Centros de custo" },
   { id: "contas", nome: "Contas" },
   { id: "pagamentos", nome: "Pagamentos" },
+  { id: "regua", nome: "Régua de cobrança" },
 ];
 
 export function ConfigDoFinanceiro({
@@ -923,6 +925,7 @@ export function ConfigDoFinanceiro({
       {aba === "pagamentos" && verSensiveis && (
         <Pagamentos podeConfigurar={podeConfigurar} avisar={setMensagem} />
       )}
+      {aba === "regua" && <ReguasDeCobranca podeConfigurar={podeConfigurar} avisar={setMensagem} />}
     </main>
   );
 }

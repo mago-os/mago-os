@@ -40,6 +40,7 @@ export * from "./financeiro/fluxo.ts";
 export * from "./financeiro/lancamentos.ts";
 export * from "./financeiro/pagamentos.ts";
 export * from "./financeiro/reembolsos.ts";
+export * from "./financeiro/regua.ts";
 export * from "./identidade/documento.ts";
 export * from "./identidade/empresa.ts";
 export * from "./identidade/pessoa.ts";

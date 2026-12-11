@@ -656,6 +656,7 @@ erDiagram
     date reajuste_conferido_em
     date ultimo_reajuste_em
     date avisou_fim_em
+    uuid regua_id
   }
   conversas {
     uuid id PK
@@ -771,6 +772,19 @@ erDiagram
     uuid inscricao_id
     uuid contato_id
     smallint passo
+    uuid mensagem_id
+    uuid execucao_id
+    timestamp_with_time_zone enviado_em
+  }
+  envios_de_regua {
+    uuid id PK
+    uuid empresa_id FK
+    uuid regua_id
+    uuid lancamento_id
+    uuid cobranca_id
+    uuid contato_id
+    smallint dias
+    boolean pulado
     uuid mensagem_id
     uuid execucao_id
     timestamp_with_time_zone enviado_em
@@ -1095,6 +1109,9 @@ erDiagram
     uuid repeticao_id
     uuid aviso_de_pagamento_id
     uuid contrato_id
+    timestamp_with_time_zone regua_parada_em
+    text regua_parada_motivo
+    timestamp_with_time_zone regua_retomada_em
   }
   layouts_de_tela {
     uuid id PK
@@ -1336,6 +1353,14 @@ erDiagram
     uuid aprovacao_id
     timestamp_with_time_zone criado_em
   }
+  passos_de_regua {
+    uuid empresa_id FK
+    uuid regua_id PK
+    smallint ordem PK
+    smallint dias
+    text modo
+    text texto
+  }
   pedidos_de_codigo_no_telegram {
     uuid empresa_id FK
     uuid pessoa_id PK
@@ -1483,6 +1508,17 @@ erDiagram
     time_without_time_zone silencio_fim
     smallint limite_por_semana
     timestamp_with_time_zone atualizado_em
+  }
+  reguas_de_cobranca {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    boolean ativa
+    boolean padrao
+    time_without_time_zone hora_do_envio
+    uuid criada_por
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone atualizada_em
   }
   repeticoes_financeiras {
     uuid id PK
@@ -1974,6 +2010,7 @@ erDiagram
   empresas ||--o{ documentos_de_conhecimento : "empresa_id"
   empresas ||--o{ entregas_de_webhook : "empresa_id"
   empresas ||--o{ envios_de_cadencia : "empresa_id"
+  empresas ||--o{ envios_de_regua : "empresa_id"
   empresas ||--o{ espacos : "empresa_id"
   empresas ||--o{ especialistas_do_canal : "empresa_id"
   empresas ||--o{ estados_de_prioridade : "empresa_id"
@@ -2024,6 +2061,7 @@ erDiagram
   empresas ||--o{ passos_de_cadencia : "empresa_id"
   empresas ||--o{ passos_de_execucao : "empresa_id"
   consumo_de_ia ||--o{ passos_de_execucao : "consumo_id"
+  empresas ||--o{ passos_de_regua : "empresa_id"
   empresas ||--o{ pedidos_de_codigo_no_telegram : "empresa_id"
   empresas ||--o{ pedidos_de_codigo_no_whatsapp : "empresa_id"
   empresas ||--o{ pedidos_do_balao : "empresa_id"
@@ -2035,6 +2073,7 @@ erDiagram
   empresas ||--o{ reembolsos : "empresa_id"
   empresas ||--o{ regras_de_agente : "empresa_id"
   empresas ||--o{ regras_de_cadencia : "empresa_id"
+  empresas ||--o{ reguas_de_cobranca : "empresa_id"
   empresas ||--o{ repeticoes_financeiras : "empresa_id"
   empresas ||--o{ respostas_prontas : "empresa_id"
   empresas ||--o{ resumos_da_venda_sem_humano : "empresa_id"
@@ -3062,6 +3101,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | reajuste_conferido_em | date | não |  | sistema | Primeiro dia do mês do reajuste já conferido (não avisa duas vezes no mesmo ano). |
 | ultimo_reajuste_em | date | não |  | sistema | Dia em que o último reajuste foi confirmado. |
 | avisou_fim_em | date | não |  | sistema | Fim da vigência que já teve o aviso de 30 dias antes. |
+| regua_id | uuid | não |  | empresa | A régua de cobrança própria do contrato (nula: a padrão da empresa). |
 
 ### conversas
 
@@ -3235,6 +3275,26 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | passo | smallint | sim |  | sistema | O passo (a partir de 0). |
 | mensagem_id | uuid | não |  | sistema | A mensagem que saiu. |
 | execucao_id | uuid | não |  | sistema | A execução do agente que escreve o passo. |
+| enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando saiu. |
+
+### envios_de_regua
+
+Cada lembrete da régua que saiu (a mensagem, ou a execução do agente que escreve), ou que ficou de fora.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| regua_id | uuid | sim |  | sistema | A régua. |
+| lancamento_id | uuid | sim |  | sistema | O lançamento a receber. |
+| cobranca_id | uuid | sim |  | sistema | A cobrança cujo link foi no lembrete. |
+| contato_id | uuid | sim |  | sistema | O contato (para o limite por semana). |
+| dias | smallint | sim |  | sistema | O passo (dias em relação ao vencimento). |
+| pulado | boolean | sim | `false` | sistema | O passo ficou de fora (antes da cobrança, ou a régua ficou para trás). |
+| mensagem_id | uuid | não |  | sistema | A mensagem que saiu. |
+| execucao_id | uuid | não |  | sistema | A execução do agente que escreve o lembrete. |
 | enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando saiu. |
 
 ### espacos
@@ -3746,6 +3806,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | repeticao_id | uuid | não |  | sistema | A repetição que gerou o lançamento (um por mês). |
 | aviso_de_pagamento_id | uuid | não |  | sistema | O aviso do gateway que lançou sozinho (a tarifa da cobrança paga). |
 | contrato_id | uuid | não |  | empresa | O contrato que lançou este período (M10-07). |
+| regua_parada_em | timestamp with time zone | não |  | sistema | Quando a régua de cobrança deste lançamento parou. |
+| regua_parada_motivo | text | não |  | sistema | Por que parou (sem texto do contato). |
+| regua_retomada_em | timestamp with time zone | não |  | sistema | Quando uma pessoa retomou a régua (as respostas antes disso não contam). |
 
 ### layouts_de_tela
 
@@ -4120,6 +4183,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | aprovacao_id | uuid | não |  | sistema | O pedido de aprovação que o passo criou. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o passo terminou. |
 
+### passos_de_regua
+
+Os passos de cada régua, em ordem de dia.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| regua_id | uuid | sim |  | sistema | A régua. Chave primária. |
+| ordem | smallint | sim |  | empresa | Ordem do passo (a partir de 0). Chave primária. |
+| dias | smallint | sim |  | empresa | Dias em relação ao vencimento (negativo antes, 0 no dia, positivo depois). |
+| modo | text | sim |  | empresa | texto (sai como está) ou agente (o agente escreve pela orientação). |
+| texto | text | sim |  | empresa | O texto da mensagem, ou a orientação para o agente. |
+
 ### pedidos_de_codigo_no_telegram
 
 O toque em Aprovar ou Recusar no Telegram (M5-04): por 5 minutos, a próxima mensagem é o código ou o motivo. Um por pessoa.
@@ -4344,6 +4422,24 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | silencio_fim | time without time zone | sim | `'08:00:00'::time without time zone` | empresa | Fim do horário de silêncio. |
 | limite_por_semana | smallint | sim | `3` | empresa | Mensagens automáticas por contato em 7 dias. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### reguas_de_cobranca
+
+As réguas de cobrança da empresa (lembretes antes e depois do vencimento). Nada se apaga.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | Nome da régua. |
+| ativa | boolean | sim | `false` | empresa | Ligada (desligada, nenhum lembrete sai). |
+| padrao | boolean | sim | `false` | empresa | A régua das contas sem contrato e dos contratos sem régua própria. |
+| hora_do_envio | time without time zone | sim | `'09:00:00'::time without time zone` | empresa | A hora em que os lembretes saem (no fuso da empresa). |
+| criada_por | uuid | não |  | sistema | Quem criou. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### repeticoes_financeiras
 

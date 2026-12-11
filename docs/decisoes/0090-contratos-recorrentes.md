@@ -1,7 +1,7 @@
 # 0090 Financeiro: contratos recorrentes (mensalidades, vigência e reajuste)
 
 - **Data:** 11/12/2026
-- **Situação:** proposta (as duas partes aguardam o "ok" do Sandro nos PRs)
+- **Situação:** aceita (o Sandro deu o "ok" e as duas partes entraram na main em 11/12/2026, PRs #350 e #352)
 - **Tarefa:** M10-07, cartão #333
 
 ## Contexto
@@ -66,3 +66,4 @@ reajuste com confirmação, avisos de fim e renovação e o contrato nascido do 
   Mago OS, e não pelas notificações do Asaas (decisão do Sandro em 11/12/2026).
 - O aceite com item recorrente deixou de pedir para lançar os períodos seguintes à mão (decisão 0089, item 7).
 - Ainda sem teste contra o sandbox de verdade do Asaas: os testes usam o Asaas falso.
+- M10-08 (decisão 0091): o contrato ganhou a régua de cobrança própria (`regua_id`).

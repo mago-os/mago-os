@@ -30,6 +30,7 @@ import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { centavosDoTexto } from "./Catalogo";
 import { CobrancaDoLancamento } from "./Cobrancas";
+import { ReguaDaConta } from "./Reguas";
 
 type Tipo = "despesa" | "receita";
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -683,6 +684,9 @@ function DetalheDoLancamento({
       )}
 
       {l.tipo === "receita" && <CobrancaDoLancamento l={l} podeEditar={podeEditar} avisar={setMensagem} />}
+      {l.tipo === "receita" && (
+        <ReguaDaConta lancamentoId={l.id} podeEditar={podeEditar} avisar={setMensagem} />
+      )}
 
       {baixas.length > 0 && (
         <section className="grid gap-1">
@@ -854,8 +858,12 @@ export function Lancamentos({
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const [novo, setNovo] = useState(false);
   // Vindo do contato ou do negócio (?id=), o lançamento já abre.
-  const [aberto, setAberto] = useState<string | null>(() =>
-    new URLSearchParams(window.location.search).get("id"),
+  // Vindo de um aviso (/financeiro/a-receber/<id>), também.
+  const [aberto, setAberto] = useState<string | null>(
+    () =>
+      new URLSearchParams(window.location.search).get("id") ??
+      window.location.pathname.match(/^\/financeiro\/a-(?:pagar|receber)\/([0-9a-f-]{36})$/)?.[1] ??
+      null,
   );
 
   const carregar = useCallback(async () => {

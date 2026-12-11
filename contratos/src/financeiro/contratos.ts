@@ -16,6 +16,7 @@
  * 7. Reajuste anual: uma semana antes de lançar o período do mês do reajuste (a partir de um ano de contrato), o
  *    responsável recebe o aviso com o valor novo para confirmar (no índice, ele informa o percentual). Sem confirmação
  *    até o período ser lançado, segue o valor anterior.
+ * 8. M10-08: o contrato pode ter a régua de cobrança própria, que vale para todos os períodos dele.
  */
 import { type Static, Type } from "typebox";
 import { Moeda } from "../catalogo/catalogo.ts";
@@ -107,6 +108,8 @@ export const Contrato = Type.Object(
     diasDeAntecedencia: Type.Integer(),
     mandarCobranca: Type.Boolean(),
     formaDePagamento: FormaDePagamento,
+    /** M10-08: a régua de cobrança própria do contrato (nula: a padrão da empresa). */
+    reguaId: OuNulo(Id),
     /** O aviso do reajuste foi ao responsável e espera a confirmação. */
     reajustePendente: Type.Boolean(),
     /** O percentual proposto (no índice, nulo até quem confirma informar). */
@@ -174,6 +177,7 @@ export const PedidoDeContrato = Type.Object(
     diasDeAntecedencia: Type.Optional(Type.Integer({ minimum: 0, maximum: 60 })),
     mandarCobranca: Type.Optional(Type.Boolean()),
     formaDePagamento: Type.Optional(FormaDePagamento),
+    reguaId: Type.Optional(OuNulo(Id)),
     categoriaId: Type.Optional(OuNulo(Id)),
     centroDeCustoId: Type.Optional(OuNulo(Id)),
     contaId: Type.Optional(OuNulo(Id)),
@@ -197,6 +201,7 @@ export const PedidoDeMudarContrato = Type.Object(
     diasDeAntecedencia: Type.Optional(Type.Integer({ minimum: 0, maximum: 60 })),
     mandarCobranca: Type.Optional(Type.Boolean()),
     formaDePagamento: Type.Optional(FormaDePagamento),
+    reguaId: Type.Optional(OuNulo(Id)),
     categoriaId: Type.Optional(OuNulo(Id)),
     centroDeCustoId: Type.Optional(OuNulo(Id)),
     contaId: Type.Optional(OuNulo(Id)),

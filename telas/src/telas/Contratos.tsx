@@ -14,6 +14,7 @@ import {
   NOMES_DAS_SITUACOES_DO_CONTRATO,
   PERIODICIDADES,
   type Periodicidade,
+  type Regua,
   type ResumoDoCatalogo,
   type ResumoDoContato,
   type SituacaoDoContrato,
@@ -414,8 +415,12 @@ function FormularioDoContrato({
   const [reajuste, setReajuste] = useState<TipoDeReajuste>(k?.reajuste ?? "nenhum");
   const [semPrazo, setSemPrazo] = useState(k ? !k.fimDaVigencia : false);
   const [ocupado, setOcupado] = useState(false);
+  const [reguas, setReguas] = useState<Regua[]>([]);
 
   useEffect(() => {
+    void pedir<{ reguas: Regua[] }>("GET", "/financeiro/reguas").then((r) =>
+      setReguas(r.dados?.reguas ?? []),
+    );
     void pedir<{ itens: ResumoDoCatalogo[] }>("GET", "/catalogo").then((r) =>
       setCatalogo((r.dados?.itens ?? []).filter((i) => i.tipo !== "pacote" && i.situacao === "ativo")),
     );
@@ -479,6 +484,7 @@ function FormularioDoContrato({
       diasDeAntecedencia: Number(f.get("antecedencia")),
       mandarCobranca: f.get("mandarCobranca") === "on",
       formaDePagamento: String(f.get("forma")) as FormaDePagamento,
+      reguaId: String(f.get("regua") ?? "") || null,
       categoriaId: String(f.get("categoria") ?? "") || null,
       reajuste,
       reajustePercentual:
@@ -756,6 +762,17 @@ function FormularioDoContrato({
             {NOMES_DAS_FORMAS[x]}
           </option>
         ))}
+      </Seletor>
+      <Seletor id="contrato-regua" name="regua" rotulo="Régua de cobrança" defaultValue={k?.reguaId ?? ""}>
+        <option value="">A padrão da empresa</option>
+        {reguas
+          .filter((r) => !r.padrao || r.id === k?.reguaId)
+          .map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.nome}
+              {r.ativa ? "" : " (desligada)"}
+            </option>
+          ))}
       </Seletor>
       <Campo
         id="contrato-observacoes"

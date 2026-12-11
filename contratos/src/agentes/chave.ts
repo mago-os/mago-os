@@ -200,6 +200,7 @@ export const TIPOS_DE_AVISO = [
   "contrato_terminando",
   "contrato_renovado",
   "contrato_sem_cobranca",
+  "regua_parada",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

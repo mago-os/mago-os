@@ -264,10 +264,11 @@ async function depoisDoAtendimento(o: OpcoesDoMotor, empresaId: string, execucao
   await comEmpresa(o.poolApp, empresaId, async (c) => {
     const e = await buscarExecucao(c, execucaoId);
     if (e?.origem !== "atendimento" || !e.conversaComContatoId) return;
-    // O passo da cadência que falhou não tira a conversa de ninguém (M9-09): o envio fica sem mensagem.
+    // O passo da cadência (M9-09) e o lembrete da régua (M10-08) que falharam não tiram a conversa de ninguém: o envio
+    // fica sem mensagem.
     if (
       (e.situacao === "falhou" || e.situacao === "parada") &&
-      (await tipoDoAtendimento(c, e.id)) !== "cadencia"
+      !["cadencia", "regua"].includes(await tipoDoAtendimento(c, e.id))
     )
       await atendimentoNaoTerminou(c, e.conversaComContatoId);
   });
@@ -667,7 +668,9 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
                 agente.nome,
                 tipoNoAtendimento,
                 agente.id,
-                tipoNoAtendimento === "cadencia" ? execucao.instrucoes : null,
+                tipoNoAtendimento === "cadencia" || tipoNoAtendimento === "regua"
+                  ? execucao.instrucoes
+                  : null,
               ),
             )
           : instrucoesDoPapel(agente.papel, agente.nome, preparo.especialistas)
