@@ -48,6 +48,10 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
  * Rotas fora do roteiro, com o motivo. Cada uma é coberta de outro jeito (nesta mesma suíte ou num teste próprio).
  */
 const FORA: Record<string, string> = {
+  "GET /meu-financeiro/reembolsos/:id/comprovante":
+    "redireciona para o link do depósito (não JSON); só o da própria pessoa (financeiro-meu-financeiro.test.ts)",
+  "GET /financeiro/reembolsos/:id/comprovante":
+    "redireciona para o link do depósito (não JSON); a outra empresa não acha o pedido (financeiro-meu-financeiro.test.ts)",
   "GET /financeiro/lancamentos/:id/comprovantes/:comprovante":
     "redireciona para o link do depósito (não JSON); financeiro-lancamentos.test.ts confere que a outra empresa recebe 404",
   "GET /vendas/midias/:id/arquivo":
@@ -485,6 +489,46 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       motivo: `Cancelado ${M}`,
       aplicarEm: "esta_e_as_seguintes",
     });
+    // Repetir todo mês e parar de repetir (M10-02).
+    const repetiu = await usar(x, admin, "POST", "/financeiro/lancamentos", {
+      tipo: "despesa",
+      descricao: `Aluguel ${M}`,
+      valorCentavos: 50000,
+      vencimento: "2099-05-10",
+      repetirTodoMes: true,
+    });
+    await usar(x, admin, "POST", `/financeiro/lancamentos/${repetiu.ids[0]}/parar-de-repetir`, {
+      cancelarEmAberto: true,
+    });
+    // Meu financeiro (M10-02): o funcionário pede reembolso e grava os dados para receber; o admin decide.
+    await usar(x, func, "POST", "/meu-financeiro/dados-para-receber", {
+      tipoDaChavePix: "email",
+      chavePix: `pix-${m}@exemplo.invalid`,
+      banco: null,
+      agencia: null,
+      conta: null,
+      titular: `Titular ${M}`,
+    });
+    ids.reembolso = (
+      await usar(x, func, "POST", "/meu-financeiro/reembolsos", {
+        descricao: `Táxi ${M}`,
+        valorCentavos: 3200,
+        gastoEm: "2020-05-10",
+        comprovante: {
+          nome: `recibo-${M}.pdf`,
+          tipo: "application/pdf",
+          arquivo: Buffer.from(`%PDF-1.4\n% ${M}\n%%EOF`).toString("base64"),
+        },
+      })
+    ).id;
+    await usar(x, func, "GET", "/meu-financeiro");
+    await usar(x, admin, "GET", "/financeiro/reembolsos?situacoes=enviado");
+    await usar(x, admin, "GET", `/financeiro/reembolsos/${ids.reembolso}`);
+    await usar(x, admin, "POST", `/financeiro/reembolsos/${ids.reembolso}/decidir`, {
+      decisao: "aprovar",
+      pagarAte: "2099-05-17",
+    });
+    await usar(x, func, "DELETE", "/meu-financeiro/dados-para-receber");
     // Marca da empresa (M9-02): o logo e o botão do mago de cada empresa.
     await usar(x, admin, "POST", "/empresa/logo", {
       imagem:

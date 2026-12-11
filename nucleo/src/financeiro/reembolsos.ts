@@ -110,8 +110,9 @@ export async function buscarReembolso(c: pg.PoolClient, id: string): Promise<Ree
 export async function quemCuidaDoFinanceiro(c: pg.PoolClient): Promise<string[]> {
   const gestores = await c.query<{ pessoa_id: string }>(
     `select v.pessoa_id from vinculos v
-      where v.empresa_id = empresa_ativa() and v.situacao = 'ativo' and v.perfil = 'gestor_area'
-        and exists (select 1 from areas_do_vinculo av where av.vinculo_id = v.id and av.area = 'financeiro')`,
+      where v.empresa_id = empresa_ativa() and v.situacao = 'ativo'
+        and exists (select 1 from areas_do_vinculo av
+                     where av.vinculo_id = v.id and av.area = 'financeiro' and av.papel = 'gestor')`,
   );
   if (gestores.rowCount) return gestores.rows.map((x) => x.pessoa_id);
   const admins = await c.query<{ pessoa_id: string }>(

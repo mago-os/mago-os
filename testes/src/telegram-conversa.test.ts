@@ -586,6 +586,61 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
     expect(conferido.rows[0]?.ok).toBe(true);
   });
 
+  it("pedir_reembolso: a foto do recibo vira o comprovante do pedido de quem mandou, uma vez só", async () => {
+    carteiro.arquivos.set(
+      "foto-recibo",
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]),
+    );
+    let arquivoId = "";
+    let resultado = "";
+    let segunda = "";
+    const pedido = (id: string) => ({
+      id: "a1",
+      nome: "pedir_reembolso",
+      entrada: {
+        descricao: "Táxi para o cliente",
+        valorCentavos: 3200,
+        gastoEm: "2020-01-02",
+        arquivoId: id,
+      },
+    });
+    roteiro = [
+      (p) => {
+        arquivoId = idDoArquivo(p);
+        return { chamadas: [pedido(arquivoId)] };
+      },
+      (p) => {
+        resultado = JSON.stringify(p.partes.at(-1));
+        // De novo com o mesmo arquivo: recusado.
+        return { chamadas: [{ ...pedido(arquivoId), id: "a2" }] };
+      },
+      (p) => {
+        segunda = JSON.stringify(p.partes.at(-1));
+        return { chamadas: [{ id: "r", nome: "responder", entrada: { texto: "Pedi o reembolso." } }] };
+      },
+    ];
+    await mandar(ANA, null, {
+      caption: "/nova pede reembolso desse táxi",
+      photo: [{ file_id: "foto-recibo", file_unique_id: "r", file_size: 10 }],
+    });
+    await rodarEEntregar();
+    expect(resultado).toContain("Táxi para o cliente");
+    expect(segunda).toContain("já é o comprovante de outro pedido");
+    const r = await dono.query(
+      "select pessoa_id, situacao, valor_centavos::int as valor, comprovante_tipo, pedido_por_agente_id is not null as pelo_agente from reembolsos where arquivo_do_telegram_id = $1",
+      [arquivoId],
+    );
+    expect(r.rows).toEqual([
+      {
+        pessoa_id: ids.ana,
+        situacao: "enviado",
+        valor: 3200,
+        comprovante_tipo: "image/jpeg",
+        pelo_agente: true,
+      },
+    ]);
+  });
+
   it("o arquivo bloqueado pelo antivírus é avisado no Telegram, uma vez", async () => {
     const eicar = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
     carteiro.arquivos.set("doc-eicar", Buffer.from(eicar));
