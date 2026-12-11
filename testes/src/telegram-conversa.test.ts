@@ -17,6 +17,7 @@ import {
   rodarExecucao,
 } from "@mago-os/nucleo/agentes-internos";
 import { antivirusDeTeste } from "@mago-os/nucleo/anexos/antivirus";
+import { guardarArquivoRecebido } from "@mago-os/nucleo/anexos/caixa";
 import { criarDepositoEmDisco, type DepositoEmDisco } from "@mago-os/nucleo/anexos/deposito";
 import { cuidarDosAnexos } from "@mago-os/nucleo/anexos/servico";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
@@ -573,14 +574,14 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
         canal: "telegram",
       },
     ]);
-    const arq = await dono.query("select situacao from arquivos_do_telegram where id = $1", [ids.arquivo]);
+    const arq = await dono.query("select situacao from arquivos_recebidos where id = $1", [ids.arquivo]);
     expect(arq.rows[0]?.situacao).toBe("anexado");
     // O antivírus liberou: o arquivo fica conferido, sem aviso no Telegram.
     carteiro.enviadas.length = 0;
     await entregarPendentesNoTelegram(opcoesDoBot);
     expect(doChat(ANA)).toEqual([]);
     const conferido = await dono.query(
-      "select antivirus_conferido_em is not null as ok from arquivos_do_telegram where id = $1",
+      "select antivirus_conferido_em is not null as ok from arquivos_recebidos where id = $1",
       [ids.arquivo],
     );
     expect(conferido.rows[0]?.ok).toBe(true);
@@ -695,7 +696,7 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
       "Figurinhas e GIFs não viram anexo. Mande foto, documento, áudio ou vídeo.",
     ]);
     const n = await dono.query(
-      "select count(*)::int as n from arquivos_do_telegram where nome in ('grande.pdf', 'instalar.exe')",
+      "select count(*)::int as n from arquivos_recebidos where nome in ('grande.pdf', 'instalar.exe')",
     );
     expect(n.rows[0]?.n).toBe(0);
   });
@@ -709,7 +710,7 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
     expect(doChat(ANA).at(-1)).toMatch(/^Recebi audio-[0-9-]+\.ogg\. Ele fica esperando por 24 horas/);
     await rodarEEntregar();
     const esperando = await dono.query<{ id: string }>(
-      "select id from arquivos_do_telegram where pessoa_id = $1 and situacao = 'esperando' and tipo = 'audio/ogg'",
+      "select id from arquivos_recebidos where pessoa_id = $1 and situacao = 'esperando' and tipo = 'audio/ogg'",
       [ids.ana],
     );
     expect(esperando.rowCount).toBe(1);
@@ -729,8 +730,8 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
     ];
     await mandar(FLORA, "/nova anexa o áudio");
     await rodarEEntregar();
-    expect(resultado).toContain("Arquivo não encontrado entre os que quem pediu mandou pelo Telegram");
-    const ainda = await dono.query("select situacao from arquivos_do_telegram where id = $1", [ids.voz]);
+    expect(resultado).toContain("Arquivo não encontrado entre os que quem pediu mandou");
+    const ainda = await dono.query("select situacao from arquivos_recebidos where id = $1", [ids.voz]);
     expect(ainda.rows[0]?.situacao).toBe("esperando");
   });
 
@@ -747,12 +748,149 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
     await rodarEEntregar();
     expect(lista).toContain(ids.voz);
     await dono.query(
-      "update arquivos_do_telegram set recebido_em = now() - interval '25 hours', vence_em = now() - interval '1 hour' where id = $1",
+      "update arquivos_recebidos set recebido_em = now() - interval '25 hours', vence_em = now() - interval '1 hour' where id = $1",
       [ids.voz],
     );
     await entregarPendentesNoTelegram(opcoesDoBot);
-    const v = await dono.query("select situacao from arquivos_do_telegram where id = $1", [ids.voz]);
+    const v = await dono.query("select situacao from arquivos_recebidos where id = $1", [ids.voz]);
     expect(v.rows[0]?.situacao).toBe("vencido");
+  });
+
+  // Caixa única de arquivos recebidos (M10-09): o mesmo caminho para o WhatsApp e o chat do app, com o arquivo
+  // guardado no depósito até o uso ou o vencimento.
+  const PDF = Buffer.from("%PDF-1.4\n% recibo\n%%EOF");
+  const guardar = (
+    pessoaId: string | undefined,
+    canal: "whatsapp" | "app",
+    nome: string,
+    tipo: string,
+    dados: Buffer,
+  ) =>
+    guardarArquivoRecebido(poolApp, deposito, empresaId, {
+      pessoaId: pessoaId as string,
+      canal,
+      nome,
+      tipo,
+      dados,
+    });
+  /** Pede ao coordenador, pelo Telegram, uma ferramenta; devolve o resultado que o modelo recebeu. */
+  async function usarFerramenta(conta: number, nome: string, entrada: Record<string, unknown>) {
+    let resultado = "";
+    roteiro = [
+      () => ({ chamadas: [{ id: `f-${nome}`, nome, entrada }] }),
+      (p) => {
+        resultado = JSON.stringify(p.partes.at(-1));
+        return { chamadas: [{ id: "r", nome: "responder", entrada: { texto: "Feito." } }] };
+      },
+    ];
+    await mandar(conta, `/nova use ${nome}`);
+    await rodarEEntregar();
+    return resultado;
+  }
+
+  it("caixa única: o recibo do WhatsApp vira comprovante uma vez só, só de quem mandou, e sai do depósito", async () => {
+    const id = await guardar(ids.ana, "whatsapp", "recibo.pdf", "application/pdf", PDF);
+    const caminho = `caixa/${empresaId}/${id}`;
+    expect(await deposito.info(caminho)).not.toBeNull();
+    // Na lista de quem mandou, com o canal; a Flora não vê nem usa.
+    expect(await usarFerramenta(ANA, "arquivos_recebidos", {})).toContain("whatsapp");
+    expect(await usarFerramenta(FLORA, "arquivos_recebidos", {})).not.toContain(id);
+    const pedido = {
+      descricao: "Almoço com o cliente",
+      valorCentavos: 4590,
+      gastoEm: "2020-01-03",
+      arquivoId: id,
+    };
+    expect(await usarFerramenta(FLORA, "pedir_reembolso", pedido)).toContain(
+      "Arquivo não encontrado entre os que quem pediu mandou",
+    );
+    expect(await usarFerramenta(ANA, "pedir_reembolso", pedido)).toContain("Almoço com o cliente");
+    // Uso duplo: nem outro reembolso, nem anexo.
+    expect(await usarFerramenta(ANA, "pedir_reembolso", pedido)).toContain(
+      "já é o comprovante de outro pedido",
+    );
+    expect(await usarFerramenta(ANA, "anexar_arquivo", { arquivoId: id, tarefaId: ids.tarefa })).toContain(
+      "cada arquivo tem um uso só",
+    );
+    const a = await dono.query("select situacao, caminho from arquivos_recebidos where id = $1", [id]);
+    expect(a.rows).toEqual([{ situacao: "usado", caminho: null }]);
+    const r = await dono.query(
+      "select comprovante_tipo, valor_centavos::int as valor from reembolsos where arquivo_do_telegram_id = $1",
+      [id],
+    );
+    expect(r.rows).toEqual([{ comprovante_tipo: "application/pdf", valor: 4590 }]);
+    // O guardado sai do depósito pela fila (o comprovante tem a cópia dele, conferida pelo antivírus).
+    await cuidarDosAnexos(poolApp, { deposito, antivirus: antivirusDeTeste }, SILENCIO);
+    expect(await deposito.info(caminho)).toBeNull();
+  });
+
+  it("caixa única: o arquivo do app vira anexo do app; o guardado que passa de 24 horas vence e sai do depósito", async () => {
+    const anexado = await guardar(ids.ana, "app", "ata.txt", "text/plain", Buffer.from("Ata da reunião"));
+    expect(
+      await usarFerramenta(ANA, "anexar_arquivo", {
+        arquivoId: anexado,
+        tarefaId: ids.tarefa,
+        descricao: "Ata da reunião",
+      }),
+    ).toContain("verificando");
+    expect(
+      await usarFerramenta(ANA, "anexar_arquivo", { arquivoId: anexado, tarefaId: ids.tarefa }),
+    ).toContain("Esse arquivo já foi anexado");
+    await cuidarDosAnexos(poolApp, { deposito, antivirus: antivirusDeTeste }, SILENCIO);
+    const anexo = await dono.query(
+      "select x.situacao, x.canal from anexos x join arquivos_recebidos a on a.anexo_id = x.id where a.id = $1",
+      [anexado],
+    );
+    expect(anexo.rows).toEqual([{ situacao: "disponivel", canal: "app" }]);
+    expect(await deposito.info(`caixa/${empresaId}/${anexado}`)).toBeNull();
+
+    const velho = await guardar(
+      ids.ana,
+      "whatsapp",
+      "foto.jpg",
+      "image/jpeg",
+      Buffer.from([0xff, 0xd8, 0xff, 1]),
+    );
+    await dono.query(
+      "update arquivos_recebidos set recebido_em = now() - interval '25 hours', vence_em = now() - interval '1 hour' where id = $1",
+      [velho],
+    );
+    expect(await usarFerramenta(ANA, "anexar_arquivo", { arquivoId: velho, tarefaId: ids.tarefa })).toContain(
+      "mandar de novo pelo WhatsApp",
+    );
+    await cuidarDosAnexos(poolApp, { deposito, antivirus: antivirusDeTeste }, SILENCIO);
+    const v = await dono.query("select situacao, caminho from arquivos_recebidos where id = $1", [velho]);
+    expect(v.rows).toEqual([{ situacao: "vencido", caminho: null }]);
+    expect(await deposito.info(`caixa/${empresaId}/${velho}`)).toBeNull();
+  });
+
+  it("caixa única: programa e arquivo grande ficam fora; o caminho é sempre o da empresa e do arquivo", async () => {
+    await expect(
+      guardar(ids.ana, "app", "instalar.exe", "application/octet-stream", Buffer.from("MZ")),
+    ).rejects.toThrow("pode rodar um programa");
+    await expect(
+      guardar(ids.ana, "app", "grande.pdf", "application/pdf", Buffer.alloc(25 * 1024 * 1024 + 1)),
+    ).rejects.toThrow("25 MB");
+    const n = await dono.query(
+      "select count(*)::int as n from arquivos_recebidos where nome in ('instalar.exe', 'grande.pdf')",
+    );
+    expect(n.rows[0]?.n).toBe(0);
+    // Um caminho que aponte para outro lugar do depósito é recusado pelo banco.
+    await expect(
+      dono.query(
+        `insert into arquivos_recebidos (empresa_id, pessoa_id, canal, nome, tipo, tamanho, caminho, vence_em)
+         values ($1, $2, 'app', 'x.pdf', 'application/pdf', 1, $3, now() + interval '1 hour')`,
+        [empresaId, ids.ana, `caixa/${empresaId}/00000000-0000-0000-0000-000000000000`],
+      ),
+    ).rejects.toThrow("arquivos_recebidos_caminho_da_empresa");
+    // Só o Telegram guarda o número no canal.
+    await expect(
+      dono.query(
+        `insert into arquivos_recebidos (empresa_id, pessoa_id, canal, nome, tipo, id_no_canal, vence_em)
+         values ($1, $2, 'whatsapp', 'x.pdf', 'application/pdf', 'abc', now() + interval '1 hour')`,
+        [empresaId, ids.ana],
+      ),
+    ).rejects.toThrow("arquivos_recebidos_so_o_telegram_tem_numero");
   });
 
   // Aprovar pelo Telegram (M5-04). O autenticador é o de verdade, com um segredo de teste "aberto" pela função falsa.

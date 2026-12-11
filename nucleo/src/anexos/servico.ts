@@ -17,6 +17,7 @@ import { auditar } from "../auditoria/registrar.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa } from "../empresa.ts";
 import type { Antivirus } from "./antivirus.ts";
+import { vencerArquivosRecebidos } from "./caixa.ts";
 import type { Deposito } from "./deposito.ts";
 
 interface LinhaDoAnexo {
@@ -205,6 +206,8 @@ export async function cuidarDosAnexos(
     try {
       const naEmpresa = <T>(t: (c: pg.PoolClient) => Promise<T>) => comEmpresa(poolApp, empresa_id, t);
       const esperando = await naEmpresa(async (c) => {
+        // Caixa de arquivos recebidos (M10-09): o que venceu sem uso sai do depósito (pela fila de apagar, abaixo).
+        await vencerArquivosRecebidos(c);
         // Envio parado há mais de uma hora: some (o gatilho deixa o arquivo, se chegou algo, para apagar).
         await c.query(
           "delete from anexos where empresa_id = empresa_ativa() and situacao = 'enviando' and enviado_em < now() - interval '1 hour'",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { conferir } from "../comum.ts";
+import { textoDoArquivoParaOAgente } from "./arquivos-recebidos.ts";
 import {
   AtualizacaoDoTelegram,
   CodigoDoTelegram,
@@ -9,7 +10,6 @@ import {
   mencaoNoComeco,
   RESPOSTAS_DO_TELEGRAM,
   textoDaAprovacaoNoTelegram,
-  textoDoArquivoParaOAgente,
 } from "./telegram.ts";
 
 describe("Telegram (M5-01)", () => {
@@ -81,6 +81,13 @@ describe("Telegram (M5-01)", () => {
     expect(
       textoDoArquivoParaOAgente({ id: "abc", nome: "foto.jpg", tipo: "image/jpeg", tamanho: 90000 }),
     ).toBe("[Arquivo recebido pelo Telegram, esperando uma tarefa: foto.jpg (image/jpeg, 88 KB), id abc]");
+    // M10-09: a mesma caixa para os outros canais.
+    expect(
+      textoDoArquivoParaOAgente(
+        { id: "abc", nome: "recibo.pdf", tipo: "application/pdf", tamanho: null },
+        "whatsapp",
+      ),
+    ).toBe("[Arquivo recebido pelo WhatsApp, esperando uma tarefa: recibo.pdf (application/pdf), id abc]");
   });
 
   it("o toque num botão: aprovar, recusar e trocar de empresa (M5-04)", () => {

@@ -174,25 +174,27 @@ erDiagram
     timestamp_with_time_zone apagar_em
     integer segundos
   }
-  arquivos_do_telegram {
+  arquivos_para_apagar {
+    uuid id PK
+    uuid empresa_id FK
+    text caminho
+    timestamp_with_time_zone desde
+  }
+  arquivos_recebidos {
     uuid id PK
     uuid empresa_id FK
     uuid pessoa_id
     text nome
     text tipo
     bigint tamanho
-    text id_no_telegram
+    text id_no_canal
     text situacao
     uuid anexo_id
     timestamp_with_time_zone recebido_em
     timestamp_with_time_zone vence_em
     timestamp_with_time_zone antivirus_conferido_em
-  }
-  arquivos_para_apagar {
-    uuid id PK
-    uuid empresa_id FK
+    text canal
     text caminho
-    timestamp_with_time_zone desde
   }
   assinaturas_de_push {
     uuid id PK
@@ -1967,8 +1969,8 @@ erDiagram
   empresas ||--o{ areas_do_vinculo : "empresa_id"
   vinculos ||--o{ areas_do_vinculo : "vinculo_id"
   empresas ||--o{ arquivos_de_conversa : "empresa_id"
-  empresas ||--o{ arquivos_do_telegram : "empresa_id"
   empresas ||--o{ arquivos_para_apagar : "empresa_id"
+  empresas ||--o{ arquivos_recebidos : "empresa_id"
   empresas ||--o{ assinaturas_de_push : "empresa_id"
   acesso_aparelhos ||--o{ assinaturas_de_push : "aparelho_id"
   empresas ||--o{ avisos : "empresa_id"
@@ -2288,7 +2290,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | verificado_em | timestamp with time zone | não |  | sistema | Quando o antivírus terminou. |
 | achado_do_antivirus | text | não |  | sistema | O que o antivírus achou, quando bloqueou (nome da ameaça). |
 | descricao | text | não |  | empresa | O que é o arquivo, numa frase (opcional). |
-| canal | text | sim | `'app'::text` | sistema | Por onde o anexo entrou: app ou telegram. |
+| canal | text | sim | `'app'::text` | sistema | Por onde o anexo entrou: app, telegram ou whatsapp. |
 | descrito_por_pessoa_id | uuid | não |  | sistema | Quem escreveu a descrição por último (vazio: quem enviou, ou o agente que anexou). Conta como texto de outros. |
 
 ### aprovacoes
@@ -2388,27 +2390,6 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | apagar_em | timestamp with time zone | sim | `(now() + '180 days'::interval)` | sistema | Quando o arquivo é apagado (o texto da mensagem fica). |
 | segundos | integer | não |  | sistema | No áudio: a duração, como o WhatsApp informa. |
 
-### arquivos_do_telegram
-
-Arquivos mandados pelo Telegram, esperando uma tarefa por até 24 horas (M5-03). Ao anexar, viram anexo comum.
-
-Isolamento por empresa (Row Level Security): ligado e forçado.
-
-| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
-| --- | --- | --- | --- | --- | --- |
-| id | uuid | sim | `uuidv7()` | sistema | Identificador (vai ao agente para anexar). Chave primária. |
-| empresa_id | uuid | sim |  | sistema | Empresa da conversa pelo Telegram. Aponta para empresas.id. |
-| pessoa_id | uuid | sim |  | sistema | Quem mandou o arquivo. |
-| nome | text | sim |  | empresa | Nome do arquivo (o do aparelho, ou foto-<data>.jpg). |
-| tipo | text | sim |  | sistema | Tipo do arquivo (MIME). |
-| tamanho | bigint | não |  | sistema | Bytes, quando o Telegram informa. |
-| id_no_telegram | text | sim |  | sensivel | Número do arquivo no Telegram (com ele e o token do bot, dá para baixar). |
-| situacao | text | sim | `'esperando'::text` | sistema | esperando (sem tarefa), anexado (virou anexo) ou vencido (passou das 24 horas). |
-| anexo_id | uuid | não |  | sistema | O anexo que o arquivo virou. |
-| recebido_em | timestamp with time zone | sim | `now()` | sistema | Quando chegou. |
-| vence_em | timestamp with time zone | sim |  | sistema | Até quando espera uma tarefa. |
-| antivirus_conferido_em | timestamp with time zone | não |  | sistema | Quando o resultado do antivírus do anexo foi conferido (e, se bloqueou, avisado no Telegram). |
-
 ### arquivos_para_apagar
 
 Arquivos do depósito que precisam ser apagados (anexo excluído, ou junto com a tarefa ou o comentário). A fila apaga.
@@ -2421,6 +2402,29 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | empresa_id | uuid | sim |  | sistema | Empresa do arquivo. Aponta para empresas.id. |
 | caminho | text | sim |  | sistema | Caminho no depósito. |
 | desde | timestamp with time zone | sim | `now()` | sistema | Desde quando espera. |
+
+### arquivos_recebidos
+
+Caixa de arquivos recebidos por qualquer canal (Telegram, WhatsApp, app), esperando uso por até 24 horas (M5-03, M10-09). Só quem mandou usa, uma vez: vira anexo ou comprovante.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador (vai ao agente para anexar). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa da conversa em que o arquivo chegou. Aponta para empresas.id. |
+| pessoa_id | uuid | sim |  | sistema | Quem mandou o arquivo. |
+| nome | text | sim |  | empresa | Nome do arquivo (o do aparelho, ou foto-<data>.jpg). |
+| tipo | text | sim |  | sistema | Tipo do arquivo (MIME). |
+| tamanho | bigint | não |  | sistema | Bytes (no Telegram, quando ele informa). |
+| id_no_canal | text | não |  | sensivel | Número do arquivo no Telegram (com ele e o token do bot, dá para baixar). Só no canal telegram. |
+| situacao | text | sim | `'esperando'::text` | sistema | esperando (sem uso), anexado (virou anexo), usado (virou comprovante de reembolso) ou vencido (passou das 24 horas). |
+| anexo_id | uuid | não |  | sistema | O anexo que o arquivo virou. |
+| recebido_em | timestamp with time zone | sim | `now()` | sistema | Quando chegou. |
+| vence_em | timestamp with time zone | sim |  | sistema | Até quando espera uma tarefa. |
+| antivirus_conferido_em | timestamp with time zone | não |  | sistema | Quando o resultado do antivírus do anexo foi conferido (e, se bloqueou, avisado no Telegram). |
+| canal | text | sim | `'telegram'::text` | sistema | Por onde chegou: telegram, whatsapp ou app. |
+| caminho | text | não |  | sistema | Onde o arquivo guardado está no depósito (WhatsApp e app), até vencer ou ser usado. |
 
 ### assinaturas_de_push
 
@@ -4383,7 +4387,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | comprovante_tamanho | bigint | sim |  | sistema | Tamanho do comprovante em bytes. |
 | comprovante_caminho | text | sim |  | sistema | Onde o comprovante está no depósito. |
 | pedido_por_agente_id | uuid | não |  | sistema | Agente que fez o pedido pela pessoa. |
-| arquivo_do_telegram_id | uuid | não |  | sistema | O arquivo do Telegram usado como comprovante (um pedido por arquivo). |
+| arquivo_do_telegram_id | uuid | não |  | sistema | O arquivo recebido (de qualquer canal, M10-09; o nome é de antes) usado como comprovante (um pedido por arquivo). |
 | situacao | text | sim | `'enviado'::text` | empresa | enviado, aprovado, recusado ou pago. |
 | motivo_da_recusa | text | não |  | empresa | Por que foi recusado. |
 | decidido_por | uuid | não |  | sistema | Pessoa que aprovou ou recusou. |

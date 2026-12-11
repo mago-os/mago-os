@@ -8,7 +8,7 @@ import {
   MAXIMO_DA_DESCRICAO_DO_ANEXO,
   TAMANHO_MAXIMO_DO_ANEXO,
 } from "@mago-os/contratos";
-import { Camera, FileText, Paperclip, Pencil, Send, Trash2 } from "lucide-react";
+import { Camera, FileText, MessageCircle, Paperclip, Pencil, Send, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Card, CardTitulo } from "@/componentes/ui/card";
@@ -45,7 +45,8 @@ export function quandoEQuem(a: AnexoNaTela, agora = new Date()): string {
       : a.enviadoPorNome
     : null;
   const quem = nome ? `, por ${nome}` : "";
-  return `${quando}${quem}${a.canal === "telegram" ? ", pelo Telegram" : ""}`;
+  const canal = a.canal === "telegram" ? ", pelo Telegram" : a.canal === "whatsapp" ? ", pelo WhatsApp" : "";
+  return `${quando}${quem}${canal}`;
 }
 
 /** Os anexos da tarefa, sempre atualizados pelo tempo real (o antivírus muda a situação sozinho). */
@@ -297,6 +298,7 @@ export function ListaDeAnexos({
               </span>
               <span className="flex items-center gap-1 text-xs text-texto-2">
                 {a.canal === "telegram" && <Send className="size-3" aria-hidden />}
+                {a.canal === "whatsapp" && <MessageCircle className="size-3" aria-hidden />}
                 {quandoEQuem(a)}
               </span>
               {a.situacao !== "bloqueado" && (

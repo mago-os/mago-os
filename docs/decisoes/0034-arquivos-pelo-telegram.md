@@ -2,6 +2,7 @@
 
 - **Data:** 22/11/2026
 - **Situação:** aceita (aprovada pelo Sandro no chat em 22/11/2026)
+- **Depois:** desde a M10-09 (decisão 0092), a tabela é a caixa única `arquivos_recebidos`, para qualquer canal.
 - **Tarefa:** M5-03
 
 ## Contexto

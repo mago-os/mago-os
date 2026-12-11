@@ -8,6 +8,7 @@
 import type { EntradaDeAvaliarLead, FiltroDeMidias, PedidoDeProposta } from "@mago-os/contratos";
 import {
   type AcaoDeRotina,
+  type CanalDoArquivoRecebido,
   conferir,
   conferirPedidoDeEvento,
   conferirPedidoDeRotina,
@@ -19,10 +20,11 @@ import {
   type MotivoDaPassagem,
   type NomeDeFerramentaInterna,
   type PapelDeAgente,
+  PELO_CANAL_DO_ARQUIVO,
   PedidoDeReembolsoDoAgente,
   type Responsavel,
   type Rotina,
-  TAMANHO_MAXIMO_DO_ARQUIVO_DO_TELEGRAM,
+  TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO,
   type Tarefa,
   TIPOS_DE_COMPROVANTE,
   type TipoDeComprovante,
@@ -32,8 +34,9 @@ import { criarEvento, fusoDaPessoa, listarAgenda, quemVeDe, RecusaDaAgenda } fro
 import type { OpcoesDaChave } from "../agentes/chaves.ts";
 import { avaliarAcao, criarAprovacao } from "../agentes/regras.ts";
 import { agenteRecebeTarefas } from "../agentes/servico.ts";
+import { arquivoDeQuemMandou, bytesDoArquivo, soltarDoDeposito } from "../anexos/caixa.ts";
 import { criarAnexo, excluirAnexo, listarAnexos, marcarVerificando } from "../anexos/servico.ts";
-import { auditar } from "../auditoria/registrar.ts";
+import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { avisarDepois } from "../avisos/eventos.ts";
 import { buscar as buscarNoMago } from "../busca/index.ts";
 import { eFerramentaDoCatalogo, executarFerramentaDoCatalogo } from "../catalogo/ferramentas.ts";
@@ -218,6 +221,13 @@ export function quemPediu(
     verProjetos === "nada" ? "nenhum" : acao === "ver" && verProjetos === "tudo" ? "todos" : "membro";
   return { tipo: "pessoa", pessoaId, filtro, projetos };
 }
+
+/** De onde veio o anexo feito de um arquivo recebido (M10-09): o chat do app conta como o painel. */
+const ORIGEM_DO_CANAL = {
+  telegram: { canal: "telegram", ip: null, aparelho: "Telegram" },
+  whatsapp: { canal: "whatsapp", ip: null, aparelho: "WhatsApp" },
+  app: { canal: "painel", ip: null, aparelho: null },
+} as const satisfies Record<CanalDoArquivoRecebido, DadosDoEvento["origem"]>;
 
 const ehDoAgente = (t: Tarefa, agenteId: string) =>
   (t.responsavel?.tipo === "agente" && t.responsavel.agenteId === agenteId) ||
@@ -874,38 +884,25 @@ async function executarSemMarca(
         throw erro;
       }
     }
-    // Meu financeiro (M10-02): o reembolso é sempre de quem pediu, com um arquivo que ela mandou pelo Telegram.
+    // Meu financeiro (M10-02): o reembolso é sempre de quem pediu, com um arquivo que ela mandou por um canal
+    // (Telegram, WhatsApp ou chat do app; caixa única da M10-09). Cada arquivo tem um uso só.
     case "pedir_reembolso": {
       const anexos = ctx.opcoesMcp.anexos ?? null;
-      const telegram = ctx.opcoesMcp.telegram ?? null;
-      if (!anexos || !telegram) throw new RecusaDaFerramenta("Os arquivos não estão ligados neste ambiente.");
+      if (!anexos) throw new RecusaDaFerramenta("Os arquivos não estão ligados neste ambiente.");
       const r = conferir(PedidoDeReembolsoDoAgente, entrada);
       if (!r.ok)
         throw new RecusaDaFerramenta(
           `Confira ${r.problemas[0]?.caminho || "o pedido"}: ${r.problemas[0]?.mensagem}.`,
         );
       const arquivo = await naEmpresa(async (c) => {
-        const q = await c.query<{
-          nome: string;
-          tipo: string;
-          id_no_telegram: string;
-          vale: boolean;
-          usado: boolean;
-        }>(
-          `select a.nome, a.tipo, a.id_no_telegram, a.situacao = 'esperando' and a.vence_em > now() as vale,
-                  exists (select 1 from reembolsos x where x.empresa_id = a.empresa_id and x.arquivo_do_telegram_id = a.id)
-                    as usado
-             from arquivos_do_telegram a where a.id = $1 and a.empresa_id = empresa_ativa() and a.pessoa_id = $2`,
-          [r.valor.arquivoId, pessoaId],
-        );
-        const a = q.rows[0];
+        const a = await arquivoDeQuemMandou(c, r.valor.arquivoId, pessoaId);
         if (!a)
           throw new RecusaDaFerramenta(
-            "Arquivo não encontrado entre os que quem pediu mandou pelo Telegram (veja arquivos_recebidos).",
+            "Arquivo não encontrado entre os que quem pediu mandou (veja arquivos_recebidos).",
           );
-        if (a.usado)
+        if (a.comprovante)
           throw new RecusaDaFerramenta("Esse arquivo já é o comprovante de outro pedido de reembolso.");
-        if (!a.vale)
+        if (a.situacao !== "esperando" || !a.noPrazo)
           throw new RecusaDaFerramenta(
             "Esse arquivo venceu ou já foi usado. Peça à pessoa para mandar de novo.",
           );
@@ -915,13 +912,17 @@ async function executarSemMarca(
       });
       let dados: Buffer;
       try {
-        dados = await telegram.baixar(arquivo.id_no_telegram);
+        dados = await bytesDoArquivo(arquivo, {
+          telegram: ctx.opcoesMcp.telegram ?? null,
+          deposito: anexos.deposito,
+        });
       } catch (erro) {
-        ctx.log.warn({ erro }, "Telegram: o comprovante não foi baixado");
+        ctx.log.warn({ erro, canal: arquivo.canal }, "Caixa de arquivos: o comprovante não foi lido");
         throw new RecusaDaFerramenta(
-          "Não consegui pegar o arquivo no Telegram agora. Peça à pessoa para mandar de novo.",
+          `Não consegui pegar o arquivo ${PELO_CANAL_DO_ARQUIVO[arquivo.canal].replace(/^pelo /, "no ")} agora. Peça à pessoa para mandar de novo.`,
         );
       }
+      let comprovanteGuardado: string | null = null;
       try {
         const guardado = await guardarComprovante(
           anexos,
@@ -929,13 +930,22 @@ async function executarSemMarca(
           arquivo.tipo,
           dados.toString("base64"),
         );
+        comprovanteGuardado = guardado.caminho;
         const reembolso = await naEmpresa(async (c) => {
+          // Um uso por arquivo, mesmo com duas chamadas ao mesmo tempo: trava e confere de novo.
+          const agora = await arquivoDeQuemMandou(c, arquivo.id, pessoaId, { travar: true });
+          if (agora?.comprovante)
+            throw new RecusaDaFerramenta("Esse arquivo já é o comprovante de outro pedido de reembolso.");
+          if (agora?.situacao !== "esperando")
+            throw new RecusaDaFerramenta(
+              "Esse arquivo venceu ou já foi usado. Peça à pessoa para mandar de novo.",
+            );
           const id = await pedirReembolso(
             c,
             {
               pessoaId,
               agenteId: ctx.agente.id,
-              arquivoDoTelegramId: r.valor.arquivoId,
+              arquivoRecebidoId: arquivo.id,
               descricao: r.valor.descricao,
               valorCentavos: r.valor.valorCentavos,
               moeda: r.valor.moeda ?? "BRL",
@@ -950,8 +960,14 @@ async function executarSemMarca(
             },
             await hojeNaEmpresa(c),
           );
+          await c.query(
+            "update arquivos_recebidos set situacao = 'usado' where id = $1 and empresa_id = empresa_ativa()",
+            [arquivo.id],
+          );
+          await soltarDoDeposito(c, arquivo.id);
           return buscarReembolso(c, id);
         });
+        comprovanteGuardado = null;
         if (reembolso)
           await auditar(
             ctx.poolApp,
@@ -968,6 +984,9 @@ async function executarSemMarca(
           );
         return { conteudo: { reembolso } };
       } catch (erro) {
+        // O pedido não entrou: o comprovante copiado não fica perdido no depósito.
+        if (comprovanteGuardado) await anexos.deposito.apagar(comprovanteGuardado).catch(() => {});
+        if (erro instanceof RecusaDaFerramenta) throw erro;
         if (erro instanceof RecusaDoFinanceiro) throw new RecusaDaFerramenta(erro.message);
         if ((erro as { code?: string }).code === "23505")
           throw new RecusaDaFerramenta("Esse arquivo já é o comprovante de outro pedido de reembolso.");
@@ -2062,12 +2081,13 @@ async function executarSemMarca(
       const arquivos = await naEmpresa(async (c) => {
         const r = await c.query<{
           id: string;
+          canal: string;
           nome: string;
           tipo: string;
           tamanho: string | null;
           recebido_em: Date;
         }>(
-          `select id, nome, tipo, tamanho, recebido_em from arquivos_do_telegram
+          `select id, canal, nome, tipo, tamanho, recebido_em from arquivos_recebidos
             where empresa_id = empresa_ativa() and pessoa_id = $1 and situacao = 'esperando' and vence_em > now()
             order by recebido_em desc limit 20`,
           [pessoaId],
@@ -2078,6 +2098,7 @@ async function executarSemMarca(
         conteudo: {
           arquivos: arquivos.map((a) => ({
             id: a.id,
+            canal: a.canal,
             nome: a.nome,
             tipo: a.tipo,
             tamanho: a.tamanho === null ? null : Number(a.tamanho),
@@ -2088,62 +2109,54 @@ async function executarSemMarca(
     }
     case "anexar_arquivo": {
       const anexos = ctx.opcoesMcp.anexos ?? null;
-      const telegram = ctx.opcoesMcp.telegram ?? null;
-      if (!anexos || !telegram) throw new RecusaDaFerramenta("Os anexos não estão ligados neste ambiente.");
+      if (!anexos) throw new RecusaDaFerramenta("Os anexos não estão ligados neste ambiente.");
       const arquivoId = entrada.arquivoId as string;
       const tarefaId = entrada.tarefaId as string;
+      const vencido = (canal: CanalDoArquivoRecebido) =>
+        new RecusaDaFerramenta(
+          `Esse arquivo passou das 24 horas e venceu. Peça à pessoa para mandar de novo ${PELO_CANAL_DO_ARQUIVO[canal]}.`,
+        );
+      const jaUsado = (situacao: string) =>
+        new RecusaDaFerramenta(
+          situacao === "usado"
+            ? "Esse arquivo já é o comprovante de um pedido de reembolso (cada arquivo tem um uso só)."
+            : "Esse arquivo já foi anexado.",
+        );
       // 1. O arquivo é de quem pediu e ainda espera; a tarefa é das que quem pediu (e o responsável) pode editar.
       const arquivo = await naEmpresa(async (c) => {
-        const r = await c.query<{
-          nome: string;
-          tipo: string;
-          id_no_telegram: string;
-          situacao: string;
-          vale: boolean;
-        }>(
-          `select nome, tipo, id_no_telegram, situacao, vence_em > now() as vale from arquivos_do_telegram
-            where id = $1 and empresa_id = empresa_ativa() and pessoa_id = $2`,
-          [arquivoId, pessoaId],
-        );
-        const a = r.rows[0];
+        const a = await arquivoDeQuemMandou(c, arquivoId, pessoaId);
         if (!a)
           throw new RecusaDaFerramenta(
-            "Arquivo não encontrado entre os que quem pediu mandou pelo Telegram (veja arquivos_recebidos).",
+            "Arquivo não encontrado entre os que quem pediu mandou (veja arquivos_recebidos).",
           );
-        if (a.situacao === "anexado") throw new RecusaDaFerramenta("Esse arquivo já foi anexado.");
+        if (a.situacao === "anexado" || a.situacao === "usado") throw jaUsado(a.situacao);
         // Aprovado depois das 24 horas: a aprovação segurou o arquivo (ele não venceu enquanto esperava a decisão).
-        if (a.situacao === "vencido" || (!a.vale && !opcoes.aprovada))
-          throw new RecusaDaFerramenta(
-            "Esse arquivo passou das 24 horas e venceu. Peça à pessoa para mandar de novo pelo Telegram.",
-          );
+        if (a.situacao === "vencido" || (!a.noPrazo && !opcoes.aprovada)) throw vencido(a.canal);
         await tarefaDeQuemPediu(c, tarefaId, "editar");
         return a;
       });
-      // 2. Baixa do Telegram fora da transação (pode demorar).
+      // 2. Lê o arquivo fora da transação (do Telegram, pode demorar).
       let dados: Buffer;
       try {
-        dados = await telegram.baixar(arquivo.id_no_telegram);
+        dados = await bytesDoArquivo(arquivo, {
+          telegram: ctx.opcoesMcp.telegram ?? null,
+          deposito: anexos.deposito,
+        });
       } catch (erro) {
-        ctx.log.warn({ erro, arquivoId }, "Telegram: o arquivo não foi baixado");
+        ctx.log.warn({ erro, arquivoId, canal: arquivo.canal }, "Caixa de arquivos: o arquivo não foi lido");
         throw new RecusaDaFerramenta(
-          "Não consegui pegar o arquivo no Telegram agora. Peça à pessoa para mandar de novo.",
+          `Não consegui pegar o arquivo ${PELO_CANAL_DO_ARQUIVO[arquivo.canal].replace(/^pelo /, "no ")} agora. Peça à pessoa para mandar de novo.`,
         );
       }
-      if (dados.length === 0 || dados.length > TAMANHO_MAXIMO_DO_ARQUIVO_DO_TELEGRAM)
-        throw new RecusaDaFerramenta("O arquivo veio vazio ou maior que 20 MB.");
+      if (dados.length === 0 || dados.length > TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO)
+        throw new RecusaDaFerramenta("O arquivo veio vazio ou maior que 25 MB.");
       // 3. Vira anexo em "enviando", como no app; o arquivo deixa de esperar (uma vez só, mesmo com duas chamadas).
       const anexo = await naEmpresa(async (c) => {
         await tarefaDeQuemPediu(c, tarefaId, "editar");
-        const travado = await c.query<{ situacao: string }>(
-          "select situacao from arquivos_do_telegram where id = $1 and empresa_id = empresa_ativa() for update",
-          [arquivoId],
-        );
-        const agora = travado.rows[0]?.situacao;
-        if (agora === "vencido")
-          throw new RecusaDaFerramenta(
-            "Esse arquivo passou das 24 horas e venceu. Peça à pessoa para mandar de novo pelo Telegram.",
-          );
-        if (agora !== "esperando") throw new RecusaDaFerramenta("Esse arquivo já foi anexado.");
+        const agora = await arquivoDeQuemMandou(c, arquivoId, pessoaId, { travar: true });
+        if (agora?.situacao === "vencido") throw vencido(arquivo.canal);
+        if (agora?.situacao !== "esperando") throw jaUsado(agora?.situacao ?? "anexado");
+        if (agora.comprovante) throw jaUsado("usado");
         const novo = await criarAnexo(c, {
           tarefaId,
           comentarioId: null,
@@ -2153,10 +2166,10 @@ async function executarSemMarca(
           pessoaId,
           // M5-03b: o que é o arquivo, nas palavras do agente a partir da legenda.
           descricao: typeof entrada.descricao === "string" ? entrada.descricao : null,
-          canal: "telegram",
+          canal: arquivo.canal,
         });
         await c.query(
-          "update arquivos_do_telegram set situacao = 'anexado', anexo_id = $2 where id = $1 and empresa_id = empresa_ativa()",
+          "update arquivos_recebidos set situacao = 'anexado', anexo_id = $2 where id = $1 and empresa_id = empresa_ativa()",
           [arquivoId, novo.id],
         );
         return novo;
@@ -2166,7 +2179,7 @@ async function executarSemMarca(
         await anexos.deposito.gravar(anexo.caminho, dados, anexo.tipo);
         await naEmpresa((c) => marcarVerificando(c, anexo.id));
       } catch (erro) {
-        ctx.log.error({ erro, arquivoId }, "Telegram: o arquivo não foi gravado no depósito");
+        ctx.log.error({ erro, arquivoId }, "Caixa de arquivos: o arquivo não foi gravado no depósito");
         // O que chegou à quarentena não pode ficar perdido no depósito.
         await anexos.deposito
           .apagar(anexo.caminho)
@@ -2179,15 +2192,19 @@ async function executarSemMarca(
           );
         await naEmpresa(async (c) => {
           await c.query(
-            "update arquivos_do_telegram set situacao = 'esperando', anexo_id = null where id = $1 and empresa_id = empresa_ativa()",
+            "update arquivos_recebidos set situacao = 'esperando', anexo_id = null where id = $1 and empresa_id = empresa_ativa()",
             [arquivoId],
           );
           await excluirAnexo(c, anexo.id);
         });
         throw new RecusaDaFerramenta("Não consegui guardar o arquivo agora. Tente de novo em instantes.");
       }
-      telegram.acordarAnexos();
-      // O anexo é da pessoa (foi ela quem mandou), pelo Telegram, com o agente que anexou nos detalhes.
+      // A cópia na quarentena é a que vale: o guardado na caixa sai do depósito.
+      await naEmpresa((c) => soltarDoDeposito(c, arquivoId)).catch((erro) =>
+        ctx.log.warn({ erro, arquivoId }, "Caixa de arquivos: o guardado não foi para a fila de apagar"),
+      );
+      ctx.opcoesMcp.acordarAnexos?.();
+      // O anexo é da pessoa (foi ela quem mandou), pelo canal dela, com o agente que anexou nos detalhes.
       await auditar(
         ctx.poolApp,
         {
@@ -2195,7 +2212,7 @@ async function executarSemMarca(
           ator: { tipo: "pessoa", pessoaId },
           acao: "anexo.enviou",
           alvo: { tipo: "tarefa", id: tarefaId },
-          origem: { canal: "telegram", ip: null, aparelho: "Telegram" },
+          origem: ORIGEM_DO_CANAL[arquivo.canal],
           rastreio: null,
           detalhes: {
             anexoId: anexo.id,

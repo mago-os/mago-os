@@ -15,6 +15,8 @@ import type { AtualizacaoDoTelegram } from "@mago-os/contratos";
 import { embaralharSenha } from "@mago-os/nucleo/acesso";
 import { cuidarDosAlertasDaAgenda } from "@mago-os/nucleo/agenda";
 import { rodarExecucao, verificarAprovacoesVencidas } from "@mago-os/nucleo/agentes-internos";
+import { guardarArquivoRecebido } from "@mago-os/nucleo/anexos/caixa";
+import { criarDepositoEmDisco } from "@mago-os/nucleo/anexos/deposito";
 import { cuidarDosAnexos } from "@mago-os/nucleo/anexos/servico";
 import { enviarPushPendentes, verificarPrazos } from "@mago-os/nucleo/avisos/notificacoes";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
@@ -1591,10 +1593,18 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     const M = MARCA[x.sigla];
     const ids = x.ids;
     const arquivo = await dono.query<{ id: string }>(
-      "select id from arquivos_do_telegram where empresa_id = $1 order by id limit 1",
+      "select id from arquivos_recebidos where empresa_id = $1 order by id limit 1",
       [x.id],
     );
     ids.arquivo = arquivo.rows[0]?.id as string;
+    // Caixa única (M10-09): um recibo que chegou pelo chat do app, guardado no depósito, vira comprovante.
+    ids.recibo = await guardarArquivoRecebido(api.poolApp, criarDepositoEmDisco(SITE), x.id, {
+      pessoaId: x.admin.id,
+      canal: "app",
+      nome: `recibo-${M}.pdf`,
+      tipo: "application/pdf",
+      dados: Buffer.from(`%PDF-1.4\n% ${M}\n%%EOF`),
+    });
     const usos: [string, Record<string, unknown>][] = [
       ["ver_tarefa", { tarefaId: ids.tarefa }],
       ["comentar", { tarefaId: ids.tarefa, texto: `Comentário do agente ${M}` }],
@@ -1608,6 +1618,15 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       ["procurar_projeto", { nome: `Projeto ${M}` }],
       ["arquivos_recebidos", {}],
       ["anexar_arquivo", { arquivoId: ids.arquivo, tarefaId: ids.tarefa, descricao: `Do Telegram ${M}` }],
+      [
+        "pedir_reembolso",
+        {
+          descricao: `Recibo do app ${M}`,
+          valorCentavos: 1200,
+          gastoEm: "2020-01-02",
+          arquivoId: ids.recibo,
+        },
+      ],
       ["pegar_skill", { skillId: ids.skill }],
       ["ver_custos", {}],
       ["listar_rotinas", {}],

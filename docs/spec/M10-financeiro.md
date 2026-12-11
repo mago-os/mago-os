@@ -216,11 +216,16 @@ conta para, o responsável é avisado e pode retomar na ficha. O passo escrito p
 
 Aprovada pelo Sandro em 11/12/2026. Precisa da aprovação dele (banco com isolamento e contratos das ferramentas).
 
-- [ ] O que hoje vale só para o Telegram (`arquivos_do_telegram`) passa a valer para qualquer canal (telegram,
+- [x] O que hoje vale só para o Telegram (`arquivos_do_telegram`) passa a valer para qualquer canal (telegram,
   whatsapp, app), com a migração dos dados
-- [ ] Mesmas regras: guarda por 24 horas, antivírus e tipo real conferidos, só quem mandou usa, um uso por arquivo
-- [ ] `pedir_reembolso` e `anexar_arquivo` aceitam arquivo de qualquer canal
-- [ ] Testes: isolamento, vazamento, uso por outra pessoa e uso duplo recusados, limpeza depois de 24 horas
+- [x] Mesmas regras: guarda por 24 horas, antivírus e tipo real conferidos, só quem mandou usa, um uso por arquivo
+- [x] `pedir_reembolso` e `anexar_arquivo` aceitam arquivo de qualquer canal
+- [x] Testes: isolamento, vazamento, uso por outra pessoa e uso duplo recusados, limpeza depois de 24 horas
+
+Feito em 11/12/2026 (decisão 0092): a tabela do Telegram virou a caixa `arquivos_recebidos`, com os mesmos ids. O
+Telegram guarda só o número; WhatsApp e app guardam no depósito, apagado ao usar ou vencer. O comprovante de
+reembolso ganhou a situação `usado` (antes o arquivo continuava esperando). O caminho para a M10-10 e a M10-11 porem
+um arquivo na caixa é `guardarArquivoRecebido`.
 
 ### M10-10 WhatsApp da equipe recebe fotos e documentos
 

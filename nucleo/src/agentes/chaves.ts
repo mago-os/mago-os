@@ -138,6 +138,8 @@ export interface OpcoesDaChave {
    * antivírus. Nulo quando o bot está desligado.
    */
   telegram?: { baixar(idNoTelegram: string): Promise<Buffer>; acordarAnexos(): void } | null;
+  /** Caixa de arquivos recebidos (M10-09): acorda a fila do antivírus depois de anexar um arquivo de qualquer canal. */
+  acordarAnexos?: () => void;
   /** Conversas (M8-11): põe a mensagem do agente ao contato na fila de envio. Sem ela, mandar mensagem recusa. */
   enviarAoContato?: (empresaId: string, mensagemId: string) => Promise<void>;
   /** Propostas (M9-08): o segredo de que o link público é derivado. Sem ele, enviar_proposta recusa. */

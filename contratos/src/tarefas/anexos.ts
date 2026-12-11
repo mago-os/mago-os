@@ -71,9 +71,9 @@ const TipoDoArquivo = Type.String({
 export const MAXIMO_DA_DESCRICAO_DO_ANEXO = 500;
 const DescricaoDoAnexo = Texto(MAXIMO_DA_DESCRICAO_DO_ANEXO, "O que é o arquivo, numa frase.");
 
-/** Por onde o anexo entrou (M5-03b): pelo app ou pelo Telegram. */
-export const CANAIS_DO_ANEXO = ["app", "telegram"] as const;
-export const CanalDoAnexo = Type.Enum(CANAIS_DO_ANEXO, { description: "app ou telegram." });
+/** Por onde o anexo entrou (M5-03b): pelo app, pelo Telegram ou pelo WhatsApp da equipe (M10-09). */
+export const CANAIS_DO_ANEXO = ["app", "telegram", "whatsapp"] as const;
+export const CanalDoAnexo = Type.Enum(CANAIS_DO_ANEXO, { description: "app, telegram ou whatsapp." });
 export type CanalDoAnexo = Static<typeof CanalDoAnexo>;
 
 export const Anexo = Type.Object(

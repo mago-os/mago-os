@@ -357,14 +357,14 @@ export const FERRAMENTAS_INTERNAS = [
   {
     nome: "arquivos_recebidos",
     descricao:
-      "Lista os arquivos que quem pediu mandou pelo Telegram e que ainda esperam uma tarefa (até 24 horas), com o id, o nome, o tipo e o tamanho. O conteúdo dos arquivos não é lido. Use quando a pessoa falar de um arquivo que mandou.",
+      "Lista os arquivos que quem pediu mandou (pelo Telegram, pelo WhatsApp ou pelo chat do app) e que ainda esperam um uso (até 24 horas), com o id, o canal, o nome, o tipo e o tamanho. O conteúdo dos arquivos não é lido. Use quando a pessoa falar de um arquivo que mandou.",
     entrada: Type.Object({}, { additionalProperties: false }),
     papeis: ["coordenador", "especialista"],
   },
   {
     nome: "anexar_arquivo",
     descricao:
-      'Anexa a uma tarefa um arquivo que quem pediu mandou pelo Telegram (o id vem na mensagem ou em arquivos_recebidos). O arquivo passa pelo antivírus antes de aparecer na tarefa. Em descricao, diga numa frase curta o que é o arquivo, tirado da legenda ou da conversa (não repita a ordem, como "anexa na tarefa"; sem nada a dizer, deixe de fora). Se não estiver claro em qual tarefa anexar, pergunte à pessoa antes.',
+      'Anexa a uma tarefa um arquivo que quem pediu mandou (pelo Telegram, pelo WhatsApp ou pelo chat do app; o id vem na mensagem ou em arquivos_recebidos). Cada arquivo tem um uso só. O arquivo passa pelo antivírus antes de aparecer na tarefa. Em descricao, diga numa frase curta o que é o arquivo, tirado da legenda ou da conversa (não repita a ordem, como "anexa na tarefa"; sem nada a dizer, deixe de fora). Se não estiver claro em qual tarefa anexar, pergunte à pessoa antes.',
     entrada: Type.Object(
       {
         arquivoId: Id,
@@ -809,7 +809,7 @@ export const FERRAMENTAS_INTERNAS = [
   {
     nome: "pedir_reembolso",
     descricao:
-      "Pede o reembolso de uma despesa que quem pediu pagou do próprio bolso (Meu financeiro): descrição, valor em centavos (4590 = R$ 45,90), dia do gasto e o comprovante, que é um arquivo (foto ou PDF) que a própria pessoa mandou pelo Telegram (o id vem de arquivos_recebidos). Se souber, a categoria de despesa. O pedido vai para quem aprova no financeiro; a pessoa acompanha em Meu financeiro.",
+      "Pede o reembolso de uma despesa que quem pediu pagou do próprio bolso (Meu financeiro): descrição, valor em centavos (4590 = R$ 45,90), dia do gasto e o comprovante, que é um arquivo (foto ou PDF) que a própria pessoa mandou pelo Telegram, pelo WhatsApp ou pelo chat do app (o id vem de arquivos_recebidos; cada arquivo tem um uso só). Se souber, a categoria de despesa. O pedido vai para quem aprova no financeiro; a pessoa acompanha em Meu financeiro.",
     entrada: PedidoDeReembolsoDoAgente,
     papeis: ["coordenador", "especialista"],
   },

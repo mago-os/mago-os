@@ -12,7 +12,6 @@ import {
   CODIGOS_ERRADOS_DO_TELEGRAM,
   COMANDOS_DO_TELEGRAM,
   DADOS_DOS_BOTOES,
-  extensaoBloqueada,
   HORAS_PARA_ANEXAR_O_ARQUIVO_DO_TELEGRAM,
   LETRAS_DO_CODIGO_DO_TELEGRAM,
   MENSAGENS_POR_MINUTO_DO_TELEGRAM,
@@ -25,6 +24,7 @@ import {
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { eventoPorId, responderConvite } from "../agenda/servico.ts";
+import { arquivoQueRodaPrograma } from "../anexos/caixa.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
@@ -200,15 +200,6 @@ export interface ArquivoDaMensagem {
 
 const FORMATO_DO_TIPO = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
 
-/** Tipos (MIME) que rodam programa: valem como a lista de extensões, para o documento que chega sem nome. */
-const TIPOS_QUE_RODAM_PROGRAMA =
-  /(msdownload|msdos-program|x-executable|x-sh\b|x-bat|x-msi|ms-installer|portable-executable|java-archive|android\.package-archive|apple-diskimage|x-ms-shortcut)/;
-
-/** O arquivo é de um tipo que roda programa, pelo nome ou pelo tipo. */
-export function arquivoQueRodaPrograma(a: Pick<ArquivoDaMensagem, "nome" | "tipo">): boolean {
-  return extensaoBloqueada(a.nome) || TIPOS_QUE_RODAM_PROGRAMA.test(a.tipo);
-}
-
 /** O arquivo da mensagem (a maior versão da foto), com nome e tipo, ou nulo se a mensagem não tem arquivo. */
 export function arquivoDaMensagem(m: MensagemDoTelegram, agora = new Date()): ArquivoDaMensagem | null {
   const quando = agora.toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
@@ -268,8 +259,9 @@ async function receberArquivo(
   }
   const id = await comPessoa(o.poolApp, p.pessoaId, p.empresaId, async (c) => {
     const r = await c.query<{ id: string }>(
-      `insert into arquivos_do_telegram (empresa_id, pessoa_id, nome, tipo, tamanho, id_no_telegram, vence_em)
-       values (empresa_ativa(), pessoa_ativa(), $1, $2, $3, $4, now() + make_interval(hours => $5)) returning id`,
+      `insert into arquivos_recebidos (empresa_id, pessoa_id, canal, nome, tipo, tamanho, id_no_canal, vence_em)
+       values (empresa_ativa(), pessoa_ativa(), 'telegram', $1, $2, $3, $4, now() + make_interval(hours => $5))
+       returning id`,
       [a.nome, a.tipo, a.tamanho, a.idNoTelegram, HORAS_PARA_ANEXAR_O_ARQUIVO_DO_TELEGRAM],
     );
     return r.rows[0]?.id as string;
