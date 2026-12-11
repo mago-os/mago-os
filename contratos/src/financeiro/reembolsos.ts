@@ -51,6 +51,8 @@ export const Reembolso = Type.Object(
     situacao: SituacaoDoReembolso,
     motivoDaRecusa: OuNulo(Type.String()),
     decididoPor: OuNulo(Id),
+    /** O agente que decidiu, a pedido de decididoPor (M10-12). */
+    decididoPorAgenteId: OuNulo(Id),
     decididoEm: OuNulo(DataHora),
     lancamentoId: OuNulo(Id),
     /** O vencimento da conta a pagar, quando aprovado. */

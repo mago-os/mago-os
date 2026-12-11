@@ -260,6 +260,7 @@ erDiagram
     uuid estornada_por
     text motivo_do_estorno
     uuid aviso_de_pagamento_id
+    uuid feita_por_agente_id
   }
   cadencias {
     uuid id PK
@@ -1494,6 +1495,7 @@ erDiagram
     date pago_em
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
+    uuid decidido_por_agente_id
   }
   regras_de_agente {
     uuid empresa_id FK
@@ -1510,6 +1512,12 @@ erDiagram
     time_without_time_zone silencio_fim
     smallint limite_por_semana
     timestamp_with_time_zone atualizado_em
+  }
+  regras_financeiras_dos_agentes {
+    uuid empresa_id PK
+    bigint teto_centavos
+    uuid mudada_por
+    timestamp_with_time_zone mudada_em
   }
   reguas_de_cobranca {
     uuid id PK
@@ -2075,6 +2083,7 @@ erDiagram
   empresas ||--o{ reembolsos : "empresa_id"
   empresas ||--o{ regras_de_agente : "empresa_id"
   empresas ||--o{ regras_de_cadencia : "empresa_id"
+  empresas ||--o{ regras_financeiras_dos_agentes : "empresa_id"
   empresas ||--o{ reguas_de_cobranca : "empresa_id"
   empresas ||--o{ repeticoes_financeiras : "empresa_id"
   empresas ||--o{ respostas_prontas : "empresa_id"
@@ -2525,6 +2534,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | estornada_por | uuid | não |  | sistema | Pessoa que estornou. |
 | motivo_do_estorno | text | não |  | empresa | Por que foi estornada. |
 | aviso_de_pagamento_id | uuid | não |  | sistema | O aviso do gateway que deu a baixa automática. |
+| feita_por_agente_id | uuid | não |  | sistema | Agente que deu a baixa, a pedido de feita_por (M10-12). |
 
 ### cadencias
 
@@ -4396,6 +4406,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | pago_em | date | não |  | empresa | Dia em que a conta a pagar foi paga. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi pedido. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+| decidido_por_agente_id | uuid | não |  | sistema | Agente que decidiu, a pedido de decidido_por (M10-12). |
 
 ### regras_de_agente
 
@@ -4426,6 +4437,19 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | silencio_fim | time without time zone | sim | `'08:00:00'::time without time zone` | empresa | Fim do horário de silêncio. |
 | limite_por_semana | smallint | sim | `3` | empresa | Mensagens automáticas por contato em 7 dias. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### regras_financeiras_dos_agentes
+
+O teto de valor dos agentes no financeiro (M10-12): acima dele, decidir reembolso e dar baixa sempre vão para uma pessoa.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Chave primária. |
+| teto_centavos | bigint | não |  | empresa | Teto em centavos de real (nulo: tudo vai para uma pessoa). |
+| mudada_por | uuid | não |  | sistema | Administrador que mudou por último. |
+| mudada_em | timestamp with time zone | sim | `now()` | sistema | Quando mudou. |
 
 ### reguas_de_cobranca
 

@@ -58,6 +58,12 @@ import { eFerramentaDeConversas, executarFerramentaDeConversas } from "../conver
 import { quemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
 import { resumoDeCustos } from "../custos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
+import {
+  type ContextoDoAgenteNoFinanceiro,
+  conferirTravas,
+  executarFerramentaDosAgentesNoFinanceiro,
+  type FerramentaDosAgentesNoFinanceiro,
+} from "../financeiro/agentes.ts";
 import { eFerramentaDoFinanceiro, executarFerramentaDoFinanceiro } from "../financeiro/ferramentas.ts";
 import { hojeNaEmpresa } from "../financeiro/lancamentos.ts";
 import { buscarReembolso, pedirReembolso } from "../financeiro/reembolsos.ts";
@@ -318,7 +324,17 @@ function fontesDaFerramenta(
     case "listar_contratos":
     case "ver_contrato":
     case "pedir_reembolso":
+    case "dar_baixa":
       return null;
+    // Reembolsos (M10-12): a descrição e o nome do comprovante foram escritos por quem pediu o reembolso.
+    case "listar_reembolsos":
+      return {
+        reembolsos: (
+          ((conteudo as { reembolsos?: { id?: string }[] })?.reembolsos ?? []) as { id?: string }[]
+        ).flatMap((x) => (x.id ? [x.id] : [])),
+      };
+    case "decidir_reembolso":
+      return { reembolsos: typeof entrada.reembolsoId === "string" ? [entrada.reembolsoId] : [] };
     case "ver_contato":
       return typeof entrada.contatoId === "string" ? { contatos: [entrada.contatoId] } : null;
     // Conversas (M8-01): o que o contato escreveu é sempre de fora da empresa, na lista (o começo da última
@@ -380,8 +396,11 @@ export async function executarFerramenta(
   ctx: ContextoDaFerramenta,
   nome: string,
   entradaBruta: unknown,
-  /** aprovada: a ação foi aprovada por uma pessoa (M4-03): a regra já foi cumprida. */
-  opcoes: { aprovada?: boolean } = {},
+  /**
+   * aprovada: a ação foi aprovada por uma pessoa (M4-03): a regra já foi cumprida. aprovadaPor: quem aprovou (as
+   * travas do financeiro conferem que não é o dono do reembolso, M10-12).
+   */
+  opcoes: { aprovada?: boolean; aprovadaPor?: string | null } = {},
 ): Promise<ResultadoDaFerramenta> {
   const feito = await executarSemMarca(ctx, nome, entradaBruta, opcoes);
   if (opcoes.aprovada || ctx.semExecucao || ctx.execucao.leuTextoDeOutros) return feito;
@@ -406,7 +425,7 @@ async function executarSemMarca(
   ctx: ContextoDaFerramenta,
   nome: string,
   entradaBruta: unknown,
-  opcoes: { aprovada?: boolean },
+  opcoes: { aprovada?: boolean; aprovadaPor?: string | null },
 ): Promise<ResultadoDaFerramenta> {
   const pode = ferramentasDoPapel(ctx.agente.papel).find((f) => f.nome === nome);
   if (!pode) throw new RecusaDaFerramenta(`A ferramenta ${nome} não existe para o seu papel.`);
@@ -441,6 +460,18 @@ async function executarSemMarca(
 
   // A menor das duas permissões (M4-04): quem pediu e o responsável pelo agente (quando não é a mesma pessoa).
   const responsavel = ctx.responsavel ?? null;
+  /** Reembolso e baixa pelo agente (M10-12): quem pediu, as permissões (a menor vale) e quem aprovou. */
+  const contextoDoFinanceiroDoAgente = (aprovadaPor: string | null): ContextoDoAgenteNoFinanceiro => ({
+    poolApp: ctx.poolApp,
+    empresaId: ctx.empresaId,
+    agenteId: ctx.agente.id,
+    pedidoPor: pessoaId,
+    permissoes: [ctx.permissoes, ...(responsavel ? [responsavel.permissoes] : [])],
+    aprovadaPor,
+    origem: ctx.opcoesMcp.origem,
+    detalhes: { execucaoId },
+    log: ctx.log,
+  });
   async function alcancaOResponsavel(c: pg.PoolClient, tarefaId: string, acao: "ver" | "editar") {
     if (!responsavel) return true;
     const q = quemPediu(responsavel.permissoes, responsavel.pessoaId, acao);
@@ -556,6 +587,11 @@ async function executarSemMarca(
         // O pedido só cita o que existe na empresa (M6-01): nunca uma linha que aponta para outra empresa.
         if ((await idsForaDaEmpresa(c, uuidsDe(entrada))).length > 0)
           throw new RecusaDaFerramenta(NAO_ENCONTRADO_NA_EMPRESA);
+        // Reembolso e baixa (M10-12): as travas valem antes do pedido (a permissão e o próprio pedido).
+        if (nome === "decidir_reembolso" || nome === "dar_baixa")
+          await conferirTravas(c, contextoDoFinanceiroDoAgente(null), nome, entrada).catch((erro) => {
+            throw erro instanceof RecusaDoFinanceiro ? new RecusaDaFerramenta(erro.message) : erro;
+          });
         return criarAprovacao(c, {
           agenteId: ctx.agente.id,
           execucaoId,
@@ -883,6 +919,56 @@ async function executarSemMarca(
         if (erro instanceof RecusaDoFinanceiro) throw new RecusaDaFerramenta(erro.message);
         throw erro;
       }
+    }
+    // Reembolso e baixa pelo agente (M10-12, decisão 0095): a regra do agente já passou (bloqueado por padrão); aqui
+    // valem as travas e, sem aprovação, o teto de valor da empresa, que manda para uma pessoa o que passa dele.
+    case "listar_reembolsos":
+    case "decidir_reembolso":
+    case "dar_baixa": {
+      if (opcoes.aprovada && !opcoes.aprovadaPor)
+        throw new RecusaDaFerramenta("Não sei quem aprovou o pedido.");
+      let feito: Awaited<ReturnType<typeof executarFerramentaDosAgentesNoFinanceiro>>;
+      try {
+        feito = await executarFerramentaDosAgentesNoFinanceiro(
+          contextoDoFinanceiroDoAgente(opcoes.aprovada ? (opcoes.aprovadaPor ?? null) : null),
+          nome as FerramentaDosAgentesNoFinanceiro,
+          entrada,
+        );
+      } catch (erro) {
+        if (erro instanceof RecusaDoFinanceiro) throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
+      if (feito.tipo === "feito") return { conteudo: feito.conteudo };
+      const pedido = await naEmpresa((c) =>
+        criarAprovacao(c, {
+          agenteId: ctx.agente.id,
+          execucaoId,
+          pedidoPor: pessoaId,
+          acao: nome,
+          parametros: entrada,
+          motivo: `Uma pessoa confirma: ${feito.motivo}.${ctx.motivoDoPedido ? ` ${ctx.motivoDoPedido}` : ""}`,
+        }),
+      );
+      await auditar(
+        ctx.poolApp,
+        {
+          empresaId: ctx.empresaId,
+          ator: { tipo: "agente", agenteId: ctx.agente.id },
+          acao: "agente.pediu_aprovacao",
+          alvo: { tipo: "aprovacao", id: pedido.id },
+          origem: ctx.opcoesMcp.origem,
+          rastreio: null,
+          detalhes: { acao: nome, execucaoId, tarefaId: null, porTextoDeOutros: false },
+        },
+        ctx.log,
+      );
+      return {
+        conteudo: {
+          pedidoDeAprovacao: pedido.id,
+          situacao: "pendente",
+          mensagem: `Uma pessoa precisa confirmar (${feito.motivo}). O pedido foi enviado (${pedido.resumo}) e acontece quando alguém aprovar, em até 24 horas. Avise a pessoa e siga com o resto.`,
+        },
+      };
     }
     // Meu financeiro (M10-02): o reembolso é sempre de quem pediu, com um arquivo que ela mandou por um canal
     // (Telegram, WhatsApp ou chat do app; caixa única da M10-09). Cada arquivo tem um uso só.

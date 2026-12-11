@@ -241,13 +241,15 @@ export async function verLancamento(
     multa_centavos: string;
     desconto_centavos: string;
     feita_por: string | null;
+    feita_por_agente_id: string | null;
     automatica: boolean;
     feita_em: Date;
     estornada_em: Date | null;
     motivo_do_estorno: string | null;
   }>(
     `select id, to_char(pago_em, 'YYYY-MM-DD') as pago_em, conta_id, valor_pago_centavos, juros_centavos,
-            multa_centavos, desconto_centavos, feita_por, aviso_de_pagamento_id is not null as automatica, feita_em,
+            multa_centavos, desconto_centavos, feita_por, feita_por_agente_id,
+            aviso_de_pagamento_id is not null as automatica, feita_em,
             estornada_em, motivo_do_estorno
        from baixas_financeiras where empresa_id = empresa_ativa() and lancamento_id = $1 order by feita_em`,
     [id],
@@ -261,6 +263,7 @@ export async function verLancamento(
     multaCentavos: Number(x.multa_centavos),
     descontoCentavos: Number(x.desconto_centavos),
     feitaPor: x.feita_por,
+    feitaPorAgenteId: x.feita_por_agente_id,
     automatica: x.automatica,
     feitaEm: x.feita_em.toISOString(),
     estornadaEm: x.estornada_em?.toISOString() ?? null,
@@ -634,13 +637,25 @@ export async function recalcular(c: pg.PoolClient, lancamentoId: string): Promis
   return situacao;
 }
 
-/** Dá baixa (total ou parcial). Devolve a baixa e a situação nova do lançamento. */
+/** O valor pago da baixa: o informado ou, sem ele, o que falta com juros e multa, menos o desconto. */
+export function valorPagoDaBaixa(atual: Lancamento, p: PedidoDeBaixa): number {
+  const falta = atual.valorCentavos - atual.quitadoCentavos;
+  return (
+    p.valorPagoCentavos ?? falta + (p.jurosCentavos ?? 0) + (p.multaCentavos ?? 0) - (p.descontoCentavos ?? 0)
+  );
+}
+
+/**
+ * Dá baixa (total ou parcial). Devolve a baixa e a situação nova do lançamento. Com agenteId, a baixa foi dada por
+ * esse agente a pedido da pessoa (M10-12).
+ */
 export async function darBaixa(
   c: pg.PoolClient,
   pessoaId: string,
   l: Lancamento,
   p: PedidoDeBaixa,
   hoje: string,
+  agenteId: string | null = null,
 ): Promise<{ baixaId: string; situacao: "em_aberto" | "pago" }> {
   // Trava o lançamento: duas baixas ao mesmo tempo não passam do valor.
   await c.query(
@@ -663,7 +678,7 @@ export async function darBaixa(
   const multa = p.multaCentavos ?? 0;
   const desconto = p.descontoCentavos ?? 0;
   const falta = atual.valorCentavos - atual.quitadoCentavos;
-  const valorPago = p.valorPagoCentavos ?? falta + juros + multa - desconto;
+  const valorPago = valorPagoDaBaixa(atual, p);
   const principal = valorPago - juros - multa + desconto;
   if (valorPago < 1) throw new RecusaDoFinanceiro("O desconto não pode ser maior que o valor.");
   if (principal < 1) throw new RecusaDoFinanceiro("O valor pago precisa cobrir os juros e a multa.");
@@ -671,9 +686,9 @@ export async function darBaixa(
   const r = await c.query<{ id: string }>(
     `insert into baixas_financeiras
        (empresa_id, lancamento_id, pago_em, conta_id, valor_pago_centavos, juros_centavos, multa_centavos,
-        desconto_centavos, feita_por)
-     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-    [l.id, p.pagoEm, contaId, valorPago, juros, multa, desconto, pessoaId],
+        desconto_centavos, feita_por, feita_por_agente_id)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+    [l.id, p.pagoEm, contaId, valorPago, juros, multa, desconto, pessoaId, agenteId],
   );
   const situacao = await recalcular(c, l.id);
   return { baixaId: r.rows[0]?.id as string, situacao };

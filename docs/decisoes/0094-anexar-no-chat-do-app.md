@@ -1,7 +1,7 @@
 # 0094 Botão de anexar no chat do app
 
 - **Data:** 11/12/2026
-- **Situação:** proposta (aguarda o "ok" do Sandro no PR: muda o contrato da mensagem da conversa)
+- **Situação:** aceita (o Sandro aprovou o PR #356 em 11/12/2026)
 - **Tarefa:** M10-11, cartão #340
 
 ## Contexto

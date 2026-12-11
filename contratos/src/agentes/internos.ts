@@ -29,12 +29,13 @@ import {
   EntradaDeOferecerDesconto,
   EntradaDePassarParaEspecialista,
 } from "../conversas/especialistas.ts";
+import { EntradaDeDarBaixa, EntradaDeDecidirReembolso } from "../financeiro/agentes.ts";
 import { PedidoDeCobrancaDoAgente } from "../financeiro/cobrancas.ts";
 import { EntradaDeListarContratos, EntradaDeVerContrato } from "../financeiro/contratos.ts";
 import { FiltroDoFinanceiro } from "../financeiro/financeiro.ts";
 import { FiltroDoFluxoDeCaixa } from "../financeiro/fluxo.ts";
 import { FiltroDeLancamentos, PedidoDeLancamentoDoAgente } from "../financeiro/lancamentos.ts";
-import { PedidoDeReembolsoDoAgente } from "../financeiro/reembolsos.ts";
+import { FiltroDeReembolsos, PedidoDeReembolsoDoAgente } from "../financeiro/reembolsos.ts";
 import { PedidoDeRotina } from "../rotinas/rotinas.ts";
 import { PedidoDePrazo, Prioridade } from "../tarefas/prazos.ts";
 import { Responsavel, StatusTarefa } from "../tarefas/tarefa.ts";
@@ -826,6 +827,28 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Mostra um contrato recorrente com os períodos já lançados como contas a receber (os mais novos primeiro), com a situação de cada um (em aberto, atrasado, pago ou cancelado).",
     entrada: EntradaDeVerContrato,
+    papeis: ["coordenador", "especialista"],
+  },
+  // Reembolsos e baixa pelo agente (M10-12, decisão 0095): bloqueados por padrão; a empresa libera nas regras.
+  {
+    nome: "listar_reembolsos",
+    descricao:
+      "Lista os pedidos de reembolso da equipe (só se quem você atende aprova no financeiro): quem pediu, o que foi pago, o valor, o dia do gasto, a situação (enviado, aprovado, recusado ou pago) e o comprovante (nome e tipo; o conteúdo você não vê). Sem filtro, os que esperam decisão. Filtre pelas situações ou pela pessoa.",
+    entrada: FiltroDeReembolsos,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "decidir_reembolso",
+    descricao:
+      "Aprova ou recusa um pedido de reembolso que espera decisão (o id vem de listar_reembolsos). Aprovar cria a conta a pagar para a pessoa (se quiser, mande a data para pagar, a conta e a categoria); recusar pede o motivo, que a pessoa lê. Ninguém decide o próprio pedido, nem por você. Acima do teto da empresa, ou quando a regra pede, uma pessoa confirma antes. Não envia dinheiro.",
+    entrada: EntradaDeDecidirReembolso,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "dar_baixa",
+    descricao:
+      "Dá baixa num lançamento em aberto (registra que foi pago ou recebido): o dia do pagamento e, se precisar, a conta (sem ela, a do lançamento), o valor pago (sem ele, o que falta), juros, multa e desconto, em centavos. Só registra: não envia dinheiro. Ninguém dá baixa no pagamento do próprio reembolso, nem por você. Acima do teto da empresa, ou quando a regra pede, uma pessoa confirma antes.",
+    entrada: EntradaDeDarBaixa,
     papeis: ["coordenador", "especialista"],
   },
   {

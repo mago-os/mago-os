@@ -1067,6 +1067,9 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     });
     await usar(x, admin, "GET", `/financeiro/lancamentos/${aMandar.ids[0]}/regua`);
     await usar(x, admin, "POST", `/financeiro/lancamentos/${aMandar.ids[0]}/regua`, { acao: "parar" });
+    // O teto de valor dos agentes no financeiro (M10-12).
+    await usar(x, admin, "POST", "/financeiro/agentes/teto", { tetoCentavos: 10_000 });
+    await usar(x, admin, "GET", "/financeiro/agentes/teto");
     const comFoto = await usar(x, admin, "GET", `/conversas-com-contatos/${ids.conversaComContato}`);
     ids.arquivoDaConversa = comFoto.mensagens.find((y: { arquivo: unknown }) => y.arquivo)?.arquivo.id;
     await usar(

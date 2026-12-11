@@ -51,8 +51,9 @@ oficial das empresas) continua esperando a aprovação da Meta e entra em qualqu
   Assim o Stripe (dólar e euro) entra depois sem refazer nada. Uma conta bancária tem uma moeda só, e o fluxo de caixa
   e o saldo consolidado somam por moeda, sem converter.
 - **Ferramentas dos agentes** (regra 12) em cada tarefa: de leitura e de ação, com a permissão de quem pediu e o teto
-  do responsável. Dar baixa, apagar e mudar dados bancários ficam fora das ferramentas (alto risco); criar cobrança
-  avulsa pede aprovação (decisão D).
+  do responsável. Apagar e mudar dados bancários ficam fora das ferramentas (alto risco); criar cobrança avulsa pede
+  aprovação (decisão D). Dar baixa e decidir reembolso entraram na M10-12, bloqueados por padrão e com travas
+  (decisão 0095).
 - **Nada sem dono** (regra 13): todo aviso do financeiro (vencendo, vencido, pago, falha do Asaas, contrato vencendo)
   tem uma pessoa ativa, com a ordem: o responsável pelo lançamento ou contrato, o gestor da área financeiro e os
   administradores. Cada tarefa tem o teste de que nenhum aviso fica sem destinatário.
@@ -260,12 +261,18 @@ Aprovada pelo Sandro em 11/12/2026 como mudança de escopo (até aqui, dar baixa
 aprovação dele (contratos, pagamentos e escopo). Dar baixa é registrar o pagamento; enviar dinheiro de verdade fica
 fora.
 
-- [ ] Ferramentas `decidir_reembolso` e `dar_baixa`, com a regra no catálogo de ações e padrão **bloqueado**; cada
+- [x] Ferramentas `decidir_reembolso` e `dar_baixa`, com a regra no catálogo de ações e padrão **bloqueado**; cada
   empresa pode mudar para "pede aprovação" ou "executa"
-- [ ] Travas em qualquer modo: nunca passa da permissão de quem comanda o agente, ninguém aprova o próprio pedido nem
+- [x] Travas em qualquer modo: nunca passa da permissão de quem comanda o agente, ninguém aprova o próprio pedido nem
   por meio de um agente, e um teto de valor por empresa acima do qual sempre vai para uma pessoa
-- [ ] Auditoria de cada decisão e baixa feita por agente
-- [ ] Testes de cada modo, das travas, de isolamento e de "nada sem dono" do pedido de aprovação
+- [x] Auditoria de cada decisão e baixa feita por agente
+- [x] Testes de cada modo, das travas, de isolamento e de "nada sem dono" do pedido de aprovação
+
+Feito em 11/12/2026 (decisão 0095): entrou também `listar_reembolsos` (leitura), para o agente achar o pedido. Só os
+agentes internos têm as três. O teto vale em reais, em Financeiro > Configurações > Agentes, e só o administrador
+muda; sem teto, tudo vai para uma pessoa. Na baixa, quem pede, o responsável pelo agente e quem aprova precisam da
+verificação em duas etapas, como na tela. Quem é dono do reembolso não decide o pedido de aprovação do agente sobre
+ele. A descrição do reembolso de outra pessoa conta como texto de outros (M4-04). Migração 0096.
 
 ## Decisões do Sandro (escopo aprovado em 10/12/2026)
 

@@ -852,3 +852,16 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `empresas_com_telegram_pendente()` lê a tabela nova (o aviso pelo Telegram só para o que veio pelo Telegram) e
   `empresas_com_anexos_para_cuidar()` acha também os guardados vencidos. As duas continuam `SECURITY DEFINER` e
   devolvem só ids. Ver decisão 0092.
+
+## 99. O agente aprova reembolsos e dá baixa (11/12/2026)
+
+- `regras_financeiras_dos_agentes`: uma linha por empresa com o teto de valor (em centavos de real) acima do qual a
+  decisão de reembolso e a baixa pedidas a um agente sempre vão para uma pessoa. Teto nulo (ou sem linha): tudo vai
+  para uma pessoa. Só o administrador muda, pela tela do financeiro. Sem DELETE: tirar o teto é deixar nulo.
+- `reembolsos.decidido_por_agente_id` e `baixas_financeiras.feita_por_agente_id`: o agente que decidiu ou deu a baixa.
+  A pessoa por trás continua em `decidido_por` e `feita_por` (quem pediu ao agente, ou quem aprovou o pedido), e a
+  baixa com agente sempre tem a pessoa (CHECK).
+- `tem_segundo_fator(pessoa)` é `SECURITY DEFINER` e devolve só sim ou não, e só para quem tem vínculo ativo na
+  empresa ativa: a baixa pelo agente exige, como a tela, que quem pede e o responsável pelo agente tenham a
+  verificação em duas etapas ligada. Compatível com a versão anterior da API (decisão 0044): tabela nova, colunas
+  novas que aceitam nulo e uma função nova. Ver decisão 0095.

@@ -474,6 +474,7 @@ export function App() {
       <ConfigDoFinanceiro
         podeConfigurar={pode("financeiro", "aprovar")}
         verSensiveis={permissoes?.modulos.financeiro?.verSensiveis === true}
+        administrador={permissoes?.perfil === "administrador"}
       />
     );
   else if (caminho === "/catalogo" && temEmpresaAtiva && pode("catalogo", "ver"))

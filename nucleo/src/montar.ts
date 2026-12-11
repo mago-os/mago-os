@@ -64,6 +64,7 @@ import { registrarRotasDosConvites } from "./convites/rotas.ts";
 import { registrarRotasDosCustos } from "./custos/index.ts";
 import { registrarRotasDosDadosDaEmpresa } from "./dados-da-empresa/index.ts";
 import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
+import { registrarRotasDosAgentesNoFinanceiro } from "./financeiro/agentes.ts";
 import { conferirContasDePagamentos } from "./financeiro/baixa-automatica.ts";
 import { conectoresDeVerdade, type FabricaDeConectores } from "./financeiro/pagamentos.ts";
 import { cuidarDaReguaDeCobranca } from "./financeiro/regua.ts";
@@ -605,6 +606,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     });
     // A régua de cobrança (M10-08).
     registrarRotasDaRegua(app, verificador, banco.pool);
+    // O teto de valor dos agentes no financeiro (M10-12).
+    registrarRotasDosAgentesNoFinanceiro(app, verificador, banco.pool);
     registrarRotasDeVendas(app, verificador, banco.pool);
     // "Criar cadência com IA" (M9-15) usa a IA do coordenador, como a sugestão de critérios.
     registrarRotasDasCadencias(app, verificador, banco.pool, { cofre, modelos: opcoesDoMotor.modelos });

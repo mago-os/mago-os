@@ -466,6 +466,29 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "pede_aprovacao",
     padraoExterno: "pede_aprovacao",
   },
+  // Reembolsos e baixa pelo agente (M10-12, decisão 0095): listar executa; decidir e dar baixa nascem bloqueados (cada
+  // empresa muda para pede aprovação ou executa), com as travas fixas e o teto de valor da empresa.
+  {
+    acao: "listar_reembolsos",
+    nome: "Listar os pedidos de reembolso",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
+  {
+    acao: "decidir_reembolso",
+    nome: "Aprovar ou recusar um pedido de reembolso",
+    mudaDados: true,
+    padraoInterno: "bloqueado",
+    padraoExterno: null,
+  },
+  {
+    acao: "dar_baixa",
+    nome: "Dar baixa (registrar o pagamento) num lançamento",
+    mudaDados: true,
+    padraoInterno: "bloqueado",
+    padraoExterno: null,
+  },
   // Contratos recorrentes (M10-07): só leitura.
   {
     acao: "listar_contratos",

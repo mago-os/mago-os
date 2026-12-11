@@ -38,6 +38,7 @@ import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { anotarEAcordar } from "../conversas/atendimento.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
+import { donoDaAcaoDoAgente } from "../financeiro/agentes.ts";
 import { executar, RecusaDaFerramenta } from "../mcp/index.ts";
 import { acessoDo, permissoesNaEmpresa, type Verificador } from "../permissoes/verificar.ts";
 import { buscarConversa, buscarExecucao, type ExecucaoComInstrucoes, gravarMensagem } from "./dados.ts";
@@ -141,7 +142,7 @@ export async function executarAprovado(
     },
     aprovacao.acao,
     parametros,
-    { aprovada: true },
+    { aprovada: true, aprovadaPor: aprovacao.decididaPor },
   );
   return feito.conteudo;
 }
@@ -412,6 +413,13 @@ export async function decidirAprovacao(o: OpcoesDeDecidir, d: PedidoDeDecidir): 
         erro: "mudou" as const,
         message: "O pedido mudou desde que você abriu. Abra de novo e confira.",
       };
+    // Reembolso e baixa pelo agente (M10-12): quem é dono do reembolso não decide o pedido, nem editado.
+    for (const p of d.parametros ? [a.parametros, d.parametros] : [a.parametros])
+      if ((await donoDaAcaoDoAgente(c, a.acao, p)) === d.pessoaId)
+        return {
+          erro: "invalido" as const,
+          message: "Esse pedido é sobre um reembolso seu: outra pessoa precisa decidir.",
+        };
     if (d.decisao === "recusar") {
       const motivo = d.motivo ?? "Sem motivo.";
       const r = await registrarDecisao(c, a, {
