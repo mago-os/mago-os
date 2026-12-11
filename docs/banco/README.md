@@ -1485,7 +1485,7 @@ erDiagram
     bigint comprovante_tamanho
     text comprovante_caminho
     uuid pedido_por_agente_id
-    uuid arquivo_recebido_id
+    uuid arquivo_do_telegram_id
     text situacao
     text motivo_da_recusa
     uuid decidido_por
@@ -2423,7 +2423,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | recebido_em | timestamp with time zone | sim | `now()` | sistema | Quando chegou. |
 | vence_em | timestamp with time zone | sim |  | sistema | Até quando espera uma tarefa. |
 | antivirus_conferido_em | timestamp with time zone | não |  | sistema | Quando o resultado do antivírus do anexo foi conferido (e, se bloqueou, avisado no Telegram). |
-| canal | text | sim |  | sistema | Por onde chegou: telegram, whatsapp ou app. |
+| canal | text | sim | `'telegram'::text` | sistema | Por onde chegou: telegram, whatsapp ou app. |
 | caminho | text | não |  | sistema | Onde o arquivo guardado está no depósito (WhatsApp e app), até vencer ou ser usado. |
 
 ### assinaturas_de_push
@@ -4387,7 +4387,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | comprovante_tamanho | bigint | sim |  | sistema | Tamanho do comprovante em bytes. |
 | comprovante_caminho | text | sim |  | sistema | Onde o comprovante está no depósito. |
 | pedido_por_agente_id | uuid | não |  | sistema | Agente que fez o pedido pela pessoa. |
-| arquivo_recebido_id | uuid | não |  | sistema | O arquivo recebido (de qualquer canal) usado como comprovante (um pedido por arquivo). |
+| arquivo_do_telegram_id | uuid | não |  | sistema | O arquivo recebido (de qualquer canal, M10-09; o nome é de antes) usado como comprovante (um pedido por arquivo). |
 | situacao | text | sim | `'enviado'::text` | empresa | enviado, aprovado, recusado ou pago. |
 | motivo_da_recusa | text | não |  | empresa | Por que foi recusado. |
 | decidido_por | uuid | não |  | sistema | Pessoa que aprovou ou recusou. |

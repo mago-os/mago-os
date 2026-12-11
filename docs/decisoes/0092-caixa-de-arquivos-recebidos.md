@@ -39,6 +39,12 @@ precisam guardar os bytes; o Telegram, não (o bot baixa pelo número do arquivo
 7. **Quem guarda:** `guardarArquivoRecebido` (em `nucleo/src/anexos/caixa.ts`) é o caminho único para o WhatsApp
    (M10-10) e o app (M10-11) porem um arquivo na caixa.
 
+8. **Compatível com a versão anterior da API** (decisão 0044), que roda sobre o banco novo durante a publicação: a
+   visão `arquivos_do_telegram` (com a permissão e a RLS de quem consulta, sem DELETE) mostra só os arquivos do
+   Telegram com os nomes antigos; o `canal` tem o padrão `telegram` para o que ela grava; e
+   `reembolsos.arquivo_do_telegram_id` fica com o nome, valendo para qualquer canal. A visão e o padrão saem numa
+   migração futura, quando a produção já estiver nesta versão.
+
 ## Alternativas descartadas
 
 - **Uma tabela nova ao lado da do Telegram:** duas caixas com as mesmas regras, e as ferramentas teriam de procurar

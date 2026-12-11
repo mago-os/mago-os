@@ -628,7 +628,7 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
     expect(resultado).toContain("Táxi para o cliente");
     expect(segunda).toContain("já é o comprovante de outro pedido");
     const r = await dono.query(
-      "select pessoa_id, situacao, valor_centavos::int as valor, comprovante_tipo, pedido_por_agente_id is not null as pelo_agente from reembolsos where arquivo_recebido_id = $1",
+      "select pessoa_id, situacao, valor_centavos::int as valor, comprovante_tipo, pedido_por_agente_id is not null as pelo_agente from reembolsos where arquivo_do_telegram_id = $1",
       [arquivoId],
     );
     expect(r.rows).toEqual([
@@ -815,7 +815,7 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
     const a = await dono.query("select situacao, caminho from arquivos_recebidos where id = $1", [id]);
     expect(a.rows).toEqual([{ situacao: "usado", caminho: null }]);
     const r = await dono.query(
-      "select comprovante_tipo, valor_centavos::int as valor from reembolsos where arquivo_recebido_id = $1",
+      "select comprovante_tipo, valor_centavos::int as valor from reembolsos where arquivo_do_telegram_id = $1",
       [id],
     );
     expect(r.rows).toEqual([{ comprovante_tipo: "application/pdf", valor: 4590 }]);

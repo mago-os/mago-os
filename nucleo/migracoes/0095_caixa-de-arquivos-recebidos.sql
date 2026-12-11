@@ -4,7 +4,10 @@
 --    O Telegram guarda só o número do arquivo no canal (id_no_canal), baixado na hora de usar. O WhatsApp e o app
 --    guardam o arquivo no depósito (caminho caixa/<empresa>/<id>), apagado quando vence ou quando é usado.
 -- 2. Situação nova "usado": o arquivo virou o comprovante de um pedido de reembolso (um uso por arquivo).
--- 3. reembolsos.arquivo_do_telegram_id vira arquivo_recebido_id.
+-- 3. Compatível com a versão anterior da API (decisão 0044), que roda sobre este banco durante a publicação: a visão
+--    arquivos_do_telegram mostra só os do Telegram com os nomes antigos (com a permissão de quem consulta, sem
+--    DELETE), o canal tem o padrão telegram e reembolsos.arquivo_do_telegram_id fica com o nome (agora vale para
+--    qualquer canal). A visão e o padrão saem numa migração futura, depois que a produção passar desta versão.
 -- 4. anexos.canal aceita whatsapp (o anexo que veio pelo WhatsApp da equipe).
 -- 5. empresas_com_telegram_pendente() lê a tabela nova (só o canal telegram avisa pelo Telegram) e
 --    empresas_com_anexos_para_cuidar() acha também os arquivos guardados que venceram (para apagar do depósito).
@@ -29,7 +32,6 @@ ALTER TRIGGER arquivo_do_telegram_sem_anexo ON public.arquivos_recebidos RENAME 
 -- O canal: os arquivos que já estavam aqui vieram todos pelo Telegram.
 ALTER TABLE public.arquivos_recebidos ADD COLUMN canal text NOT NULL DEFAULT 'telegram'
   CONSTRAINT arquivos_recebidos_canal_check CHECK (canal IN ('telegram', 'whatsapp', 'app'));
-ALTER TABLE public.arquivos_recebidos ALTER COLUMN canal DROP DEFAULT;
 
 -- O número no canal (só o Telegram) ou o arquivo guardado no depósito (WhatsApp e app).
 ALTER TABLE public.arquivos_recebidos RENAME COLUMN id_no_telegram TO id_no_canal;
@@ -81,10 +83,20 @@ COMMENT ON COLUMN public.arquivos_recebidos.situacao IS
 COMMENT ON COLUMN public.arquivos_recebidos.antivirus_conferido_em IS
   '[sistema] Quando o resultado do antivírus do anexo foi conferido (e, se bloqueou, avisado no Telegram).';
 
-ALTER TABLE public.reembolsos RENAME COLUMN arquivo_do_telegram_id TO arquivo_recebido_id;
-ALTER INDEX public.reembolsos_do_arquivo_do_telegram RENAME TO reembolsos_do_arquivo_recebido;
-COMMENT ON COLUMN public.reembolsos.arquivo_recebido_id IS
-  '[sistema] O arquivo recebido (de qualquer canal) usado como comprovante (um pedido por arquivo).';
+COMMENT ON COLUMN public.reembolsos.arquivo_do_telegram_id IS
+  '[sistema] O arquivo recebido (de qualquer canal, M10-09; o nome é de antes) usado como comprovante (um pedido por arquivo).';
+
+-- A versão anterior da API lê e grava pelo nome antigo: uma visão só com os do Telegram, com a permissão (e a RLS) de
+-- quem consulta. Inserir por ela cai no canal telegram (o padrão da coluna).
+CREATE VIEW public.arquivos_do_telegram WITH (security_invoker = true) AS
+  SELECT id, empresa_id, pessoa_id, nome, tipo, tamanho, id_no_canal AS id_no_telegram, situacao, anexo_id,
+         recebido_em, vence_em, antivirus_conferido_em
+    FROM public.arquivos_recebidos
+   WHERE canal = 'telegram'
+  WITH CASCADED CHECK OPTION;
+COMMENT ON VIEW public.arquivos_do_telegram IS
+  'Compatibilidade com a versão anterior da API (M10-09): os arquivos do Telegram com os nomes antigos. Sai numa migração futura.';
+REVOKE DELETE, TRUNCATE ON public.arquivos_do_telegram FROM mago_app;
 
 ALTER TABLE public.anexos DROP CONSTRAINT anexos_canal_check;
 ALTER TABLE public.anexos ADD CONSTRAINT anexos_canal_check CHECK (canal IN ('app', 'telegram', 'whatsapp'));
@@ -145,6 +157,8 @@ COMMENT ON FUNCTION public.empresas_com_anexos_para_cuidar() IS
 
 -- Down Migration
 
+DROP VIEW public.arquivos_do_telegram;
+
 CREATE OR REPLACE FUNCTION public.empresas_com_anexos_para_cuidar()
   RETURNS TABLE (empresa_id uuid)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
@@ -162,8 +176,6 @@ ALTER TABLE public.anexos DROP CONSTRAINT anexos_canal_check;
 ALTER TABLE public.anexos ADD CONSTRAINT anexos_canal_check CHECK (canal IN ('app', 'telegram'));
 COMMENT ON COLUMN public.anexos.canal IS '[sistema] Por onde o anexo entrou: app ou telegram.';
 
-ALTER INDEX public.reembolsos_do_arquivo_recebido RENAME TO reembolsos_do_arquivo_do_telegram;
-ALTER TABLE public.reembolsos RENAME COLUMN arquivo_recebido_id TO arquivo_do_telegram_id;
 COMMENT ON COLUMN public.reembolsos.arquivo_do_telegram_id IS '[sistema] O arquivo do Telegram usado como comprovante (um pedido por arquivo).';
 
 -- Os arquivos que não vieram pelo Telegram saem (a tabela antiga só conhece o Telegram); os do depósito vão para a

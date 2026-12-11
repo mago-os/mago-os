@@ -111,7 +111,7 @@ export async function arquivoDeQuemMandou(
     caminho: string | null;
   }>(
     `select a.id, a.canal, a.nome, a.tipo, a.tamanho, a.situacao, a.vence_em > now() as no_prazo,
-            exists (select 1 from reembolsos x where x.empresa_id = a.empresa_id and x.arquivo_recebido_id = a.id)
+            exists (select 1 from reembolsos x where x.empresa_id = a.empresa_id and x.arquivo_do_telegram_id = a.id)
               as comprovante,
             a.id_no_canal, a.caminho
        from arquivos_recebidos a

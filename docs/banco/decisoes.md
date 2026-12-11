@@ -844,7 +844,11 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - A situação nova `usado` marca o arquivo que virou comprovante de reembolso (um uso por arquivo); os comprovantes que
   já existiam passaram a `usado` na migração. O guardado sai do depósito pela fila `arquivos_para_apagar` quando é
   usado ou vence.
-- `reembolsos.arquivo_do_telegram_id` virou `arquivo_recebido_id`; `anexos.canal` aceita `whatsapp`.
+- `anexos.canal` aceita `whatsapp`. `reembolsos.arquivo_do_telegram_id` fica com o nome, mas vale para qualquer canal.
+- Compatível com a versão anterior da API (decisão 0044): a visão `arquivos_do_telegram` (`security_invoker`, sem
+  DELETE, `WITH CHECK OPTION`) mostra só os do Telegram com os nomes antigos, e `canal` tem o padrão `telegram` para o
+  que a versão anterior grava por ela. A visão e o padrão saem numa migração futura, depois que a produção passar
+  desta versão.
 - `empresas_com_telegram_pendente()` lê a tabela nova (o aviso pelo Telegram só para o que veio pelo Telegram) e
   `empresas_com_anexos_para_cuidar()` acha também os guardados vencidos. As duas continuam `SECURITY DEFINER` e
   devolvem só ids. Ver decisão 0092.
