@@ -20,7 +20,6 @@ import { bancoDisponivel } from "./preparar-banco.ts";
 import { type ApiDeTeste, montarApiDeTeste, SITE } from "./vazamento/montar-api.ts";
 
 const SENHA = "uma frase longa e boa para entrar";
-const PASSADO = "2020-03-10";
 const FUTURO = "2099-01-15";
 
 describe.skipIf(!bancoDisponivel)("financeiro: meu financeiro, repetir todo mês, avisos e webhooks", () => {
@@ -31,9 +30,7 @@ describe.skipIf(!bancoDisponivel)("financeiro: meu financeiro, repetir todo mês
   const P: Record<string, string> = {};
   const C: Record<string, string> = {};
   let despesa = "";
-  let receita = "";
   let conta = "";
-  let contaUsd = "";
   let ip = 0;
 
   async function entrar(email: string, comSegundoFator = true): Promise<string> {
@@ -138,19 +135,12 @@ describe.skipIf(!bancoDisponivel)("financeiro: meu financeiro, repetir todo mês
       nivel: number;
     }[];
     despesa = cats.find((c) => c.tipo === "despesa" && c.nivel === 2)?.id as string;
-    receita = cats.find((c) => c.tipo === "receita")?.id as string;
     const c1 = await pedir("POST", "/financeiro/contas", C.ana as string, {
       nome: "Banco",
       tipo: "conta_corrente",
     });
     expect(c1.statusCode, c1.body).toBe(201);
     conta = c1.json().conta.id;
-    const c2 = await pedir("POST", "/financeiro/contas", C.ana as string, {
-      nome: "Dólar",
-      tipo: "conta_corrente",
-      moeda: "USD",
-    });
-    contaUsd = c2.json().conta.id;
   });
 
   afterAll(async () => {

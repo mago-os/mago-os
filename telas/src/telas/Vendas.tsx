@@ -49,6 +49,7 @@ import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { CadenciaDoNegocio, RegrasDasCadencias, useCadencias } from "./Cadencias";
 import { centavosDoTexto } from "./Catalogo";
+import { LancamentosLigados } from "./Lancamentos";
 import {
   CampoDaNotaQuente,
   CriteriosDoFunil,
@@ -799,6 +800,7 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
         }}
       />
       <CadenciaDoNegocio key={`${n.id}-${n.situacao}`} n={n} podeEditar={podeEditar} aoMudar={setMensagem} />
+      <LancamentosLigados negocioId={n.id} />
       <Card className="gap-2">
         <CardTitulo>Linha do tempo</CardTitulo>
         <ul className="grid gap-1 text-sm">

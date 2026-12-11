@@ -582,7 +582,7 @@ Devolve:
 
 ### `lancar_despesa`
 
-Lança uma conta a pagar (despesa) em aberto: descrição, valor em centavos (12000 = R$ 120,00), vencimento e, se souber, categoria (de despesa, de listar_categorias_financeiras), centro de custo, conta, contato (fornecedor), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos). Não dá baixa: pagar fica com as pessoas.
+Lança uma conta a pagar (despesa) em aberto: descrição, valor em centavos (12000 = R$ 120,00), vencimento e, se souber, categoria (de despesa, de listar_categorias_financeiras), centro de custo, conta, contato (fornecedor), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos); para uma conta fixa de todo mês (aluguel, assinatura, mensalidade), mande repetirTodoMes. Não dá baixa: pagar fica com as pessoas.
 
 Recebe:
 
@@ -600,6 +600,7 @@ Recebe:
 - `responsavelId` (id ou null)
 - `observacoes` (string ou null)
 - `parcelas` (integer ou lista de objeto)
+- `repetirTodoMes` (boolean): Despesa ou receita fixa (aluguel, internet, assinatura): lança este mês e gera os seguintes sozinho, até parar de repetir. Não junta com parcelas.
 
 Devolve:
 
@@ -608,7 +609,7 @@ Devolve:
 
 ### `lancar_receita`
 
-Lança uma conta a receber (receita) em aberto: descrição, valor em centavos (150000 = R$ 1.500,00), vencimento e, se souber, categoria (de receita, de listar_categorias_financeiras), centro de custo, conta, contato (cliente), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos). Não dá baixa: receber fica com as pessoas.
+Lança uma conta a receber (receita) em aberto: descrição, valor em centavos (150000 = R$ 1.500,00), vencimento e, se souber, categoria (de receita, de listar_categorias_financeiras), centro de custo, conta, contato (cliente), negócio, projeto e responsável. Para parcelar, mande parcelas (um número para parcelas iguais e mensais, ou a lista de valores e vencimentos); para uma conta fixa de todo mês (aluguel, assinatura, mensalidade), mande repetirTodoMes. Não dá baixa: receber fica com as pessoas.
 
 Recebe:
 
@@ -626,6 +627,7 @@ Recebe:
 - `responsavelId` (id ou null)
 - `observacoes` (string ou null)
 - `parcelas` (integer ou lista de objeto)
+- `repetirTodoMes` (boolean): Despesa ou receita fixa (aluguel, internet, assinatura): lança este mês e gera os seguintes sozinho, até parar de repetir. Não junta com parcelas.
 
 Devolve:
 

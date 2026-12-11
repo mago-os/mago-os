@@ -834,7 +834,10 @@ export function Lancamentos({
   const [totais, setTotais] = useState<TotalDaMoeda[]>([]);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const [novo, setNovo] = useState(false);
-  const [aberto, setAberto] = useState<string | null>(null);
+  // Vindo do contato ou do negócio (?id=), o lançamento já abre.
+  const [aberto, setAberto] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get("id"),
+  );
 
   const carregar = useCallback(async () => {
     const q = new URLSearchParams({ tipo });
@@ -978,5 +981,50 @@ export function Lancamentos({
         </Card>
       )}
     </main>
+  );
+}
+
+/**
+ * Os lançamentos ligados a um contato ou a um negócio (M10-02), na página dele. Só aparece para quem vê o
+ * financeiro: sem a permissão, a API recusa e a seção não aparece.
+ */
+export function LancamentosLigados({ contatoId, negocioId }: { contatoId?: string; negocioId?: string }) {
+  const [lista, setLista] = useState<Lancamento[] | null>(null);
+  useEffect(() => {
+    const q = contatoId ? `contatoId=${contatoId}` : `negocioId=${negocioId}`;
+    void pedir<{ lancamentos: Lancamento[] }>("GET", `/financeiro/lancamentos?${q}`).then((r) => {
+      setLista(r.ok && r.dados ? r.dados.lancamentos : null);
+    });
+  }, [contatoId, negocioId]);
+  if (lista === null) return null;
+  return (
+    <Card className="gap-2">
+      <CardTitulo>Financeiro</CardTitulo>
+      {lista.length === 0 ? (
+        <CardDescricao>Nenhuma conta a pagar ou a receber ligada.</CardDescricao>
+      ) : (
+        <ul className="grid gap-1 text-sm">
+          {lista.map((l) => (
+            <li key={l.id}>
+              <a
+                href={`/financeiro/${l.tipo === "despesa" ? "a-pagar" : "a-receber"}?id=${l.id}`}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border-t border-linha py-2 first:border-t-0 hover:bg-suave"
+              >
+                <span className="grid min-w-0 flex-1">
+                  <span className="truncate">
+                    {l.tipo === "despesa" ? "A pagar: " : "A receber: "}
+                    {l.descricao}
+                    {l.parcela ? ` (${l.parcela}/${l.deParcelas})` : ""}
+                  </span>
+                  <span className="text-xs text-texto-2">vence em {dia(l.vencimento)}</span>
+                </span>
+                <span className="font-medium">{dinheiro(l.valorCentavos, l.moeda)}</span>
+                <Situacao s={l.situacao} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

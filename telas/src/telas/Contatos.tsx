@@ -28,6 +28,7 @@ import { listarEtiquetas, pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { ConversasDoContato } from "./ConversasDoContato";
 import { ConfirmarSegundoFator } from "./DoisFatores";
+import { LancamentosLigados } from "./Lancamentos";
 import { Etiqueta as EtiquetaDeStatus, Filtro, usePessoas } from "./Tarefas";
 import { NegociosDoContato } from "./Vendas";
 
@@ -1051,6 +1052,7 @@ export function PaginaDoContato({ id }: { id: string }) {
       <Card className="gap-2">
         <NegociosDoContato contato={{ id: contato.id, nome: contato.nome }} />
       </Card>
+      <LancamentosLigados contatoId={contato.id} />
 
       {(ficha.pode.juntar || ficha.pode.apagar) && (
         <Card className="gap-3">

@@ -187,7 +187,6 @@ export async function pedirReembolso(c: pg.PoolClient, p: NovoReembolso, hoje: s
   return r.rows[0]?.id as string;
 }
 
-
 /**
  * Aprova (cria a conta a pagar, com quem aprova como responsável e a data escolhida, ou daqui a 7 dias) ou recusa
  * (com motivo). Quem pediu é avisado. Ninguém decide o próprio pedido.
