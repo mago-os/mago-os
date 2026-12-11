@@ -67,6 +67,8 @@ export interface OpcoesDasMensagens {
     instancia: string,
     data: unknown,
     mensagem: Omit<MensagemQueChegou, "canalId">,
+    /** A foto ou o documento da mensagem (M10-10), para baixar da Evolution. */
+    arquivo: { nome: string; mime: string | null } | null,
   ) => Promise<boolean>;
 }
 
@@ -185,7 +187,12 @@ export async function tratarMensagemNova(
 ): Promise<void> {
   const lida = lerMensagemDaEvolution(data);
   if (lida.ignorar) return;
-  if (o.equipe && !lida.mensagem.doCelular && (await o.equipe(quem, instancia, data, lida.mensagem))) return;
+  if (
+    o.equipe &&
+    !lida.mensagem.doCelular &&
+    (await o.equipe(quem, instancia, data, lida.mensagem, lida.arquivo))
+  )
+    return;
   const r = await comEmpresa(o.poolApp, quem.empresaId, async (c) => {
     const canal = await c.query(
       "select 1 from canais_de_contato where id = $1 and empresa_id = empresa_ativa() and provedor = 'evolution'",

@@ -7,7 +7,8 @@
  *
  * Toda mensagem passa primeiro pelas travas (mensagens por minuto, códigos errados). No número do Mago OS, quem não tem
  * vínculo recebe sempre a mesma resposta fixa; no número da empresa, a mensagem de quem não é da equipe volta para a
- * caixa de clientes (ou recebe "só para a equipe"). Por aqui, por enquanto, só texto.
+ * caixa de clientes (ou recebe "só para a equipe"). Chegam texto, foto e documento (M10-10, decisão 0093): o arquivo
+ * é baixado na hora e espera o uso na caixa única de arquivos recebidos, como os do Telegram.
  */
 import {
   type Aprovacao,
@@ -28,9 +29,12 @@ import {
   RESPOSTAS_DO_WHATSAPP,
   respostaDeAgentePausado,
   respostaDeAgentesParados,
+  respostaDeArquivoEsperando,
   respostaDeCodigoErrado,
   respostaDePedidoJaDecidido,
   respostaPedindoCodigoNoWhatsapp,
+  TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO,
+  textoDoArquivoParaOAgente,
 } from "@mago-os/contratos";
 import type { FastifyBaseLogger } from "fastify";
 import type pg from "pg";
@@ -38,16 +42,24 @@ import { buscarAprovacao, podeDecidir } from "../agentes/regras.ts";
 import { decidirAprovacao, type OpcoesDeDecidir } from "../agentes-internos/aprovacoes.ts";
 import { quemPediu } from "../agentes-internos/ferramentas.ts";
 import { podeFalarComEspecialista, receberMensagemDaPessoa } from "../agentes-internos/mensagem-da-pessoa.ts";
+import {
+  arquivoQueRodaPrograma,
+  guardarArquivoRecebido,
+  RECUSAS_DA_CAIXA,
+  RecusaDaCaixa,
+} from "../anexos/caixa.ts";
+import type { Deposito } from "../anexos/deposito.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { paraBusca } from "../busca/index.ts";
+import { nomeLimpo } from "../conversas/leitura.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
 import { permissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { listarPrioridades } from "../tarefas/prioridades.ts";
 import type { Autenticador } from "../telegram/autenticador.ts";
 import { partesDoTexto, textoDasPrioridades } from "../telegram/conversa.ts";
 import { codigoDaMensagem, resumoDoCodigo } from "../telegram/servico.ts";
-import type { CarteiroDaEquipe, CarteiroDaMeta } from "./carteiro.ts";
+import type { CarteiroDaEquipe, CarteiroDaMeta, MidiaBaixada } from "./carteiro.ts";
 
 export interface Registro {
   info(obj: unknown, msg?: string): void;
@@ -65,6 +77,8 @@ export interface OpcoesDoWhatsapp {
   empresaDoMagoOs: string | null;
   /** O carteiro do número de equipe de uma empresa (M8-13, pela Evolution); nulo: sem número ou desconectado. */
   carteiroDoCanal?: (empresaId: string, canalId: string) => Promise<CarteiroDaEquipe | null>;
+  /** Onde a foto e o documento que chegam esperam o uso (M10-10); nulo: arquivos desligados neste ambiente. */
+  deposito?: Deposito | null;
   log: Registro;
   /** A conversa com o coordenador e as aprovações. */
   conversa?: {
@@ -90,6 +104,49 @@ export interface MensagemDaEquipe {
   /** O id do botão tocado (Meta). */
   botao: string | null;
   soTexto: boolean;
+  /** A foto ou o documento (M10-10); o texto, então, é a legenda. */
+  arquivo?: ArquivoDoWhatsapp | null;
+}
+
+/** Foto ou documento que chegou (M10-10): o que o provedor disse dele e como baixar. */
+export interface ArquivoDoWhatsapp {
+  tipoDaMensagem: "foto" | "documento";
+  /** O nome que veio (só no documento). */
+  nome: string | null;
+  /** O tipo (MIME) que veio na mensagem. */
+  tipo: string | null;
+  /** Baixa do provedor até o limite; nulo: o provedor não tem o arquivo. */
+  baixar(limite: number): Promise<MidiaBaixada | null>;
+}
+
+const FORMATO_DO_TIPO = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
+const EXTENSAO_DA_FOTO: Record<string, string> = {
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+
+/** O tipo (MIME) sem os parâmetros, em minúsculas, ou nulo se não tem o formato. */
+function tipoLimpo(tipo: string | null | undefined): string | null {
+  const t = (tipo ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  return FORMATO_DO_TIPO.test(t) && t.length <= 120 ? t : null;
+}
+
+/**
+ * O nome e o tipo com que o arquivo entra na caixa: o tipo da mensagem (ou, sem ele, o do provedor); a foto ganha o
+ * nome com a data e a hora, como no Telegram; o documento fica com o nome que veio, sem caminho.
+ */
+export function nomeETipoDoArquivo(
+  a: Pick<ArquivoDoWhatsapp, "tipoDaMensagem" | "nome" | "tipo">,
+  tipoDoProvedor: string | null,
+  agora = new Date(),
+): { nome: string; tipo: string } {
+  const quando = agora.toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
+  const foto = a.tipoDaMensagem === "foto";
+  const tipo =
+    tipoLimpo(a.tipo) ?? tipoLimpo(tipoDoProvedor) ?? (foto ? "image/jpeg" : "application/octet-stream");
+  if (foto) return { nome: `foto-${quando}.${EXTENSAO_DA_FOTO[tipo] ?? "jpg"}`, tipo };
+  return { nome: nomeLimpo(a.nome, `documento-${quando}`), tipo };
 }
 
 export interface PessoaDoWhatsapp {
@@ -148,13 +205,30 @@ export function comandoDoWhatsapp(texto: string): { comando: string; resto: stri
   return { comando: palavra, resto };
 }
 
-/** A mensagem de botão, de texto ou de resposta rápida de modelo (da Meta): o que interessa dela. */
-function lerMensagem(m: MensagemDaMeta): { texto: string; botao: string | null; soTexto: boolean } {
+/** A mensagem de botão, de texto, de resposta rápida de modelo, foto ou documento (da Meta): o que interessa dela. */
+function lerMensagem(
+  m: MensagemDaMeta,
+  carteiro: CarteiroDaMeta,
+): Pick<MensagemDaEquipe, "texto" | "botao" | "soTexto" | "arquivo"> {
   if (m.type === "interactive" && m.interactive?.button_reply)
     return { texto: m.interactive.button_reply.title, botao: m.interactive.button_reply.id, soTexto: true };
   if (m.type === "button" && m.button)
     return { texto: m.button.text, botao: m.button.payload ?? null, soTexto: true };
   if (m.type === "text") return { texto: m.text?.body ?? "", botao: null, soTexto: true };
+  // M10-10: a foto e o documento; a mídia é baixada da Meta pelo id, na hora.
+  const midia = m.type === "image" ? m.image : m.type === "document" ? m.document : undefined;
+  if (midia)
+    return {
+      texto: midia.caption ?? "",
+      botao: null,
+      soTexto: false,
+      arquivo: {
+        tipoDaMensagem: m.type === "image" ? "foto" : "documento",
+        nome: m.type === "document" ? (midia.filename ?? null) : null,
+        tipo: midia.mime_type ?? null,
+        baixar: (limite) => carteiro.baixarMidia(midia.id, limite),
+      },
+    };
   return { texto: "", botao: null, soTexto: false };
 }
 
@@ -178,7 +252,7 @@ export async function tratarAvisoDaMeta(opcoes: OpcoesDoWhatsapp, aviso: AvisoDa
           [m.id],
         );
         if (!nova.rows[0]?.nova) continue;
-        const lida = lerMensagem(m);
+        const lida = lerMensagem(m, carteiro);
         await tratarMensagem(
           o,
           { id: m.id, numero: m.from, nome: nomes.get(m.from) || "Sem nome", ...lida },
@@ -259,6 +333,7 @@ async function tratarMensagem(
   const botao = m.botao ?? (await botaoDaRespostaNumerada(o, pessoa, m));
   if (botao && (await tocarBotaoDeAprovacao(o, pessoa, botao))) return;
   if (!m.soTexto) {
+    if (m.arquivo) return receberArquivo(o, pessoa, m.arquivo, m.texto);
     await o.carteiro.enviarTexto(numero, RESPOSTAS_DO_WHATSAPP.soTexto);
     return;
   }
@@ -411,12 +486,81 @@ async function sair(o: NoNumero, p: PessoaDoWhatsapp): Promise<void> {
   await o.carteiro.enviarTexto(p.numero, RESPOSTAS_DO_WHATSAPP.desvinculado);
 }
 
+/**
+ * A foto ou o documento (M10-10): baixa na hora (o endereço da Meta vence em minutos), guarda na caixa única por 24
+ * horas e passa ao coordenador a legenda com os dados do arquivo, como no Telegram. O tipo que roda programa e o
+ * arquivo acima de 25 MB são recusados antes de baixar, quando dá para saber.
+ */
+async function receberArquivo(
+  o: NoNumero,
+  p: PessoaDoWhatsapp,
+  a: ArquivoDoWhatsapp,
+  legenda: string,
+): Promise<void> {
+  const conv = o.conversa;
+  if (!conv) {
+    await o.carteiro.enviarTexto(p.numero, "A conversa pelo WhatsApp ainda não está ligada neste ambiente.");
+    return;
+  }
+  if (!o.deposito) {
+    await o.carteiro.enviarTexto(p.numero, RESPOSTAS_DO_WHATSAPP.arquivosDesligados);
+    return;
+  }
+  // O arquivo só fica guardado para quem conversa com os agentes (senão, a conversa recusaria logo depois).
+  const permissoes = await permissoesNaEmpresa(o.poolApp, p.pessoaId, p.empresaId, conv.catalogo);
+  if (!permissoes) {
+    await o.carteiro.enviarTexto(p.numero, RESPOSTAS_DO_WHATSAPP.semVinculo);
+    return;
+  }
+  if ((permissoes.modulos.get("agentes")?.acoes.ver ?? "nada") === "nada") {
+    await o.carteiro.enviarTexto(p.numero, RESPOSTAS_DO_TELEGRAM.semAcessoAosAgentes);
+    return;
+  }
+  const agora = new Date();
+  if (arquivoQueRodaPrograma(nomeETipoDoArquivo(a, null, agora))) {
+    await o.carteiro.enviarTexto(p.numero, RECUSAS_DA_CAIXA.programa);
+    return;
+  }
+  const baixada = await a.baixar(TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO).catch((erro: unknown) => {
+    o.log.warn({ erro: (erro as Error).message }, "WhatsApp: o arquivo não foi baixado");
+    return null;
+  });
+  if (baixada === "grande") {
+    await o.carteiro.enviarTexto(p.numero, RECUSAS_DA_CAIXA.grande);
+    return;
+  }
+  if (!baixada) {
+    await o.carteiro.enviarTexto(p.numero, RESPOSTAS_DO_WHATSAPP.arquivoNaoChegou);
+    return;
+  }
+  const { nome, tipo } = nomeETipoDoArquivo(a, baixada.tipo, agora);
+  let id: string;
+  try {
+    id = await guardarArquivoRecebido(o.poolApp, o.deposito, p.empresaId, {
+      pessoaId: p.pessoaId,
+      canal: "whatsapp",
+      nome,
+      tipo,
+      dados: baixada.dados,
+    });
+  } catch (erro) {
+    if (!(erro instanceof RecusaDaCaixa)) throw erro;
+    await o.carteiro.enviarTexto(p.numero, erro.message);
+    return;
+  }
+  const dados = textoDoArquivoParaOAgente({ id, nome, tipo, tamanho: baixada.dados.length }, "whatsapp");
+  const texto = legenda.trim() ? `${legenda.trim()}\n\n${dados}` : dados;
+  return conversar(o, p, texto, null, { nome });
+}
+
 /** Texto, "nova", "tarefas" e a menção a um especialista: o mesmo caminho da conversa no app e no Telegram. */
 async function conversar(
   o: NoNumero,
   p: PessoaDoWhatsapp,
   texto: string,
   comando: { comando: string; resto: string } | null,
+  /** A mensagem trouxe um arquivo (M10-10): com o agente ocupado, ele espera em vez de recusar. */
+  arquivo: { nome: string } | null = null,
 ): Promise<void> {
   const conv = o.conversa;
   if (!conv) {
@@ -514,7 +658,9 @@ async function conversar(
   if ("erro" in feito) {
     const resposta =
       feito.erro === "ocupado"
-        ? RESPOSTAS_DO_TELEGRAM.ocupado
+        ? arquivo
+          ? respostaDeArquivoEsperando(arquivo.nome)
+          : RESPOSTAS_DO_TELEGRAM.ocupado
         : feito.erro === "parados"
           ? respostaDeAgentesParados(feito.motivo)
           : feito.erro === "pausado"

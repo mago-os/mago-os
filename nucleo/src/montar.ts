@@ -393,6 +393,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
             carteiro: meta?.carteiro ?? null,
             numeroId: config.meta?.numeroId ?? "",
             empresaDoMagoOs: config.meta?.empresa ?? null,
+            // M10-10: a foto e o documento que chegam esperam o uso na caixa, guardados no depósito.
+            deposito: servicosDosAnexos?.deposito ?? null,
             carteiroDoCanal: (empresaId, canalId) =>
               evolution
                 ? carteiroDoNumeroDaEquipe(banco.pool, evolution.cliente, empresaId, canalId)
@@ -850,7 +852,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
                     // O número de equipe (M8-13): a mensagem da equipe vai para o coordenador, não para a caixa.
                     ...(opcoesDoWhatsapp
                       ? {
-                          equipe: (quem, instancia, data, mensagem) =>
+                          equipe: (quem, instancia, data, mensagem, arquivo) =>
                             receberDaEquipeNaEvolution(
                               opcoesDoWhatsapp,
                               evolution.cliente,
@@ -858,6 +860,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
                               instancia,
                               data,
                               mensagem,
+                              arquivo,
                             ),
                         }
                       : {}),

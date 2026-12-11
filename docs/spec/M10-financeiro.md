@@ -231,10 +231,14 @@ um arquivo na caixa é `guardarArquivoRecebido`.
 
 Aprovada pelo Sandro em 11/12/2026, nos dois caminhos do WhatsApp da equipe.
 
-- [ ] Meta (API oficial): ler imagem e documento, pedir o endereço da mídia pelo id e baixar na hora (vence em minutos)
-- [ ] Evolution: baixar a mídia pela API da Evolution
-- [ ] Guardar na caixa da M10-09, com aviso claro quando o tipo não é aceito; resposta dentro da janela de 24 horas
-- [ ] Testes com o carteiro falso dos dois caminhos: reembolso pelo WhatsApp, arquivo recusado, isolamento
+- [x] Meta (API oficial): ler imagem e documento, pedir o endereço da mídia pelo id e baixar na hora (vence em minutos)
+- [x] Evolution: baixar a mídia pela API da Evolution
+- [x] Guardar na caixa da M10-09, com aviso claro quando o tipo não é aceito; resposta dentro da janela de 24 horas
+- [x] Testes com o carteiro falso dos dois caminhos: reembolso pelo WhatsApp, arquivo recusado, isolamento
+
+Feito em 11/12/2026 (decisão 0093): foto e documento entram nos dois caminhos; áudio e vídeo continuam recusados. O
+tipo de programa e os 25 MB são conferidos antes de baixar quando dá; a legenda e os dados do arquivo vão ao
+coordenador, como no Telegram. Sem mudança no banco.
 
 ### M10-11 Botão de anexar no chat do app
 
