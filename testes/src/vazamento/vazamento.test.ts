@@ -883,7 +883,24 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/contatos/${ids.contato}`, {
       observacoes: `Mudou ${M}`,
       etiquetas: [ids.etiqueta],
+      documento: "52998224725",
     });
+    // Cobranças (M10-05): gerar no Asaas falso, ver, segunda via e cancelar.
+    const aCobrar = await usar(x, admin, "POST", "/financeiro/lancamentos", {
+      tipo: "receita",
+      descricao: `Cobrança ${M}`,
+      valorCentavos: 9900,
+      vencimento: "2099-01-10",
+      contatoId: ids.contato,
+    });
+    const cobrou = await usar(x, admin, "POST", `/financeiro/lancamentos/${aCobrar.ids[0]}/cobrancas`, {
+      forma: "pix",
+    });
+    await usar(x, admin, "GET", `/financeiro/lancamentos/${aCobrar.ids[0]}/cobrancas`);
+    const segunda = await usar(x, admin, "POST", `/financeiro/cobrancas/${cobrou.cobranca.id}/segunda-via`, {
+      vencimento: "2099-02-10",
+    });
+    await usar(x, admin, "POST", `/financeiro/cobrancas/${segunda.cobranca.id}/cancelar`, {});
     await usar(x, admin, "POST", `/tarefas/${ids.tarefa}/contatos`, {
       contatos: [ids.contato, ids.organizacao],
     });

@@ -3,7 +3,12 @@
  * recusada; com "foraDoAr" ligado, tudo falha como se o gateway não respondesse. Guarda o que foi pedido (endereços
  * dos avisos com o token, clientes, cobranças, assinaturas) para o teste conferir e mandar avisos à rota pública.
  */
-import type { CobrancaNoGateway, ConectorDePagamentos, GatewayDePagamento } from "@mago-os/contratos";
+import type {
+  CobrancaNoGateway,
+  CobrancaParaOGateway,
+  ConectorDePagamentos,
+  GatewayDePagamento,
+} from "@mago-os/contratos";
 import { ErroDoGateway, lerAvisoDoAsaas } from "./asaas.ts";
 import type { FabricaDeConectores } from "./pagamentos.ts";
 
@@ -17,6 +22,8 @@ export interface GatewayFalso {
   /** Saldo que o gateway responde, em centavos. */
   saldoCentavos: number;
   foraDoAr: boolean;
+  /** O que o Mago OS mandou em cada cobrança (juros, multa, desconto, referência). */
+  cobrancasPedidas: CobrancaParaOGateway[];
   /** A fila dos avisos parou no gateway (muitas falhas na entrega). */
   avisosInterrompidos: boolean;
   /** Os pedidos, na ordem (método e caminho, como no Asaas). */
@@ -32,6 +39,7 @@ export function gatewayFalso(): GatewayFalso {
     assinaturas: [],
     saldoCentavos: 123_456,
     foraDoAr: false,
+    cobrancasPedidas: [],
     avisosInterrompidos: false,
     pedidos: [],
     conectores: (gateway: GatewayDePagamento, ambiente, chave): ConectorDePagamentos => {
@@ -87,6 +95,7 @@ export function gatewayFalso(): GatewayFalso {
             boleto: null,
           };
           g.cobrancas.set(cobranca.id, cobranca);
+          g.cobrancasPedidas.push(c);
           return cobranca;
         },
         async consultarCobranca(id) {

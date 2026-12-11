@@ -303,6 +303,8 @@ function fontesDaFerramenta(
     case "ver_lancamento":
     case "lancar_despesa":
     case "lancar_receita":
+    case "ver_cobranca":
+    case "criar_cobranca":
     case "pedir_reembolso":
       return null;
     case "ver_contato":
@@ -841,7 +843,9 @@ async function executarSemMarca(
     case "listar_lancamentos":
     case "ver_lancamento":
     case "lancar_despesa":
-    case "lancar_receita": {
+    case "lancar_receita":
+    case "ver_cobranca":
+    case "criar_cobranca": {
       if (!eFerramentaDoFinanceiro(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
       try {
         const conteudo = await executarFerramentaDoFinanceiro(
@@ -855,6 +859,7 @@ async function executarSemMarca(
             rastreio: null,
             detalhes: { execucaoId, pedidoPor: pessoaId },
             log: ctx.log,
+            pagamentos: ctx.opcoesMcp.pagamentos ?? null,
           },
           nome,
           entrada,

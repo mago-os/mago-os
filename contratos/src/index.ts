@@ -33,6 +33,7 @@ export * from "./contatos/contatos.ts";
 export * from "./conversas/balao.ts";
 export * from "./conversas/conversas.ts";
 export * from "./conversas/especialistas.ts";
+export * from "./financeiro/cobrancas.ts";
 export * from "./financeiro/financeiro.ts";
 export * from "./financeiro/fluxo.ts";
 export * from "./financeiro/lancamentos.ts";

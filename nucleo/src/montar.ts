@@ -67,6 +67,7 @@ import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
 import { conferirContasDePagamentos } from "./financeiro/baixa-automatica.ts";
 import { conectoresDeVerdade, type FabricaDeConectores } from "./financeiro/pagamentos.ts";
 import { registrarRotasDoFinanceiro } from "./financeiro/rotas.ts";
+import { registrarRotasDasCobrancas } from "./financeiro/rotas-das-cobrancas.ts";
 import { registrarRotasDoFluxo } from "./financeiro/rotas-do-fluxo.ts";
 import { registrarRotasDosLancamentos } from "./financeiro/rotas-dos-lancamentos.ts";
 import { registrarRotasDosPagamentos } from "./financeiro/rotas-dos-pagamentos.ts";
@@ -415,6 +416,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
         enviarAoContato: (empresaId: string, mensagemId: string) => enfileirarEnvio(empresaId, mensagemId),
         // O link público das propostas (M9-08), que o agente manda com enviar_proposta.
         segredoDosLinks: config.acesso.segredo,
+        // Cobranças (M10-05): criar_cobranca, depois da aprovação, abre a chave do gateway.
+        pagamentos: cofre ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade } : null,
         // Arquivos mandados pelo Telegram (M5-03): a ferramenta anexar_arquivo baixa e acorda o antivírus.
         telegram: bot
           ? {
@@ -540,6 +543,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarServidorMcp(app, {
       ...opcoesDosAgentes,
       anexos: servicosDosAnexos,
+      pagamentos: cofre ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade } : null,
       // As ações nas conversas (M8-11): a mensagem do agente ao contato sai pela fila de envio.
       enviarAoContato: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
     });
@@ -567,6 +571,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       poolApp: banco.pool,
       cofre,
       urlPublica: config.acesso.urlPublica,
+      ...(deps.conectoresDePagamento ? { conectores: deps.conectoresDePagamento } : {}),
+    });
+    // Cobranças (M10-05): gerar, segunda via e cancelar no gateway, a partir dos lançamentos a receber.
+    registrarRotasDasCobrancas(app, {
+      verificador,
+      poolApp: banco.pool,
+      cofre,
       ...(deps.conectoresDePagamento ? { conectores: deps.conectoresDePagamento } : {}),
     });
     registrarRotasDeVendas(app, verificador, banco.pool);

@@ -773,3 +773,11 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   escolhe as contas ligadas a conferir de 6 em 6 horas e marca a hora no mesmo UPDATE, para duas cópias da API não
   conferirem duas vezes.
 - Avisos novos: `pagamento_recebido`, `pagamento_estornado` e `pagamentos_com_falha`.
+
+## 92. Cobranças no gateway (11/12/2026)
+
+- `cobrancas`: a cobrança gerada no gateway para um lançamento a receber, com a situação que os avisos atualizam. Um
+  índice único parcial deixa uma só em andamento por lançamento (as canceladas e estornadas ficam no histórico); a
+  segunda via aponta para a que substituiu (`substitui_id`). Sem DELETE: cancelar é UPDATE.
+- `clientes_no_gateway`: o cliente criado no gateway para um contato, uma vez por conta de pagamentos.
+- `contas_de_pagamentos` ganhou juros ao mês, multa e desconto até o vencimento, que vão em cada cobrança.

@@ -46,6 +46,12 @@ export const ContaDePagamentos = Type.Object(
     contaFinanceiraId: Id,
     /** Se o gateway também manda as notificações dele aos clientes criados pelo Mago OS. */
     notificacoesDoGateway: Type.Boolean(),
+    /** Juros ao mês depois do vencimento, em %, em cada cobrança (M10-05). */
+    jurosAoMes: Type.Number({ minimum: 0, maximum: 10 }),
+    /** Multa depois do vencimento, em %, em cada cobrança. */
+    multa: Type.Number({ minimum: 0, maximum: 10 }),
+    /** Desconto para pagar até o vencimento, em %, em cada cobrança. */
+    desconto: Type.Number({ minimum: 0, maximum: 50 }),
     /** O endereço que recebe os avisos do gateway (já cadastrado lá). */
     enderecoDosAvisos: Type.String(),
     falha: OuNulo(Type.String({ maxLength: 500 })),
@@ -76,9 +82,15 @@ export const PedidoDeContaDePagamentos = Type.Object(
 );
 export type PedidoDeContaDePagamentos = Static<typeof PedidoDeContaDePagamentos>;
 
+/** Mudar as notificações do gateway e os juros, a multa e o desconto das cobranças (manda só o que muda). */
 export const PedidoDeMudarContaDePagamentos = Type.Object(
-  { notificacoesDoGateway: Type.Boolean() },
-  { additionalProperties: false },
+  {
+    notificacoesDoGateway: Type.Optional(Type.Boolean()),
+    jurosAoMes: Type.Optional(Type.Number({ minimum: 0, maximum: 10, multipleOf: 0.01 })),
+    multa: Type.Optional(Type.Number({ minimum: 0, maximum: 10, multipleOf: 0.01 })),
+    desconto: Type.Optional(Type.Number({ minimum: 0, maximum: 50, multipleOf: 0.01 })),
+  },
+  { additionalProperties: false, minProperties: 1 },
 );
 export type PedidoDeMudarContaDePagamentos = Static<typeof PedidoDeMudarContaDePagamentos>;
 
@@ -175,6 +187,7 @@ export const TIPOS_DE_AVISO_DE_PAGAMENTO = [
   "atualizada",
   "cancelada",
   "estornada",
+  "vista",
   "outro",
 ] as const;
 export type TipoDeAvisoDePagamento = (typeof TIPOS_DE_AVISO_DE_PAGAMENTO)[number];

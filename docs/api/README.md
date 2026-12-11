@@ -657,6 +657,32 @@ Devolve:
 - `lancamento` (objeto, obrigatório): Uma conta a pagar (despesa) ou a receber (receita).
 - `parcelas` (integer, obrigatório)
 
+### `ver_cobranca`
+
+Mostra as cobranças geradas no Asaas para um lançamento a receber (a atual e as antigas): a forma (boleto, Pix, cartão ou o cliente escolhe), o valor, o vencimento, a situação (gerada, vista pelo cliente, vencida, confirmada, paga, em análise, estornada ou cancelada) e o link de pagamento para mandar ao cliente.
+
+Recebe:
+
+- `lancamentoId` (id, obrigatório): Identificador (UUID).
+
+Devolve:
+
+- `cobrancas` (lista de objeto, obrigatório)
+
+### `criar_cobranca`
+
+Gera no Asaas a cobrança do que falta pagar de um lançamento a receber em aberto: forma (boleto, pix, cartao ou o_cliente_escolhe) e, se quiser, o vencimento (sem ele, vale o do lançamento, ou hoje se já passou). O lançamento precisa estar ligado a um contato com CPF ou CNPJ. Uma pessoa aprova antes de a cobrança sair. Devolve o link de pagamento.
+
+Recebe:
+
+- `lancamentoId` (id, obrigatório): Identificador (UUID).
+- `forma` ("boleto" | "pix" | "cartao" | "o_cliente_escolhe", obrigatório)
+- `vencimento` (string): Dia no formato AAAA-MM-DD.
+
+Devolve:
+
+- `cobranca` (objeto, obrigatório)
+
 ### `listar_contatos`
 
 Lista os contatos da empresa (pessoas e organizações de fora: clientes, leads, fornecedores, parceiros) que o seu responsável pode ver, com o nome, os papéis, o e-mail e o telefone principais (até 100). Filtre por texto (nome, e-mail, telefone ou rede), tipo, papel, etiqueta, responsável ou organização.

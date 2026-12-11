@@ -1,5 +1,6 @@
 export * from "./asaas.ts";
 export * from "./baixa-automatica.ts";
+export * from "./cobrancas.ts";
 export * from "./ferramentas.ts";
 export * from "./fluxo.ts";
 export * from "./gateway-falso.ts";
@@ -7,6 +8,7 @@ export * from "./lancamentos.ts";
 export * from "./pagamentos.ts";
 export * from "./reembolsos.ts";
 export * from "./rotas.ts";
+export * from "./rotas-das-cobrancas.ts";
 export * from "./rotas-do-fluxo.ts";
 export * from "./rotas-dos-lancamentos.ts";
 export * from "./rotas-dos-pagamentos.ts";

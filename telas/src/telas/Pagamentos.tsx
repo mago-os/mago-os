@@ -288,6 +288,61 @@ export function Pagamentos({
           </div>
         )}
       </Card>
+      <Card className="grid gap-3">
+        <div className="grid gap-1">
+          <CardTitulo>Juros, multa e desconto das cobranças</CardTitulo>
+          <CardDescricao>
+            Valem para cada cobrança que o Mago OS gerar no Asaas. Zero deixa de fora.
+          </CardDescricao>
+        </div>
+        {podeConfigurar ? (
+          <form
+            className="grid gap-3 md:grid-cols-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              const numero = (campo: string) => Number(String(f.get(campo) ?? "0").replace(",", ".")) || 0;
+              void acao(
+                "",
+                { jurosAoMes: numero("juros"), multa: numero("multa"), desconto: numero("desconto") },
+                "Juros, multa e desconto salvos.",
+              );
+            }}
+          >
+            <Campo
+              id="cobranca-juros"
+              name="juros"
+              rotulo="Juros ao mês (%)"
+              inputMode="decimal"
+              defaultValue={String(conta.jurosAoMes).replace(".", ",")}
+            />
+            <Campo
+              id="cobranca-multa"
+              name="multa"
+              rotulo="Multa (%)"
+              inputMode="decimal"
+              defaultValue={String(conta.multa).replace(".", ",")}
+            />
+            <Campo
+              id="cobranca-desconto"
+              name="desconto"
+              rotulo="Desconto até o vencimento (%)"
+              inputMode="decimal"
+              defaultValue={String(conta.desconto).replace(".", ",")}
+            />
+            <div className="flex items-end">
+              <Button type="submit" variant="contorno" disabled={ocupado}>
+                Salvar
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <p className="text-sm text-texto-2">
+            Juros de {conta.jurosAoMes}% ao mês, multa de {conta.multa}% e desconto de {conta.desconto}% até o
+            vencimento.
+          </p>
+        )}
+      </Card>
       <Card className="grid gap-2">
         <CardTitulo>Últimos avisos do Asaas</CardTitulo>
         {avisos.length === 0 ? (

@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { centavosDoTexto } from "./Catalogo";
+import { CobrancaDoLancamento } from "./Cobrancas";
 
 type Tipo = "despesa" | "receita";
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -680,6 +681,8 @@ function DetalheDoLancamento({
           </div>
         </form>
       )}
+
+      {l.tipo === "receita" && <CobrancaDoLancamento l={l} podeEditar={podeEditar} avisar={setMensagem} />}
 
       {baixas.length > 0 && (
         <section className="grid gap-1">
