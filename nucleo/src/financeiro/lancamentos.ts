@@ -646,7 +646,11 @@ export async function darBaixa(
   if (!atual) throw new RecusaDoFinanceiro("Lançamento não encontrado.");
   if (atual.situacao === "pago") throw new RecusaDoFinanceiro("Esse lançamento já está pago.");
   if (atual.situacao === "cancelado") throw new RecusaDoFinanceiro("Esse lançamento foi cancelado.");
-  if (p.pagoEm > hoje) throw new RecusaDoFinanceiro("A data do pagamento não pode ser no futuro.");
+  // Um dia de folga: quem está noutro fuso (ou perto da meia-noite) já pode estar no dia seguinte.
+  const amanha = new Date(`${hoje}T00:00:00Z`);
+  amanha.setUTCDate(amanha.getUTCDate() + 1);
+  if (p.pagoEm > amanha.toISOString().slice(0, 10))
+    throw new RecusaDoFinanceiro("A data do pagamento não pode ser no futuro.");
   const contaId = p.contaId ?? atual.contaId;
   if (!contaId) throw new RecusaDoFinanceiro("Escolha a conta onde o dinheiro entrou ou saiu.");
   await conferirConta(c, contaId, atual.moeda);
