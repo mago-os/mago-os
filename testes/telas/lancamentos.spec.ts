@@ -4,7 +4,7 @@ import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA } from "./ajud
 /**
  * Financeiro > A pagar (M10-02): o administrador lança uma despesa em duas parcelas, paga a primeira, anexa o
  * comprovante, estorna o pagamento e vê a parcela voltar para em aberto. A receber (M10-05): gera a cobrança no
- * Asaas e a cancela (as respostas do Asaas, pela API, são simuladas no navegador; a API de verdade com o Asaas falso é
+ * Asaas, manda ao contato pela conversa e a cancela; cria e desativa um link de pagamento avulso (as respostas do Asaas, pela API, são simuladas no navegador; a API de verdade com o Asaas falso é
  * testada em testes/src/financeiro-pagamentos.test.ts).
  */
 async function autenticadorVirtual(page: Page) {
@@ -95,7 +95,7 @@ test.describe("financeiro: contas a pagar", () => {
     await expect(page.getByRole("button", { name: "Registrar pagamento" })).toBeVisible();
   });
 
-  test("gera a cobrança no Asaas de uma conta a receber e cancela", async ({ page }) => {
+  test("gera a cobrança no Asaas de uma conta a receber, manda ao contato e cancela", async ({ page }) => {
     await autenticadorVirtual(page);
     await ipProprio(page);
     await page.goto("/entrar");
@@ -128,10 +128,62 @@ test.describe("financeiro: contas a pagar", () => {
         vistaEm: null,
         pagaEm: null,
         canceladaEm: null,
+        linkDePagamentoId: null,
+        enviadaEm: null,
         criadaEm: "2026-12-11T10:00:00.000Z",
       };
       cobrancas = [cobranca];
       return rota.fulfill({ status: 201, json: { cobranca } });
+    });
+    // O lançamento ligado a um contato, com uma conversa aberta no WhatsApp.
+    const CONTATO = "0190f3c1-0000-7000-8000-0000000000d1";
+    const CONVERSA = "0190f3c1-0000-7000-8000-0000000000e1";
+    await page.route("**/api/financeiro/lancamentos/*", async (rota) => {
+      if (rota.request().method() !== "GET") return rota.fallback();
+      const r = await rota.fetch();
+      const corpo = (await r.json()) as { lancamento: Record<string, unknown> };
+      corpo.lancamento.contatoId = CONTATO;
+      corpo.lancamento.contatoNome = "Bia Cliente";
+      return rota.fulfill({ response: r, json: corpo });
+    });
+    await page.route(`**/api/contatos/${CONTATO}/conversas`, (rota) =>
+      rota.fulfill({
+        json: {
+          identificado: true,
+          conversas: [
+            {
+              conversa: {
+                id: CONVERSA,
+                canal: {
+                  id: CONVERSA,
+                  nome: "WhatsApp da loja",
+                  provedor: "evolution",
+                  situacao: "conectado",
+                },
+                contatoId: CONTATO,
+                contatoNome: "Bia Cliente",
+                contatoIdentificado: true,
+                identificador: "+5511987654321",
+                situacao: "aberta",
+              },
+              ultimaMensagem: null,
+            },
+          ],
+        },
+      }),
+    );
+    let mandada = "";
+    await page.route(`**/api/conversas-com-contatos/${CONVERSA}/mensagens`, async (rota) => {
+      mandada = (rota.request().postDataJSON() as { texto: string }).texto;
+      return rota.fulfill({ status: 201, json: { mensagemId: "0190f3c1-0000-7000-8000-0000000000f1" } });
+    });
+    await page.route("**/api/financeiro/cobrancas/*/enviada", async (rota) => {
+      expect(rota.request().postDataJSON()).toEqual({
+        conversaId: CONVERSA,
+        mensagemId: "0190f3c1-0000-7000-8000-0000000000f1",
+      });
+      cobrancas = cobrancas.map((c) => ({ ...c, enviadaEm: "2026-12-11T10:30:00.000Z" }));
+      return rota.fulfill({ json: { cobranca: cobrancas[0] } });
     });
     await page.route("**/api/financeiro/cobrancas/*/cancelar", async (rota) => {
       cobrancas = cobrancas.map((c) => ({
@@ -161,10 +213,79 @@ test.describe("financeiro: contas a pagar", () => {
       "https://sandbox.asaas.com/i/abc123",
     );
 
+    await secao.getByRole("button", { name: "Enviar ao contato" }).click();
+    await expect(secao.getByLabel("Conversa")).toHaveValue(CONVERSA);
+    await expect(secao.getByLabel("Mensagem")).toHaveValue(
+      /^Olá, Bia! Segue o link para pagar Consultoria de dezembro, .*: https:\/\/sandbox\.asaas\.com\/i\/abc123$/,
+    );
+    await secao.getByRole("button", { name: "Enviar", exact: true }).click();
+    await expect(page.getByText("Cobrança enviada ao contato pela conversa.")).toBeVisible();
+    expect(mandada).toContain("https://sandbox.asaas.com/i/abc123");
+    await expect(secao.getByText(/enviada ao contato em 11\/12\/2026/)).toBeVisible();
+
     page.once("dialog", (d) => void d.accept());
     await secao.getByRole("button", { name: "Cancelar cobrança" }).click();
     await expect(page.getByText("Cobrança cancelada.")).toBeVisible();
     await expect(secao.getByText(/Cancelada · Pix · vencia em 10\/01\/2099/)).toBeVisible();
     await expect(secao.getByRole("button", { name: "Gerar cobrança" })).toBeVisible();
+  });
+
+  test("cria um link de pagamento avulso e desativa", async ({ page }) => {
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Lia!$/ })).toBeVisible();
+
+    let links: Record<string, unknown>[] = [];
+    await page.route("**/api/financeiro/links-de-pagamento", async (rota) => {
+      if (rota.request().method() === "GET") return rota.fulfill({ json: { links } });
+      const corpo = rota.request().postDataJSON() as Record<string, unknown>;
+      expect(corpo).toMatchObject({ nome: "Aula avulsa", forma: "pix", valorCentavos: 8000 });
+      const link = {
+        id: "0190f3c1-0000-7000-8000-0000000000a1",
+        nome: "Aula avulsa",
+        descricao: null,
+        valorCentavos: 8000,
+        forma: "pix",
+        itemDoCatalogoId: null,
+        categoriaId: null,
+        responsavelId: "0190f3c1-0000-7000-8000-0000000000b1",
+        url: "https://sandbox.asaas.com/c/123",
+        situacao: "ativo",
+        pagamentos: 0,
+        criadoEm: "2026-12-11T10:00:00.000Z",
+      };
+      links = [link];
+      return rota.fulfill({ status: 201, json: { link } });
+    });
+    await page.route("**/api/financeiro/links-de-pagamento/*/desativar", async (rota) => {
+      links = links.map((k) => ({ ...k, situacao: "desativado" }));
+      return rota.fulfill({ json: { link: links[0] } });
+    });
+
+    await page.goto("/financeiro/a-receber");
+    await page.getByRole("button", { name: "Links de pagamento" }).click();
+    await expect(page.getByRole("heading", { name: "Links de pagamento" })).toBeVisible();
+    await expect(page.getByText("Nenhum link criado ainda.")).toBeVisible();
+    await page.getByRole("button", { name: "Criar link de pagamento" }).click();
+    await page.getByLabel("Nome").fill("Aula avulsa");
+    await page.getByLabel("Forma de pagamento").selectOption({ label: "Pix" });
+    await page.getByLabel("Valor (R$)").fill("80,00");
+    await page.getByRole("button", { name: "Criar", exact: true }).click();
+    await expect(page.getByText("Link criado no Asaas.")).toBeVisible();
+    const lista = page.getByRole("list", { name: "Links de pagamento" });
+    await expect(lista.getByText(/Aula avulsa · Pix · R\$\s?80,00 · 0 pagamentos/)).toBeVisible();
+    await expect(lista.getByRole("link", { name: "Abrir no Asaas" })).toHaveAttribute(
+      "href",
+      "https://sandbox.asaas.com/c/123",
+    );
+    page.once("dialog", (d) => void d.accept());
+    await lista.getByRole("button", { name: "Desativar" }).click();
+    await expect(page.getByText("Link desativado.")).toBeVisible();
+    await expect(lista.getByText(/desativado$/)).toBeVisible();
   });
 });

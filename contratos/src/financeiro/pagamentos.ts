@@ -177,6 +177,27 @@ export interface CobrancaNoGateway {
   /** A página de pagamento do gateway. */
   link: string | null;
   boleto: string | null;
+  /** O link de pagamento avulso que gerou a cobrança, quando veio de um (M10-05). */
+  linkDePagamento?: string | null;
+  /** O id do cliente no gateway. */
+  cliente?: string | null;
+}
+
+/** O link de pagamento avulso para o gateway (M10-05): cada pagamento por ele gera uma cobrança. */
+export interface LinkParaOGateway {
+  nome: string;
+  descricao?: string | null;
+  forma: FormaDePagamento;
+  valorCentavos: number;
+  /** O id do link no Mago OS. */
+  referencia: string;
+}
+
+/** O cliente como o gateway o guarda (para achar o contato de quem pagou um link avulso). */
+export interface ClienteNoGateway {
+  nome: string;
+  documento: string | null;
+  email: string | null;
 }
 
 export const TIPOS_DE_AVISO_DE_PAGAMENTO = [
@@ -218,6 +239,12 @@ export interface ConectorDePagamentos {
   consultarCobranca(id: string): Promise<CobrancaNoGateway | null>;
   cancelarCobranca(id: string): Promise<void>;
   criarAssinatura(assinatura: AssinaturaParaOGateway): Promise<{ id: string }>;
+  /** O link de pagamento avulso (M10-05): devolve o id e o endereço. */
+  criarLinkDePagamento(link: LinkParaOGateway): Promise<{ id: string; url: string }>;
+  /** Tira o link do ar (não recebe mais pagamentos). */
+  removerLinkDePagamento(id: string): Promise<void>;
+  /** O cliente no gateway (nulo se não existe). */
+  consultarCliente(id: string): Promise<ClienteNoGateway | null>;
   /** Traduz o corpo de um aviso; nulo se não for um aviso conhecido. */
   lerAviso(corpo: unknown): AvisoDePagamento | null;
 }

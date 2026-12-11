@@ -1,9 +1,18 @@
 /**
  * Rotas das cobranças (M10-05, decisão 0088):
  * - ver: as cobranças de um lançamento que a pessoa vê;
- * - editar: gerar, segunda via e cancelar, no alcance de "editar" e com o segundo fator ligado (como dar baixa).
+ * - editar: gerar, segunda via e cancelar, no alcance de "editar" e com o segundo fator ligado (como dar baixa);
+ * - editar: marcar a cobrança como mandada ao contato (a mensagem sai pela rota das conversas, com as regras delas);
+ * - links de pagamento avulsos: ver com "ver"; criar e desativar com "editar" e o segundo fator.
  */
-import { conferir, PedidoDeCobranca, PedidoDeSegundaVia, type Problema } from "@mago-os/contratos";
+import {
+  conferir,
+  PedidoDeCobranca,
+  PedidoDeCobrancaEnviada,
+  PedidoDeLinkDePagamento,
+  PedidoDeSegundaVia,
+  type Problema,
+} from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { temSegundoFator } from "../acesso/dois-fatores.ts";
@@ -12,7 +21,16 @@ import { auditar } from "../auditoria/registrar.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
-import { buscarCobranca, cancelarCobranca, gerarCobranca, listarCobrancas } from "./cobrancas.ts";
+import {
+  buscarCobranca,
+  cancelarCobranca,
+  criarLinkDePagamento,
+  desativarLinkDePagamento,
+  gerarCobranca,
+  listarCobrancas,
+  listarLinksDePagamento,
+  registrarEnvio,
+} from "./cobrancas.ts";
 import { buscarLancamento, hojeNaEmpresa } from "./lancamentos.ts";
 import { conectoresDeVerdade, type FabricaDeConectores } from "./pagamentos.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
@@ -45,7 +63,13 @@ export function registrarRotasDasCobrancas(app: FastifyInstance, o: OpcoesDasCob
     const { sessao } = acessoDo(pedido);
     return comPessoa(poolApp, sessao.pessoa.id, sessao.empresaId, trabalho);
   };
-  const registrar = (pedido: FastifyRequest, acao: string, id: string, detalhes: Record<string, unknown>) => {
+  const registrar = (
+    pedido: FastifyRequest,
+    acao: string,
+    id: string,
+    detalhes: Record<string, unknown>,
+    tipo = "lancamento_financeiro",
+  ) => {
     const { sessao } = acessoDo(pedido);
     return auditar(
       poolApp,
@@ -53,7 +77,7 @@ export function registrarRotasDasCobrancas(app: FastifyInstance, o: OpcoesDasCob
         empresaId: sessao.empresaId,
         ator: { tipo: "pessoa", pessoaId: sessao.pessoa.id },
         acao,
-        alvo: { tipo: "lancamento_financeiro", id },
+        alvo: { tipo, id },
         origem: origemDoPedido(pedido),
         rastreio: pedido.id,
         detalhes,
@@ -67,7 +91,7 @@ export function registrarRotasDasCobrancas(app: FastifyInstance, o: OpcoesDasCob
     if (!temSegundoFator(acessoDo(pedido).sessao.estado.dois)) {
       resposta.code(403).send({
         code: "SEGUNDO_FATOR_NECESSARIO",
-        message: "Para gerar e cancelar cobranças, ligue a verificação em duas etapas na sua conta.",
+        message: "Para gerar e cancelar cobranças e links, ligue a verificação em duas etapas na sua conta.",
       });
       return false;
     }
@@ -188,6 +212,80 @@ export function registrarRotasDasCobrancas(app: FastifyInstance, o: OpcoesDasCob
       if (!feito) return naoEncontrado(resposta, "Cobrança");
       await registrar(pedido, "financeiro.cancelou_cobranca", feito.lancamentoId, { cobrancaId: id });
       return { cobranca: feito.cobranca };
+    });
+  });
+
+  app.post("/financeiro/cobrancas/:id/enviada", exigir("editar"), async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!UUID.test(id)) return naoEncontrado(resposta, "Cobrança");
+    const r = conferir(PedidoDeCobrancaEnviada, pedido.body);
+    if (!r.ok) return invalido(resposta, r.problemas);
+    const { sessao } = acessoDo(pedido);
+    return comRecusa(resposta, async () => {
+      const feito = await naEmpresa(pedido, async (c) => {
+        const achada = await daPessoa(c, pedido, id);
+        if (!achada) return null;
+        const cobranca = await registrarEnvio(
+          c,
+          sessao.pessoa.id,
+          id,
+          r.valor.conversaId,
+          r.valor.mensagemId,
+        );
+        return { cobranca, lancamentoId: achada.l.id };
+      });
+      if (!feito) return naoEncontrado(resposta, "Cobrança");
+      await registrar(pedido, "financeiro.enviou_cobranca", feito.lancamentoId, {
+        cobrancaId: id,
+        conversaId: r.valor.conversaId,
+      });
+      return { cobranca: feito.cobranca };
+    });
+  });
+
+  app.get("/financeiro/links-de-pagamento", exigir("ver"), async (pedido) => {
+    const links = await naEmpresa(pedido, (c) => listarLinksDePagamento(c));
+    return { links };
+  });
+
+  app.post("/financeiro/links-de-pagamento", exigir("editar"), async (pedido, resposta) => {
+    const r = conferir(PedidoDeLinkDePagamento, pedido.body);
+    if (!r.ok) return invalido(resposta, r.problemas);
+    if (!podeMexer(pedido, resposta)) return resposta;
+    const { sessao } = acessoDo(pedido);
+    return comRecusa(resposta, async () => {
+      const link = await naEmpresa(pedido, (c) =>
+        criarLinkDePagamento(
+          c,
+          { cofre: cofre as Cofre, conectores },
+          sessao.empresaId,
+          sessao.pessoa.id,
+          r.valor,
+        ),
+      );
+      await registrar(
+        pedido,
+        "financeiro.criou_link_de_pagamento",
+        link.id,
+        { forma: link.forma, doCatalogo: !!link.itemDoCatalogoId },
+        "link_de_pagamento",
+      );
+      return resposta.code(201).send({ link });
+    });
+  });
+
+  app.post("/financeiro/links-de-pagamento/:id/desativar", exigir("editar"), async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!UUID.test(id)) return naoEncontrado(resposta, "Link");
+    if (!podeMexer(pedido, resposta)) return resposta;
+    const { sessao } = acessoDo(pedido);
+    return comRecusa(resposta, async () => {
+      const link = await naEmpresa(pedido, (c) =>
+        desativarLinkDePagamento(c, { cofre: cofre as Cofre, conectores }, sessao.empresaId, id),
+      );
+      if (!link) return naoEncontrado(resposta, "Link");
+      await registrar(pedido, "financeiro.desativou_link_de_pagamento", id, {}, "link_de_pagamento");
+      return { link };
     });
   });
 }

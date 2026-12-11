@@ -120,6 +120,8 @@ export function cobrancaDoAsaas(p: Record<string, unknown>): CobrancaNoGateway {
     referencia: texto(p.externalReference),
     link: texto(p.invoiceUrl),
     boleto: texto(p.bankSlipUrl),
+    linkDePagamento: texto(p.paymentLink),
+    cliente: texto(p.customer),
   };
 }
 
@@ -277,6 +279,43 @@ export function criarConectorDoAsaas(o: OpcoesDoAsaas): ConectorDePagamentos {
       });
       if (typeof r?.id !== "string") throw new ErroDoGateway("O Asaas não devolveu a assinatura criada.");
       return { id: r.id };
+    },
+    async criarLinkDePagamento(l) {
+      const r = await pedir<{ id?: unknown; url?: unknown }>("POST", "/paymentLinks", {
+        name: l.nome.slice(0, 200),
+        ...(l.descricao ? { description: l.descricao.slice(0, 500) } : {}),
+        billingType: PARA_O_ASAAS[l.forma],
+        chargeType: "DETACHED",
+        value: emReais(l.valorCentavos),
+        // O boleto pode ser pago até 5 dias úteis depois de gerado.
+        ...(l.forma === "boleto" || l.forma === "o_cliente_escolhe" ? { dueDateLimitDays: 5 } : {}),
+        externalReference: l.referencia,
+        notificationEnabled: false,
+      });
+      if (typeof r?.id !== "string" || typeof r.url !== "string" || !r.url.startsWith("https://"))
+        throw new ErroDoGateway("O Asaas não devolveu o link criado.");
+      return { id: r.id, url: r.url };
+    },
+    async removerLinkDePagamento(id) {
+      try {
+        await pedir("DELETE", `/paymentLinks/${encodeURIComponent(id)}`);
+      } catch (erro) {
+        if (!(erro instanceof NaoAchouNoGateway)) throw erro;
+      }
+    },
+    async consultarCliente(id) {
+      try {
+        const r = await pedir<Record<string, unknown>>("GET", `/customers/${encodeURIComponent(id)}`);
+        const documento = texto(r?.cpfCnpj)?.replace(/\D/g, "") ?? null;
+        return {
+          nome: texto(r?.name) ?? "",
+          documento: documento && /^([0-9]{11}|[0-9]{14})$/.test(documento) ? documento : null,
+          email: texto(r?.email)?.toLowerCase() ?? null,
+        };
+      } catch (erro) {
+        if (erro instanceof NaoAchouNoGateway) return null;
+        throw erro;
+      }
     },
     lerAviso: lerAvisoDoAsaas,
   };

@@ -155,16 +155,17 @@ automática (cartão na confirmação, tarifa lançada sozinha como despesa paga
 
 - [x] A partir de um lançamento a receber: **gerar a cobrança** no Asaas (boleto, Pix, cartão ou o cliente escolhe),
   com juros, multa e desconto até o vencimento configuráveis por empresa
-- [ ] **Link de pagamento** avulso (valor fixo ou do item do catálogo), que gera o lançamento quando pago
-- [ ] **Enviar ao contato** pela conversa dele (WhatsApp ou chat do site), com o texto e o link, ou copiar o link
+- [x] **Link de pagamento** avulso (valor fixo ou do item do catálogo), que gera o lançamento quando pago
+- [x] **Enviar ao contato** pela conversa dele (WhatsApp ou chat do site), com o texto e o link, ou copiar o link
 - [x] Na ficha do lançamento: situação da cobrança (gerada, vista, paga, vencida, cancelada), segunda via e
   cancelamento
 - [x] Ferramentas dos agentes: `ver_cobranca` e `criar_cobranca` (a avulsa pede aprovação de uma pessoa, decisão D)
-- [ ] Testes: cobrança gerada, enviada, paga, cancelada; e a aprovação da cobrança avulsa criada por agente
+- [x] Testes: cobrança gerada, enviada, paga, cancelada; e a aprovação da cobrança avulsa criada por agente
 
 **Primeira parte em 11/12/2026** (decisão 0088): gerar, segunda via e cancelar a partir do lançamento, a situação
-pelos avisos, juros, multa e desconto da empresa e as ferramentas dos agentes. O link avulso e o envio ao contato
-entram na segunda parte.
+pelos avisos, juros, multa e desconto da empresa e as ferramentas dos agentes. **Segunda parte em 11/12/2026:** o
+link avulso (o pagamento vira um lançamento a receber pago, ligado ao contato pelo CPF ou e-mail de quem pagou) e o
+envio ao contato pela conversa, com o texto e o link.
 
 ### M10-06 Cobrança gerada pelo aceite da proposta
 

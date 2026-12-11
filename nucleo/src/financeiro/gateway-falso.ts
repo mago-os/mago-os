@@ -4,10 +4,12 @@
  * dos avisos com o token, clientes, cobranças, assinaturas) para o teste conferir e mandar avisos à rota pública.
  */
 import type {
+  ClienteNoGateway,
   CobrancaNoGateway,
   CobrancaParaOGateway,
   ConectorDePagamentos,
   GatewayDePagamento,
+  LinkParaOGateway,
 } from "@mago-os/contratos";
 import { ErroDoGateway, lerAvisoDoAsaas } from "./asaas.ts";
 import type { FabricaDeConectores } from "./pagamentos.ts";
@@ -22,6 +24,10 @@ export interface GatewayFalso {
   /** Saldo que o gateway responde, em centavos. */
   saldoCentavos: number;
   foraDoAr: boolean;
+  /** Os links de pagamento avulsos, por id. */
+  links: Map<string, LinkParaOGateway & { ativo: boolean }>;
+  /** Clientes que o gateway criou sozinho (quem pagou um link), por id. */
+  clientesDeFora: Map<string, ClienteNoGateway>;
   /** O que o Mago OS mandou em cada cobrança (juros, multa, desconto, referência). */
   cobrancasPedidas: CobrancaParaOGateway[];
   /** A fila dos avisos parou no gateway (muitas falhas na entrega). */
@@ -39,6 +45,8 @@ export function gatewayFalso(): GatewayFalso {
     assinaturas: [],
     saldoCentavos: 123_456,
     foraDoAr: false,
+    links: new Map(),
+    clientesDeFora: new Map(),
     cobrancasPedidas: [],
     avisosInterrompidos: false,
     pedidos: [],
@@ -112,6 +120,21 @@ export function gatewayFalso(): GatewayFalso {
           const id = `sub_${++n}`;
           g.assinaturas.push(id);
           return { id };
+        },
+        async criarLinkDePagamento(l) {
+          conferir("POST /paymentLinks");
+          const id = `lnk_${++n}`;
+          g.links.set(id, { ...l, ativo: true });
+          return { id, url: `https://sandbox.asaas.invalid/c/${id}` };
+        },
+        async removerLinkDePagamento(id) {
+          conferir(`DELETE /paymentLinks/${id}`);
+          const l = g.links.get(id);
+          if (l) l.ativo = false;
+        },
+        async consultarCliente(id) {
+          conferir(`GET /customers/${id}`);
+          return g.clientesDeFora.get(id) ?? null;
         },
         lerAviso: lerAvisoDoAsaas,
       };

@@ -781,3 +781,12 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   segunda via aponta para a que substituiu (`substitui_id`). Sem DELETE: cancelar é UPDATE.
 - `clientes_no_gateway`: o cliente criado no gateway para um contato, uma vez por conta de pagamentos.
 - `contas_de_pagamentos` ganhou juros ao mês, multa e desconto até o vencimento, que vão em cada cobrança.
+
+## 93. Links de pagamento avulsos e envio da cobrança (11/12/2026)
+
+- `links_de_pagamento`: o link avulso criado no gateway, com valor fixo ou o preço do item do catálogo, a categoria e
+  o responsável dos lançamentos que nascem dele. Sem DELETE: desativar é UPDATE (as cobranças que vieram dele apontam
+  para ele).
+- `cobrancas` ganhou `link_de_pagamento_id` (o pagamento que chegou por um link vira um lançamento a receber com a
+  cobrança dele, e a baixa segue a de sempre) e `enviada_em`/`enviada_por` (a última vez que uma pessoa mandou a
+  cobrança ao contato pela conversa).
