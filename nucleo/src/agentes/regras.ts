@@ -162,6 +162,10 @@ export function conferenciaDe(parametros: Record<string, unknown>): string {
   return createHash("sha256").update(jsonCanonico(parametros)).digest("hex");
 }
 
+/** Valor em centavos na moeda (R$ 1.234,56), com espaço comum. */
+const emDinheiro = (centavos: number, moeda: string) =>
+  (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: moeda }).replace(/\s/g, " ");
+
 /** O resumo do pedido, montado pelo núcleo a partir dos dados (não do texto do agente). */
 export async function resumoDaAcao(
   c: pg.PoolClient,
@@ -345,6 +349,51 @@ export async function resumoDaAcao(
     const l = r?.rows[0];
     frase = l
       ? `Colocar o negócio “${l.titulo.slice(0, 80)}” (${l.contato.slice(0, 60)}) na cadência “${(l.cadencia ?? "?").slice(0, 80)}”: as mensagens saem sozinhas para o contato`
+      : nomeDaAcao;
+  } else if (acao === "decidir_reembolso") {
+    // M10-12: quem pediu o reembolso, o que foi pago e o valor.
+    const id = typeof p.reembolsoId === "string" && FORMATO_UUID.test(p.reembolsoId) ? p.reembolsoId : null;
+    const r = id
+      ? await c.query<{ descricao: string; valor_centavos: string; moeda: string; nome: string | null }>(
+          `select r.descricao, r.valor_centavos, r.moeda, pe.nome from reembolsos r
+             left join pessoas pe on pe.id = r.pessoa_id
+            where r.id = $1 and r.empresa_id = empresa_ativa()`,
+          [id],
+        )
+      : null;
+    const x = r?.rows[0];
+    frase = x
+      ? `${p.decisao === "recusar" ? "Recusar" : "Aprovar"} o reembolso de ${(x.nome ?? "uma pessoa").slice(0, 60)}: “${x.descricao.slice(0, 80)}”, ${emDinheiro(Number(x.valor_centavos), x.moeda)}`
+      : nomeDaAcao;
+  } else if (acao === "dar_baixa") {
+    // M10-12: o lançamento, o dia e o valor pago (sem ele, o que falta).
+    const id =
+      typeof p.lancamentoId === "string" && FORMATO_UUID.test(p.lancamentoId) ? p.lancamentoId : null;
+    const r = id
+      ? await c.query<{ descricao: string; tipo: string; moeda: string; falta: string }>(
+          `select l.descricao, l.tipo, l.moeda,
+                  l.valor_centavos - coalesce((select sum(b.valor_pago_centavos - b.juros_centavos - b.multa_centavos
+                                                          + b.desconto_centavos)
+                                                 from baixas_financeiras b
+                                                where b.empresa_id = l.empresa_id and b.lancamento_id = l.id
+                                                  and b.estornada_em is null), 0) as falta
+             from lancamentos_financeiros l where l.id = $1 and l.empresa_id = empresa_ativa()`,
+          [id],
+        )
+      : null;
+    const x = r?.rows[0];
+    const valor =
+      typeof p.valorPagoCentavos === "number"
+        ? p.valorPagoCentavos
+        : x
+          ? Number(x.falta) +
+            Number(p.jurosCentavos ?? 0) +
+            Number(p.multaCentavos ?? 0) -
+            Number(p.descontoCentavos ?? 0)
+          : null;
+    const dia = typeof p.pagoEm === "string" ? p.pagoEm.split("-").reverse().join("/") : "?";
+    frase = x
+      ? `Dar baixa em “${x.descricao.slice(0, 80)}”: ${x.tipo === "receita" ? "recebido" : "pago"} em ${dia}${valor !== null ? `, ${emDinheiro(valor, x.moeda)}` : ""} (só registra, não envia dinheiro)`
       : nomeDaAcao;
   } else if (acao === "oferecer_desconto")
     // M9-07: o resumo completo (contato e valores) vem pronto do núcleo; este é o do pedido editado.

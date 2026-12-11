@@ -25,13 +25,14 @@ import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { AgentesNoFinanceiro } from "./AgentesNoFinanceiro";
 import { centavosDoTexto } from "./Catalogo";
 import { MenuDoFinanceiro } from "./Lancamentos";
 import { Pagamentos } from "./Pagamentos";
 import { ReguasDeCobranca } from "./Reguas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
-type Aba = "plano" | "centros" | "contas" | "pagamentos" | "regua";
+type Aba = "plano" | "centros" | "contas" | "pagamentos" | "regua" | "agentes";
 type Nome = { id: string; nome: string };
 
 const seletor = "h-11 rounded-md border border-linha bg-cartao px-3 text-base";
@@ -878,14 +879,18 @@ const ABAS: { id: Aba; nome: string }[] = [
   { id: "contas", nome: "Contas" },
   { id: "pagamentos", nome: "Pagamentos" },
   { id: "regua", nome: "Régua de cobrança" },
+  { id: "agentes", nome: "Agentes" },
 ];
 
 export function ConfigDoFinanceiro({
   podeConfigurar,
   verSensiveis,
+  administrador,
 }: {
   podeConfigurar: boolean;
   verSensiveis: boolean;
+  /** O teto dos agentes (M10-12): só o administrador muda. */
+  administrador: boolean;
 }) {
   const [aba, setAba] = useState<Aba>("plano");
   const [mensagem, setMensagem] = useState<Mensagem>(null);
@@ -926,6 +931,7 @@ export function ConfigDoFinanceiro({
         <Pagamentos podeConfigurar={podeConfigurar} avisar={setMensagem} />
       )}
       {aba === "regua" && <ReguasDeCobranca podeConfigurar={podeConfigurar} avisar={setMensagem} />}
+      {aba === "agentes" && <AgentesNoFinanceiro administrador={administrador} avisar={setMensagem} />}
     </main>
   );
 }

@@ -29,6 +29,8 @@ export interface FontesDeTexto {
   contatos?: string[];
   /** Texto escrito por gente de fora da empresa (as mensagens dos contatos, M8-01): marca sempre. */
   textoDeFora?: boolean;
+  /** Pedidos de reembolso mostrados (M10-12): a descrição e o nome do comprovante são de quem pediu o reembolso. */
+  reembolsos?: string[];
 }
 
 /** Se alguma das fontes tem texto de outra pessoa ou de agente externo. */
@@ -43,7 +45,8 @@ export async function haTextoDeOutros(
   const inteiras = ids(f.tarefasInteiras);
   const comentarios = ids(f.comentarios);
   const contatos = ids(f.contatos);
-  if (tarefas.length + comentarios.length + contatos.length === 0) return false;
+  const reembolsos = ids(f.reembolsos);
+  if (tarefas.length + comentarios.length + contatos.length + reembolsos.length === 0) return false;
   const r = await c.query<{ ha: boolean }>(
     `select exists (
        select 1 from tarefas t where t.empresa_id = empresa_ativa() and t.id = any($2::uuid[])
@@ -67,8 +70,11 @@ export async function haTextoDeOutros(
        select 1 from contatos ct where ct.empresa_id = empresa_ativa() and ct.id = any($5::uuid[])
           and ct.observacoes is not null
           and (ct.atualizado_em > ct.criado_em or ${deOutros("ct.criado_por", "ct.criado_por_agente_id")})
+       union all
+       select 1 from reembolsos r where r.empresa_id = empresa_ativa() and r.id = any($6::uuid[])
+          and r.pessoa_id is distinct from $1::uuid
      ) as ha`,
-    [pedidoPor, tarefas, inteiras, comentarios, contatos],
+    [pedidoPor, tarefas, inteiras, comentarios, contatos, reembolsos],
   );
   return r.rows[0]?.ha ?? false;
 }

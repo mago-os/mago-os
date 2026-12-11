@@ -35,6 +35,7 @@ interface LinhaDoReembolso {
   situacao: SituacaoDoReembolso;
   motivo_da_recusa: string | null;
   decidido_por: string | null;
+  decidido_por_agente_id: string | null;
   decidido_em: Date | null;
   lancamento_id: string | null;
   pagar_ate: string | null;
@@ -46,7 +47,7 @@ const SELECT = `
   select r.id, r.pessoa_id, p.nome as pessoa_nome, r.descricao, r.valor_centavos, r.moeda,
          to_char(r.gasto_em, 'YYYY-MM-DD') as gasto_em, r.categoria_id, cat.nome as categoria_nome,
          r.comprovante_nome, r.comprovante_tipo, r.comprovante_tamanho, r.pedido_por_agente_id, r.situacao,
-         r.motivo_da_recusa, r.decidido_por, r.decidido_em, r.lancamento_id,
+         r.motivo_da_recusa, r.decidido_por, r.decidido_por_agente_id, r.decidido_em, r.lancamento_id,
          to_char(l.vencimento, 'YYYY-MM-DD') as pagar_ate, to_char(r.pago_em, 'YYYY-MM-DD') as pago_em, r.criado_em
     from reembolsos r
     left join pessoas p on p.id = r.pessoa_id
@@ -69,6 +70,7 @@ const paraReembolso = (r: LinhaDoReembolso): Reembolso => ({
   situacao: r.situacao,
   motivoDaRecusa: r.motivo_da_recusa,
   decididoPor: r.decidido_por,
+  decididoPorAgenteId: r.decidido_por_agente_id,
   decididoEm: r.decidido_em?.toISOString() ?? null,
   lancamentoId: r.lancamento_id,
   pagarAte: r.pagar_ate,
@@ -189,7 +191,8 @@ export async function pedirReembolso(c: pg.PoolClient, p: NovoReembolso, hoje: s
 
 /**
  * Aprova (cria a conta a pagar, com quem aprova como responsável e a data escolhida, ou daqui a 7 dias) ou recusa
- * (com motivo). Quem pediu é avisado. Ninguém decide o próprio pedido.
+ * (com motivo). Quem pediu é avisado. Ninguém decide o próprio pedido. Com agenteId, quem decide pediu ao agente (ou
+ * aprovou o pedido dele, M10-12).
  */
 export async function decidirReembolso(
   c: pg.PoolClient,
@@ -197,6 +200,7 @@ export async function decidirReembolso(
   id: string,
   d: DecisaoDoReembolso,
   hoje: string,
+  agenteId: string | null = null,
 ): Promise<{ situacao: SituacaoDoReembolso; lancamentoId: string | null } | null> {
   const r = await c.query<{
     pessoa_id: string;
@@ -220,9 +224,9 @@ export async function decidirReembolso(
   if (d.decisao === "recusar") {
     await c.query(
       `update reembolsos set situacao = 'recusado', motivo_da_recusa = $2, decidido_por = $3, decidido_em = now(),
-              atualizado_em = now()
+              decidido_por_agente_id = $4, atualizado_em = now()
         where empresa_id = empresa_ativa() and id = $1`,
-      [id, d.motivo.trim(), quemDecide],
+      [id, d.motivo.trim(), quemDecide, agenteId],
     );
     await criarAviso(c, {
       pessoaId: x.pessoa_id,
@@ -254,9 +258,9 @@ export async function decidirReembolso(
   );
   await c.query(
     `update reembolsos set situacao = 'aprovado', decidido_por = $2, decidido_em = now(), lancamento_id = $3,
-            atualizado_em = now()
+            decidido_por_agente_id = $4, atualizado_em = now()
       where empresa_id = empresa_ativa() and id = $1`,
-    [id, quemDecide, lancamentoId],
+    [id, quemDecide, lancamentoId, agenteId],
   );
   await criarAviso(c, {
     pessoaId: x.pessoa_id,

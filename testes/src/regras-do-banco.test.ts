@@ -126,6 +126,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.contratos_para_avisar":
     "contratos ativos a 30 dias do fim da vigência, sem o aviso desse fim (só ids)",
   "public.empresas_com_regua": "empresas com alguma régua de cobrança ligada (só ids)",
+  "public.tem_segundo_fator":
+    "se quem comanda o agente, com vínculo ativo na empresa ativa, tem o segundo fator ligado (só sim ou não)",
   "public.contratos_para_gerar": "contratos ativos com período a lançar dentro da antecedência (só ids)",
   "public.lancamentos_para_avisar":
     "lançamentos em aberto para o aviso de vencimento às 8h, sem aviso ainda (só ids)",

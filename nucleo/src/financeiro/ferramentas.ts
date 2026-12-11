@@ -7,7 +7,9 @@
  *   sensíveis. Transferir fica com as pessoas;
  * - M10-05 (decisão 0088): ver as cobranças de um lançamento e gerar a cobrança no gateway (com o alcance de "editar",
  *   e a regra pede a aprovação de uma pessoa antes, decisão D);
- * - M10-07 (decisão 0090): listar e ver os contratos recorrentes, só leitura.
+ * - M10-07 (decisão 0090): listar e ver os contratos recorrentes, só leitura;
+ * - M10-12 (decisão 0095): listar e decidir reembolsos e dar baixa ficam em agentes.ts, só para os internos, com as
+ *   travas e o teto da empresa.
  * As mesmas para os internos (com a permissão de quem pediu e a do responsável pelo agente) e para o MCP (com a do
  * responsável pelo agente externo): vale o menor alcance. Os dados sensíveis das contas só vão se todos que limitam o
  * agente podem vê-los.
@@ -65,7 +67,7 @@ export const podeVerOFinanceiro = (p: PermissoesNaEmpresa) =>
 const ORDEM: Record<Alcance, number> = { nada: 0, meus: 1, equipe: 2, tudo: 3 };
 
 /** O menor alcance da ação entre todos que limitam o agente. */
-function menorAlcance(permissoes: PermissoesNaEmpresa[], acao: "ver" | "criar" | "editar"): Alcance {
+export function menorAlcance(permissoes: PermissoesNaEmpresa[], acao: "ver" | "criar" | "editar"): Alcance {
   let menor: Alcance = "tudo";
   for (const p of permissoes) {
     const a = p.modulos.get("financeiro")?.acoes[acao] ?? "nada";

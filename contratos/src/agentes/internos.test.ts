@@ -93,6 +93,9 @@ const ASSINATURAS: Record<string, string> = {
   criar_cobranca: "1e27eed4960b7728",
   ver_contrato: "20bccc9bb20866ae",
   listar_contratos: "449c67d4bde0b5cb",
+  listar_reembolsos: "fed6d5d0f048a1d9",
+  decidir_reembolso: "f393d1a7e546054f",
+  dar_baixa: "cc9d6b416ec3f211",
   pedir_reembolso: "94550f8130914be5",
   // M10-03: o fluxo de caixa (decisão 0086).
   ver_fluxo_de_caixa: "8726cb75c339de5f",

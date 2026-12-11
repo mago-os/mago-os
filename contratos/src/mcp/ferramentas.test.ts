@@ -55,7 +55,7 @@ const ASSINATURAS: Record<string, string> = {
   listar_categorias_financeiras: "5e8fccbb509d2f0d",
   listar_contas_financeiras: "c9c26dee1a1b09e0",
   listar_lancamentos: "c8afedefeb214f75",
-  ver_lancamento: "57d70753c3379c90",
+  ver_lancamento: "d2003fd42eb90517",
   lancar_despesa: "2279e0228a6c6e3e",
   lancar_receita: "43847e32936c38cb",
   ver_cobranca: "10c09e0edfddd938",
