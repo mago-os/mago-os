@@ -255,5 +255,7 @@ fora.
    desde já, para não refazer.
 2. **Plataformas de venda (B).** Aprovado: Hotmart, Kiwify e Eduzz ficam para o M13 Integrações.
 3. **Canais da régua (C).** Aprovado: WhatsApp e chat do site agora; o e-mail vem com o M13, como nas cadências do M9.
+   Em 11/12/2026 o Sandro confirmou que as cobranças dos contratos recorrentes (M10-07) também vão por e-mail quando o
+   M13 trouxer o canal, pelo próprio Mago OS (não pelas notificações do Asaas, que seguem desligadas).
 4. **Quando a cobrança sai sozinha (D).** Aprovado: a cobrança do aceite da proposta e a da mensalidade saem sozinhas,
    porque o cliente já aceitou o valor. A cobrança avulsa que um agente cria pede aprovação de uma pessoa.

@@ -62,5 +62,7 @@ reajuste com confirmação, avisos de fim e renovação e o contrato nascido do 
 
 - `lancamentos_financeiros` ganhou `contrato_id`, que aparece no formato do lançamento (as ferramentas de lançamento
   mudaram de assinatura por isso).
+- Por enquanto a cobrança do período vai só pela conversa. O e-mail entra com o canal de e-mail do M13, pelo próprio
+  Mago OS, e não pelas notificações do Asaas (decisão do Sandro em 11/12/2026).
 - O aceite com item recorrente deixou de pedir para lançar os períodos seguintes à mão (decisão 0089, item 7).
 - Ainda sem teste contra o sandbox de verdade do Asaas: os testes usam o Asaas falso.
