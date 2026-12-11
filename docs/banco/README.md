@@ -408,6 +408,9 @@ erDiagram
     timestamp_with_time_zone cancelada_em
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
+    uuid link_de_pagamento_id
+    timestamp_with_time_zone enviada_em
+    uuid enviada_por
   }
   codigos_do_telegram {
     uuid id PK
@@ -1048,6 +1051,24 @@ erDiagram
     jsonb estrutura
     timestamp_with_time_zone usado_em
     timestamp_with_time_zone criado_em
+  }
+  links_de_pagamento {
+    uuid id PK
+    uuid empresa_id FK
+    uuid conta_de_pagamentos_id
+    text link_no_gateway
+    text url
+    text nome
+    text descricao
+    bigint valor_centavos
+    text forma
+    uuid item_do_catalogo_id
+    uuid categoria_id
+    uuid responsavel_id
+    text situacao
+    uuid criado_por
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone desativado_em
   }
   listas {
     uuid id PK
@@ -1921,6 +1942,7 @@ erDiagram
   empresas ||--o{ itens_do_pacote : "empresa_id"
   empresas ||--o{ lancamentos_financeiros : "empresa_id"
   empresas ||--o{ layouts_de_tela : "empresa_id"
+  empresas ||--o{ links_de_pagamento : "empresa_id"
   empresas ||--o{ listas : "empresa_id"
   empresas ||--o{ logos_de_empresa : "empresa_id"
   pessoas ||--o{ logos_de_empresa : "enviado_por_pessoa_id"
@@ -2613,6 +2635,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | cancelada_em | timestamp with time zone | não |  | sistema | Quando foi cancelada. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi gerada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
+| link_de_pagamento_id | uuid | não |  | sistema | O link avulso que gerou a cobrança (o cliente pagou por ele). |
+| enviada_em | timestamp with time zone | não |  | sistema | A última vez que a cobrança foi mandada ao contato pela conversa. |
+| enviada_por | uuid | não |  | sistema | Pessoa que mandou a cobrança ao contato. |
 
 ### codigos_do_telegram
 
@@ -3610,6 +3635,31 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | estrutura | jsonb | sim |  | pessoal | Os painéis e a divisão da tela (contrato EstruturaDoLayout). |
 | usado_em | timestamp with time zone | não |  | pessoal | Quando foi aberto pela última vez (o último abre sozinho). |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi salvo. |
+
+### links_de_pagamento
+
+Os links de pagamento avulsos criados no gateway (M10-05): cada pagamento vira um lançamento a receber pago.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do link. Aponta para empresas.id. |
+| conta_de_pagamentos_id | uuid | sim |  | sistema | A conta do gateway onde o link foi criado. |
+| link_no_gateway | text | sim |  | sistema | O id do link no gateway. |
+| url | text | sim |  | sistema | O endereço do link, para mandar ao cliente. |
+| nome | text | sim |  | empresa | O nome do link (vira a descrição do lançamento). |
+| descricao | text | não |  | empresa | O texto que o cliente vê no link. |
+| valor_centavos | bigint | sim |  | sensivel | O valor de cada pagamento, em centavos de real. |
+| forma | text | sim |  | empresa | boleto, pix, cartao ou o_cliente_escolhe. |
+| item_do_catalogo_id | uuid | não |  | empresa | O item do catálogo de onde veio o valor, se veio. |
+| categoria_id | uuid | não |  | empresa | A categoria de receita dos lançamentos que nascem do link. |
+| responsavel_id | uuid | sim |  | empresa | Quem cuida dos lançamentos que nascem do link (recebe o aviso do pagamento). |
+| situacao | text | sim | `'ativo'::text` | sistema | ativo ou desativado (desativado não recebe mais pagamentos). |
+| criado_por | uuid | sim |  | sistema | Pessoa que criou o link. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
+| desativado_em | timestamp with time zone | não |  | sistema | Quando foi desativado. |
 
 ### listas
 

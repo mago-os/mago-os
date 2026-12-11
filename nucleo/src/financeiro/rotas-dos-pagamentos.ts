@@ -310,6 +310,7 @@ export function registrarRotasDosPagamentos(app: FastifyInstance, o: OpcoesDosPa
           r.avisoId,
           LEITORES_DE_AVISO[g],
           pedido.log,
+          cofre ? { cofre, conectores } : null,
         );
         return { recebido: true, repetido: r.repetido, processado };
       }

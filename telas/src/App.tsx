@@ -64,6 +64,7 @@ import { ConfigDoFinanceiro } from "./telas/Financeiro";
 import { FluxoDeCaixa } from "./telas/FluxoDeCaixa";
 import { Instrucoes } from "./telas/Instrucoes";
 import { Lancamentos } from "./telas/Lancamentos";
+import { LinksDePagamento } from "./telas/LinksDePagamento";
 import { MeuFinanceiro, Reembolsos } from "./telas/MeuFinanceiro";
 import { NovaConta } from "./telas/NovaConta";
 import { Paineis } from "./telas/Paineis";
@@ -440,6 +441,14 @@ export function App() {
   )
     conteudo = (
       <FluxoDeCaixa podeEditar={pode("financeiro", "editar")} podeAprovar={pode("financeiro", "aprovar")} />
+    );
+  else if (caminho === "/financeiro/links-de-pagamento" && temEmpresaAtiva && pode("financeiro", "ver"))
+    conteudo = (
+      <LinksDePagamento
+        podeEditar={pode("financeiro", "editar")}
+        podeAprovar={pode("financeiro", "aprovar")}
+        verSaldos={permissoes?.modulos.financeiro?.verSensiveis === true}
+      />
     );
   else if (caminho === "/financeiro/reembolsos" && temEmpresaAtiva && pode("financeiro", "aprovar"))
     conteudo = <Reembolsos verSaldos={permissoes?.modulos.financeiro?.verSensiveis === true} />;

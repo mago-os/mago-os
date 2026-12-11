@@ -1000,6 +1000,37 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
           "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
       },
     });
+    // A cobrança mandada ao contato pela conversa e o link de pagamento avulso (M10-05, segunda parte).
+    const aMandar = await usar(x, admin, "POST", "/financeiro/lancamentos", {
+      tipo: "receita",
+      descricao: `Cobrança mandada ${M}`,
+      valorCentavos: 7700,
+      vencimento: "2099-01-10",
+      contatoId: ids.contato,
+    });
+    const mandar = await usar(x, admin, "POST", `/financeiro/lancamentos/${aMandar.ids[0]}/cobrancas`, {
+      forma: "pix",
+    });
+    const comLink = await usar(
+      x,
+      admin,
+      "POST",
+      `/conversas-com-contatos/${ids.conversaComContato}/mensagens`,
+      {
+        texto: `Link ${M}: ${mandar.cobranca.link}`,
+      },
+    );
+    await usar(x, admin, "POST", `/financeiro/cobrancas/${mandar.cobranca.id}/enviada`, {
+      conversaId: ids.conversaComContato,
+      mensagemId: comLink.mensagemId,
+    });
+    const linkAvulso = await usar(x, admin, "POST", "/financeiro/links-de-pagamento", {
+      nome: `Link avulso ${M}`,
+      forma: "pix",
+      valorCentavos: 5000,
+    });
+    await usar(x, admin, "GET", "/financeiro/links-de-pagamento");
+    await usar(x, admin, "POST", `/financeiro/links-de-pagamento/${linkAvulso.link.id}/desativar`, {});
     const comFoto = await usar(x, admin, "GET", `/conversas-com-contatos/${ids.conversaComContato}`);
     ids.arquivoDaConversa = comFoto.mensagens.find((y: { arquivo: unknown }) => y.arquivo)?.arquivo.id;
     await usar(

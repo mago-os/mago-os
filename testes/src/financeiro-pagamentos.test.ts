@@ -777,6 +777,175 @@ describe.skipIf(!bancoDisponivel)("financeiro: conta de pagamentos e avisos do A
     expect(outraEmpresa).toBe(0);
   });
 
+  it("manda a cobrança ao contato pela conversa: só com a mensagem do link, na conversa dele", async () => {
+    const leo = await contato("Leo Conversa", "71428793860");
+    const id = await aReceberDe("Instalação", 15_000, leo);
+    const cb = (
+      await pedir("POST", `/financeiro/lancamentos/${id}/cobrancas`, C.ana as string, { forma: "pix" })
+    ).json().cobranca as { id: string; link: string };
+    const canal = (
+      await dono.query<{ id: string }>(
+        `insert into canais_de_contato (empresa_id, nome, provedor, situacao, identificador, criado_por, finalidade)
+         values ($1, 'WhatsApp', 'evolution', 'conectado', '+5511900001111', $2, 'clientes') returning id`,
+        [E.Um, P.ana],
+      )
+    ).rows[0]?.id as string;
+    const conversa = (
+      await dono.query<{ id: string }>(
+        `insert into conversas_com_contatos (empresa_id, canal_id, contato_id, identificador)
+         values ($1, $2, $3, '+5511987654321') returning id`,
+        [E.Um, canal, leo],
+      )
+    ).rows[0]?.id as string;
+    const mensagem = async (texto: string) =>
+      (
+        await dono.query<{ id: string }>(
+          `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_pessoa_id,
+             tipo, texto, entrega)
+           values ($1, $2, $3, 'saiu', 'pessoa', $4, 'texto', $5, 'enviada') returning id`,
+          [E.Um, conversa, canal, P.ana, texto],
+        )
+      ).rows[0]?.id as string;
+    const semLink = await mensagem("Oi Leo, tudo bem?");
+    const r1 = await pedir("POST", `/financeiro/cobrancas/${cb.id}/enviada`, C.ana as string, {
+      conversaId: conversa,
+      mensagemId: semLink,
+    });
+    expect(r1.statusCode).toBe(400);
+    expect(r1.json().message).toMatch(/não saiu na conversa/);
+    const comLink = await mensagem(`Oi Leo, segue o link para pagar: ${cb.link}`);
+    const r2 = await pedir("POST", `/financeiro/cobrancas/${cb.id}/enviada`, C.ana as string, {
+      conversaId: conversa,
+      mensagemId: comLink,
+    });
+    expect(r2.statusCode, r2.body).toBe(200);
+    expect(r2.json().cobranca.enviadaEm).toEqual(expect.any(String));
+    // A mensagem de outra cobrança (outro contato) não conta.
+    const outro = await aReceberDe("De outro", 5_000, await contato("Nina Outra", "86288366757"));
+    const cb2 = (
+      await pedir("POST", `/financeiro/lancamentos/${outro}/cobrancas`, C.ana as string, { forma: "pix" })
+    ).json().cobranca as { id: string };
+    const r3 = await pedir("POST", `/financeiro/cobrancas/${cb2.id}/enviada`, C.ana as string, {
+      conversaId: conversa,
+      mensagemId: comLink,
+    });
+    expect(r3.statusCode).toBe(400);
+    const audit = await dono.query(
+      "select 1 from auditoria.eventos where acao = 'financeiro.enviou_cobranca' and alvo->>'id' = $1",
+      [id],
+    );
+    expect(audit.rowCount).toBe(1);
+  });
+
+  it("link avulso: valor fixo ou do catálogo; cada pagamento vira um lançamento pago, ligado ao contato pelo CPF", async () => {
+    const semValor = await pedir("POST", "/financeiro/links-de-pagamento", C.ana as string, {
+      nome: "Sem valor",
+      forma: "pix",
+    });
+    expect(semValor.statusCode).toBe(400);
+    const sem2fa = await pedir("POST", "/financeiro/links-de-pagamento", C.rui as string, {
+      nome: "Sem 2FA",
+      forma: "pix",
+      valorCentavos: 10_000,
+    });
+    expect(sem2fa.statusCode).toBe(403);
+    const item = (
+      await dono.query<{ id: string }>(
+        "insert into itens_do_catalogo (empresa_id, tipo, nome, preco_centavos) values ($1, 'servico', 'Aula avulsa', 8000) returning id",
+        [E.Um],
+      )
+    ).rows[0]?.id as string;
+    const r = await pedir("POST", "/financeiro/links-de-pagamento", C.ana as string, {
+      nome: "Aula avulsa",
+      forma: "o_cliente_escolhe",
+      itemDoCatalogoId: item,
+      categoriaId: receita,
+      responsavelId: P.mia,
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    const link = r.json().link as { id: string; url: string; valorCentavos: number };
+    expect(link).toMatchObject({ valorCentavos: 8_000, situacao: "ativo", pagamentos: 0 });
+    expect(link.url).toMatch(/^https:\/\//);
+    const noGateway = (
+      await dono.query<{ g: string }>("select link_no_gateway as g from links_de_pagamento where id = $1", [
+        link.id,
+      ])
+    ).rows[0]?.g as string;
+    expect(api.gateway.links.get(noGateway)).toMatchObject({ valorCentavos: 8_000, referencia: link.id });
+
+    // Quem pagou já é contato (pelo CPF): o lançamento nasce ligado a ele, pago, com a baixa.
+    const olga = await contato("Olga Pagou", "15350946056");
+    api.gateway.clientesDeFora.set("cus_olga", { nome: "Olga", documento: "15350946056", email: null });
+    const pagamento = (idDoEvento: string, gatewayId: string, cliente: string) => ({
+      id: idDoEvento,
+      event: "PAYMENT_RECEIVED",
+      dateCreated: `${hoje} 12:00:00`,
+      payment: {
+        id: gatewayId,
+        value: 80,
+        netValue: 79.01,
+        billingType: "PIX",
+        status: "RECEIVED",
+        dueDate: hoje,
+        clientPaymentDate: hoje,
+        paymentLink: noGateway,
+        customer: cliente,
+        invoiceUrl: "https://sandbox.asaas.invalid/i/pay_link1",
+      },
+    });
+    const a1 = await avisarAgora(pagamento("evt_link1", "pay_link1", "cus_olga"));
+    expect(a1.json().processado, a1.body).toBe("processado");
+    const nasceu = await dono.query<{
+      id: string;
+      contato_id: string;
+      situacao: string;
+      responsavel_id: string;
+    }>(
+      `select l.id, l.contato_id, l.situacao, l.responsavel_id from lancamentos_financeiros l
+         join cobrancas cb on cb.lancamento_id = l.id where cb.cobranca_no_gateway = 'pay_link1'`,
+    );
+    expect(nasceu.rows[0]).toMatchObject({ contato_id: olga, situacao: "pago", responsavel_id: P.mia });
+    expect((await cobrancasDe(nasceu.rows[0]?.id as string))[0]).toMatchObject({
+      situacao: "paga",
+      linkDePagamentoId: link.id,
+    });
+    // O aviso repetido (outro evento do mesmo pagamento) não cria outro lançamento.
+    await avisarAgora({ ...pagamento("evt_link1b", "pay_link1", "cus_olga"), event: "PAYMENT_CONFIRMED" });
+    // Quem não é contato: o lançamento fica sem contato.
+    api.gateway.clientesDeFora.set("cus_novo", {
+      nome: "Novo",
+      documento: "11122233396",
+      email: "novo@x.invalid",
+    });
+    await avisarAgora(pagamento("evt_link2", "pay_link2", "cus_novo"));
+    const doLink = await dono.query<{ contato_id: string | null }>(
+      `select l.contato_id from lancamentos_financeiros l join cobrancas cb on cb.lancamento_id = l.id
+        where cb.link_de_pagamento_id = $1 order by l.criado_em`,
+      [link.id],
+    );
+    expect(doLink.rows).toEqual([{ contato_id: olga }, { contato_id: null }]);
+    const lista = (await pedir("GET", "/financeiro/links-de-pagamento", C.ana as string)).json().links as {
+      id: string;
+      pagamentos: number;
+    }[];
+    expect(lista.find((k) => k.id === link.id)?.pagamentos).toBe(2);
+
+    // Desativar tira do Asaas; o pagamento que chega depois de um link desconhecido é ignorado.
+    const d = await pedir("POST", `/financeiro/links-de-pagamento/${link.id}/desativar`, C.ana as string);
+    expect(d.statusCode, d.body).toBe(200);
+    expect(d.json().link.situacao).toBe("desativado");
+    expect(api.gateway.links.get(noGateway)?.ativo).toBe(false);
+    const estranho = await avisarAgora({
+      ...pagamento("evt_link3", "pay_link3", "cus_novo"),
+      payment: { ...pagamento("x", "pay_link3", "cus_novo").payment, paymentLink: "lnk_de_fora" },
+    });
+    expect(estranho.json().processado).toBe("ignorado");
+    // A outra empresa não vê os links.
+    expect(
+      (await pedir("GET", "/financeiro/links-de-pagamento", C.otto as string)).json().links ?? [],
+    ).toHaveLength(0);
+  });
+
   it("desligar tira o cadastro e a rota pública para de receber", async () => {
     const cadastro = cadastroUnico();
     const r = await pedir("POST", `/financeiro/pagamentos/${contaId}/desligar`, C.ana as string);

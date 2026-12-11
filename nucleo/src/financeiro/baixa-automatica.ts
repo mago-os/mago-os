@@ -19,7 +19,12 @@ import { criarAviso } from "../avisos/index.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
 import { comEmpresa } from "../empresa.ts";
 import { ErroDoGateway } from "./asaas.ts";
-import { atualizarCobrancaPeloAviso } from "./cobrancas.ts";
+import {
+  atualizarCobrancaPeloAviso,
+  consultaDeClientes,
+  lancamentoDoLink,
+  type ServicosDeCobranca,
+} from "./cobrancas.ts";
 import { hojeNaEmpresa, recalcular } from "./lancamentos.ts";
 import { abrirChave, buscarContaDePagamentos, type FabricaDeConectores, marcarFalha } from "./pagamentos.ts";
 import { quemCuidaDoFinanceiro } from "./reembolsos.ts";
@@ -65,6 +70,8 @@ async function processarNaEmpresa(
   c: pg.PoolClient,
   avisoId: string,
   ler: (corpo: unknown) => AvisoDePagamento | null,
+  servicos: ServicosDeCobranca | null,
+  empresaId: string,
 ): Promise<{ resultado: ResultadoDoProcesso; motivo: string | null; lancamentoId: string | null }> {
   const r = await c.query<LinhaDoAviso>(
     `select a.situacao, a.corpo, a.conta_de_pagamentos_id, p.conta_financeira_id, p.gateway
@@ -79,7 +86,28 @@ async function processarNaEmpresa(
   // A situação da cobrança gerada pelo Mago OS (M10-05): vista, vencida, paga, cancelada...
   const daCobranca = aviso ? await atualizarCobrancaPeloAviso(c, linha.conta_de_pagamentos_id, aviso) : false;
   const cobranca = aviso?.cobranca ?? null;
-  const ref = cobranca?.referencia ?? null;
+  let ref = cobranca?.referencia ?? null;
+  // O pagamento por um link avulso (M10-05): vira um lançamento a receber, e a baixa segue como a de uma cobrança.
+  if (aviso && cobranca?.linkDePagamento && (aviso.tipo === "confirmada" || aviso.tipo === "paga")) {
+    const novo = await lancamentoDoLink(
+      c,
+      linha.conta_de_pagamentos_id,
+      linha.conta_financeira_id,
+      cobranca,
+      await hojeNaEmpresa(c),
+      servicos ? consultaDeClientes(c, servicos, empresaId) : null,
+    );
+    if (novo) {
+      ref = novo;
+      await atualizarCobrancaPeloAviso(c, linha.conta_de_pagamentos_id, aviso);
+    } else {
+      const ja = await c.query<{ lancamento_id: string }>(
+        "select lancamento_id from cobrancas where conta_de_pagamentos_id = $1 and cobranca_no_gateway = $2",
+        [linha.conta_de_pagamentos_id, cobranca.id],
+      );
+      ref = ja.rows[0]?.lancamento_id ?? ref;
+    }
+  }
   if (!aviso || !cobranca || !ref || !UUID.test(ref))
     return { resultado: "ignorado", motivo: "O aviso não é de uma cobrança do Mago OS.", lancamentoId: null };
   const l = await c.query<{
@@ -218,10 +246,12 @@ export async function processarAvisoDePagamento(
   avisoId: string,
   ler: (corpo: unknown) => AvisoDePagamento | null,
   log?: { error: (o: unknown, m: string) => void },
+  /** Para achar o contato de quem pagou um link avulso (sem ele, o lançamento fica sem contato). */
+  servicos: ServicosDeCobranca | null = null,
 ): Promise<ResultadoDoProcesso> {
   try {
     return await comEmpresa(poolApp, empresaId, async (c) => {
-      const r = await processarNaEmpresa(c, avisoId, ler);
+      const r = await processarNaEmpresa(c, avisoId, ler, servicos, empresaId);
       await c.query(
         `update avisos_de_pagamento set situacao = $2, erro = $3, processado_em = now()
           where id = $1 and situacao = 'recebido'`,

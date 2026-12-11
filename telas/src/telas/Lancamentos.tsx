@@ -795,7 +795,7 @@ export function MenuDoFinanceiro({
   podeAprovar = false,
   verSaldos = false,
 }: {
-  atual: "a-pagar" | "a-receber" | "fluxo-de-caixa" | "reembolsos" | "configuracoes";
+  atual: "a-pagar" | "a-receber" | "links-de-pagamento" | "fluxo-de-caixa" | "reembolsos" | "configuracoes";
   podeAprovar?: boolean;
   /** Quem vê os dados sensíveis do financeiro vê o fluxo de caixa. */
   verSaldos?: boolean;
@@ -803,6 +803,7 @@ export function MenuDoFinanceiro({
   const itens = [
     { id: "a-pagar", nome: "A pagar" },
     { id: "a-receber", nome: "A receber" },
+    { id: "links-de-pagamento", nome: "Links de pagamento" },
     ...(verSaldos ? [{ id: "fluxo-de-caixa", nome: "Fluxo de caixa" }] : []),
     ...(podeAprovar ? [{ id: "reembolsos", nome: "Reembolsos" }] : []),
     { id: "configuracoes", nome: "Configurações" },

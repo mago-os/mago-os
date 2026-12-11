@@ -4,10 +4,14 @@
  */
 import {
   type AvisoDePagamento,
+  type ClienteNoGateway,
   COBRANCA_EM_ANDAMENTO,
   type Cobranca,
+  type CobrancaNoGateway,
   type FormaDePagamento,
   type Lancamento,
+  type LinkDePagamento,
+  type PedidoDeLinkDePagamento,
   type SituacaoDeCobranca,
 } from "@mago-os/contratos";
 import type pg from "pg";
@@ -44,11 +48,14 @@ interface LinhaDaCobranca {
   vista_em: Date | null;
   paga_em: string | null;
   cancelada_em: Date | null;
+  link_de_pagamento_id: string | null;
+  enviada_em: Date | null;
   criada_em: Date;
 }
 
 const COLUNAS = `id, lancamento_id, contato_id, forma, valor_centavos, moeda, vencimento::text, situacao, link, boleto,
-  substitui_id, criada_por_pessoa_id, criada_por_agente_id, vista_em, paga_em::text, cancelada_em, criada_em`;
+  substitui_id, criada_por_pessoa_id, criada_por_agente_id, vista_em, paga_em::text, cancelada_em, link_de_pagamento_id,
+  enviada_em, criada_em`;
 
 const paraCobranca = (l: LinhaDaCobranca): Cobranca => ({
   id: l.id,
@@ -67,6 +74,8 @@ const paraCobranca = (l: LinhaDaCobranca): Cobranca => ({
   vistaEm: l.vista_em?.toISOString() ?? null,
   pagaEm: l.paga_em,
   canceladaEm: l.cancelada_em?.toISOString() ?? null,
+  linkDePagamentoId: l.link_de_pagamento_id,
+  enviadaEm: l.enviada_em?.toISOString() ?? null,
   criadaEm: l.criada_em.toISOString(),
 });
 
@@ -312,4 +321,291 @@ export async function atualizarCobrancaPeloAviso(
       if (g.situacao === "em_analise" && antesDePagar) await mudar("situacao = 'em_analise'");
   }
   return true;
+}
+
+// ---------- Enviar ao contato (M10-05, segunda parte) ----------
+
+/**
+ * Marca a cobrança como mandada ao contato: a mensagem precisa ter saído da conversa do mesmo contato, por uma pessoa,
+ * com o link da cobrança no texto (a mensagem em si saiu pela rota das conversas, com as regras delas).
+ */
+export async function registrarEnvio(
+  c: pg.PoolClient,
+  pessoaId: string,
+  cobrancaId: string,
+  conversaId: string,
+  mensagemId: string,
+): Promise<Cobranca> {
+  const r = await c.query<{ link: string | null; contato_id: string | null; situacao: SituacaoDeCobranca }>(
+    "select link, contato_id, situacao from cobrancas where empresa_id = empresa_ativa() and id = $1 for update",
+    [cobrancaId],
+  );
+  const cb = r.rows[0];
+  if (!cb) throw new RecusaDoFinanceiro("Cobrança não encontrada.");
+  if (!cb.link || !cb.contato_id) throw new RecusaDoFinanceiro("Esta cobrança não tem link para mandar.");
+  const m = await c.query(
+    `select 1 from mensagens_com_contatos m
+       join conversas_com_contatos cv on cv.empresa_id = m.empresa_id and cv.id = m.conversa_id
+      where m.empresa_id = empresa_ativa() and m.id = $1 and m.conversa_id = $2 and cv.contato_id = $3
+        and m.direcao = 'saiu' and strpos(coalesce(m.texto, ''), $4) > 0`,
+    [mensagemId, conversaId, cb.contato_id, cb.link],
+  );
+  if (!m.rowCount) throw new RecusaDoFinanceiro("A mensagem com o link não saiu na conversa deste contato.");
+  await c.query(
+    "update cobrancas set enviada_em = now(), enviada_por = $2, atualizada_em = now() where id = $1",
+    [cobrancaId, pessoaId],
+  );
+  return (await buscarCobranca(c, cobrancaId)) as Cobranca;
+}
+
+// ---------- Link de pagamento avulso (M10-05, segunda parte) ----------
+
+interface LinhaDoLink {
+  id: string;
+  nome: string;
+  descricao: string | null;
+  valor_centavos: string;
+  forma: FormaDePagamento;
+  item_do_catalogo_id: string | null;
+  categoria_id: string | null;
+  responsavel_id: string;
+  url: string;
+  situacao: "ativo" | "desativado";
+  pagamentos: number;
+  criado_em: Date;
+}
+
+const paraLink = (l: LinhaDoLink): LinkDePagamento => ({
+  id: l.id,
+  nome: l.nome,
+  descricao: l.descricao,
+  valorCentavos: Number(l.valor_centavos),
+  forma: l.forma,
+  itemDoCatalogoId: l.item_do_catalogo_id,
+  categoriaId: l.categoria_id,
+  responsavelId: l.responsavel_id,
+  url: l.url,
+  situacao: l.situacao,
+  pagamentos: Number(l.pagamentos),
+  criadoEm: l.criado_em.toISOString(),
+});
+
+const SELECT_DO_LINK = `select k.id, k.nome, k.descricao, k.valor_centavos, k.forma, k.item_do_catalogo_id, k.categoria_id,
+    k.responsavel_id, k.url, k.situacao, k.criado_em,
+    (select count(*)::int from cobrancas cb where cb.empresa_id = k.empresa_id and cb.link_de_pagamento_id = k.id)
+      as pagamentos
+  from links_de_pagamento k where k.empresa_id = empresa_ativa()`;
+
+export async function listarLinksDePagamento(c: pg.PoolClient): Promise<LinkDePagamento[]> {
+  const r = await c.query<LinhaDoLink>(`${SELECT_DO_LINK} order by k.situacao, k.criado_em desc limit 200`);
+  return r.rows.map(paraLink);
+}
+
+async function buscarLink(c: pg.PoolClient, id: string): Promise<LinkDePagamento | null> {
+  const r = await c.query<LinhaDoLink>(`${SELECT_DO_LINK} and k.id = $1`, [id]);
+  return r.rows[0] ? paraLink(r.rows[0]) : null;
+}
+
+/** Cria o link no gateway: o valor fixo ou o preço do item do catálogo (em real). */
+export async function criarLinkDePagamento(
+  c: pg.PoolClient,
+  s: ServicosDeCobranca,
+  empresaId: string,
+  pessoaId: string,
+  p: PedidoDeLinkDePagamento,
+): Promise<LinkDePagamento> {
+  if ((p.valorCentavos === undefined) === (p.itemDoCatalogoId === undefined))
+    throw new RecusaDoFinanceiro("Diga o valor ou escolha um item do catálogo.");
+  let valor = p.valorCentavos ?? 0;
+  if (p.itemDoCatalogoId) {
+    const item = (
+      await c.query<{ preco_centavos: string; moeda: string }>(
+        "select preco_centavos, moeda from itens_do_catalogo where empresa_id = empresa_ativa() and id = $1 and situacao = 'ativo'",
+        [p.itemDoCatalogoId],
+      )
+    ).rows[0];
+    if (!item) throw new RecusaDoFinanceiro("Item do catálogo não encontrado.");
+    if (item.moeda !== "BRL")
+      throw new RecusaDoFinanceiro("O Asaas só cobra em real, e este item tem outro preço.");
+    valor = Number(item.preco_centavos);
+    if (valor < 500) throw new RecusaDoFinanceiro("O Asaas só aceita link de R$ 5,00 para cima.");
+  }
+  if (p.categoriaId) {
+    const cat = await c.query(
+      "select 1 from categorias_financeiras where empresa_id = empresa_ativa() and id = $1 and tipo = 'receita'",
+      [p.categoriaId],
+    );
+    if (!cat.rowCount) throw new RecusaDoFinanceiro("Escolha uma categoria de receita.");
+  }
+  const responsavel = p.responsavelId ?? pessoaId;
+  const ativo = await c.query(
+    "select 1 from vinculos where empresa_id = empresa_ativa() and pessoa_id = $1 and situacao = 'ativo'",
+    [responsavel],
+  );
+  if (!ativo.rowCount) throw new RecusaDoFinanceiro("O responsável precisa ser uma pessoa ativa da empresa.");
+  const { conta, conector } = await conectorDaEmpresa(c, s, empresaId);
+  const id = (await c.query<{ id: string }>("select uuidv7() as id")).rows[0]?.id as string;
+  const criado = await doGateway(() =>
+    conector.criarLinkDePagamento({
+      nome: p.nome,
+      descricao: p.descricao ?? null,
+      forma: p.forma,
+      valorCentavos: valor,
+      referencia: id,
+    }),
+  );
+  try {
+    await c.query("savepoint criar_link");
+    await c.query(
+      `insert into links_de_pagamento (id, empresa_id, conta_de_pagamentos_id, link_no_gateway, url, nome, descricao,
+         valor_centavos, forma, item_do_catalogo_id, categoria_id, responsavel_id, criado_por)
+       values ($1, empresa_ativa(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [
+        id,
+        conta.id,
+        criado.id,
+        criado.url.slice(0, 500),
+        p.nome.trim(),
+        p.descricao?.trim() || null,
+        valor,
+        p.forma,
+        p.itemDoCatalogoId ?? null,
+        p.categoriaId ?? null,
+        responsavel,
+        pessoaId,
+      ],
+    );
+    await c.query("release savepoint criar_link");
+  } catch (erro) {
+    await c.query("rollback to savepoint criar_link");
+    await conector.removerLinkDePagamento(criado.id).catch(() => undefined);
+    throw erro;
+  }
+  return (await buscarLink(c, id)) as LinkDePagamento;
+}
+
+/** Tira o link do gateway e o marca desativado (os pagamentos que já vieram ficam). */
+export async function desativarLinkDePagamento(
+  c: pg.PoolClient,
+  s: ServicosDeCobranca,
+  empresaId: string,
+  id: string,
+): Promise<LinkDePagamento | null> {
+  const r = await c.query<{ link_no_gateway: string; situacao: string }>(
+    "select link_no_gateway, situacao from links_de_pagamento where empresa_id = empresa_ativa() and id = $1 for update",
+    [id],
+  );
+  const k = r.rows[0];
+  if (!k) return null;
+  if (k.situacao === "ativo") {
+    const { conector } = await conectorDaEmpresa(c, s, empresaId);
+    await doGateway(() => conector.removerLinkDePagamento(k.link_no_gateway));
+    await c.query(
+      "update links_de_pagamento set situacao = 'desativado', desativado_em = now() where id = $1",
+      [id],
+    );
+  }
+  return buscarLink(c, id);
+}
+
+/**
+ * O pagamento que chegou por um link avulso (confirmado ou pago) vira um lançamento a receber em aberto, com a cobrança
+ * dele: a baixa automática faz o resto. Ligado ao contato quando o CPF ou o e-mail de quem pagou já está cadastrado.
+ * Devolve nulo se o pagamento não veio de um link do Mago OS ou se a cobrança já existe.
+ */
+export async function lancamentoDoLink(
+  c: pg.PoolClient,
+  contaDePagamentosId: string,
+  carteiraId: string,
+  g: CobrancaNoGateway,
+  hoje: string,
+  consultarCliente: ((id: string) => Promise<ClienteNoGateway | null>) | null,
+): Promise<string | null> {
+  if (!g.linkDePagamento) return null;
+  const ja = await c.query(
+    "select 1 from cobrancas where conta_de_pagamentos_id = $1 and cobranca_no_gateway = $2",
+    [contaDePagamentosId, g.id],
+  );
+  if (ja.rowCount) return null;
+  const k = (
+    await c.query<{
+      id: string;
+      nome: string;
+      forma: FormaDePagamento;
+      categoria_id: string | null;
+      responsavel_id: string;
+    }>(
+      `select id, nome, forma, categoria_id, responsavel_id from links_de_pagamento
+        where empresa_id = empresa_ativa() and conta_de_pagamentos_id = $1 and link_no_gateway = $2`,
+      [contaDePagamentosId, g.linkDePagamento],
+    )
+  ).rows[0];
+  if (!k) return null;
+  let contatoId: string | null = null;
+  if (g.cliente) {
+    const conhecido = await c.query<{ contato_id: string }>(
+      "select contato_id from clientes_no_gateway where conta_de_pagamentos_id = $1 and cliente_no_gateway = $2",
+      [contaDePagamentosId, g.cliente],
+    );
+    contatoId = conhecido.rows[0]?.contato_id ?? null;
+    if (!contatoId && consultarCliente) {
+      const cli = await consultarCliente(g.cliente).catch(() => null);
+      if (cli?.documento || cli?.email) {
+        const achado = await c.query<{ id: string }>(
+          `select ct.id from contatos ct
+            where ct.empresa_id = empresa_ativa() and ct.situacao = 'ativo'
+              and (ct.documento = $1 or exists (select 1 from identificadores_de_contato i
+                     where i.empresa_id = ct.empresa_id and i.contato_id = ct.id and i.tipo = 'email' and lower(i.valor) = $2))
+            order by (ct.documento = $1) desc nulls last, ct.criado_em limit 1`,
+          [cli.documento, cli.email],
+        );
+        contatoId = achado.rows[0]?.id ?? null;
+        if (contatoId)
+          await c.query(
+            `insert into clientes_no_gateway (empresa_id, conta_de_pagamentos_id, contato_id, cliente_no_gateway)
+             values (empresa_ativa(), $1, $2, $3) on conflict do nothing`,
+            [contaDePagamentosId, contatoId, g.cliente],
+          );
+      }
+    }
+  }
+  const dia = g.pagoEm && g.pagoEm <= hoje ? g.pagoEm : hoje;
+  const l = await c.query<{ id: string }>(
+    `insert into lancamentos_financeiros (empresa_id, tipo, descricao, valor_centavos, moeda, vencimento, competencia,
+       categoria_id, conta_id, contato_id, responsavel_id)
+     values (empresa_ativa(), 'receita', $1, $2, 'BRL', $3, date_trunc('month', $3::date)::date, $4, $5, $6, $7)
+     returning id`,
+    [k.nome.slice(0, 300), g.valorCentavos, dia, k.categoria_id, carteiraId, contatoId, k.responsavel_id],
+  );
+  const lancamentoId = (l.rows[0] as { id: string }).id;
+  await c.query(
+    `insert into cobrancas (empresa_id, conta_de_pagamentos_id, lancamento_id, contato_id, cobranca_no_gateway, forma,
+       valor_centavos, moeda, vencimento, link, boleto, link_de_pagamento_id)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, 'BRL', $7, $8, $9, $10)`,
+    [
+      contaDePagamentosId,
+      lancamentoId,
+      contatoId,
+      g.id,
+      g.forma === "outra" ? k.forma : g.forma,
+      g.valorCentavos,
+      g.vencimento || dia,
+      g.link?.startsWith("https://") ? g.link.slice(0, 500) : null,
+      g.boleto?.startsWith("https://") ? g.boleto.slice(0, 500) : null,
+      k.id,
+    ],
+  );
+  return lancamentoId;
+}
+
+/** Consulta o cliente no gateway da empresa (abre a chave só quando precisa). */
+export function consultaDeClientes(
+  c: pg.PoolClient,
+  s: ServicosDeCobranca,
+  empresaId: string,
+): (id: string) => Promise<ClienteNoGateway | null> {
+  return async (id) => {
+    const { conector } = await conectorDaEmpresa(c, s, empresaId);
+    return conector.consultarCliente(id);
+  };
 }

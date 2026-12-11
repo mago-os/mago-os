@@ -1,7 +1,8 @@
 /**
  * A cobrança de um lançamento a receber (M10-05, decisão 0088), na ficha do lançamento: gerar no Asaas (boleto, Pix,
  * cartão ou o cliente escolhe), copiar o link, a segunda via com o vencimento novo e cancelar, mais as antigas. A
- * situação vem dos avisos do Asaas. Gerar e cancelar pedem o segundo fator (o servidor confere).
+ * situação vem dos avisos do Asaas. Gerar e cancelar pedem o segundo fator (o servidor confere). Enviar ao contato:
+ * a mensagem com o link sai pela conversa dele (WhatsApp ou chat do site), e a cobrança guarda que foi mandada.
  */
 import {
   COBRANCA_EM_ANDAMENTO,
@@ -10,6 +11,7 @@ import {
   FORMAS_DE_PAGAMENTO,
   type FormaDePagamento,
   type Lancamento,
+  type ResumoDaConversa,
   type SituacaoDeCobranca,
 } from "@mago-os/contratos";
 import { useCallback, useEffect, useState } from "react";
@@ -53,7 +55,8 @@ export function CobrancaDoLancamento({
   avisar: (m: Mensagem) => void;
 }) {
   const [cobrancas, setCobrancas] = useState<Cobranca[] | null>(null);
-  const [acao, setAcao] = useState<"gerar" | "segunda" | null>(null);
+  const [acao, setAcao] = useState<"gerar" | "segunda" | "enviar" | null>(null);
+  const [conversas, setConversas] = useState<ResumoDaConversa[] | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
   const carregar = useCallback(async () => {
@@ -83,6 +86,31 @@ export function CobrancaDoLancamento({
     await carregar();
   }
 
+  async function abrirEnvio() {
+    setAcao("enviar");
+    setConversas(null);
+    if (!l.contatoId) return setConversas([]);
+    const r = await pedir<{ conversas: ResumoDaConversa[] }>("GET", `/contatos/${l.contatoId}/conversas`);
+    setConversas(r.ok && r.dados ? r.dados.conversas.filter((c) => c.conversa.situacao !== "resolvida") : []);
+  }
+
+  async function mandar(cobranca: Cobranca, conversaId: string, texto: string) {
+    setOcupado(true);
+    const m = await pedir<{ mensagemId: string }>("POST", `/conversas-com-contatos/${conversaId}/mensagens`, {
+      texto,
+    });
+    if (!m.ok || !m.dados) {
+      setOcupado(false);
+      avisar({ tipo: "erro", texto: m.mensagem ?? "A mensagem não saiu. Tente de novo." });
+      return;
+    }
+    await enviar(
+      `/financeiro/cobrancas/${cobranca.id}/enviada`,
+      { conversaId, mensagemId: m.dados.mensagemId },
+      "Cobrança enviada ao contato pela conversa.",
+    );
+  }
+
   async function copiar(link: string) {
     try {
       await navigator.clipboard.writeText(link);
@@ -109,6 +137,7 @@ export function CobrancaDoLancamento({
             {NOMES_DAS_FORMAS[atual.forma]} · {dinheiroParaMostrar(atual.valorCentavos, atual.moeda)} · vence
             em {dia(atual.vencimento)}
             {atual.pagaEm ? ` · paga em ${dia(atual.pagaEm)}` : ""}
+            {atual.enviadaEm ? ` · enviada ao contato em ${dia(atual.enviadaEm.slice(0, 10))}` : ""}
           </p>
           <div className="flex flex-wrap gap-2">
             {atual.link && (
@@ -138,6 +167,11 @@ export function CobrancaDoLancamento({
             )}
             {podeEditar && PODE_MEXER.includes(atual.situacao) && (
               <>
+                {atual.link && (
+                  <Button variant="contorno" disabled={ocupado} onClick={() => void abrirEnvio()}>
+                    Enviar ao contato
+                  </Button>
+                )}
                 <Button variant="contorno" disabled={ocupado} onClick={() => setAcao("segunda")}>
                   Segunda via
                 </Button>
@@ -230,6 +264,68 @@ export function CobrancaDoLancamento({
             </Button>
             <Button type="submit" disabled={ocupado}>
               Gerar segunda via
+            </Button>
+          </div>
+        </form>
+      )}
+      {acao === "enviar" && atual?.link && conversas && conversas.length === 0 && (
+        <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
+          <p>
+            {l.contatoNome ?? "O contato"} não tem conversa aberta no WhatsApp nem no chat do site. Copie o
+            link e mande por onde preferir.
+          </p>
+          <div className="flex justify-end">
+            <Button type="button" variant="contorno" onClick={() => setAcao(null)}>
+              Voltar
+            </Button>
+          </div>
+        </div>
+      )}
+      {acao === "enviar" && atual?.link && conversas && conversas.length > 0 && (
+        <form
+          className="grid gap-3 rounded-md border border-linha p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const texto = String(f.get("texto") ?? "");
+            if (!texto.includes(atual.link as string)) {
+              avisar({ tipo: "erro", texto: "Deixe o link de pagamento no texto." });
+              return;
+            }
+            void mandar(atual, String(f.get("conversa")), texto);
+          }}
+        >
+          <label className="grid gap-1 text-sm font-medium" htmlFor="envio-conversa">
+            Conversa
+            <select
+              id="envio-conversa"
+              name="conversa"
+              className="h-11 rounded-md border border-linha bg-cartao px-3 text-base"
+            >
+              {conversas.map((c) => (
+                <option key={c.conversa.id} value={c.conversa.id}>
+                  {c.conversa.canal.nome} · {c.conversa.identificador}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-medium" htmlFor="envio-texto">
+            Mensagem
+            <textarea
+              id="envio-texto"
+              name="texto"
+              rows={4}
+              maxLength={4000}
+              className="rounded-md border border-linha bg-cartao p-3 text-base"
+              defaultValue={`Olá, ${(l.contatoNome ?? "").split(" ")[0]}! Segue o link para pagar ${l.descricao}, no valor de ${dinheiroParaMostrar(atual.valorCentavos, atual.moeda)}, com vencimento em ${dia(atual.vencimento)}: ${atual.link}`}
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="contorno" onClick={() => setAcao(null)}>
+              Voltar
+            </Button>
+            <Button type="submit" disabled={ocupado}>
+              Enviar
             </Button>
           </div>
         </form>
