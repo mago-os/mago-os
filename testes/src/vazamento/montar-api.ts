@@ -9,6 +9,7 @@ import type { BancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import type { Config } from "@mago-os/nucleo/config";
 import { type modelosFalsos, provedoresFalsos } from "@mago-os/nucleo/contas-de-ia";
 import { type EvolutionFalsa, evolutionFalsa } from "@mago-os/nucleo/conversas";
+import { type GatewayFalso, gatewayFalso } from "@mago-os/nucleo/financeiro";
 import { montarApi } from "@mago-os/nucleo/montar";
 import { carteiroFalsoDoTelegram } from "@mago-os/nucleo/telegram";
 import type { FastifyInstance, RouteOptions } from "fastify";
@@ -37,6 +38,8 @@ export interface ApiDeTeste {
   respostaDosWebhooks: { codigo: number | null };
   /** A Evolution falsa (M8-02): os canais de WhatsApp conectam e caem quando o teste manda. */
   evolution: EvolutionFalsa;
+  /** O gateway de pagamento falso (M10-04): guarda os endereços dos avisos com o token. */
+  gateway: GatewayFalso;
   fechar(): Promise<void>;
 }
 
@@ -55,6 +58,7 @@ export async function montarApiDeTeste(
   carteiro.definirComandos = async () => botLigou();
   const enviados: { fila: string; dados: unknown }[] = [];
   const evolution = evolutionFalsa();
+  const gateway = gatewayFalso();
   const rotas: { metodo: string; url: string }[] = [];
   const emails: { tipo: string; argumentos: unknown[] }[] = [];
   const webhooks: { url: string; cabecalhos: Record<string, string>; corpo: string }[] = [];
@@ -128,6 +132,7 @@ export async function montarApiDeTeste(
     provedores: provedoresFalsos({ [CHAVE_DE_IA]: ["modelo-bom"], [TOKEN_DO_PLANO]: ["modelo-bom"] }),
     semRelogioDosWebhooks: true,
     evolution,
+    conectoresDePagamento: gateway.conectores,
     enviarWebhook: async (url, cabecalhos, corpo) => {
       webhooks.push({ url, cabecalhos, corpo });
       const codigo = respostaDosWebhooks.codigo;
@@ -145,6 +150,7 @@ export async function montarApiDeTeste(
   if (!interno) throw new Error("A API de teste precisa do login ligado");
   return {
     evolution,
+    gateway,
     app,
     rotas,
     poolApp,

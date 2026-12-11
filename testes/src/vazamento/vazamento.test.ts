@@ -60,6 +60,8 @@ const FORA: Record<string, string> = {
     "redireciona para o link do depósito (não JSON); conhecimento.test.ts confere que a outra empresa recebe 404",
   "POST /vendas/funis/:id/qualificacao/sugerir":
     "chama a IA pela conta do coordenador; qualificacao.test.ts confere que a outra empresa não acha o funil",
+  "POST /publico/pagamentos/:gateway/:conta":
+    "pública, os avisos do gateway com o token próprio; financeiro-pagamentos.test.ts confere o token e a conta de outra empresa",
   "POST /vendas/cadencias/sugerir":
     "chama a IA pela conta do coordenador; cadencias.test.ts confere que a outra empresa não acha o funil",
   "GET /vendas/propostas/:id/pdf":
@@ -476,6 +478,23 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     });
     await usar(x, admin, "GET", "/financeiro/saldos");
     await usar(x, admin, "GET", `/financeiro/fluxo-de-caixa?agrupar=mes&contaId=${ids.contaFinanceira}`);
+    // Conta de pagamentos (M10-04): ligar com o Asaas falso, trocar a chave, testar e as notificações.
+    const ligou = await usar(x, admin, "POST", "/financeiro/pagamentos", {
+      gateway: "asaas",
+      ambiente: "testes",
+      chave: `$aact_vazamento_${M}_chave_um`,
+    });
+    ids.contaDePagamentos = ligou.conta.id;
+    await usar(x, admin, "POST", "/financeiro/pagamentos", {
+      gateway: "asaas",
+      ambiente: "testes",
+      chave: `$aact_vazamento_${M}_chave_dois`,
+    });
+    await usar(x, admin, "GET", "/financeiro/pagamentos");
+    await usar(x, admin, "POST", `/financeiro/pagamentos/${ids.contaDePagamentos}`, {
+      notificacoesDoGateway: true,
+    });
+    await usar(x, admin, "POST", `/financeiro/pagamentos/${ids.contaDePagamentos}/testar`, {});
     // Contas a pagar e a receber (M10-02): lançar parcelado, mudar, dar baixa, estornar, anexar e cancelar.
     const lancou = await usar(x, admin, "POST", "/financeiro/lancamentos", {
       tipo: "despesa",
@@ -1463,6 +1482,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "DELETE", `/projetos/${ids.projeto2}`, undefined, d);
     await usar(x, admin, "POST", `/agentes/${ids.robo}/chaves/${ids.chave2}/revogar`, undefined, d);
     await usar(x, admin, "DELETE", `/ia/contas/${ids.conta2}`, undefined, d);
+    await usar(x, admin, "POST", `/financeiro/pagamentos/${ids.contaDePagamentos}/desligar`, {}, d);
     await usar(x, admin, "DELETE", `/conversas/${ids.conversa}`, undefined, d);
     await usar(x, admin, "POST", `/agenda/eventos/${ids.evento}/cancelar`, {}, d);
     await usar(x, admin, "DELETE", `/rotinas/${ids.rotina}`, undefined, d);
