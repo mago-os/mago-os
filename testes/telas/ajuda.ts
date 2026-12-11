@@ -81,6 +81,8 @@ export async function criarPessoaDeTeste(
           `delete from reembolsos where pessoa_id = $1 or decidido_por = $1 or lancamento_id in (${seus})`,
           [pessoaId],
         );
+        // A régua de cobrança (M10-08) guarda os lembretes de cada conta.
+        await c.query(`delete from envios_de_regua where lancamento_id in (${seus})`, [pessoaId]);
         await c.query(`delete from comprovantes_financeiros where lancamento_id in (${seus})`, [pessoaId]);
         await c.query(`delete from baixas_financeiras where lancamento_id in (${seus})`, [pessoaId]);
         await c.query(

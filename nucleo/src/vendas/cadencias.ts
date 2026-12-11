@@ -357,6 +357,32 @@ export function fimDoSilencio(r: RegrasDeCadencia, fuso: string, agora: Date): D
   return momentoNoFuso(vira && partes >= inicio ? amanha : hoje, fim, fuso);
 }
 
+/**
+ * As mensagens automáticas que o contato recebeu nos últimos 7 dias: os passos das cadências e os lembretes da régua de
+ * cobrança (M10-08), que somam no mesmo limite. Conta o que saiu de verdade e o que o agente ainda está escrevendo (o
+ * que falhou não conta).
+ */
+export async function mensagensAutomaticasNaSemana(
+  c: pg.PoolClient,
+  contatoId: string,
+  agora: Date,
+): Promise<number> {
+  const r = await c.query<{ n: number }>(
+    `select (select count(*) from envios_de_cadencia e
+               left join execucoes_de_agente x on x.id = e.execucao_id and x.empresa_id = e.empresa_id
+              where e.empresa_id = empresa_ativa() and e.contato_id = $1
+                and e.enviado_em > $2::timestamptz - interval '7 days'
+                and (e.mensagem_id is not null or x.situacao in ('na_fila', 'rodando')))
+          + (select count(*) from envios_de_regua e
+               left join execucoes_de_agente x on x.id = e.execucao_id and x.empresa_id = e.empresa_id
+              where e.empresa_id = empresa_ativa() and e.contato_id = $1 and not e.pulado
+                and e.enviado_em > $2::timestamptz - interval '7 days'
+                and (e.mensagem_id is not null or x.situacao in ('na_fila', 'rodando')))::int as n`,
+    [contatoId, agora],
+  );
+  return Number(r.rows[0]?.n ?? 0);
+}
+
 export interface OpcoesDasCadencias {
   poolApp: pg.Pool;
   /** Leva a mensagem à fila de envio (o ritmo do número vale lá). */
@@ -561,15 +587,7 @@ async function cuidarDaEmpresa(c: pg.PoolClient, agora: Date) {
       adiados += 1;
       continue;
     }
-    // Conta o que saiu de verdade e o passo que o agente ainda está escrevendo (o que falhou não conta).
-    const naSemana = await c.query<{ n: number }>(
-      `select count(*)::int as n from envios_de_cadencia e
-         left join execucoes_de_agente x on x.id = e.execucao_id and x.empresa_id = e.empresa_id
-        where e.empresa_id = empresa_ativa() and e.contato_id = $1 and e.enviado_em > $2::timestamptz - interval '7 days'
-          and (e.mensagem_id is not null or x.situacao in ('na_fila', 'rodando'))`,
-      [i.contato_id, agora],
-    );
-    if ((naSemana.rows[0]?.n ?? 0) >= regras.limitePorSemana) {
+    if ((await mensagensAutomaticasNaSemana(c, i.contato_id, agora)) >= regras.limitePorSemana) {
       await adiar(i.id, new Date(agora.getTime() + DIA_MS));
       adiados += 1;
       continue;

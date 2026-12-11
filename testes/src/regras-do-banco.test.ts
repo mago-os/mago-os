@@ -125,6 +125,7 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.midias_vencendo": "mídias comerciais que vencem em até 7 dias, sem aviso ainda (só ids)",
   "public.contratos_para_avisar":
     "contratos ativos a 30 dias do fim da vigência, sem o aviso desse fim (só ids)",
+  "public.empresas_com_regua": "empresas com alguma régua de cobrança ligada (só ids)",
   "public.contratos_para_gerar": "contratos ativos com período a lançar dentro da antecedência (só ids)",
   "public.lancamentos_para_avisar":
     "lançamentos em aberto para o aviso de vencimento às 8h, sem aviso ainda (só ids)",

@@ -51,6 +51,7 @@ interface LinhaDoContrato {
   dias_de_antecedencia: number;
   mandar_cobranca: boolean;
   forma_de_pagamento: Contrato["formaDePagamento"];
+  regua_id: string | null;
   reajuste_pendente: boolean;
   reajuste_pendente_percentual: string | null;
   ultimo_reajuste_em: string | null;
@@ -75,7 +76,7 @@ const SELECT = `
   select k.id, k.titulo, k.contato_id, ct.nome as contato_nome, k.negocio_id, k.proposta_id, k.valor_centavos, k.moeda,
          k.periodicidade, k.dia_do_vencimento, ${dia("inicio")}, ${dia("fim_da_vigencia")}, k.meses_de_vigencia,
          k.renovacao_automatica, k.reajuste, k.reajuste_percentual, k.indice_do_reajuste, k.mes_do_reajuste,
-         k.dias_de_antecedencia, k.mandar_cobranca, k.forma_de_pagamento, k.reajuste_pendente,
+         k.dias_de_antecedencia, k.mandar_cobranca, k.forma_de_pagamento, k.regua_id, k.reajuste_pendente,
          k.reajuste_pendente_percentual, ${dia("ultimo_reajuste_em")}, k.categoria_id, k.centro_de_custo_id, k.conta_id, k.responsavel_id,
          p.nome as responsavel_nome, ${dia("proximo_vencimento")}, k.situacao, k.encerrado_em,
          k.motivo_do_encerramento, k.observacoes, k.criado_em, k.atualizado_em,
@@ -118,6 +119,7 @@ function paraContrato(k: LinhaDoContrato): Contrato {
     diasDeAntecedencia: k.dias_de_antecedencia,
     mandarCobranca: k.mandar_cobranca,
     formaDePagamento: k.forma_de_pagamento,
+    reguaId: k.regua_id,
     reajustePendente: k.reajuste_pendente,
     reajustePendentePercentual:
       k.reajuste_pendente_percentual === null ? null : Number(k.reajuste_pendente_percentual),
@@ -343,9 +345,9 @@ export async function criarContrato(
         inicio, fim_da_vigencia, meses_de_vigencia, renovacao_automatica, reajuste, reajuste_percentual,
         indice_do_reajuste, mes_do_reajuste, dias_de_antecedencia, mandar_cobranca, categoria_id, centro_de_custo_id,
         conta_id, responsavel_id, proximo_vencimento, criado_por_pessoa_id, criado_por_agente_id, observacoes,
-        forma_de_pagamento)
+        forma_de_pagamento, regua_id)
      values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-             $20, $21, $22, $23, $24, $25, $26, $27)
+             $20, $21, $22, $23, $24, $25, $26, $27, $28)
      returning id`,
     [
       p.titulo.trim(),
@@ -375,6 +377,7 @@ export async function criarContrato(
       quem.agenteId ?? null,
       p.observacoes?.trim() || null,
       p.formaDePagamento ?? "o_cliente_escolhe",
+      p.reguaId ?? null,
     ],
   );
   const id = r.rows[0]?.id as string;
@@ -436,6 +439,7 @@ export async function mudarContrato(
   if (p.diasDeAntecedencia !== undefined) por("dias_de_antecedencia", p.diasDeAntecedencia);
   if (p.mandarCobranca !== undefined) por("mandar_cobranca", p.mandarCobranca);
   if (p.formaDePagamento !== undefined) por("forma_de_pagamento", p.formaDePagamento);
+  if (p.reguaId !== undefined) por("regua_id", p.reguaId);
   if (p.categoriaId !== undefined) por("categoria_id", p.categoriaId);
   if (p.centroDeCustoId !== undefined) por("centro_de_custo_id", p.centroDeCustoId);
   if (p.contaId !== undefined) por("conta_id", p.contaId);

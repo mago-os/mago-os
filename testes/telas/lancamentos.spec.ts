@@ -293,6 +293,73 @@ test.describe("financeiro: contas a pagar", () => {
 });
 
 // Os contratos (M10-07) com uma pessoa própria: cada conta tem um limite de entradas seguidas.
+test.describe("financeiro: régua de cobrança", () => {
+  let admin: PessoaDeTeste;
+
+  test.beforeAll(async () => {
+    admin = await criarPessoaDeTeste(`regua-adm-${test.info().project.name}`, {
+      nome: "Teo Régua",
+      perfil: "administrador",
+    });
+  });
+
+  test.afterAll(async () => {
+    await admin.limpar();
+  });
+
+  test("cria a régua padrão desligada, liga, e a ficha da conta mostra por que ela está fora da régua", async ({
+    page,
+  }) => {
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Teo!$/ })).toBeVisible();
+
+    await page.goto("/financeiro/configuracoes");
+    await page.getByRole("tab", { name: "Régua de cobrança" }).click();
+    await expect(page.getByText("A empresa ainda não tem régua de cobrança.")).toBeVisible();
+    await page.getByRole("button", { name: "Criar a régua padrão" }).click();
+    await expect(
+      page.getByText("Régua criada desligada. Confira os textos e ligue quando quiser."),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Desligada, às 09:00: 3 dias antes, no dia do vencimento, 3 dias depois, 7 dias depois.",
+      ),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Editar" }).click();
+    await expect(page.getByLabel("Texto do passo 1")).toHaveValue(/vence em \{vencimento\}/);
+    await page.getByLabel("Ligada (manda os lembretes sem uma pessoa a cada vez)").check();
+    await page.getByRole("button", { name: "Salvar régua" }).click();
+    await expect(page.getByText('Régua "Régua padrão" salva.')).toBeVisible();
+    await expect(page.getByText(/^Ligada, às 09:00:/)).toBeVisible();
+
+    // Uma conta a receber sem cobrança no Asaas: fora da régua, e a ficha diz por quê.
+    const contato = await page.request.post("/api/contatos", {
+      data: { tipo: "pessoa", nome: "Rosa Régua" },
+    });
+    expect(contato.ok(), await contato.text()).toBe(true);
+    const conta = await page.request.post("/api/financeiro/lancamentos", {
+      data: {
+        tipo: "receita",
+        descricao: "Mensalidade da Rosa",
+        valorCentavos: 9900,
+        vencimento: "2099-03-10",
+        contatoId: (await contato.json()).contato.id,
+      },
+    });
+    expect(conta.ok(), await conta.text()).toBe(true);
+    await page.goto(`/financeiro/a-receber/${(await conta.json()).lancamento.id}`);
+    const regua = page.getByRole("region", { name: "Régua de cobrança" });
+    await expect(regua.getByText("Régua de cobrança: Régua padrão (Fora da régua)")).toBeVisible();
+    await expect(regua.getByText("Motivo: a conta não tem cobrança no Asaas.")).toBeVisible();
+  });
+});
+
 test.describe("financeiro: contratos", () => {
   let admin: PessoaDeTeste;
 

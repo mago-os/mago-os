@@ -822,3 +822,15 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   fim da vigência a 30 dias. As duas são `SECURITY DEFINER` e devolvem só ids.
 - `avisos` ganhou os tipos `contrato_reajuste`, `contrato_terminando`, `contrato_renovado` e `contrato_sem_cobranca`.
   Ver decisão 0090.
+
+## 97. Régua de cobrança (11/12/2026)
+
+- `reguas_de_cobranca` (a régua da empresa: nome, ligada, padrão, hora do envio) e `passos_de_regua` (dias em
+  relação ao vencimento, texto pronto ou orientação, um passo por dia). Uma régua padrão por empresa (índice único
+  parcial). Sem DELETE: desligar é a situação; os passos são trocados inteiros.
+- `envios_de_regua`: cada lembrete que saiu (a mensagem, ou a execução do agente que escreve) ou que ficou de fora
+  (`pulado`), um por passo de cada cobrança (índice único), com o contato para o limite por semana.
+- `lancamentos_financeiros` ganhou `regua_parada_em`, `regua_parada_motivo` (juntos) e `regua_retomada_em`;
+  `contratos_financeiros` ganhou `regua_id` (a régua própria).
+- `execucoes_de_agente.tipo_de_atendimento` aceita `regua`; `avisos` ganhou o tipo `regua_parada`.
+- `empresas_com_regua()` é `SECURITY DEFINER` e devolve só ids. Ver decisão 0091.

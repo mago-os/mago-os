@@ -1055,6 +1055,18 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}/encerrar`, {
       motivo: "Teste",
     });
+    // A régua de cobrança (M10-08).
+    const regua = await usar(x, admin, "POST", "/financeiro/reguas", {
+      nome: `Régua ${M}`,
+      passos: [{ dias: 0, modo: "texto", texto: "Vence hoje: {link}" }],
+    });
+    await usar(x, admin, "GET", "/financeiro/reguas");
+    await usar(x, admin, "POST", `/financeiro/reguas/${regua.regua.id}`, {
+      nome: `Régua ${M}`,
+      passos: [{ dias: 1, modo: "texto", texto: "Venceu ontem: {link}" }],
+    });
+    await usar(x, admin, "GET", `/financeiro/lancamentos/${aMandar.ids[0]}/regua`);
+    await usar(x, admin, "POST", `/financeiro/lancamentos/${aMandar.ids[0]}/regua`, { acao: "parar" });
     const comFoto = await usar(x, admin, "GET", `/conversas-com-contatos/${ids.conversaComContato}`);
     ids.arquivoDaConversa = comFoto.mensagens.find((y: { arquivo: unknown }) => y.arquivo)?.arquivo.id;
     await usar(
