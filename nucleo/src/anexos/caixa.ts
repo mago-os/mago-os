@@ -37,6 +37,52 @@ export const RECUSAS_DA_CAIXA = {
     "Esse tipo de arquivo não é aceito (pode rodar um programa). Mande outro formato, como PDF ou imagem.",
 } as const;
 
+/** O arquivo conferido e já gravado no depósito, esperando o registro na caixa (na transação de quem chamou). */
+export interface ArquivoPreparado {
+  id: string;
+  nome: string;
+  tipo: string;
+  tamanho: number;
+  caminho: string;
+}
+
+/**
+ * Confere o tamanho e o tipo que roda programa e grava o arquivo no depósito, em caixa/<empresa>/<id>. O registro vem
+ * depois, com registrarArquivoRecebido; se ele não acontecer, quem chamou apaga o caminho do depósito.
+ */
+export async function prepararArquivoRecebido(
+  deposito: Deposito,
+  empresaId: string,
+  a: { nome: string; tipo: string; dados: Buffer },
+): Promise<ArquivoPreparado> {
+  const nome = a.nome
+    .replace(/[\r\n/\\]/g, "_")
+    .trim()
+    .slice(0, 200);
+  const tipo = a.tipo.toLowerCase();
+  if (a.dados.length === 0) throw new RecusaDaCaixa(RECUSAS_DA_CAIXA.vazio);
+  if (a.dados.length > TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO) throw new RecusaDaCaixa(RECUSAS_DA_CAIXA.grande);
+  if (!nome || arquivoQueRodaPrograma({ nome, tipo })) throw new RecusaDaCaixa(RECUSAS_DA_CAIXA.programa);
+  const id = randomUUID();
+  const caminho = `caixa/${empresaId}/${id}`;
+  await deposito.gravar(caminho, a.dados, tipo);
+  return { id, nome, tipo, tamanho: a.dados.length, caminho };
+}
+
+/** Registra na caixa o arquivo preparado, de quem mandou e pelo canal, por 24 horas. Roda na transação da empresa. */
+export async function registrarArquivoRecebido(
+  c: pg.PoolClient,
+  pessoaId: string,
+  canal: Exclude<CanalDoArquivoRecebido, "telegram">,
+  p: ArquivoPreparado,
+): Promise<void> {
+  await c.query(
+    `insert into arquivos_recebidos (id, empresa_id, pessoa_id, canal, nome, tipo, tamanho, caminho, vence_em)
+     values ($1, empresa_ativa(), $2, $3, $4, $5, $6, $7, now() + make_interval(hours => $8))`,
+    [p.id, pessoaId, canal, p.nome, p.tipo, p.tamanho, p.caminho, HORAS_PARA_USAR_O_ARQUIVO_RECEBIDO],
+  );
+}
+
 /**
  * Guarda na caixa um arquivo que chegou com os bytes (WhatsApp e app). Confere o tamanho e o tipo que roda programa;
  * o antivírus e o tipo real são conferidos no uso (anexo ou comprovante), como no Telegram. Devolve o id.
@@ -53,31 +99,15 @@ export async function guardarArquivoRecebido(
     dados: Buffer;
   },
 ): Promise<string> {
-  const nome = a.nome
-    .replace(/[\r\n/\\]/g, "_")
-    .trim()
-    .slice(0, 200);
-  const tipo = a.tipo.toLowerCase();
-  if (a.dados.length === 0) throw new RecusaDaCaixa(RECUSAS_DA_CAIXA.vazio);
-  if (a.dados.length > TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO) throw new RecusaDaCaixa(RECUSAS_DA_CAIXA.grande);
-  if (!nome || arquivoQueRodaPrograma({ nome, tipo })) throw new RecusaDaCaixa(RECUSAS_DA_CAIXA.programa);
-  const id = randomUUID();
-  const caminho = `caixa/${empresaId}/${id}`;
-  await deposito.gravar(caminho, a.dados, tipo);
+  const p = await prepararArquivoRecebido(deposito, empresaId, a);
   try {
-    await comEmpresa(poolApp, empresaId, (c) =>
-      c.query(
-        `insert into arquivos_recebidos (id, empresa_id, pessoa_id, canal, nome, tipo, tamanho, caminho, vence_em)
-         values ($1, empresa_ativa(), $2, $3, $4, $5, $6, $7, now() + make_interval(hours => $8))`,
-        [id, a.pessoaId, a.canal, nome, tipo, a.dados.length, caminho, HORAS_PARA_USAR_O_ARQUIVO_RECEBIDO],
-      ),
-    );
+    await comEmpresa(poolApp, empresaId, (c) => registrarArquivoRecebido(c, a.pessoaId, a.canal, p));
   } catch (erro) {
     // O que foi gravado não fica perdido no depósito.
-    await deposito.apagar(caminho).catch(() => {});
+    await deposito.apagar(p.caminho).catch(() => {});
     throw erro;
   }
-  return id;
+  return p.id;
 }
 
 export interface ArquivoDaCaixa {

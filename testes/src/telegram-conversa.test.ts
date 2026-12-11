@@ -3,12 +3,13 @@
  * o pedido pelo Telegram cria a tarefa e a resposta volta ao chat certo, com o link; a conversa aparece no app com o
  * canal; conversa nova depois de 6 horas e com /nova; continuar no app não manda nada ao Telegram; a menção ao
  * especialista segue a mesma regra do app; a entrega que falha fica para depois; /tarefas e o "só texto".
+ * Também o botão de anexar do chat do app (M10-11), que usa a mesma caixa de arquivos recebidos.
  */
 import { randomBytes } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AtualizacaoDoTelegram } from "@mago-os/contratos";
+import { type AtualizacaoDoTelegram, arquivoNoTextoDaMensagem } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { registrarRotasDosAgentes } from "@mago-os/nucleo/agentes";
 import {
@@ -74,6 +75,7 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
   let opcoesDoBot: OpcoesDoTelegram;
   let motor: OpcoesDoMotor;
   let deposito: DepositoEmDisco;
+  let pastaDoDeposito: string;
   let empresaId: string;
   let ip = 0;
   let numero = 5000;
@@ -228,7 +230,9 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
       provedores: provedoresFalsos({ [CHAVE]: ["modelo-bom"] }),
       ambiente: "teste",
     });
-    registrarRotasDaConversa(app, { verificador, poolApp, acordar });
+    pastaDoDeposito = await mkdtemp(join(tmpdir(), "anexos-telegram-"));
+    deposito = criarDepositoEmDisco(SITE, pastaDoDeposito);
+    registrarRotasDaConversa(app, { verificador, poolApp, acordar, deposito });
     registrarRotasDoTelegram(app, {
       login,
       poolAcesso,
@@ -236,7 +240,6 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
       bot: { carteiro, segredo: SEGREDO, usuario: () => "OsMagoTesteBot" },
       receber: (a) => tratarAtualizacao(opcoesDoBot, a),
     });
-    deposito = criarDepositoEmDisco(SITE, await mkdtemp(join(tmpdir(), "anexos-telegram-")));
     motor = {
       poolApp,
       cofre,
@@ -891,6 +894,164 @@ describe.skipIf(!bancoDisponivel)("conversa pelo Telegram", () => {
         [empresaId, ids.ana],
       ),
     ).rejects.toThrow("arquivos_recebidos_so_o_telegram_tem_numero");
+  });
+
+  // Botão de anexar no chat do app (M10-11): a mesma caixa, pela rota da conversa.
+  const comArquivo = (nome: string, tipo: string, dados: Buffer) => ({
+    arquivo: { nome, tipo, base64: dados.toString("base64") },
+  });
+  /** Quantos arquivos a empresa tem guardados no depósito (caixa/<empresa>). */
+  const guardadosNoDeposito = async () =>
+    (await readdir(join(pastaDoDeposito, "caixa", empresaId)).catch(() => [])).length;
+
+  it("anexar no chat do app: o recibo vira o pedido de reembolso de quem mandou, e a tela lê o arquivo à parte", async () => {
+    const ana = await como("ana@teste.invalid");
+    const r = await pedir("POST", "/conversas/mensagens", ana, {
+      texto: "pede o reembolso do táxi de ontem",
+      ...comArquivo("recibo-taxi.pdf", "application/pdf", PDF),
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    const { conversa, mensagem } = r.json() as {
+      conversa: { id: string; titulo: string; canal: string };
+      mensagem: { texto: string };
+    };
+    expect(conversa).toMatchObject({ titulo: "pede o reembolso do táxi de ontem", canal: "app" });
+    // A tela mostra a legenda e o arquivo, sem o id para o agente.
+    expect(arquivoNoTextoDaMensagem(mensagem.texto)).toEqual({
+      legenda: "pede o reembolso do táxi de ontem",
+      pelo: "pelo chat do app",
+      nome: "recibo-taxi.pdf",
+      detalhes: "application/pdf, 1 KB",
+    });
+    const a = await dono.query<{ id: string }>(
+      "select id, pessoa_id, canal, situacao from arquivos_recebidos where nome = 'recibo-taxi.pdf'",
+    );
+    expect(a.rows).toEqual([
+      { id: expect.any(String), pessoa_id: ids.ana, canal: "app", situacao: "esperando" },
+    ]);
+    const arquivoId = a.rows[0]?.id as string;
+    expect(await deposito.info(`caixa/${empresaId}/${arquivoId}`)).not.toBeNull();
+
+    // O agente lê o id na mensagem e pede o reembolso, como pelos outros canais.
+    let resultado = "";
+    roteiro = [
+      (p) => ({
+        chamadas: [
+          {
+            id: "a1",
+            nome: "pedir_reembolso",
+            entrada: {
+              descricao: "Táxi de ontem",
+              valorCentavos: 4590,
+              gastoEm: "2020-01-02",
+              arquivoId: idDoArquivo(p),
+            },
+          },
+        ],
+      }),
+      (p) => {
+        resultado = JSON.stringify(p.partes.at(-1));
+        return { chamadas: [{ id: "r", nome: "responder", entrada: { texto: "Pedi o reembolso." } }] };
+      },
+    ];
+    await rodarEEntregar();
+    expect(resultado).toContain("Táxi de ontem");
+    const reembolso = await dono.query(
+      "select pessoa_id, situacao, valor_centavos::int as valor, comprovante_tipo from reembolsos where arquivo_do_telegram_id = $1",
+      [arquivoId],
+    );
+    expect(reembolso.rows).toEqual([
+      { pessoa_id: ids.ana, situacao: "enviado", valor: 4590, comprovante_tipo: "application/pdf" },
+    ]);
+    const visto = (await pedir("GET", `/conversas/${conversa.id}`, ana)).json() as {
+      mensagens: { texto: string }[];
+    };
+    expect(visto.mensagens.at(-1)?.texto).toBe("Pedi o reembolso.");
+    // Nada vai ao Telegram: a conversa é do app.
+    expect(doChat(ANA)).toEqual([]);
+
+    // A Flora não usa o arquivo da Ana pelo agente dela.
+    const daAna = await pedir("POST", "/conversas/mensagens", ana, {
+      ...comArquivo("ata.txt", "text/plain", Buffer.from("Ata da reunião")),
+    });
+    expect(daAna.statusCode, daAna.body).toBe(201);
+    roteiro = [() => ({ chamadas: [{ id: "r", nome: "responder", entrada: { texto: "Guardei." } }] })];
+    await rodarEEntregar();
+    const ata = await dono.query<{ id: string }>("select id from arquivos_recebidos where nome = 'ata.txt'");
+    expect(
+      await usarFerramenta(FLORA, "anexar_arquivo", { arquivoId: ata.rows[0]?.id, tarefaId: ids.tarefa }),
+    ).toContain("Arquivo não encontrado entre os que quem pediu mandou");
+  });
+
+  it("anexar no chat do app: só o arquivo dá nome à conversa; programa, base64 errado e pedido sem nada são recusados", async () => {
+    const ana = await como("ana@teste.invalid");
+    const so = await pedir("POST", "/conversas/mensagens", ana, {
+      ...comArquivo("nota fiscal.jpg", "image/jpeg", Buffer.from([0xff, 0xd8, 0xff, 1])),
+    });
+    expect(so.statusCode, so.body).toBe(201);
+    const feito = so.json() as { conversa: { titulo: string }; mensagem: { texto: string } };
+    expect(feito.conversa.titulo).toBe("nota fiscal.jpg");
+    expect(feito.mensagem.texto).toMatch(
+      /^\[Arquivo recebido pelo chat do app, esperando uma tarefa: nota fiscal\.jpg \(image\/jpeg, 1 KB\), id [0-9a-f-]{36}\]$/,
+    );
+    roteiro = [() => ({ chamadas: [{ id: "r", nome: "responder", entrada: { texto: "O que faço?" } }] })];
+    await rodarEEntregar();
+
+    const antes = await guardadosNoDeposito();
+    const programa = await pedir("POST", "/conversas/mensagens", ana, {
+      texto: "instala isso",
+      ...comArquivo("instalar.exe", "application/octet-stream", Buffer.from("MZ")),
+    });
+    expect(programa.statusCode).toBe(400);
+    expect(programa.json()).toMatchObject({
+      code: "ARQUIVO_RECUSADO",
+      message: expect.stringContaining("programa"),
+    });
+    const nada = await pedir("POST", "/conversas/mensagens", ana, {});
+    expect(nada.statusCode).toBe(400);
+    expect(nada.json()).toMatchObject({ code: "PEDIDO_INVALIDO" });
+    const errado = await pedir("POST", "/conversas/mensagens", ana, {
+      arquivo: { nome: "errado.pdf", tipo: "application/pdf", base64: "não é base64" },
+    });
+    expect(errado.statusCode).toBe(400);
+    const n = await dono.query(
+      "select count(*)::int as n from arquivos_recebidos where nome in ('instalar.exe', 'errado.pdf')",
+    );
+    expect(n.rows[0]?.n).toBe(0);
+    expect(await guardadosNoDeposito()).toBe(antes);
+  });
+
+  it("anexar no chat do app: com o agente ocupado ou pausado, o arquivo não fica guardado", async () => {
+    const ana = await como("ana@teste.invalid");
+    // Uma mensagem esperando a resposta: a conversa fica ocupada.
+    const primeira = await pedir("POST", "/conversas/mensagens", ana, { texto: "planeja a semana" });
+    const conversaId = (primeira.json() as { conversa: { id: string } }).conversa.id;
+    const antes = await guardadosNoDeposito();
+    const ocupado = await pedir("POST", "/conversas/mensagens", ana, {
+      conversaId,
+      ...comArquivo("depois.pdf", "application/pdf", PDF),
+    });
+    expect(ocupado.statusCode).toBe(409);
+    expect(ocupado.json()).toMatchObject({ code: "AGENTE_OCUPADO" });
+    roteiro = [() => ({ chamadas: [{ id: "r", nome: "responder", entrada: { texto: "Feito." } }] })];
+    await rodarEEntregar();
+
+    await dono.query("update agentes set situacao = 'pausado' where id = $1", [ids.coordenador]);
+    try {
+      const pausado = await pedir("POST", "/conversas/mensagens", ana, {
+        texto: "guarda isso",
+        ...comArquivo("pausado.pdf", "application/pdf", PDF),
+      });
+      expect(pausado.statusCode).toBe(409);
+      expect(pausado.json()).toMatchObject({ code: "AGENTE_PAUSADO" });
+    } finally {
+      await dono.query("update agentes set situacao = 'ativo' where id = $1", [ids.coordenador]);
+    }
+    const n = await dono.query(
+      "select count(*)::int as n from arquivos_recebidos where nome in ('depois.pdf', 'pausado.pdf')",
+    );
+    expect(n.rows[0]?.n).toBe(0);
+    expect(await guardadosNoDeposito()).toBe(antes);
   });
 
   // Aprovar pelo Telegram (M5-04). O autenticador é o de verdade, com um segredo de teste "aberto" pela função falsa.

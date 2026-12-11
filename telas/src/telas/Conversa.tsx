@@ -3,9 +3,19 @@
  * especialista. Aberta pelo mago no menu de baixo do celular, pelo botão do menu lateral ou por Ctrl+J. Cada pessoa
  * vê só as conversas dela. O texto do agente aparece sempre como texto (nunca HTML). Enquanto o agente trabalha, a
  * tela pergunta a cada 2 segundos se ele já respondeu.
+ *
+ * Botão de anexar (M10-11): um arquivo por mensagem (no celular, também a câmera), com a prévia e o X para tirar antes
+ * de enviar. O arquivo espera o uso na caixa de arquivos recebidos, e o agente o usa como pelo Telegram e pelo
+ * WhatsApp (comprovante de reembolso ou anexo de uma tarefa).
  */
-import type { Conversa as ConversaDoContrato, MensagemDeConversa } from "@mago-os/contratos";
-import { ArrowLeft, Plus, Send, Trash2 } from "lucide-react";
+import {
+  arquivoNoTextoDaMensagem,
+  type Conversa as ConversaDoContrato,
+  extensaoBloqueada,
+  type MensagemDeConversa,
+  TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO,
+} from "@mago-os/contratos";
+import { ArrowLeft, Camera, FileText, Paperclip, Plus, Send, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mago } from "@/componentes/Mago";
 import { Button } from "@/componentes/ui/button";
@@ -32,6 +42,42 @@ interface Aberta {
   emAndamento: number;
 }
 
+/** O arquivo escolhido, ainda não enviado; a prévia é só das imagens. */
+interface Anexo {
+  arquivo: File;
+  previa: string | null;
+}
+
+const tamanhoParaLer = (b: number) =>
+  b >= 1_048_576
+    ? `${(b / 1_048_576).toFixed(1).replace(".", ",")} MB`
+    : `${Math.max(1, Math.round(b / 1024))} KB`;
+
+function emBase64(arquivo: File): Promise<string> {
+  return new Promise((ok, erro) => {
+    const leitor = new FileReader();
+    leitor.onload = () => ok(String(leitor.result).replace(/^data:[^,]*,/, ""));
+    leitor.onerror = () => erro(leitor.error);
+    leitor.readAsDataURL(arquivo);
+  });
+}
+
+/** O tipo que o navegador informa, ou o genérico quando ele não sabe. */
+const tipoDoArquivo = (arquivo: File) =>
+  /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(arquivo.type) && arquivo.type.length <= 120
+    ? arquivo.type
+    : "application/octet-stream";
+
+/** O que impede o arquivo de ir, conferido antes de ler (a API confere de novo). */
+function problemaDoArquivo(arquivo: File): string | null {
+  if (arquivo.size === 0) return "O arquivo está vazio.";
+  if (arquivo.size > TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO)
+    return "Esse arquivo passa de 25 MB, o limite para o Mago OS receber.";
+  if (extensaoBloqueada(arquivo.name))
+    return "Esse tipo de arquivo não é aceito (pode rodar um programa). Mande outro formato, como PDF ou imagem.";
+  return null;
+}
+
 const SUGESTOES = [
   "Planeja a migração do blog para o WordPress novo, com prazo sexta",
   "Cria uma tarefa para revisar o contrato do cliente até amanhã",
@@ -48,7 +94,28 @@ export function Conversa({ euId }: { euId: string }) {
   const [enviando, setEnviando] = useState(false);
   /** Com quem é a conversa nova: vazio é o coordenador. */
   const [falarCom, setFalarCom] = useState("");
+  const [anexo, setAnexo] = useState<Anexo | null>(null);
   const fim = useRef<HTMLDivElement>(null);
+  const escolherArquivo = useRef<HTMLInputElement>(null);
+  const tirarFoto = useRef<HTMLInputElement>(null);
+  // A prévia ocupa memória do navegador até sair da tela.
+  useEffect(() => {
+    const previa = anexo?.previa;
+    return () => {
+      if (previa) URL.revokeObjectURL(previa);
+    };
+  }, [anexo]);
+
+  function anexar(arquivo: File | undefined) {
+    if (!arquivo) return;
+    const problema = problemaDoArquivo(arquivo);
+    if (problema) return setErro(problema);
+    setErro(null);
+    setAnexo({
+      arquivo,
+      previa: arquivo.type.startsWith("image/") ? URL.createObjectURL(arquivo) : null,
+    });
+  }
 
   const carregarLista = useCallback(async () => {
     const r = await pedir<Lista>("GET", "/conversas");
@@ -90,16 +157,31 @@ export function Conversa({ euId }: { euId: string }) {
 
   async function enviar(conteudo: string) {
     const limpo = conteudo.trim();
-    if (!limpo || enviando) return;
+    if ((!limpo && !anexo) || enviando) return;
     setEnviando(true);
     setErro(null);
+    let arquivo: { nome: string; tipo: string; base64: string } | undefined;
+    if (anexo) {
+      try {
+        arquivo = {
+          nome: anexo.arquivo.name.slice(0, 200) || "arquivo",
+          tipo: tipoDoArquivo(anexo.arquivo),
+          base64: await emBase64(anexo.arquivo),
+        };
+      } catch {
+        setEnviando(false);
+        return setErro("Não foi possível ler o arquivo. Escolha de novo.");
+      }
+    }
     const r = await pedir<{ conversa: ConversaDoContrato }>("POST", "/conversas/mensagens", {
       ...(abertaId ? { conversaId: abertaId } : falarCom ? { agenteId: falarCom } : {}),
-      texto: limpo,
+      ...(limpo ? { texto: limpo } : {}),
+      ...(arquivo ? { arquivo } : {}),
     });
     setEnviando(false);
     if (!r.ok || !r.dados) return setErro(r.mensagem ?? "Não foi possível enviar.");
     setTexto("");
+    setAnexo(null);
     if (r.dados.conversa.id !== abertaId) setAbertaId(r.dados.conversa.id);
     else void carregarAberta(r.dados.conversa.id);
     void carregarLista();
@@ -238,7 +320,74 @@ export function Conversa({ euId }: { euId: string }) {
           }}
         >
           {erro && <Aviso tipo="erro" texto={erro} />}
+          {anexo && (
+            <div className="flex min-w-0 items-center gap-3 rounded-md border border-linha bg-suave p-2">
+              {anexo.previa ? (
+                <img
+                  src={anexo.previa}
+                  alt={`Prévia de ${anexo.arquivo.name}`}
+                  className="size-14 shrink-0 rounded object-cover"
+                />
+              ) : (
+                <FileText className="size-8 shrink-0 text-texto-2" aria-hidden="true" />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{anexo.arquivo.name}</p>
+                <p className="text-xs text-texto-2">{tamanhoParaLer(anexo.arquivo.size)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAnexo(null)}
+                aria-label={`Tirar o arquivo ${anexo.arquivo.name}`}
+                className="rounded p-2 text-texto-2 hover:text-perigo"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          )}
+          <input
+            ref={escolherArquivo}
+            type="file"
+            className="hidden"
+            aria-label="Escolher o arquivo"
+            onChange={(e) => {
+              anexar(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={tirarFoto}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            aria-label="Foto da câmera"
+            onChange={(e) => {
+              anexar(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
           <div className="flex items-end gap-2">
+            <Button
+              type="button"
+              variant="contorno"
+              onClick={() => escolherArquivo.current?.click()}
+              disabled={enviando}
+              aria-label="Anexar arquivo"
+              title="Anexar arquivo (até 25 MB)"
+            >
+              <Paperclip />
+            </Button>
+            <Button
+              type="button"
+              variant="contorno"
+              onClick={() => tirarFoto.current?.click()}
+              disabled={enviando}
+              aria-label="Tirar foto"
+              className="md:hidden"
+            >
+              <Camera />
+            </Button>
             <label htmlFor="mensagem" className="sr-only">
               Mensagem para o {nome}
             </label>
@@ -254,10 +403,14 @@ export function Conversa({ euId }: { euId: string }) {
               }}
               maxLength={4000}
               rows={2}
-              placeholder={`Escreva para o ${nome}`}
+              placeholder={anexo ? "O que fazer com o arquivo (opcional)" : `Escreva para o ${nome}`}
               className="min-h-11 min-w-0 flex-1 resize-none rounded-md border border-linha bg-cartao px-3 py-2 text-base"
             />
-            <Button type="submit" disabled={enviando || pensando || !texto.trim()} aria-label="Enviar">
+            <Button
+              type="submit"
+              disabled={enviando || pensando || (!texto.trim() && !anexo)}
+              aria-label="Enviar"
+            >
               <Send />
             </Button>
           </div>
@@ -269,6 +422,9 @@ export function Conversa({ euId }: { euId: string }) {
 
 function BolhaDaMensagem({ mensagem, minha }: { mensagem: MensagemDeConversa; minha: boolean }) {
   const sistema = mensagem.autor.tipo === "sistema";
+  // O arquivo que a pessoa mandou (por aqui, pelo Telegram ou pelo WhatsApp) aparece à parte, sem o id para o agente.
+  const arquivo = mensagem.autor.tipo === "pessoa" ? arquivoNoTextoDaMensagem(mensagem.texto) : null;
+  const tamanho = arquivo?.detalhes.split(", ")[1];
   return (
     <div className={cn("grid max-w-[85%] gap-1", minha ? "justify-self-end" : "justify-self-start")}>
       <div
@@ -278,7 +434,18 @@ function BolhaDaMensagem({ mensagem, minha }: { mensagem: MensagemDeConversa; mi
         )}
       >
         {/* Texto puro: o React não interpreta HTML vindo do agente. */}
-        {mensagem.texto}
+        {arquivo ? (
+          <>
+            {arquivo.legenda && <span className="mb-2 block">{arquivo.legenda}</span>}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Paperclip className="size-3.5 shrink-0" aria-label="Arquivo" />
+              <span className="truncate">{arquivo.nome}</span>
+              {tamanho && <span className="shrink-0 opacity-75">{tamanho}</span>}
+            </span>
+          </>
+        ) : (
+          mensagem.texto
+        )}
       </div>
       {(mensagem.tarefas.length > 0 || (mensagem.execucaoId && !minha)) && (
         <div className="flex flex-wrap gap-2 text-xs">

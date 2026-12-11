@@ -29,6 +29,8 @@ export interface MensagemDaPessoa {
   conversaId?: string | undefined;
   agenteId?: string | undefined;
   canal: CanalDaConversa;
+  /** O título da conversa nova quando o texto leva os dados de um arquivo (M10-11); sem ele, o próprio texto. */
+  titulo?: string | undefined;
 }
 
 export type ResultadoDaMensagem =
@@ -70,7 +72,7 @@ export async function receberMensagemDaPessoa(
     ]);
     if ((await execucoesEmAndamento(c, conversa.id)) > 0) return { erro: "ocupado" };
   }
-  conversa ??= await criarConversa(c, m.pessoaId, agente.id, m.texto, m.canal);
+  conversa ??= await criarConversa(c, m.pessoaId, agente.id, m.titulo ?? m.texto, m.canal);
   const mensagem = await gravarMensagem(c, conversa, { tipo: "pessoa", pessoaId: m.pessoaId }, m.texto, {
     canal: m.canal,
   });

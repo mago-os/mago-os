@@ -15,8 +15,6 @@ import type { AtualizacaoDoTelegram } from "@mago-os/contratos";
 import { embaralharSenha } from "@mago-os/nucleo/acesso";
 import { cuidarDosAlertasDaAgenda } from "@mago-os/nucleo/agenda";
 import { rodarExecucao, verificarAprovacoesVencidas } from "@mago-os/nucleo/agentes-internos";
-import { guardarArquivoRecebido } from "@mago-os/nucleo/anexos/caixa";
-import { criarDepositoEmDisco } from "@mago-os/nucleo/anexos/deposito";
 import { cuidarDosAnexos } from "@mago-os/nucleo/anexos/servico";
 import { enviarPushPendentes, verificarPrazos } from "@mago-os/nucleo/avisos/notificacoes";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
@@ -1597,14 +1595,24 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       [x.id],
     );
     ids.arquivo = arquivo.rows[0]?.id as string;
-    // Caixa única (M10-09): um recibo que chegou pelo chat do app, guardado no depósito, vira comprovante.
-    ids.recibo = await guardarArquivoRecebido(api.poolApp, criarDepositoEmDisco(SITE), x.id, {
-      pessoaId: x.admin.id,
-      canal: "app",
-      nome: `recibo-${M}.pdf`,
-      tipo: "application/pdf",
-      dados: Buffer.from(`%PDF-1.4\n% ${M}\n%%EOF`),
+    // Caixa única (M10-09): um recibo anexado no chat do app (M10-11), guardado no depósito, vira comprovante.
+    roteiro.push(() => ({ chamadas: [{ id: "r", nome: "responder", entrada: { texto: `Recebi ${M}` } }] }));
+    await usar(x, x.admin, "POST", "/conversas/mensagens", {
+      texto: `Recibo do app ${M}`,
+      arquivo: {
+        nome: `recibo-${M}.pdf`,
+        tipo: "application/pdf",
+        base64: Buffer.from(`%PDF-1.4\n% ${M}\n%%EOF`).toString("base64"),
+      },
     });
+    await rodarAgentes();
+    roteiro.length = 0;
+    const recibo = await dono.query<{ id: string }>(
+      "select id from arquivos_recebidos where empresa_id = $1 and canal = 'app' and nome = $2",
+      [x.id, `recibo-${M}.pdf`],
+    );
+    ids.recibo = recibo.rows[0]?.id as string;
+    expect(ids.recibo, `${x.sigla}: o recibo anexado no chat`).toBeTruthy();
     const usos: [string, Record<string, unknown>][] = [
       ["ver_tarefa", { tarefaId: ids.tarefa }],
       ["comentar", { tarefaId: ids.tarefa, texto: `Comentário do agente ${M}` }],

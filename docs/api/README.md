@@ -957,7 +957,7 @@ Todas com o prefixo `/api` no site, menos `/mcp`, que fica em `https://teste.osm
 | GET | `/ia/modelos` | agentes.editar | Os modelos liberados de todas as contas de IA, para escolher o do agente. |
 | GET | `/conversas` | agentes.ver | O coordenador da empresa e as conversas da própria pessoa com ele (M4-02). |
 | GET | `/conversas/:id` | agentes.ver | As mensagens de uma conversa da própria pessoa e quantas execuções ainda rodam. |
-| POST | `/conversas/mensagens` | agentes.ver | Manda uma mensagem ao coordenador (sem conversaId, começa uma conversa); vira trabalho na fila. |
+| POST | `/conversas/mensagens` | agentes.ver | Manda uma mensagem ao coordenador (sem conversaId, começa uma conversa); vira trabalho na fila. Pode levar um arquivo em base64 (até 25 MB, M10-11), que espera o uso na caixa de arquivos recebidos. |
 | DELETE | `/conversas/:id` | agentes.ver | Apaga uma conversa da própria pessoa (as tarefas criadas continuam). |
 | GET | `/agentes/:id/regras` | agentes.ver | As regras por ação do agente (M4-03), com o padrão, o ajuste e as aprovações seguidas, e o que a pessoa pode mudar (tudo, restringir ou nada). |
 | POST | `/agentes/:id/regras` | agentes.ver | Muda as regras ({ regras: [{ acao, modo }] }, modo null volta ao padrão). O administrador muda tudo; o responsável pelo agente só deixa mais restrito. |
@@ -1253,7 +1253,8 @@ Recebe:
 
 - `conversaId` (id): Identificador (UUID).
 - `agenteId` (id): Identificador (UUID).
-- `texto` (string, obrigatório): O pedido ou a resposta da pessoa.
+- `texto` (string): O pedido ou a resposta da pessoa.
+- `arquivo` (objeto)
 
 ### POST `/agentes/:id/regras`
 

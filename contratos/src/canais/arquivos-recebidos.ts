@@ -60,3 +60,23 @@ export const textoDoArquivoParaOAgente = (
   canal: CanalDoArquivoRecebido = "telegram",
 ) =>
   `[Arquivo recebido ${PELO_CANAL_DO_ARQUIVO[canal]}, esperando uma tarefa: ${a.nome} (${a.tipo}${a.tamanho === null ? "" : `, ${Math.max(1, Math.round(a.tamanho / 1024))} KB`}), id ${a.id}]`;
+
+/**
+ * O arquivo dentro do texto de uma mensagem da pessoa (como textoDoArquivoParaOAgente escreveu): a tela mostra o
+ * arquivo à parte, sem o id. Nulo: a mensagem não tem arquivo.
+ */
+export function arquivoNoTextoDaMensagem(
+  texto: string,
+): { legenda: string; pelo: string; nome: string; detalhes: string } | null {
+  const m =
+    /^([\s\S]*?)\s*\[Arquivo recebido (pelo [^,\]]+), esperando uma tarefa: (.+) \(([^()]*)\), id [0-9a-f-]{36}\]$/.exec(
+      texto.trim(),
+    );
+  if (!m) return null;
+  return {
+    legenda: (m[1] ?? "").trim(),
+    pelo: m[2] as string,
+    nome: m[3] as string,
+    detalhes: m[4] as string,
+  };
+}
