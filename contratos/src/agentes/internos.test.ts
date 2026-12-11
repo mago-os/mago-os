@@ -10,6 +10,7 @@ import { FERRAMENTAS_MCP } from "../mcp/ferramentas.ts";
 import { conferirAgente } from "./agente.ts";
 import {
   conferirExecucao,
+  conferirPedidoDeMensagem,
   FERRAMENTAS_DO_MCP_NO_ESPECIALISTA,
   FERRAMENTAS_INTERNAS,
   PedidoDeMensagem,
@@ -210,6 +211,16 @@ describe("agentes internos", () => {
     expect(conferir(PedidoDeMensagem, { texto: "planeja a migração do blog, prazo sexta" }).ok).toBe(true);
     expect(conferir(PedidoDeMensagem, { texto: "   " }).ok).toBe(false);
     expect(conferir(PedidoDeMensagem, { texto: "x".repeat(4001) }).ok).toBe(false);
+  });
+
+  it("com um arquivo (M10-11), o texto é opcional; sem os dois, não vale", () => {
+    const arquivo = { nome: "recibo.pdf", tipo: "application/pdf", base64: "JVBERi0xLjQ=" };
+    expect(conferirPedidoDeMensagem({ arquivo }).ok).toBe(true);
+    expect(conferirPedidoDeMensagem({ texto: "reembolso do táxi", arquivo }).ok).toBe(true);
+    expect(conferirPedidoDeMensagem({}).ok).toBe(false);
+    expect(conferirPedidoDeMensagem({ arquivo: { ...arquivo, base64: "não é base64" } }).ok).toBe(false);
+    expect(conferirPedidoDeMensagem({ arquivo: { ...arquivo, tipo: "pdf" } }).ok).toBe(false);
+    expect(conferirPedidoDeMensagem({ arquivo: { ...arquivo, nome: " " } }).ok).toBe(false);
   });
 
   it("descrições congeladas: a assinatura de cada ferramenta interna não mudou", () => {

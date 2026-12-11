@@ -145,17 +145,39 @@ export type MensagemDeConversa = Static<typeof MensagemDeConversa>;
 
 /**
  * O que a pessoa manda. Sem conversaId, começa uma conversa nova: com o coordenador ou, se ela puder (padrão:
- * administrador e gestor), direto com um especialista (agenteId).
+ * administrador e gestor), direto com um especialista (agenteId). Com um arquivo (M10-11, botão de anexar), o texto
+ * é opcional: o arquivo espera o uso na caixa única de arquivos recebidos, e o agente recebe os dados dele.
  */
 export const PedidoDeMensagem = Type.Object(
   {
     conversaId: Type.Optional(Id),
     agenteId: Type.Optional(Id),
-    texto: Texto(4000, "O pedido ou a resposta da pessoa."),
+    texto: Type.Optional(Texto(4000, "O pedido ou a resposta da pessoa.")),
+    arquivo: Type.Optional(
+      Type.Object(
+        {
+          nome: Texto(200, "Nome do arquivo."),
+          tipo: Type.String({ pattern: "^[a-zA-Z0-9.+-]+/[a-zA-Z0-9.+-]+$", maxLength: 120 }),
+          /** O arquivo em base64 (até 25 MB). */
+          base64: Type.String({ minLength: 4, maxLength: 35_000_000, pattern: "^[A-Za-z0-9+/]+={0,2}$" }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
   },
   { additionalProperties: false },
 );
 export type PedidoDeMensagem = Static<typeof PedidoDeMensagem>;
+
+/** O pedido precisa de um texto ou de um arquivo. */
+export function conferirPedidoDeMensagem(valor: unknown) {
+  return conferir(PedidoDeMensagem, valor, [
+    (m): Problema[] =>
+      m.texto === undefined && m.arquivo === undefined
+        ? [{ caminho: "/texto", mensagem: "Escreva a mensagem ou anexe um arquivo." }]
+        : [],
+  ]);
+}
 
 // Execução: cada vez que um agente interno trabalha (responder uma mensagem, cuidar de uma tarefa, receber uma
 // delegação). O custo e os tokens entram na M4-06; o passo a passo, na M4-07.

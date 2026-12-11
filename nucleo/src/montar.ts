@@ -469,7 +469,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           }
         : {}),
     };
-    registrarRotasDaConversa(app, { verificador, poolApp: banco.pool, acordar: acordarAgente });
+    registrarRotasDaConversa(app, {
+      verificador,
+      poolApp: banco.pool,
+      acordar: acordarAgente,
+      // M10-11: o arquivo anexado no chat do app espera o uso na caixa única.
+      deposito: servicosDosAnexos?.deposito ?? null,
+    });
     // Passo a passo das execuções (M4-07).
     registrarRotasDosPassos(app, verificador, banco.pool);
     registrarRotasDosLimites(app, verificador, banco.pool);

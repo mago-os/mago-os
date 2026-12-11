@@ -1,7 +1,7 @@
 # 0093 Arquivos pelo WhatsApp da equipe
 
 - **Data:** 11/12/2026
-- **Situação:** proposta (aguarda o "ok" do Sandro no PR: muda o contrato da mensagem da Meta e as respostas fixas)
+- **Situação:** aceita (o Sandro aprovou o PR #355 em 11/12/2026)
 - **Tarefa:** M10-10, cartão #341
 
 ## Contexto

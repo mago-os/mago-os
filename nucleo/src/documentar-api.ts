@@ -563,7 +563,7 @@ export const ROTAS: Rota[] = [
     caminho: "/conversas/mensagens",
     permissao: "agentes.ver",
     oQueFaz:
-      "Manda uma mensagem ao coordenador (sem conversaId, começa uma conversa); vira trabalho na fila.",
+      "Manda uma mensagem ao coordenador (sem conversaId, começa uma conversa); vira trabalho na fila. Pode levar um arquivo em base64 (até 25 MB, M10-11), que espera o uso na caixa de arquivos recebidos.",
     recebe: PedidoDeMensagem,
   },
   {

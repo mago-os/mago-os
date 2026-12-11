@@ -1,12 +1,23 @@
 /**
  * Conversa com o coordenador no app (M4-02, decisão 5 da spec). Cada pessoa vê só as conversas dela. A mensagem da
  * pessoa vira uma execução na fila; a resposta do agente chega na conversa (a tela acompanha a execução).
+ *
+ * A mensagem pode levar um arquivo (M10-11, decisão 0094): ele entra na caixa única de arquivos recebidos (canal
+ * "app") na mesma transação da mensagem, e o agente recebe os dados dele, como pelo Telegram e pelo WhatsApp. Se a
+ * mensagem não for aceita (agente ocupado, pausado), o arquivo não fica guardado.
  */
-import { conferir, PedidoDeMensagem } from "@mago-os/contratos";
+import { conferirPedidoDeMensagem, textoDoArquivoParaOAgente } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import { garantirAgentesDeNascenca } from "../agentes/servico.ts";
+import {
+  type ArquivoPreparado,
+  prepararArquivoRecebido,
+  RecusaDaCaixa,
+  registrarArquivoRecebido,
+} from "../anexos/caixa.ts";
+import type { Deposito } from "../anexos/deposito.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
@@ -17,12 +28,27 @@ import {
   listarConversas,
   listarMensagens,
 } from "./dados.ts";
-import { podeFalarComEspecialista, receberMensagemDaPessoa } from "./mensagem-da-pessoa.ts";
+import {
+  podeFalarComEspecialista,
+  type ResultadoDaMensagem,
+  receberMensagemDaPessoa,
+} from "./mensagem-da-pessoa.ts";
 
 export interface OpcoesDaConversa {
   verificador: Verificador;
   poolApp: pg.Pool;
   acordar(empresaId: string, execucaoId: string): void;
+  /** Onde o arquivo anexado no chat espera o uso (M10-11); nulo: o botão de anexar recusa. */
+  deposito?: Deposito | null;
+}
+
+/** A mensagem com arquivo não foi aceita: a transação volta, e o arquivo não fica na caixa. */
+class MensagemRecusada extends Error {
+  readonly resultado: ResultadoDaMensagem;
+  constructor(resultado: ResultadoDaMensagem) {
+    super("mensagem recusada");
+    this.resultado = resultado;
+  }
 }
 
 const naoEncontrada = (r: FastifyReply) =>
@@ -77,48 +103,90 @@ export function registrarRotasDaConversa(app: FastifyInstance, o: OpcoesDaConver
     return feito ?? naoEncontrada(resposta);
   });
 
-  app.post("/conversas/mensagens", { preHandler: exigir }, async (pedido, resposta) => {
-    const r = conferir(PedidoDeMensagem, pedido.body);
-    if (!r.ok) return resposta.code(400).send({ code: "PEDIDO_INVALIDO", problemas: r.problemas });
-    const { sessao } = acessoDo(pedido);
-    const { permissoes } = acessoDo(pedido);
-    const feito = await naEmpresa(pedido, (c) =>
-      receberMensagemDaPessoa(c, {
-        pessoaId: sessao.pessoa.id,
-        perfil: permissoes.perfil,
-        texto: r.valor.texto,
-        conversaId: r.valor.conversaId,
-        agenteId: r.valor.agenteId,
-        canal: "app",
-      }),
-    );
-    if ("erro" in feito) {
-      if (feito.erro === "nao_encontrada") return naoEncontrada(resposta);
-      if (feito.erro === "sem_permissao")
-        return resposta.code(403).send({
-          code: "SEM_PERMISSAO",
-          message: "Só o administrador e o gestor falam direto com um especialista. Fale com o coordenador.",
+  // O arquivo vem em base64 (até 25 MB, mais um terço): o mesmo limite do reembolso e da caixa de conversas.
+  app.post(
+    "/conversas/mensagens",
+    { preHandler: exigir, bodyLimit: 36 * 1024 * 1024 },
+    async (pedido, resposta) => {
+      const r = conferirPedidoDeMensagem(pedido.body);
+      if (!r.ok) return resposta.code(400).send({ code: "PEDIDO_INVALIDO", problemas: r.problemas });
+      const { sessao } = acessoDo(pedido);
+      const { permissoes } = acessoDo(pedido);
+      let preparado: ArquivoPreparado | null = null;
+      if (r.valor.arquivo) {
+        if (!o.deposito)
+          return resposta
+            .code(503)
+            .send({ code: "SEM_ARQUIVOS", message: "Os arquivos não estão ligados neste ambiente." });
+        try {
+          preparado = await prepararArquivoRecebido(o.deposito, sessao.empresaId, {
+            nome: r.valor.arquivo.nome,
+            tipo: r.valor.arquivo.tipo,
+            dados: Buffer.from(r.valor.arquivo.base64, "base64"),
+          });
+        } catch (erro) {
+          if (!(erro instanceof RecusaDaCaixa)) throw erro;
+          return resposta.code(400).send({ code: "ARQUIVO_RECUSADO", message: erro.message });
+        }
+      }
+      const legenda = r.valor.texto?.trim() ?? "";
+      let feito: ResultadoDaMensagem;
+      try {
+        feito = await naEmpresa(pedido, async (c) => {
+          let texto = legenda;
+          if (preparado) {
+            await registrarArquivoRecebido(c, sessao.pessoa.id, "app", preparado);
+            const dados = textoDoArquivoParaOAgente(preparado, "app");
+            texto = legenda ? `${legenda}\n\n${dados}` : dados;
+          }
+          const m = await receberMensagemDaPessoa(c, {
+            pessoaId: sessao.pessoa.id,
+            perfil: permissoes.perfil,
+            texto,
+            conversaId: r.valor.conversaId,
+            agenteId: r.valor.agenteId,
+            canal: "app",
+            // Com arquivo, a conversa nova leva a legenda ou o nome dele, não os dados para o agente.
+            titulo: preparado ? legenda || preparado.nome : undefined,
+          });
+          if (preparado && "erro" in m) throw new MensagemRecusada(m);
+          return m;
         });
-      if (feito.erro === "parados")
+      } catch (erro) {
+        if (preparado) await o.deposito?.apagar(preparado.caminho).catch(() => {});
+        if (!(erro instanceof MensagemRecusada)) throw erro;
+        feito = erro.resultado;
+      }
+      if ("erro" in feito) {
+        if (feito.erro === "nao_encontrada") return naoEncontrada(resposta);
+        if (feito.erro === "sem_permissao")
+          return resposta.code(403).send({
+            code: "SEM_PERMISSAO",
+            message:
+              "Só o administrador e o gestor falam direto com um especialista. Fale com o coordenador.",
+          });
+        if (feito.erro === "parados")
+          return resposta.code(409).send({
+            code: "AGENTES_PARADOS",
+            message: `Os agentes foram parados por um administrador: ${feito.motivo}`,
+          });
+        if (feito.erro === "ocupado")
+          return resposta.code(409).send({
+            code: "AGENTE_OCUPADO",
+            message: "O agente ainda está respondendo a mensagem anterior.",
+          });
         return resposta.code(409).send({
-          code: "AGENTES_PARADOS",
-          message: `Os agentes foram parados por um administrador: ${feito.motivo}`,
+          code: "AGENTE_PAUSADO",
+          message:
+            feito.erro === "pausado"
+              ? `${feito.nome} ainda está pausado. O administrador escolhe o modelo de IA e liga em Agentes.`
+              : "Esta empresa ainda não tem coordenador.",
         });
-      if (feito.erro === "ocupado")
-        return resposta
-          .code(409)
-          .send({ code: "AGENTE_OCUPADO", message: "O agente ainda está respondendo a mensagem anterior." });
-      return resposta.code(409).send({
-        code: "AGENTE_PAUSADO",
-        message:
-          feito.erro === "pausado"
-            ? `${feito.nome} ainda está pausado. O administrador escolhe o modelo de IA e liga em Agentes.`
-            : "Esta empresa ainda não tem coordenador.",
-      });
-    }
-    o.acordar(sessao.empresaId, feito.execucaoId);
-    return resposta.code(201).send(feito);
-  });
+      }
+      o.acordar(sessao.empresaId, feito.execucaoId);
+      return resposta.code(201).send(feito);
+    },
+  );
 
   app.delete("/conversas/:id", { preHandler: exigir }, async (pedido, resposta) => {
     const { id } = pedido.params as { id: string };

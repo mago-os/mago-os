@@ -244,10 +244,15 @@ coordenador, como no Telegram. Sem mudança no banco.
 
 Aprovada pelo Sandro em 11/12/2026, para quem não usa Telegram nem WhatsApp.
 
-- [ ] Rota de envio pelo chat do app, com as mesmas conferências
-- [ ] Botão de anexar (câmera no celular, arquivo no computador), com prévia e remoção antes de enviar
-- [ ] O agente usa o arquivo como nos outros canais (reembolso, anexar a uma tarefa)
-- [ ] Testes de rota (isolamento e vazamento) e de tela (celular e computador)
+- [x] Rota de envio pelo chat do app, com as mesmas conferências
+- [x] Botão de anexar (câmera no celular, arquivo no computador), com prévia e remoção antes de enviar
+- [x] O agente usa o arquivo como nos outros canais (reembolso, anexar a uma tarefa)
+- [x] Testes de rota (isolamento e vazamento) e de tela (celular e computador)
+
+Feito em 11/12/2026 (decisão 0094): a própria rota da mensagem aceita um arquivo (base64, até 25 MB, texto
+opcional), guardado na caixa na mesma transação da mensagem; se a mensagem não for aceita, o arquivo não fica. O clipe
+escolhe o arquivo nos dois tamanhos de tela, e a câmera aparece no celular. A conversa mostra o arquivo (nome e
+tamanho) sem os dados para o agente, também para os que chegaram pelo Telegram e pelo WhatsApp. Sem mudança no banco.
 
 ### M10-12 Agente aprova reembolsos e dá baixa
 
