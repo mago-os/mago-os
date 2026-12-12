@@ -4,9 +4,17 @@
 --    contrato; a rotina manda e marca "enviado" ou, depois de 3 tentativas, "falhou" (com aviso ao responsável).
 -- 2. emails_para_enviar(agora): o que a rotina manda em todas as empresas (só ids).
 -- 3. Aviso novo: email_ao_cliente_falhou.
+-- 4. empresas.email: o e-mail da empresa para os clientes (Dados da empresa); a resposta dos e-mails ao cliente vai
+--    para ele (sem ele, para o e-mail de quem cuida da conta).
 -- Explicado em docs/banco/decisoes.md, seção 100.
 
 -- Up Migration
+
+ALTER TABLE public.empresas
+  ADD COLUMN email text CHECK (email IS NULL OR (email = lower(trim(email)) AND email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    AND length(email) <= 254));
+COMMENT ON COLUMN public.empresas.email IS
+  '[empresa] E-mail da empresa para os clientes (opcional): as respostas aos e-mails de venda e de cobrança chegam nele.';
 
 CREATE TABLE public.emails_aos_contatos (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -115,3 +123,4 @@ ALTER TABLE public.avisos ADD CONSTRAINT avisos_tipo_check CHECK (tipo IN (
   'contrato_reajuste', 'contrato_terminando', 'contrato_renovado', 'contrato_sem_cobranca', 'regua_parada'));
 DROP FUNCTION public.emails_para_enviar(timestamptz);
 DROP TABLE public.emails_aos_contatos;
+ALTER TABLE public.empresas DROP COLUMN email;

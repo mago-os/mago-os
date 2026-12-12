@@ -7,7 +7,7 @@
  *    curta (a tentativa conta e a próxima fica 10 minutos à frente), mandado fora dela e marcado depois. Depois de 3
  *    tentativas, "falhou" e o aviso vai ao responsável pela conta (sem ele ativo, a quem cuida do financeiro).
  * 3. O e-mail sai como "<empresa> via Mago OS", com o logo da empresa no corpo (cid) e a resposta para o e-mail da
- *    pessoa responsável pela conta. A venda fechada leva os itens, o total, as condições, o link da proposta, o PDF
+ *    empresa (Dados da empresa) ou, sem ele, para o da pessoa responsável pela conta. A venda fechada leva os itens, o total, as condições, o link da proposta, o PDF
  *    anexado e o link de pagamento de cada parcela; a fatura leva o período, os itens, o valor e o link.
  * Os textos não usam o travessão.
  */
@@ -300,9 +300,12 @@ async function montar(
   o: OpcoesDosEmailsAosContatos,
   m: LinhaDoEmail,
 ): Promise<Omit<EmailDaEmpresaAoContato, "para"> | null> {
-  const empresa =
-    (await c.query<{ nome: string }>("select nome from empresas where id = empresa_ativa()")).rows[0]?.nome ??
-    "Empresa";
+  const daEmpresa = (
+    await c.query<{ nome: string; email: string | null }>(
+      "select nome, email from empresas where id = empresa_ativa()",
+    )
+  ).rows[0];
+  const empresa = daEmpresa?.nome ?? "Empresa";
   const logo = (
     await c.query<{ imagem: Buffer; tipo: string }>(
       "select imagem, tipo from logos_de_empresa where empresa_id = empresa_ativa()",
@@ -325,7 +328,8 @@ async function montar(
     valorCentavos: Number(l.valor),
     link: l.link,
   }));
-  const responderPara = await emailDoResponsavel(c, linhas[0]?.responsavel_id ?? null);
+  // A resposta do cliente: o e-mail da empresa (Dados da empresa); sem ele, o de quem cuida da conta.
+  const responderPara = daEmpresa?.email ?? (await emailDoResponsavel(c, linhas[0]?.responsavel_id ?? null));
   const rodape = `Este e-mail foi mandado pelo Mago OS em nome de ${empresa}.${
     responderPara ? " Para falar com a empresa, é só responder." : ""
   }`;

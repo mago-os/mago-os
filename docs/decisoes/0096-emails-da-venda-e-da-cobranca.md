@@ -48,3 +48,7 @@ desligadas (decisão C da spec do M10): quem fala com o cliente é o Mago OS.
   nesta fase).
 - `cobranca@osmago.com` precisa estar no domínio verificado do Resend (o mesmo de `nao-responda@`).
 - Os testes usam um carteiro falso, como hoje.
+- Na implementação (12/12/2026), Dados da empresa ganhou o campo "E-mail para os clientes", que não existia. Vazio, a
+  resposta vai para o e-mail de quem cuida da conta. A empresa ainda não tem cores da marca (só o logo), então o
+  e-mail usa o visual neutro do Mago OS; e, como o contato ainda não tem linha do tempo, o registro fica na ficha da
+  conta a receber.

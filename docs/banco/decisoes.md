@@ -876,5 +876,8 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `lancamento_ids` guarda as contas do e-mail (as parcelas da venda, ou o período), com índice GIN para a ficha da
   conta achar os e-mails dela. `para` é `[pessoal]`: o e-mail do contato no momento do envio. Sem DELETE: o registro
   sai com o contato ou a empresa.
+- `empresas.email`: o e-mail da empresa para os clientes, preenchido em Dados da empresa. A resposta dos e-mails ao
+  cliente vai para ele; vazio, para o e-mail de quem cuida da conta. Na auditoria fica só que mudou.
 - `emails_para_enviar(agora)` é `SECURITY DEFINER` e devolve só ids, como as outras rotinas. Compatível com a versão
-  anterior da API (decisão 0044): tabela e função novas e um tipo de aviso a mais. Ver decisão 0096.
+  anterior da API (decisão 0044): tabela, função e coluna novas (que aceita nulo, e a versão anterior não manda) e um
+  tipo de aviso a mais. Ver decisão 0096.

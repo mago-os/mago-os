@@ -769,6 +769,7 @@ erDiagram
     text telefone
     text texto_do_botao_do_mago
     text icone_do_botao_do_mago
+    text email
   }
   entregas_de_webhook {
     uuid id PK
@@ -3291,6 +3292,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | telefone | text | não |  | empresa | Telefone de contato da conta (opcional). |
 | texto_do_botao_do_mago | text | não |  | empresa | Texto do botão "Falar com o mago" (até 30 caracteres); vazio usa o padrão. |
 | icone_do_botao_do_mago | text | sim | `'mago'::text` | empresa | Ícone do botão "Falar com o mago". |
+| email | text | não |  | empresa | E-mail da empresa para os clientes (opcional): as respostas aos e-mails de venda e de cobrança chegam nele. |
 
 ### entregas_de_webhook
 

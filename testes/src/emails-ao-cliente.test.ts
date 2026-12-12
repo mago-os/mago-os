@@ -309,6 +309,8 @@ describe.skipIf(!bancoDisponivel)("e-mails ao cliente da venda e da fatura", () 
       expect(e.html).toContain(link);
     }
     expect(e.text).toContain("Abaixo estão as parcelas");
+    // Sem o e-mail da empresa, a resposta foi para quem cuida da conta.
+    expect(e.responderPara).toBe("rita@emails.invalid");
   });
 
   it("a fatura do período do contrato: sai com o link da cobrança", async () => {
@@ -319,6 +321,10 @@ describe.skipIf(!bancoDisponivel)("e-mails ao cliente da venda e da fatura", () 
     ).rows[0] as { id: string; proximo: string };
     const dezAntes = new Date(`${k.proximo}T12:00:00Z`);
     dezAntes.setUTCDate(dezAntes.getUTCDate() - 10);
+    // Com o e-mail da empresa (Dados da empresa), a resposta do cliente vai para ele.
+    await dono.query("update empresas set email = 'financeiro@clinicas.invalid' where id = $1", [
+      ids.empresa,
+    ]);
     const opcoes = {
       pagamentos: { cofre: api.cofre, conectores: api.gateway.conectores },
       enviar: async () => {},
@@ -340,6 +346,7 @@ describe.skipIf(!bancoDisponivel)("e-mails ao cliente da venda e da fatura", () 
     expect(e.assunto).toMatch(/: fatura de Proposta Nº \d+: Site com manutenção, \d{2}\/\d{4}$/);
     expect(e.text).toContain(periodo.link);
     expect(e.text).toContain("Manutenção mensal");
+    expect(e.responderPara).toBe("financeiro@clinicas.invalid");
   });
 
   it("o contato sem e-mail: o registro diz o motivo e nada sai", async () => {

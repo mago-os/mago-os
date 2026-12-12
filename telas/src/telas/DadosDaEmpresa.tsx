@@ -1,6 +1,6 @@
 /**
  * Dados da empresa (M3-11): todos veem; o administrador (ou quem ele liberar) muda nome, nome legal, tipo e
- * documento, telefone, fuso e idioma. Mudar o documento pede o segundo fator de novo.
+ * documento, telefone, e-mail para os clientes (M10-13), fuso e idioma. Mudar o documento pede o segundo fator de novo.
  */
 import {
   type DadosDaEmpresa as Dados,
@@ -44,6 +44,7 @@ export function DadosDaEmpresa() {
       fusoHorario: r.dados.fusoHorario,
       idioma: r.dados.idioma,
       telefone: r.dados.telefone,
+      email: r.dados.email,
     });
   }, []);
   useEffect(() => {
@@ -62,6 +63,7 @@ export function DadosDaEmpresa() {
         : null,
       nomeLegal: form.nomeLegal?.trim() || null,
       telefone: form.telefone?.trim() || null,
+      email: form.email?.trim().toLowerCase() || null,
     };
     const r = await pedir<Dados & { code?: string }>("POST", "/empresa/dados", corpo);
     if (!r.ok) {
@@ -162,6 +164,22 @@ export function DadosDaEmpresa() {
               onChange={(e) => mudar("telefone", e.target.value)}
               maxLength={25}
             />
+            <div className="grid gap-1">
+              <Campo
+                id="empresa-email"
+                rotulo="E-mail para os clientes"
+                type="email"
+                autoComplete="email"
+                value={form.email ?? ""}
+                onChange={(e) => mudar("email", e.target.value)}
+                maxLength={254}
+                aria-describedby="empresa-email-dica"
+              />
+              <p id="empresa-email-dica" className="text-sm text-texto-2">
+                As respostas dos clientes aos e-mails de venda e de cobrança chegam aqui. Vazio, vão para quem
+                cuida da conta.
+              </p>
+            </div>
             <div className="grid gap-1.5">
               <label htmlFor="empresa-fuso" className="text-sm font-medium">
                 Fuso horário
