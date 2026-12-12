@@ -1,14 +1,18 @@
 /**
  * Regras por ação de um agente (M4-03): o que ele faz sozinho, o que pede aprovação e o que fica bloqueado. O
- * administrador muda tudo; o responsável pelo agente só deixa mais restrito; os outros só veem.
+ * administrador muda tudo; o responsável pelo agente só deixa mais restrito; os outros só veem. As ações aparecem
+ * agrupadas por área, com busca pelo nome e filtros por área, por modo e pelas que foram mudadas (cartão #366).
  */
 import {
   APROVACOES_PARA_SUGERIR_LIBERAR,
+  AREAS_DAS_ACOES,
+  type AreaDaAcao,
   MODOS_DE_ACAO,
   type ModoDeAcao,
+  NOMES_DAS_AREAS_DAS_ACOES,
   type RegraDeAgente,
 } from "@mago-os/contratos";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
@@ -20,6 +24,11 @@ const NOME_DO_MODO: Record<ModoDeAcao, string> = {
   pede_aprovacao: "Pede aprovação",
   bloqueado: "Bloqueado",
 };
+
+/** Para a busca: sem acento e sem diferença de maiúsculas. */
+function paraBuscar(texto: string): string {
+  return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
 
 export function RegrasDoAgente({ agenteId }: { agenteId: string }) {
   const [dados, setDados] = useState<{
@@ -47,10 +56,27 @@ export function RegrasDoAgente({ agenteId }: { agenteId: string }) {
   }
 
   const [paraTodas, setParaTodas] = useState<ModoDeAcao>("pede_aprovacao");
+  const [busca, setBusca] = useState("");
+  const [area, setArea] = useState<AreaDaAcao | "">("");
+  const [modo, setModo] = useState<ModoDeAcao | "">("");
+  const [soMudadas, setSoMudadas] = useState(false);
+  const filtrando = busca.trim() !== "" || area !== "" || modo !== "" || soMudadas;
+
+  /** As regras que passam pela busca e pelos filtros, na ordem do catálogo. */
+  const visiveis = useMemo(() => {
+    const termo = paraBuscar(busca.trim());
+    return (dados?.regras ?? []).filter(
+      (r) =>
+        (termo === "" || paraBuscar(r.nome).includes(termo) || r.acao.includes(termo)) &&
+        (area === "" || r.area === area) &&
+        (modo === "" || r.modo === modo) &&
+        (!soMudadas || r.ajustada),
+    );
+  }, [dados, busca, area, modo, soMudadas]);
 
   /**
-   * Muda todas de uma vez para o mesmo modo, onde ele cabe: as que só leem ficam em executa ou bloqueado, e o
-   * responsável só deixa mais restrito. As que não cabem continuam como estão.
+   * Muda as regras da lista (todas, sem filtro) de uma vez para o mesmo modo, onde ele cabe: as que só leem ficam
+   * em executa ou bloqueado, e o responsável só deixa mais restrito. As que não cabem continuam como estão.
    */
   async function mudarTodas() {
     if (!dados) return;
@@ -59,14 +85,14 @@ export function RegrasDoAgente({ agenteId }: { agenteId: string }) {
       r.modo !== paraTodas &&
       (r.mudaDados || paraTodas === "executa" || paraTodas === "bloqueado") &&
       (dados.podeMudar === "tudo" || ix(paraTodas) >= ix(r.modo));
-    const mudancas = dados.regras
+    const mudancas = visiveis
       .filter(cabe)
       .map((r) => ({ acao: r.acao, modo: paraTodas === r.padrao ? null : paraTodas }));
     if (mudancas.length === 0) return setMensagem({ tipo: "ok", texto: "Nada a mudar." });
     const r = await pedir<RegraDeAgente[]>("POST", base, { regras: mudancas });
     if (!r.ok || !r.dados) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
     setDados((d) => (d ? { ...d, regras: r.dados as RegraDeAgente[] } : d));
-    const ficaram = dados.regras.length - mudancas.length;
+    const ficaram = visiveis.length - mudancas.length;
     setMensagem({
       tipo: "ok",
       texto: `${mudancas.length} ${mudancas.length === 1 ? "regra mudou" : "regras mudaram"}.${
@@ -77,6 +103,11 @@ export function RegrasDoAgente({ agenteId }: { agenteId: string }) {
 
   if (!dados) return null;
   const indice = (m: ModoDeAcao) => MODOS_DE_ACAO.indexOf(m);
+  const grupos = AREAS_DAS_ACOES.map((a) => ({
+    area: a,
+    regras: visiveis.filter((r) => r.area === a),
+  })).filter((g) => g.regras.length > 0);
+  const campo = "h-9 min-w-0 rounded-md border border-linha bg-cartao px-2 text-sm";
   return (
     <Card className="gap-3">
       <CardTitulo>Regras</CardTitulo>
@@ -90,9 +121,54 @@ export function RegrasDoAgente({ agenteId }: { agenteId: string }) {
         .
       </CardDescricao>
       {mensagem && <Aviso {...mensagem} />}
-      {dados.podeMudar !== "nada" && (
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <input
+          type="search"
+          aria-label="Buscar ação"
+          placeholder="Buscar ação pelo nome"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          className={`${campo} sm:col-span-2 lg:col-span-1`}
+        />
+        <select
+          aria-label="Filtrar por área"
+          value={area}
+          onChange={(e) => setArea(e.target.value as AreaDaAcao | "")}
+          className={campo}
+        >
+          <option value="">Todas as áreas</option>
+          {AREAS_DAS_ACOES.map((a) => (
+            <option key={a} value={a}>
+              {NOMES_DAS_AREAS_DAS_ACOES[a]}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filtrar por modo"
+          value={modo}
+          onChange={(e) => setModo(e.target.value as ModoDeAcao | "")}
+          className={campo}
+        >
+          <option value="">Todos os modos</option>
+          {MODOS_DE_ACAO.map((m) => (
+            <option key={m} value={m}>
+              {NOME_DO_MODO[m]}
+            </option>
+          ))}
+        </select>
+        <label className="flex items-center gap-2 whitespace-nowrap text-sm">
+          <input type="checkbox" checked={soMudadas} onChange={(e) => setSoMudadas(e.target.checked)} />
+          Só as que foram mudadas
+        </label>
+      </div>
+      <p className="text-xs text-texto-2" aria-live="polite">
+        {filtrando
+          ? `${visiveis.length} de ${dados.regras.length} ${dados.regras.length === 1 ? "ação" : "ações"}.`
+          : `${dados.regras.length} ${dados.regras.length === 1 ? "ação" : "ações"}.`}
+      </p>
+      {dados.podeMudar !== "nada" && visiveis.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md bg-suave p-2 text-sm">
-          <span>Mudar todas para</span>
+          <span>{filtrando ? `Mudar as ${visiveis.length} da lista para` : "Mudar todas para"}</span>
           <select
             aria-label="Modo para todas as regras"
             value={paraTodas}
@@ -106,61 +182,73 @@ export function RegrasDoAgente({ agenteId }: { agenteId: string }) {
             ))}
           </select>
           <Button size="pequeno" variant="contorno" onClick={() => void mudarTodas()}>
-            Aplicar a todas
+            {filtrando ? "Aplicar às da lista" : "Aplicar a todas"}
           </Button>
         </div>
       )}
-      <ul className="grid gap-1.5">
-        {dados.regras.map((r) => {
-          // O que só lê fica em executa ou bloqueado; o responsável só vai para os modos mais restritos.
-          const modos = MODOS_DE_ACAO.filter(
-            (m) =>
-              (r.mudaDados || m === "executa" || m === "bloqueado") &&
-              (dados.podeMudar === "tudo" || indice(m) >= indice(r.modo)),
-          );
-          const sugerir =
-            r.modo === "pede_aprovacao" && r.aprovadasSemEdicao >= APROVACOES_PARA_SUGERIR_LIBERAR;
-          return (
-            <li
-              key={r.acao}
-              className="grid gap-1 rounded-md border border-linha p-2 text-sm sm:grid-cols-[1fr_auto] sm:items-center"
-            >
-              <span className="min-w-0">
-                {r.nome}
-                {r.ajustada && (
-                  <span className="ml-2 text-xs text-texto-2">
-                    (ajustada; padrão: {NOME_DO_MODO[r.padrao]})
-                  </span>
-                )}
-                {sugerir && (
-                  <span className="mt-1 block text-xs text-ok">
-                    {r.aprovadasSemEdicao} aprovações seguidas sem edição: que tal deixar executar sozinho?
-                  </span>
-                )}
-              </span>
-              {dados.podeMudar === "nada" ? (
-                <span className="text-xs text-texto-2">{NOME_DO_MODO[r.modo]}</span>
-              ) : (
-                <select
-                  aria-label={`Regra de ${r.nome}`}
-                  value={r.modo}
-                  onChange={(e) => {
-                    const m = e.target.value as ModoDeAcao;
-                    void mudar(r.acao, m === r.padrao ? null : m);
-                  }}
-                  className="h-9 w-full min-w-0 rounded-md border border-linha bg-cartao px-2 text-sm sm:w-56"
+      {visiveis.length === 0 && (
+        <p className="text-sm text-texto-2">Nenhuma ação com essa busca e esses filtros.</p>
+      )}
+      {grupos.map((g) => (
+        <section key={g.area} className="grid gap-1.5" aria-label={NOMES_DAS_AREAS_DAS_ACOES[g.area]}>
+          <h3 className="mt-1 text-sm font-medium">
+            {NOMES_DAS_AREAS_DAS_ACOES[g.area]}{" "}
+            <span className="text-xs font-normal text-texto-2">({g.regras.length})</span>
+          </h3>
+          <ul className="grid gap-1.5">
+            {g.regras.map((r) => {
+              // O que só lê fica em executa ou bloqueado; o responsável só vai para os modos mais restritos.
+              const modos = MODOS_DE_ACAO.filter(
+                (m) =>
+                  (r.mudaDados || m === "executa" || m === "bloqueado") &&
+                  (dados.podeMudar === "tudo" || indice(m) >= indice(r.modo)),
+              );
+              const sugerir =
+                r.modo === "pede_aprovacao" && r.aprovadasSemEdicao >= APROVACOES_PARA_SUGERIR_LIBERAR;
+              return (
+                <li
+                  key={r.acao}
+                  className="grid gap-1 rounded-md border border-linha p-2 text-sm sm:grid-cols-[1fr_auto] sm:items-center"
                 >
-                  {modos.map((m) => (
-                    <option key={m} value={m}>
-                      {NOME_DO_MODO[m]}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                  <span className="min-w-0">
+                    {r.nome}
+                    {r.ajustada && (
+                      <span className="ml-2 text-xs text-texto-2">
+                        (ajustada; padrão: {NOME_DO_MODO[r.padrao]})
+                      </span>
+                    )}
+                    {sugerir && (
+                      <span className="mt-1 block text-xs text-ok">
+                        {r.aprovadasSemEdicao} aprovações seguidas sem edição: que tal deixar executar
+                        sozinho?
+                      </span>
+                    )}
+                  </span>
+                  {dados.podeMudar === "nada" ? (
+                    <span className="text-xs text-texto-2">{NOME_DO_MODO[r.modo]}</span>
+                  ) : (
+                    <select
+                      aria-label={`Regra de ${r.nome}`}
+                      value={r.modo}
+                      onChange={(e) => {
+                        const m = e.target.value as ModoDeAcao;
+                        void mudar(r.acao, m === r.padrao ? null : m);
+                      }}
+                      className="h-9 w-full min-w-0 rounded-md border border-linha bg-cartao px-2 text-sm sm:w-56"
+                    >
+                      {modos.map((m) => (
+                        <option key={m} value={m}>
+                          {NOME_DO_MODO[m]}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </Card>
   );
 }
