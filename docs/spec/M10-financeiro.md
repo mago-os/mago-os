@@ -30,10 +30,13 @@ quando eles param sozinhos.
 | M10-10 | WhatsApp da equipe recebe fotos e documentos (Meta e Evolution) | M10-09 | M |
 | M10-11 | Botão de anexar no chat do app com o agente | M10-09 | M |
 | M10-12 | Agente aprova reembolsos e dá baixa, opcional e desligado por padrão | M10-02 | M |
+| M10-13 | E-mails da venda fechada e de cada período do contrato | M10-06, M10-07 | M |
+| M10-14 | Canais da cobrança e regras próprias da régua | M10-08, M10-13 | M |
 
 Cartões no quadro: issues #327 (M10-01) a #334 (M10-08), #339 (M10-09), #341 (M10-10), #340 (M10-11) e #342
 (M10-12). As quatro últimas foram aprovadas pelo Sandro em 11/12/2026, depois da M10-02, e não mudam a ordem das
-outras.
+outras. A M10-13 (#359) e a M10-14 (#360) foram pedidas pelo Sandro em 12/12/2026, no teste do
+marco, e esperam a aprovação dele (decisões 0096 e 0097).
 
 A ordem da tabela é a de construção. Cada tarefa G é quebrada em dois PRs quando passar de um dia. A M9-10 (WhatsApp
 oficial das empresas) continua esperando a aprovação da Meta e entra em qualquer ponto da fila.
@@ -273,6 +276,33 @@ agentes internos têm as três. O teto vale em reais, em Financeiro > Configura�
 muda; sem teto, tudo vai para uma pessoa. Na baixa, quem pede, o responsável pelo agente e quem aprova precisam da
 verificação em duas etapas, como na tela. Quem é dono do reembolso não decide o pedido de aprovação do agente sobre
 ele. A descrição do reembolso de outra pessoa conta como texto de outros (M4-04). Migração 0096.
+
+### M10-13 E-mails da venda fechada e de cada período do contrato
+
+Pedida pelo Sandro em 12/12/2026, no teste do marco: o link de pagamento só ia pela conversa, e a venda precisa de um
+registro formal por e-mail. Precisa da aprovação dele (escopo e pagamentos). Ver a decisão 0096.
+
+- [ ] Carteiro da cobrança: "<empresa> via Mago OS <cobranca@osmago.com>", responder para o e-mail da empresa, com o
+  logo e as cores dela e o PDF da proposta anexado
+- [ ] E-mail de venda fechada no aceite: itens, total, condições, link da proposta e o link de pagamento, ou a lista das
+  parcelas com o vencimento e o link de cada uma
+- [ ] E-mail da fatura de cada período do contrato, com o link
+- [ ] Registro na ficha da conta e na linha do tempo do contato; aviso ao responsável se o envio falhar (regra 13)
+- [ ] Testes: à vista, parcelado, contrato, contato sem e-mail, falha do envio e isolamento
+
+### M10-14 Canais da cobrança e regras próprias da régua
+
+Pedida pelo Sandro em 12/12/2026, no teste do marco: escolher os canais da cobrança e separar as regras do financeiro
+das de vendas. Muda o item 5 da decisão 0091 e o canal da régua. Precisa da aprovação dele (escopo). Ver a decisão
+0097.
+
+- [ ] Canais da cobrança (WhatsApp e e-mail, e os próximos que existirem): padrão da empresa com todos ligados, troca
+  por contrato, por funil e por passo da régua; se um canal não serve, vai pelos outros e a ficha mostra o motivo
+- [ ] Cartão "Regras da cobrança" na aba da régua: horário de silêncio, dias da semana e limite por contato por semana
+  (começa com o silêncio de vendas, sem domingo e 7 por semana)
+- [ ] Limites contados em separado de vendas e trava de um lembrete por cobrança por dia
+- [ ] As regras das cadências passam a valer só para vendas, e a tela diz isso
+- [ ] Testes: cada canal, queda de canal, limites separados, trava diária, isolamento e "nada sem dono"
 
 ## Decisões do Sandro (escopo aprovado em 10/12/2026)
 
