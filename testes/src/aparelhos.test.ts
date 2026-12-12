@@ -235,6 +235,37 @@ describe.skipIf(!bancoDisponivel)("sessões e aparelhos", () => {
     expect((await pedir(antigo, "GET", "/acesso/estado")).json()).toBeNull();
   });
 
+  it("em uso, o cookie da sessão é renovado e não cai 3 dias depois do login", async () => {
+    const usando = new Aparelho(MAC, "203.0.113.70");
+    const entrada = await entrar(usando);
+    const doLogin = ([] as string[]).concat((entrada.headers["set-cookie"] as string[] | string) ?? []);
+    expect(doLogin.some((c) => /session_token=/.test(c) && /max-age=259200/i.test(c))).toBe(true);
+    // Passou mais de 1 hora desde a última renovação: a próxima conferência estica o prazo e manda o cookie de novo.
+    const quaseVencendo =
+      "update acesso.sessoes set expira_em = now() + interval '3 days' - interval '2 hours' where ip = '203.0.113.70'";
+    const cookieDaSessao = (r: { headers: Record<string, unknown> }) =>
+      ([] as string[])
+        .concat((r.headers["set-cookie"] as string[] | string | undefined) ?? [])
+        .filter((c) => /session_token=/.test(c));
+    for (const url of ["/acesso/estado", "/acesso/aparelhos"]) {
+      await dono.query(quaseVencendo);
+      const r = await pedir(usando, "GET", url);
+      expect(r.statusCode).toBe(200);
+      const renovado = cookieDaSessao(r);
+      expect(renovado).toHaveLength(1);
+      expect(renovado[0]).toMatch(/max-age=259200/i);
+    }
+    // Sem nada a renovar, nenhum cookie novo.
+    expect(cookieDaSessao(await pedir(usando, "GET", "/acesso/estado"))).toHaveLength(0);
+    // Ao sair, vale o cookie que apaga a sessão, nunca o renovado.
+    await dono.query(quaseVencendo);
+    const saida = await pedir(usando, "POST", "/acesso/sign-out", {});
+    expect(saida.statusCode).toBe(200);
+    expect(cookieDaSessao(saida).every((c) => /max-age=0/i.test(c) || /session_token=;/.test(c))).toBe(true);
+    expect([...usando.cookies.keys()].some((n) => n.includes("session_token"))).toBe(false);
+    expect((await pedir(usando, "GET", "/acesso/estado")).json()).toBeNull();
+  });
+
   it("o uso recente fica registrado (no máximo a cada 5 minutos)", async () => {
     const usado = new Aparelho(MAC, "203.0.113.60");
     await entrar(usado);
