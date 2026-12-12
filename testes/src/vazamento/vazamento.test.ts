@@ -1258,6 +1258,10 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       condicoes: `Entrega em 30 dias ${M}`,
     });
     await usar(x, admin, "GET", `/vendas/negocios/${ids.negocio}/propostas`);
+    // Um rascunho a mais, que sai no fim (ajuste da M9-08: apagar o rascunho que nunca foi enviado).
+    ids.rascunho = (
+      await usar(x, admin, "POST", "/vendas/propostas", { negocioId: ids.negocio, condicoes: `Sobra ${M}` })
+    ).proposta.id;
     // Cadências (M9-09): criar e mudar, as regras, pôr o negócio na ficha, a lista dele e parar.
     const cadencia = (
       await usar(x, admin, "POST", "/vendas/cadencias", {
@@ -1573,6 +1577,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "DELETE", `/tarefas/${ids.tarefa}/anexos/${ids.anexo}`, undefined, d);
     await usar(x, admin, "DELETE", `/visoes/${ids.visao}`, undefined, d);
     await usar(x, admin, "DELETE", `/etiquetas/${ids.etiqueta2}`, undefined, d);
+    await usar(x, admin, "DELETE", `/vendas/propostas/${ids.rascunho}`, undefined, d);
     await usar(x, admin, "DELETE", `/layouts/${ids.layout}`, undefined, d);
     await usar(x, admin, "DELETE", `/listas/${ids.lista2}`, undefined, d);
     await usar(x, admin, "DELETE", `/tarefas/${ids.tarefa3}`, undefined, d);

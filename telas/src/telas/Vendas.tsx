@@ -41,7 +41,7 @@ import {
   Trophy,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PessoaDaEmpresa } from "@/acesso";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
@@ -863,6 +863,21 @@ function PropostasDoNegocio({
   const [conversas, setConversas] = useState<ResumoDaConversa[]>([]);
   const [editando, setEditando] = useState<string | null>(null);
   const [link, setLink] = useState<{ id: string; link: string } | null>(null);
+  // Um pedido por vez (ajuste da M9-08): o clique a mais enquanto o pedido anda não cria outro rascunho nem manda de
+  // novo. A ref trava na hora; o estado desliga os botões na tela.
+  const [ocupado, setOcupado] = useState(false);
+  const andando = useRef(false);
+  const umPorVez = async (trabalho: () => Promise<void>) => {
+    if (andando.current) return;
+    andando.current = true;
+    setOcupado(true);
+    try {
+      await trabalho();
+    } finally {
+      andando.current = false;
+      setOcupado(false);
+    }
+  };
   const carregar = useCallback(async () => {
     const r = await pedir<{ propostas: Proposta[] }>("GET", `/vendas/negocios/${n.id}/propostas`);
     setPropostas(r.dados?.propostas ?? []);
@@ -877,15 +892,29 @@ function PropostasDoNegocio({
     );
   }, [carregar, n.contato.id]);
 
-  async function nova() {
-    const r = await pedir<{ proposta: Proposta }>("POST", "/vendas/propostas", { negocioId: n.id });
-    aoMudar(
-      r.ok
-        ? { tipo: "ok", texto: `Rascunho da proposta Nº ${r.dados?.proposta.numero} criado.` }
-        : { tipo: "erro", texto: r.mensagem ?? "" },
-    );
-    void carregar();
-  }
+  const nova = () =>
+    umPorVez(async () => {
+      const r = await pedir<{ proposta: Proposta }>("POST", "/vendas/propostas", { negocioId: n.id });
+      aoMudar(
+        r.ok
+          ? { tipo: "ok", texto: `Rascunho da proposta Nº ${r.dados?.proposta.numero} criado.` }
+          : { tipo: "erro", texto: r.mensagem ?? "" },
+      );
+      await carregar();
+    });
+  const apagar = (p: Proposta) => {
+    if (!confirm(`Apagar o rascunho da proposta Nº ${p.numero}? Não dá para desfazer.`)) return;
+    return umPorVez(async () => {
+      const r = await pedir<{ ok: true }>("DELETE", `/vendas/propostas/${p.id}`);
+      if (r.ok && editando === p.id) setEditando(null);
+      aoMudar(
+        r.ok
+          ? { tipo: "ok", texto: `Rascunho da proposta Nº ${p.numero} apagado.` }
+          : { tipo: "erro", texto: r.mensagem ?? "" },
+      );
+      await carregar();
+    });
+  };
   async function salvar(p: Proposta, e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -913,23 +942,24 @@ function PropostasDoNegocio({
     );
     void carregar();
   }
-  async function enviar(p: Proposta, conversaId: string | null) {
-    const r = await pedir<{ link: string }>(
-      "POST",
-      `/vendas/propostas/${p.id}/enviar`,
-      conversaId ? { meio: "conversa", conversaId } : { meio: "link" },
-    );
-    if (r.ok && r.dados) setLink({ id: p.id, link: r.dados.link });
-    aoMudar(
-      r.ok
-        ? {
-            tipo: "ok",
-            texto: conversaId ? "Proposta enviada pela conversa." : "Link da proposta pronto para copiar.",
-          }
-        : { tipo: "erro", texto: r.mensagem ?? "" },
-    );
-    void carregar();
-  }
+  const enviar = (p: Proposta, conversaId: string | null) =>
+    umPorVez(async () => {
+      const r = await pedir<{ link: string }>(
+        "POST",
+        `/vendas/propostas/${p.id}/enviar`,
+        conversaId ? { meio: "conversa", conversaId } : { meio: "link" },
+      );
+      if (r.ok && r.dados) setLink({ id: p.id, link: r.dados.link });
+      aoMudar(
+        r.ok
+          ? {
+              tipo: "ok",
+              texto: conversaId ? "Proposta enviada pela conversa." : "Link da proposta pronto para copiar.",
+            }
+          : { tipo: "erro", texto: r.mensagem ?? "" },
+      );
+      await carregar();
+    });
 
   const aberto = n.situacao === "aberto";
   return (
@@ -937,7 +967,7 @@ function PropostasDoNegocio({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <CardTitulo>Propostas</CardTitulo>
         {podeEditar && aberto && (
-          <Button size="pequeno" variant="contorno" onClick={() => void nova()}>
+          <Button size="pequeno" variant="contorno" disabled={ocupado} onClick={() => void nova()}>
             <Plus />
             Nova proposta
           </Button>
@@ -1028,12 +1058,25 @@ function PropostasDoNegocio({
                     {p.situacao === "rascunho" ? "Editar" : "Fazer versão nova"}
                   </Button>
                 )}
+              {podeEditar && p.situacao === "rascunho" && p.versao === 1 && (
+                <Button
+                  size="pequeno"
+                  variant="fantasma"
+                  className="text-perigo"
+                  disabled={ocupado}
+                  aria-label={`Apagar o rascunho da proposta Nº ${p.numero}`}
+                  onClick={() => void apagar(p)}
+                >
+                  Apagar
+                </Button>
+              )}
             </div>
             {podeEditar && aberto && p.situacao === "rascunho" && (
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label={`Enviar a proposta Nº ${p.numero} pela conversa`}
                   className="h-9 rounded-md border border-linha bg-cartao px-2 text-sm"
+                  disabled={ocupado}
                   value=""
                   onChange={(e) => e.target.value && void enviar(p, e.target.value)}
                 >
@@ -1044,7 +1087,12 @@ function PropostasDoNegocio({
                     </option>
                   ))}
                 </select>
-                <Button size="pequeno" variant="contorno" onClick={() => void enviar(p, null)}>
+                <Button
+                  size="pequeno"
+                  variant="contorno"
+                  disabled={ocupado}
+                  onClick={() => void enviar(p, null)}
+                >
                   Gerar o link para copiar
                 </Button>
               </div>

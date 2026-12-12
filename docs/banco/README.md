@@ -4404,7 +4404,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 
 ### propostas
 
-Propostas comerciais dos negócios (cada versão é uma linha; a anterior fica substituída). Nada se apaga.
+Propostas comerciais dos negócios (cada versão é uma linha; a anterior fica substituída). Nada se apaga, menos o rascunho da primeira versão, que nunca foi enviado.
 
 Isolamento por empresa (Row Level Security): ligado e forçado.
 

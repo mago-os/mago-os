@@ -470,6 +470,33 @@ export async function mudarProposta(
   return paraProposta(c, null, (await linhaDa(c, nova)) as LinhaDaProposta);
 }
 
+/**
+ * Apaga o rascunho que nunca foi enviado (ajuste da M9-08, decisão 0098): só a primeira versão, no negócio que quem
+ * pede pode editar, aberto ou já fechado. O rascunho de uma versão nova fica, porque a anterior já foi substituída, e
+ * a proposta enviada fica guardada. Os itens saem junto. Nulo se a proposta ou o negócio não estão ao alcance.
+ */
+export async function apagarRascunho(
+  c: pg.PoolClient,
+  olham: QuemOlhaNegocios[],
+  id: string,
+): Promise<{ numero: number; negocioId: string } | null> {
+  const l = await linhaDa(c, id, true);
+  if (!l) return null;
+  if (!(await buscarNegocio(c, olham, l.negocio_id))) return null;
+  if (l.situacao !== "rascunho")
+    throw new RecusaDeVendas("Só o rascunho pode ser apagado: a proposta enviada fica guardada.");
+  if (l.versao > 1)
+    throw new RecusaDeVendas(
+      "Este rascunho é a versão nova de uma proposta já enviada e não pode ser apagado: mude-o e envie de novo.",
+    );
+  const apagou = await c.query("delete from propostas where id = $1 and empresa_id = empresa_ativa()", [
+    l.id,
+  ]);
+  // O banco só deixa apagar o rascunho da primeira versão (migração 0099): sem a linha apagada, não finge que apagou.
+  if (apagou.rowCount !== 1) throw new Error("O banco não apagou o rascunho da proposta.");
+  return { numero: l.numero, negocioId: l.negocio_id };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Enviar
 

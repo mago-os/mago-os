@@ -17,6 +17,7 @@ para a maioria das vendas) e a decisão 5 deixou a assinatura avançada do próp
    validade (padrão 15 dias). Situações: rascunho, enviada, vista, aceita, recusada, vencida e substituída.
 2. **Versões:** mudar uma proposta enviada ou vista cria a versão seguinte (o mesmo número); a anterior fica guardada
    como substituída, e o link dela deixa de valer. Aceita, recusada ou vencida não muda mais (faz-se uma proposta nova).
+   Desde 12/12/2026 (decisão 0098), o rascunho da primeira versão, que nunca foi enviado, pode ser apagado.
 3. **PDF com a marca:** ao enviar, o núcleo gera o PDF da versão (logo da empresa da M9-02, nome, itens, total,
    condições, validade), guarda no depósito e calcula a impressão digital SHA-256. A empresa e o contato baixam o mesmo
    arquivo. Biblioteca nova no catálogo de versões: **pdf-lib** (JavaScript puro, sem dependência do sistema, licença

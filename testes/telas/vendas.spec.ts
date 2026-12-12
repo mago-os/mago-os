@@ -293,8 +293,20 @@ test.describe("vendas", () => {
 
     await page.goto(`/vendas/${negocioId}`);
     const propostas = page.getByRole("region", { name: "Propostas" });
-    await propostas.getByRole("button", { name: "Nova proposta" }).click();
+    // Ajuste da M9-08: o clique duplo em "Nova proposta" cria um só rascunho, e o rascunho a mais sai pelo "Apagar".
+    await propostas.getByRole("button", { name: "Nova proposta" }).dblclick();
     await expect(page.getByText(/Rascunho da proposta Nº \d+ criado\./)).toBeVisible();
+    await expect(propostas.getByText(/^Proposta Nº \d+$/)).toHaveCount(1);
+    await propostas.getByRole("button", { name: "Nova proposta" }).click();
+    await expect(propostas.getByText(/^Proposta Nº \d+$/)).toHaveCount(2);
+    const aMais = (await propostas
+      .getByText(/^Proposta Nº \d+$/)
+      .first()
+      .textContent()) as string;
+    page.once("dialog", (d) => void d.accept());
+    await propostas.getByRole("button", { name: `Apagar o rascunho da ${aMais.toLowerCase()}` }).click();
+    await expect(page.getByText(`Rascunho da ${aMais.toLowerCase()} apagado.`)).toBeVisible();
+    await expect(propostas.getByText(/^Proposta Nº \d+$/)).toHaveCount(1);
     const opcoes = await propostas.locator("select option").allTextContents();
     expect(opcoes.some((o) => o.includes(telefone))).toBe(true);
     expect(opcoes.some((o) => o.includes(telefoneDoOutro))).toBe(false);
