@@ -101,6 +101,7 @@ Pronto quando: o Sandro desconecta o celular pelo computador e o celular sai na 
 - [x] Cada registro encadeado ao anterior, para que qualquer alteração seja percebida
 - [x] Cópia guardada fora do alcance de quem administra o sistema (Backblaze com trava compliance de 1 ano)
 - [x] Consulta simples para o administrador (rota; a tela vem na M1-10)
+- [x] Ajuste de 12/12/2026 (cartão #365, pedido do Sandro nos testes do M10): a ação feita por um agente mostra o nome dele na auditoria, também de agente desligado (antes, só "Agente")
 
 Pronto quando: alterar um registro à mão no banco é detectado pela verificação.
 

@@ -413,6 +413,8 @@ export interface EventoDaAuditoria {
   origem: { canal: string; ip: string | null; aparelho: string | null };
   ocorrido_em: string;
   detalhes: Record<string, unknown>;
+  /** O nome do agente, quando quem fez foi um agente. */
+  nome_do_agente?: string | null;
 }
 
 export const minhasPermissoes = () => lerConta<MinhasPermissoes>("/empresa/minhas-permissoes");

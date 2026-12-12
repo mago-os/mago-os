@@ -161,7 +161,8 @@ export function registrarRotaDaAuditoria(
   poolApp: pg.Pool,
 ): void {
   // Consulta simples para o administrador (M1-09): os eventos da empresa ativa, dos mais novos para os mais
-  // antigos, com filtro por pessoa, ação e período. O banco só mostra os eventos da própria empresa.
+  // antigos, com filtro por pessoa, ação e período. O banco só mostra os eventos da própria empresa. Quando quem fez
+  // foi um agente, vem o nome dele (também de agente desligado; pedido do Sandro em 12/12/2026, cartão #365).
   app.get(
     "/empresa/auditoria",
     { preHandler: verificador.exigir("auditoria", "ver") },
@@ -194,7 +195,9 @@ export function registrarRotaDaAuditoria(
       valores.push(limite);
       return comPessoa(poolApp, sessao.pessoa.id, sessao.empresaId, async (c) => {
         const r = await c.query(
-          `select sequencia, ator, acao, alvo, origem, ocorrido_em, rastreio, detalhes
+          `select sequencia, ator, acao, alvo, origem, ocorrido_em, rastreio, detalhes,
+                  (select g.nome from agentes g
+                    where g.empresa_id = eventos.empresa_id and g.id::text = eventos.ator->>'agenteId') as nome_do_agente
            from auditoria.eventos where ${condicoes.join(" and ")}
           order by sequencia desc limit $${valores.length}`,
           valores,
