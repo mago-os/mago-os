@@ -85,15 +85,26 @@ async function enviar(caminho: string, corpo: unknown): Promise<Resultado & { da
   }
 }
 
-/** Quem está conectado e o que falta do 2FA. Nulo sem sessão. */
+/** Quem está conectado e o que falta do 2FA. Nulo sem sessão (ou quando não deu para conferir). */
 export async function lerSessao(): Promise<Sessao | null> {
+  const r = await conferirSessaoNoServidor();
+  return r === "falhou" ? null : r;
+}
+
+/**
+ * Confere a sessão separando "o servidor disse que não há sessão" (nulo) de "não deu para conferir" ("falhou": sem
+ * internet, o computador voltando do repouso, o servidor reiniciando). Só o nulo tira a pessoa do sistema.
+ * Com silencioso, um erro do servidor não mostra o aviso de erro (a conferência de cada minuto).
+ */
+export async function conferirSessaoNoServidor(silencioso = false): Promise<Sessao | null | "falhou"> {
   try {
     const r = await fetch(`${BASE}/estado`, { credentials: "same-origin" });
-    conferirErroDoSistema(r);
-    if (!r.ok) return null;
+    if (!silencioso) conferirErroDoSistema(r);
+    if (r.status === 401) return null;
+    if (!r.ok) return "falhou";
     return (await r.json()) as Sessao | null;
   } catch {
-    return null;
+    return "falhou";
   }
 }
 
@@ -402,6 +413,8 @@ export interface EventoDaAuditoria {
   origem: { canal: string; ip: string | null; aparelho: string | null };
   ocorrido_em: string;
   detalhes: Record<string, unknown>;
+  /** O nome do agente, quando quem fez foi um agente. */
+  nome_do_agente?: string | null;
 }
 
 export const minhasPermissoes = () => lerConta<MinhasPermissoes>("/empresa/minhas-permissoes");

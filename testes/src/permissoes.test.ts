@@ -3,6 +3,7 @@
  * Empresa com administradora, gestor do comercial, dois funcionários do comercial e uma do financeiro.
  */
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
+import { registrarEvento } from "@mago-os/nucleo/auditoria";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import {
   catalogoDeModulos,
@@ -288,6 +289,57 @@ describe.skipIf(!bancoDisponivel)("perfis e permissões", () => {
     expect((await pedir("GET", "/empresa/auditoria", await entrar("fabio@teste.invalid"))).statusCode).toBe(
       403,
     );
+  });
+
+  it("auditoria: a ação de um agente vem com o nome dele, também desligado, e nunca o de agente de outra empresa", async () => {
+    const novo = async (empresa: string, nome: string, responsavel: string) =>
+      (
+        await dono.query<{ id: string }>(
+          "insert into agentes (empresa_id, nome, responsavel_id) values ($1, $2, (select id from pessoas where email = $3)) returning id",
+          [empresa, nome, responsavel],
+        )
+      ).rows[0]?.id as string;
+    const financeiro = await novo(empresaId, "Assistente Financeiro", "ana@teste.invalid");
+    const antigo = await novo(empresaId, "Hermes Antigo", "ana@teste.invalid");
+    await dono.query("update agentes set situacao = 'desligado', desligado_em = now() where id = $1", [
+      antigo,
+    ]);
+    const deFora = await novo(OUTRA, "Agente da Outra", "otto@teste.invalid");
+    for (const agenteId of [financeiro, antigo, deFora]) {
+      await registrarEvento(poolApp, {
+        empresaId,
+        ator: { tipo: "agente", agenteId },
+        acao: "financeiro.lancou",
+        alvo: { tipo: "lancamento_financeiro", id: agenteId },
+        origem: { canal: "api", ip: null, aparelho: null },
+        rastreio: null,
+        detalhes: {},
+      });
+    }
+    const r = await pedir(
+      "GET",
+      "/empresa/auditoria?acao=financeiro.lancou",
+      await entrar("ana@teste.invalid"),
+    );
+    expect(r.statusCode).toBe(200);
+    const nomes = new Map(
+      r
+        .json()
+        .map((e: { ator: { agenteId: string }; nome_do_agente: string | null }) => [
+          e.ator.agenteId,
+          e.nome_do_agente,
+        ]),
+    );
+    expect(nomes.get(financeiro)).toBe("Assistente Financeiro");
+    expect(nomes.get(antigo)).toBe("Hermes Antigo");
+    expect(nomes.get(deFora)).toBeNull();
+    // A ação de uma pessoa não traz nome de agente.
+    const dePessoa = await pedir(
+      "GET",
+      "/empresa/auditoria?acao=acesso.entrou",
+      await entrar("ana@teste.invalid"),
+    );
+    expect(dePessoa.json()[0].nome_do_agente).toBeNull();
   });
 
   it("telas do administrador: vê as permissões calculadas de uma pessoa, com os ajustes", async () => {

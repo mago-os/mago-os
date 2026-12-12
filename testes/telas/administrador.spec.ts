@@ -1,4 +1,7 @@
+import { registrarEvento } from "@mago-os/nucleo/auditoria";
 import { expect, type Page, test } from "@playwright/test";
+import pg from "pg";
+import { BANCO_DONO } from "../../playwright.config.ts";
 import { criarPessoaDeTeste, entrar, ipProprio, type PessoaDeTeste, SENHA } from "./ajuda.ts";
 
 /** Autenticador virtual do Chromium, no lugar do Touch ID. */
@@ -96,11 +99,35 @@ test.describe("telas do administrador", () => {
     await page.getByRole("switch", { name: /Exigir 2FA de todas as pessoas/ }).uncheck();
     await expect(page.getByText("Regras da empresa salvas.")).toBeVisible();
 
+    // M1-09 (cartão #365): a ação feita por um agente mostra o nome dele.
+    const banco = new pg.Pool({ connectionString: BANCO_DONO });
+    try {
+      const agente = await banco.query<{ id: string }>(
+        `insert into agentes (empresa_id, nome, tipo, papel, situacao, responsavel_id)
+         values ($1, 'Assistente Financeiro', 'interno', 'atendimento', 'pausado',
+                 (select pessoa_id from vinculos where empresa_id = $1 and perfil = 'administrador' limit 1))
+         returning id`,
+        [admin.empresaId],
+      );
+      await registrarEvento(banco, {
+        empresaId: admin.empresaId,
+        ator: { tipo: "agente", agenteId: agente.rows[0]?.id as string },
+        acao: "financeiro.lancou",
+        alvo: { tipo: "lancamento_financeiro", id: agente.rows[0]?.id as string },
+        origem: { canal: "api", ip: null, aparelho: null },
+        rastreio: null,
+        detalhes: {},
+      });
+    } finally {
+      await banco.end();
+    }
+
     await page.goto("/auditoria");
     await expect(page.getByText("Mudou uma permissão").first()).toBeVisible();
     await expect(page.getByText("Trocou o perfil ou as áreas de uma pessoa").first()).toBeVisible();
     await expect(page.getByText("Mudou os dados ou a segurança da empresa").first()).toBeVisible();
     await expect(page.getByText(/Alice Admin/).first()).toBeVisible();
+    await expect(page.getByText(/Assistente Financeiro \(agente\)/)).toBeVisible();
   });
 
   test("funcionário não vê as telas do administrador", async ({ page }) => {

@@ -18,10 +18,10 @@ import {
 import { isValidElement, useCallback, useEffect, useState } from "react";
 import {
   type AvisoDeAcesso,
+  conferirSessaoNoServidor,
   destinoDepoisDeEntrar,
   type EmpresaMinha,
   lerPerfil,
-  lerSessao,
   listarAvisos,
   listarEmpresas,
   listarPessoas,
@@ -162,9 +162,33 @@ export function App() {
 
   useEffect(() => aplicarTema(tema), [tema]);
 
-  const conferirSessao = useCallback(async () => setSessao(await lerSessao()), []);
+  /** Não deu para conferir a sessão ao abrir (sem internet ou o servidor reiniciando): a tela tenta de novo sozinha. */
+  const [semConexao, setSemConexao] = useState(false);
+  /** Confere a sessão; numa falha, mantém o que já se sabia (nunca tira a pessoa do sistema por isso). */
+  const conferirSessao = useCallback(async () => {
+    const r = await conferirSessaoNoServidor();
+    if (r === "falhou") {
+      setSemConexao(true);
+      return false;
+    }
+    setSemConexao(false);
+    setSessao(r);
+    return true;
+  }, []);
   useEffect(() => {
-    void conferirSessao();
+    let ativo = true;
+    let tentativas = 0;
+    let espera: ReturnType<typeof setTimeout> | null = null;
+    const tentar = async () => {
+      if ((await conferirSessao()) || !ativo) return;
+      tentativas += 1;
+      espera = setTimeout(() => void tentar(), Math.min(30_000, 1000 * 2 ** Math.min(tentativas - 1, 5)));
+    };
+    void tentar();
+    return () => {
+      ativo = false;
+      if (espera) clearTimeout(espera);
+    };
   }, [conferirSessao]);
 
   const completa = sessao?.falta === "nada";
@@ -201,11 +225,12 @@ export function App() {
     void listarPessoas().then((l) => setNomes(new Map((l ?? []).map((p) => [p.id, p.nome]))));
   }, [caminho, completa, temEmpresaAtiva]);
 
-  // A cada minuto, confere se a sessão ainda vale: um aparelho desconectado em outro lugar sai na hora.
+  // A cada minuto, confere se a sessão ainda vale: um aparelho desconectado em outro lugar sai na hora. Só sai quando o
+  // servidor diz que a sessão acabou; sem internet ou com o servidor reiniciando, a pessoa continua na tela.
   useEffect(() => {
     if (!sessao) return;
     const intervalo = setInterval(async () => {
-      if ((await lerSessao()) === null) window.location.assign("/entrar");
+      if ((await conferirSessaoNoServidor(true)) === null) window.location.assign("/entrar");
     }, 60_000);
     return () => clearInterval(intervalo);
   }, [sessao]);
@@ -275,7 +300,17 @@ export function App() {
     );
   }
 
-  if (sessao === undefined) return <div className="min-h-dvh" aria-busy="true" />;
+  if (sessao === undefined) {
+    return (
+      <div className="grid min-h-dvh place-items-center p-6" aria-busy="true">
+        {semConexao && (
+          <p role="status" className="text-center text-sm text-texto-2">
+            Sem conexão com o Mago OS. Tentando de novo...
+          </p>
+        )}
+      </div>
+    );
+  }
   // Sem login, nada aparece: vai para a tela de entrar.
   if (sessao === null) {
     window.location.replace("/entrar");

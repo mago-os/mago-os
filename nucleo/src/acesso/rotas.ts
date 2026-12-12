@@ -64,6 +64,32 @@ export interface SessaoDoPedido {
   estado: EstadoDaSessao;
 }
 
+/**
+ * Cookies da sessão renovada em cada pedido. Com o uso, o Better Auth estica o prazo da sessão no banco e manda o
+ * cookie de novo, com mais 3 dias de validade. Antes, esse cookie se perdia (só o banco era renovado), e o navegador
+ * apagava o cookie 3 dias depois do login, mesmo com a pessoa usando o sistema (pedido do Sandro em 12/12/2026).
+ */
+const cookiesRenovados = new WeakMap<FastifyRequest, string[]>();
+
+/** Nome do cookie de um cabeçalho Set-Cookie. */
+function nomeDoCookie(cabecalho: string): string {
+  return (cabecalho.split(";")[0] ?? "").split("=")[0]?.trim() ?? "";
+}
+
+/**
+ * Junta os cookies renovados à resposta. Um cookie que a própria rota já mandou (como o que apaga a sessão ao sair)
+ * vale mais que o renovado.
+ */
+export function juntarCookiesRenovados(pedido: FastifyRequest, resposta: FastifyReply): void {
+  const renovados = cookiesRenovados.get(pedido);
+  if (!renovados || renovados.length === 0) return;
+  const atuais = resposta.getHeader("set-cookie");
+  const lista = atuais === undefined ? [] : ([] as string[]).concat(atuais as string | string[]).map(String);
+  const jaMandados = new Set(lista.map(nomeDoCookie));
+  const novos = renovados.filter((c) => !jaMandados.has(nomeDoCookie(c)));
+  if (novos.length > 0) resposta.header("set-cookie", [...lista, ...novos]);
+}
+
 /** Quem está pedindo, e se a sessão já pode ver dados (2FA). Nulo sem sessão. */
 export async function sessaoDoPedido(
   login: Login,
@@ -71,7 +97,12 @@ export async function sessaoDoPedido(
   pedido: FastifyRequest,
 ): Promise<SessaoDoPedido | null> {
   const baseURL = String(login.options.baseURL);
-  const dados = await login.api.getSession({ headers: paraRequest(pedido, baseURL).headers });
+  const { headers, response: dados } = await login.api.getSession({
+    headers: paraRequest(pedido, baseURL).headers,
+    returnHeaders: true,
+  });
+  const cookies = headers.getSetCookie();
+  if (cookies.length > 0) cookiesRenovados.set(pedido, [...(cookiesRenovados.get(pedido) ?? []), ...cookies]);
   if (!dados) return null;
   const sessao = dados.session as typeof dados.session & {
     empresaId?: string | null;
@@ -117,6 +148,12 @@ export function exigirSessaoCompleta(login: Login, pool: pg.Pool) {
 
 export function registrarRotasDoLogin(app: FastifyInstance, login: Login, pool: pg.Pool): void {
   const baseURL = String(login.options.baseURL);
+
+  // Toda rota que confere a sessão devolve o cookie renovado (vale para todas as rotas da API).
+  app.addHook("onSend", async (pedido, resposta, corpo) => {
+    juntarCookiesRenovados(pedido, resposta);
+    return corpo;
+  });
 
   // Estado do acesso para a tela: quem está conectado e o que falta do 2FA.
   app.get("/acesso/estado", async (pedido) => {

@@ -91,6 +91,7 @@ Pronto quando: o Sandro convida uma conta nova, a pessoa cria a conta pelo link 
 - [x] Lista de aparelhos conectados, com desconectar um ou todos ([decisão 0013](../decisoes/0013-sessoes-e-aparelhos.md))
 - [x] Sessão expira por inatividade (3 dias sem uso; 30 dias no máximo)
 - [x] Alerta de login em aparelho novo (aviso no próprio Mago OS; o aviso por e-mail fica para depois da M1-07)
+- [x] Correção de 12/12/2026 (cartão #364, pedido do Sandro nos testes do M10): o sistema saía com a pessoa usando. Duas causas: o cookie da sessão não era renovado com o uso (só o prazo no banco), então o navegador o apagava 3 dias depois do login; e a tela mandava para entrar diante de qualquer falha ao conferir a sessão (internet oscilando, o computador voltando do repouso, o servidor reiniciando numa publicação). Agora toda rota que confere a sessão devolve o cookie renovado, e a tela só sai quando o servidor diz que a sessão acabou; numa falha, tenta de novo sem tirar a pessoa da tela
 
 Pronto quando: o Sandro desconecta o celular pelo computador e o celular sai na hora.
 
@@ -100,6 +101,7 @@ Pronto quando: o Sandro desconecta o celular pelo computador e o celular sai na 
 - [x] Cada registro encadeado ao anterior, para que qualquer alteração seja percebida
 - [x] Cópia guardada fora do alcance de quem administra o sistema (Backblaze com trava compliance de 1 ano)
 - [x] Consulta simples para o administrador (rota; a tela vem na M1-10)
+- [x] Ajuste de 12/12/2026 (cartão #365, pedido do Sandro nos testes do M10): a ação feita por um agente mostra o nome dele na auditoria, também de agente desligado (antes, só "Agente")
 
 Pronto quando: alterar um registro à mão no banco é detectado pela verificação.
 
