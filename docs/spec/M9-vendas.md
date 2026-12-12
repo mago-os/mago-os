@@ -206,6 +206,9 @@ decisão 0076; o PDF sai com o logo e um tom neutro, e o projeto nasce em branco
   enviada, aceita, recusada)
 - [x] Testes: versões, link vencido, código errado, aceite duas vezes, isolamento e o teste de vazamento da rota
   pública
+- [x] Ajuste de 12/12/2026 (cartão #370, pedido do Sandro nos testes do M10, decisão 0098): um clique a mais em
+  "Nova proposta" criava vários rascunhos. Os botões das propostas ficam travados enquanto o pedido anda, e o rascunho
+  que nunca foi enviado (primeira versão) ganha o botão "Apagar"; a proposta enviada continua guardada
 
 ### M9-09 Cadência de follow-up pelo WhatsApp e pelo chat do site
 

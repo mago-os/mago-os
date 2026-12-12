@@ -3,7 +3,8 @@
  * e a versão nova da enviada (a anterior fica substituída e o link dela para); o PDF com a impressão digital; enviar
  * pela conversa; a página pública (vista, o código pela conversa, o código errado e a trava, o limite de códigos, o
  * aceite com as provas e o comprovante, o negócio ganho, o projeto e o aviso; aceitar duas vezes); a recusa; o link
- * vencido e o inventado; e o isolamento entre empresas.
+ * vencido e o inventado; o isolamento entre empresas; e apagar só o rascunho da primeira versão (ajuste da M9-08,
+ * decisão 0098).
  */
 import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
@@ -99,7 +100,7 @@ describe.skipIf(!bancoDisponivel)("propostas com aceite simples", () => {
     return cookies[email];
   }
 
-  async function pedir(metodo: "GET" | "POST", url: string, email: string, corpo?: unknown) {
+  async function pedir(metodo: "GET" | "POST" | "DELETE", url: string, email: string, corpo?: unknown) {
     return app.inject({
       method: metodo,
       url,
@@ -339,6 +340,10 @@ describe.skipIf(!bancoDisponivel)("propostas com aceite simples", () => {
       condicoes: "À vista com 5% de desconto.",
     });
     expect((await publico("GET", `/publico/propostas/${codigoDo(link)}`)).statusCode).toBe(404);
+    // O rascunho da versão nova não se apaga: a anterior já foi substituída.
+    const apagar = await pedir("DELETE", `/vendas/propostas/${v2.id}`, "ana@prop.invalid");
+    expect(apagar.statusCode, apagar.body).toBe(400);
+    expect(apagar.json().message).toContain("versão nova");
     const lista = (await pedir("GET", `/vendas/negocios/${ids.negocio}/propostas`, "ana@prop.invalid")).json()
       .propostas as Proposta[];
     expect(lista.map((p) => [p.versao, p.situacao])).toEqual([
@@ -577,7 +582,66 @@ describe.skipIf(!bancoDisponivel)("propostas com aceite simples", () => {
       ["POST", `/vendas/propostas/${v2.id}`, { titulo: "x" }],
       ["POST", `/vendas/propostas/${v2.id}/enviar`, { meio: "link" }],
       ["POST", "/vendas/propostas", { negocioId: ids.negocio }],
+      ["DELETE", `/vendas/propostas/${v2.id}`, undefined],
     ] as const)
       expect((await pedir(metodo, url, "olga@prop.invalid", corpo)).statusCode, url).toBe(404);
+  });
+
+  it("apagar só o rascunho da primeira versão; a enviada fica, também no banco; a outra empresa não apaga", async () => {
+    const negocio = await pedir("POST", "/vendas/negocios", "ana@prop.invalid", {
+      titulo: "Rascunhos a mais",
+      contatoId: ids.contato,
+      itens: [{ itemId: ids.item2, quantidade: 1 }],
+    });
+    expect(negocio.statusCode, negocio.body).toBe(201);
+    const novo = async () =>
+      (
+        await pedir("POST", "/vendas/propostas", "ana@prop.invalid", { negocioId: negocio.json().negocio.id })
+      ).json().proposta as Proposta;
+    const errado = await novo();
+    const fica = await novo();
+
+    // A outra empresa não alcança o rascunho.
+    expect((await pedir("DELETE", `/vendas/propostas/${errado.id}`, "olga@prop.invalid")).statusCode).toBe(
+      404,
+    );
+
+    const r = await pedir("DELETE", `/vendas/propostas/${errado.id}`, "ana@prop.invalid");
+    expect(r.statusCode, r.body).toBe(200);
+    expect((await pedir("GET", `/vendas/propostas/${errado.id}`, "ana@prop.invalid")).statusCode).toBe(404);
+    expect((await pedir("DELETE", `/vendas/propostas/${errado.id}`, "ana@prop.invalid")).statusCode).toBe(
+      404,
+    );
+    const itens = await dono.query("select 1 from itens_da_proposta where proposta_id = $1", [errado.id]);
+    expect(itens.rowCount).toBe(0);
+    const lista = (
+      await pedir("GET", `/vendas/negocios/${negocio.json().negocio.id}/propostas`, "ana@prop.invalid")
+    ).json().propostas as Proposta[];
+    expect(lista.map((p) => p.id)).toEqual([fica.id]);
+    const evento = await dono.query<{ ator: { pessoaId: string }; detalhes: { numero: number } }>(
+      "select ator, detalhes from auditoria.eventos where acao = 'proposta.apagou' and alvo->>'id' = $1",
+      [errado.id],
+    );
+    expect(evento.rows[0]).toMatchObject({
+      ator: { pessoaId: ids.ana },
+      detalhes: { numero: errado.numero },
+    });
+
+    // A enviada, a aceita e a substituída ficam guardadas: pela API e direto no banco (a política só deixa o rascunho).
+    for (const id of [v1.id, v2.id]) {
+      const recusa = await pedir("DELETE", `/vendas/propostas/${id}`, "ana@prop.invalid");
+      expect(recusa.statusCode, recusa.body).toBe(400);
+      expect(recusa.json().message).toContain("Só o rascunho");
+    }
+    const noBanco = await comEmpresa(poolApp, ids.empresa, (c) =>
+      c.query("delete from propostas where id = any($1::uuid[])", [[v1.id, v2.id]]),
+    );
+    expect(noBanco.rowCount).toBe(0);
+    // O rascunho de outra empresa também não sai pelo banco.
+    const daOutra = await comEmpresa(poolApp, ids.outra, (c) =>
+      c.query("delete from propostas where id = $1", [fica.id]),
+    );
+    expect(daOutra.rowCount).toBe(0);
+    expect((await pedir("GET", `/vendas/propostas/${fica.id}`, "ana@prop.invalid")).statusCode).toBe(200);
   });
 });

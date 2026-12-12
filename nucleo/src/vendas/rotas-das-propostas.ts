@@ -22,6 +22,7 @@ import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import {
   abrirPropostaPublica,
   aceitarProposta,
+  apagarRascunho,
   arquivoDaProposta,
   buscarProposta,
   criarProposta,
@@ -169,6 +170,24 @@ export function registrarRotasDasPropostas(app: FastifyInstance, o: OpcoesDasRot
         if (!proposta) return naoEncontrada(resposta);
         await registrar(pedido, "proposta.mudou", proposta.id, { versao: proposta.versao, de: id });
         return { proposta };
+      });
+    },
+  );
+
+  // Apagar o rascunho que nunca foi enviado (ajuste da M9-08, decisão 0098).
+  app.delete(
+    "/vendas/propostas/:id",
+    { preHandler: verificador.exigir("vendas", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      if (!UUID.test(id)) return naoEncontrada(resposta);
+      return comRecusa(resposta, async () => {
+        const feito = await naEmpresa(pedido, (c) =>
+          apagarRascunho(c, [olha(pedido, "editar"), olha(pedido, "ver")], id),
+        );
+        if (!feito) return naoEncontrada(resposta);
+        await registrar(pedido, "proposta.apagou", id, { negocioId: feito.negocioId, numero: feito.numero });
+        return { ok: true };
       });
     },
   );

@@ -898,3 +898,11 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   (sem conversa, sem e-mail, sem agente ligado). O passo pulado continua sem mensagem, execução nem e-mail.
 - Compatível com a versão anterior da API (decisão 0044): tabela e colunas novas que aceitam nulo, um tipo a mais e
   CHECKs só mais largos. Ver decisão 0097.
+
+## 102. Apagar o rascunho da proposta que nunca foi enviado (12/12/2026)
+
+- `propostas` ganha a política `propostas_apagar_rascunho`: DELETE só da linha da empresa ativa com
+  `situacao = 'rascunho'` e `versao = 1`. As outras situações e o rascunho de versão nova continuam sem DELETE (a
+  enviada é o histórico do que foi ao cliente). Os itens saem junto pelo ON DELETE CASCADE de `itens_da_proposta`; o
+  rascunho nunca tem aceite, confirmação, contrato nem e-mail ligados.
+- Compatível com a versão anterior da API (decisão 0044): só uma política a mais. Ver decisão 0098.
