@@ -881,3 +881,20 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `emails_para_enviar(agora)` é `SECURITY DEFINER` e devolve só ids, como as outras rotinas. Compatível com a versão
   anterior da API (decisão 0044): tabela, função e coluna novas (que aceita nulo, e a versão anterior não manda) e um
   tipo de aviso a mais. Ver decisão 0096.
+
+## 101. Os canais da cobrança e as regras próprias da régua (12/12/2026)
+
+- `regras_da_cobranca`: uma linha por empresa, com os canais em que a cobrança vai ao cliente (`whatsapp`, a conversa
+  no WhatsApp ou no chat do site, e `email`), o horário de silêncio, os dias da semana em que a régua pode mandar
+  (0 domingo a 6 sábado) e o limite de lembretes por contato por semana. Sem linha, valem os valores iniciais (todos
+  os canais, silêncio das 20h às 8h, sem domingo, 7 por semana). Separada de `regras_de_cadencia`: as cadências de
+  vendas deixam de contar os lembretes da régua, e a régua deixa de usar as regras delas. Sem DELETE.
+- `funis.canais_da_cobranca`, `contratos_financeiros.canais_da_cobranca` e `passos_de_regua.canais`: a troca dos
+  canais no funil (o aceite das vendas dele), no contrato (a fatura e a régua das contas dele) e no passo da régua.
+  Nulo herda: passo, contrato, funil do negócio e empresa. O CHECK aceita só os canais conhecidos, de 1 a 2.
+- `emails_aos_contatos` ganha o tipo `lembrete_da_regua`, com `assunto` (`[empresa]`) e `texto` (`[pessoal]`, já com
+  o nome do contato) prontos, e a chave única `(empresa_id, id)` para a chave composta de `envios_de_regua.email_id`.
+- `envios_de_regua.email_id` aponta o e-mail do lembrete, e `de_fora` guarda o canal que ficou de fora e o motivo
+  (sem conversa, sem e-mail, sem agente ligado). O passo pulado continua sem mensagem, execução nem e-mail.
+- Compatível com a versão anterior da API (decisão 0044): tabela e colunas novas que aceitam nulo, um tipo a mais e
+  CHECKs só mais largos. Ver decisão 0097.

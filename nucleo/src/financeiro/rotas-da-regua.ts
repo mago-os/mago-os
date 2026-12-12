@@ -1,13 +1,15 @@
 /**
  * Rotas da régua de cobrança (M10-08, decisão 0091): ver as réguas com "ver" no financeiro; criar e mudar com
- * "aprovar" (configurar); ver a régua de um lançamento com "ver" e parar ou retomar com "editar", no alcance. Os
- * textos e os valores nunca entram na auditoria.
+ * "aprovar" (configurar); ver a régua de um lançamento com "ver" e parar ou retomar com "editar", no alcance. As regras
+ * da cobrança (M10-14, decisão 0097: canais, silêncio, dias e limite): ver com "ver", mudar com "aprovar". Os textos e
+ * os valores nunca entram na auditoria.
  */
 import {
   conferir,
   conferirPedidoDeRegua,
   PedidoDaReguaDoLancamento,
   type Problema,
+  RegrasDaCobranca,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
@@ -16,6 +18,7 @@ import { auditar } from "../auditoria/registrar.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { buscarLancamento, hojeNaEmpresa } from "./lancamentos.ts";
+import { buscarRegrasDaCobranca, salvarRegrasDaCobranca } from "./regras-da-cobranca.ts";
 import { listarReguas, pararOuRetomarRegua, salvarRegua, verReguaDoLancamento } from "./regua.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
 
@@ -68,6 +71,23 @@ export function registrarRotasDaRegua(
   app.get("/financeiro/reguas", exigir("ver"), async (pedido) => ({
     reguas: await naEmpresa(pedido, (c) => listarReguas(c)),
   }));
+
+  app.get("/financeiro/regras-da-cobranca", exigir("ver"), async (pedido) => ({
+    regras: await naEmpresa(pedido, (c) => buscarRegrasDaCobranca(c)),
+  }));
+  app.post("/financeiro/regras-da-cobranca", exigir("aprovar"), async (pedido, resposta) => {
+    const r = conferir(RegrasDaCobranca, pedido.body);
+    if (!r.ok) return invalido(resposta, r.problemas);
+    const regras = await naEmpresa(pedido, (c) => salvarRegrasDaCobranca(c, r.valor));
+    const { sessao } = acessoDo(pedido);
+    await registrar(
+      pedido,
+      "financeiro.mudou_regras_da_cobranca",
+      { tipo: "empresa", id: sessao.empresaId },
+      { canais: regras.canais, diasDaSemana: regras.diasDaSemana, limitePorSemana: regras.limitePorSemana },
+    );
+    return { regras };
+  });
 
   const salvar = async (pedido: FastifyRequest, resposta: FastifyReply, id: string | null) => {
     const r = conferirPedidoDeRegua(pedido.body);

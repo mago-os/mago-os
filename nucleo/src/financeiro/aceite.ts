@@ -7,6 +7,9 @@
  *    conversa da proposta (decisão D: o cliente já aceitou o valor). Na venda sem humano, gera e manda mesmo sem a
  *    opção, porque não há pessoa na conversa para cobrar.
  * 3. Sem o Asaas (ou sem a opção), o lançamento nasce em aberto e o aviso do aceite pede para cobrar.
+ * 5. Os canais da cobrança (M10-14, decisão 0097), os do funil ou os da empresa: a mensagem com o link vai pela
+ *    conversa só com o WhatsApp nos canais, e o e-mail da venda fechada só com o e-mail. No silêncio da cobrança, a
+ *    mensagem espera o fim dele (quem leva à fila calcula).
  * 4. Itens recorrentes do catálogo (mensal ou anual): o primeiro período entra na conta a receber do aceite, e o
  *    aceite cria o contrato recorrente (M10-07, um por periodicidade) com esses itens, no preço da proposta, que lança
  *    os períodos seguintes sozinho. Se o contrato não puder ser criado, o aceite segue e o aviso diz o motivo.
@@ -15,9 +18,10 @@ import type { CondicoesDePagamento, Lancamento } from "@mago-os/contratos";
 import type pg from "pg";
 import { asaasLigado, cancelarCobranca, gerarCobranca, type ServicosDeCobranca } from "./cobrancas.ts";
 import { criarContrato, vencimentoSeguinte } from "./contratos.ts";
-import { agendarEmailDaVenda } from "./emails.ts";
+import { agendarEmailDaVenda, emailDoContato } from "./emails.ts";
 import { buscarLancamento, criarLancamento, hojeNaEmpresa } from "./lancamentos.ts";
 import { quemCuidaDoFinanceiro } from "./reembolsos.ts";
+import { canaisDoFunil } from "./regras-da-cobranca.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
 
 export interface AceiteParaCobrar {
@@ -134,7 +138,9 @@ export async function cobrarOAceite(
   ]);
   // O e-mail da venda fechada (M10-13): sai pela rotina, depois desta transação, com os links das cobranças que
   // nascerem aqui (ou sem eles, dizendo que a cobrança vem depois).
-  await agendarEmailDaVenda(c, { propostaId: a.propostaId, contatoId: a.contatoId, lancamentoIds: ids });
+  const canais = await canaisDoFunil(c, a.funilId);
+  if (canais.includes("email"))
+    await agendarEmailDaVenda(c, { propostaId: a.propostaId, contatoId: a.contatoId, lancamentoIds: ids });
   const lembrete = await contratoDoAceite(c, a, recorrencia, {
     responsavel,
     categoria: funil?.categoria ?? null,
@@ -180,8 +186,18 @@ export async function cobrarOAceite(
     };
   }
 
-  // A primeira cobrança vai pela conversa da proposta (aberta), como mensagem da empresa.
+  // A primeira cobrança vai pela conversa da proposta (aberta), como mensagem da empresa, se o WhatsApp estiver nos
+  // canais da cobrança; senão, só o e-mail da venda leva os links.
   const link = links[0];
+  if (!canais.includes("whatsapp"))
+    return {
+      lancamentoId: primeiro,
+      responsavelId: responsavel,
+      mensagemId: null,
+      nota: (await emailDoContato(c, a.contatoId))
+        ? `A cobrança foi gerada no Asaas e vai pelo e-mail da venda (o WhatsApp está fora dos canais da cobrança).${lembrete}`
+        : `A cobrança foi gerada no Asaas, mas o cliente não tem e-mail e o WhatsApp está fora dos canais da cobrança: mande pela ficha do lançamento.${lembrete}`,
+    };
   const conversa = a.conversaId
     ? (
         await c.query<{ id: string; canal_id: string }>(
@@ -196,7 +212,10 @@ export async function cobrarOAceite(
       lancamentoId: primeiro,
       responsavelId: responsavel,
       mensagemId: null,
-      nota: `A cobrança foi gerada no Asaas, mas não havia conversa aberta para mandar: mande pela ficha do lançamento.${lembrete}`,
+      nota:
+        link && canais.includes("email") && (await emailDoContato(c, a.contatoId))
+          ? `A cobrança foi gerada no Asaas e vai pelo e-mail da venda (não havia conversa aberta para mandar).${lembrete}`
+          : `A cobrança foi gerada no Asaas, mas não havia conversa aberta para mandar: mande pela ficha do lançamento.${lembrete}`,
     };
   const nome = a.contatoNome.trim().split(/\s+/)[0] ?? "";
   const texto =

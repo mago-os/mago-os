@@ -14,6 +14,7 @@
 import { type Static, Type } from "typebox";
 import { Moeda, PrecoEmCentavos } from "../catalogo/catalogo.ts";
 import { conferir, DataHora, Dia, Id, OuNulo, type Problema, Texto } from "../comum.ts";
+import { CanaisDaCobranca } from "../financeiro/canais.ts";
 import { Responsavel } from "../tarefas/tarefa.ts";
 
 export const TIPOS_DE_ETAPA = ["aberta", "ganho", "perdido"] as const;
@@ -90,6 +91,8 @@ export const Funil = Type.Object(
     gerarCobrancaAoAceitar: Type.Optional(Type.Boolean()),
     /** M10-06: a categoria de receita das contas a receber criadas pelo aceite (nula: sem categoria). */
     categoriaDaReceitaId: Type.Optional(OuNulo(Id)),
+    /** M10-14: os canais da cobrança das vendas deste funil (nulo: os da empresa). */
+    canaisDaCobranca: Type.Optional(OuNulo(CanaisDaCobranca)),
   },
   { additionalProperties: false },
 );
@@ -109,6 +112,8 @@ export const PedidoDeFunil = Type.Object(
     gerarCobrancaAoAceitar: Type.Optional(Type.Boolean()),
     /** Uma categoria de receita da empresa. */
     categoriaDaReceitaId: Type.Optional(OuNulo(Id)),
+    /** M10-14: nulo volta aos canais da empresa. */
+    canaisDaCobranca: Type.Optional(OuNulo(CanaisDaCobranca)),
     etapas: Type.Array(
       Type.Object(
         {

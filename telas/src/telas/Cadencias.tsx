@@ -568,9 +568,9 @@ export function RegrasDasCadencias() {
     <Card className="gap-3" role="region" aria-label="Regras das cadências">
       <CardTitulo>Regras das cadências</CardTitulo>
       <CardDescricao>
-        Valem para todas as cadências. No horário de silêncio nada sai (o passo espera o fim dele); acima do
-        limite por semana, o passo espera o dia seguinte. Quem pede para sair não recebe mais nenhuma mensagem
-        automática.
+        Valem para todas as cadências de vendas. No horário de silêncio nada sai (o passo espera o fim dele);
+        acima do limite por semana, o passo espera o dia seguinte. Quem pede para sair não recebe mais nenhuma
+        mensagem automática. A régua de cobrança tem regras próprias, em Financeiro &gt; Configurações.
       </CardDescricao>
       {mensagem && <Aviso {...mensagem} />}
       <form className="grid gap-3" onSubmit={(e) => void salvar(e)}>

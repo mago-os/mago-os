@@ -1,6 +1,7 @@
 /**
  * Régua de cobrança (M10-08, decisão 0091): lembretes antes e depois do vencimento de cada conta a receber que tem a
- * cobrança gerada no Asaas, mandados pela conversa do cliente (WhatsApp ou chat do site; o e-mail vem com o M13).
+ * cobrança gerada no Asaas, mandados pelos canais da cobrança (M10-14, decisão 0097): a conversa do cliente (WhatsApp
+ * ou chat do site) e o e-mail.
  *
  * Regras:
  * 1. A empresa tem réguas com até 10 passos; cada passo é um dia em relação ao vencimento (negativo antes, 0 no dia,
@@ -14,15 +15,61 @@
  * 4. Para sozinha quando o pagamento chega (a conta deixa de estar em aberto) e quando o contato responde depois do
  *    primeiro lembrete (o responsável recebe um aviso e pode retomar na ficha do lançamento). Quem pediu para sair não
  *    recebe mais nada.
- * 5. Respeita o horário de silêncio e o limite por contato por semana das cadências (M9-09): a régua e as cadências
- *    somam no mesmo limite.
+ * 5. Tem regras próprias, separadas das de vendas (M10-14): o horário de silêncio, os dias da semana em que pode mandar
+ *    e o limite de lembretes por contato por semana, contado à parte das cadências. No máximo um lembrete por cobrança
+ *    por dia.
+ * 6. Canais (M10-14): a empresa escolhe os canais da cobrança (todos ligados no começo); o funil, o contrato e cada passo
+ *    podem trocar. Se um canal não serve (sem e-mail, sem conversa), o lembrete sai pelos outros e a ficha diz o motivo;
+ *    só se nenhum serve a régua para.
  */
 import { type Static, Type } from "typebox";
 import { conferir, DataHora, Id, OuNulo, type Problema, Texto } from "../comum.ts";
 import { Hora } from "../tarefas/prazos.ts";
 import { ModoDoPasso } from "../vendas/cadencias.ts";
+import { CanaisDaCobranca } from "./canais.ts";
 
 export const MAXIMO_DE_PASSOS_DA_REGUA = 10;
+
+/** As regras da cobrança da empresa (M10-14): os canais e os limites da régua, sem ligação com os de vendas. */
+export const RegrasDaCobranca = Type.Object(
+  {
+    canais: CanaisDaCobranca,
+    silencioInicio: Hora,
+    silencioFim: Hora,
+    /** Os dias em que a régua pode mandar: 0 é domingo, 6 é sábado. */
+    diasDaSemana: Type.Array(Type.Integer({ minimum: 0, maximum: 6 }), {
+      minItems: 1,
+      maxItems: 7,
+      uniqueItems: true,
+    }),
+    limitePorSemana: Type.Integer({ minimum: 1, maximum: 30 }),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "No silêncio e nos dias fora da lista nada sai da régua; acima do limite, o lembrete espera. As mensagens da venda fechada e da fatura não contam no limite.",
+  },
+);
+export type RegrasDaCobranca = Static<typeof RegrasDaCobranca>;
+
+/** Os valores iniciais (Sandro, 12/12/2026): todos os canais, silêncio das 20h às 8h, sem domingo, 7 por semana. */
+export const REGRAS_DA_COBRANCA_PADRAO: RegrasDaCobranca = {
+  canais: ["whatsapp", "email"],
+  silencioInicio: "20:00",
+  silencioFim: "08:00",
+  diasDaSemana: [1, 2, 3, 4, 5, 6],
+  limitePorSemana: 7,
+};
+
+export const NOMES_DOS_DIAS_DA_SEMANA = [
+  "Domingo",
+  "Segunda",
+  "Terça",
+  "Quarta",
+  "Quinta",
+  "Sexta",
+  "Sábado",
+] as const;
 export const MAXIMO_DE_REGUAS = 20;
 export const DIAS_DA_REGUA = { minimo: -30, maximo: 60 } as const;
 
@@ -35,6 +82,8 @@ export const PassoDaRegua = Type.Object(
       2000,
       "O texto da mensagem ({nome}, {valor}, {vencimento} e {link}), ou a orientação para o agente.",
     ),
+    /** M10-14: os canais deste passo (nulo ou ausente: os da cobrança). */
+    canais: Type.Optional(OuNulo(CanaisDaCobranca)),
   },
   { additionalProperties: false },
 );
@@ -130,6 +179,22 @@ export function textoDoPasso(
   return pronto.includes(dados.link) ? pronto : `${pronto.trimEnd()}\n${dados.link}`;
 }
 
+/** O assunto do lembrete por e-mail (fixo, decisão 0097). */
+export function assuntoDoLembrete(dados: { valor: string; vencimento: string }, dias: number): string {
+  return dias > 0
+    ? `Lembrete: cobrança de ${dados.valor} venceu em ${dados.vencimento}`
+    : `Lembrete: cobrança de ${dados.valor} vence em ${dados.vencimento}`;
+}
+
+/**
+ * O texto do lembrete por e-mail no passo escrito pelo agente: o agente escreve só na conversa, e o e-mail leva o
+ * texto da régua sugerida para o mesmo momento (antes, no dia ou depois do vencimento).
+ */
+export function textoDoLembretePorEmail(dias: number): string {
+  const [antes, noDia, depois] = REGUA_SUGERIDA.passos.map((p) => p.texto) as [string, string, string];
+  return dias < 0 ? antes : dias === 0 ? noDia : depois;
+}
+
 /** Como o dia do passo aparece: "3 dias antes", "No dia do vencimento", "1 dia depois". */
 export function nomeDoDiaDoPasso(dias: number): string {
   if (dias === 0) return "No dia do vencimento";
@@ -160,6 +225,12 @@ export const ReguaDoLancamento = Type.Object(
           mensagemId: OuNulo(Id),
           /** Passo que ficou de fora: antes da cobrança, ou pulado porque a régua ficou para trás. */
           pulado: Type.Boolean(),
+          /** M10-14: os canais deste passo (os dele ou os da cobrança). */
+          canais: Type.Optional(CanaisDaCobranca),
+          /** M10-14: o e-mail do lembrete, quando saiu por e-mail. */
+          emailId: Type.Optional(OuNulo(Id)),
+          /** M10-14: o canal que ficou de fora neste lembrete e o motivo. */
+          deFora: Type.Optional(OuNulo(Type.String())),
         },
         { additionalProperties: false },
       ),

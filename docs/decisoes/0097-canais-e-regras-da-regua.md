@@ -56,3 +56,8 @@ teste do marco do M10 (12/12/2026), o Sandro pediu duas mudanças:
 - A tela das cadências passa a dizer que as regras valem para vendas, e a da régua ganha o cartão das regras e os
   canais.
 - Os testes cobrem cada canal, a queda para os outros canais, os limites separados e a trava de um por dia.
+- Na construção (12/12/2026, migração 0098): os canais herdam na ordem passo, contrato, funil do negócio e empresa.
+  O lembrete por e-mail usa a fila dos e-mails ao cliente (decisão 0096). Duas diferenças do item 3, avisadas no PR:
+  depois do vencimento o assunto diz "venceu em" (em vez de "vence em"), e no passo escrito pelo agente o agente
+  escreve só na conversa, enquanto o e-mail leva o texto da régua sugerida para o mesmo momento (antes, no dia ou
+  depois do vencimento), porque o agente responde dentro da conversa e não tem como escrever um e-mail.

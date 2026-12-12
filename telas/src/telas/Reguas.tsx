@@ -18,6 +18,7 @@ import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { nomesDosCanais, SeletorDeCanais } from "./CanaisDaCobranca";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 
@@ -71,9 +72,10 @@ function FichaDaRegua({
     <Card className="grid gap-3 p-4">
       <CardTitulo>{regua ? regua.nome : "Nova régua"}</CardTitulo>
       <CardDescricao>
-        Cada lembrete sai na hora do envio, no dia escolhido em relação ao vencimento, pela conversa do
-        cliente (WhatsApp ou chat do site), sempre com o link da cobrança. No texto pronto, use {"{nome}"},{" "}
-        {"{valor}"}, {"{vencimento}"} e {"{link}"}.
+        Cada lembrete sai na hora do envio, no dia escolhido em relação ao vencimento, pelos canais da
+        cobrança (a conversa do cliente no WhatsApp ou no chat do site, e o e-mail), sempre com o link da
+        cobrança. No texto pronto, use {"{nome}"}, {"{valor}"}, {"{vencimento}"} e {"{link}"}. No passo que o
+        agente escreve, o e-mail leva o texto sugerido para o mesmo dia.
       </CardDescricao>
       <form className="grid gap-3" onSubmit={(e) => void salvar(e)}>
         <div className="grid gap-3 md:grid-cols-2">
@@ -136,6 +138,13 @@ function FichaDaRegua({
                     <option value="agente">O agente escreve</option>
                   </select>
                 </div>
+                <SeletorDeCanais
+                  id={`regua-passo-${i}-canais`}
+                  rotulo="Canais"
+                  herdar="Os da cobrança"
+                  canais={p.canais ?? null}
+                  aoMudar={(canais) => mudar(i, { canais })}
+                />
                 <span className="flex-1" />
                 <Button
                   size="icone"
@@ -241,10 +250,9 @@ export function ReguasDeCobranca({
     <Card className="grid gap-3 p-4">
       <CardTitulo>Régua de cobrança</CardTitulo>
       <CardDescricao>
-        Lembretes antes e depois do vencimento das contas a receber com cobrança no Asaas, pela conversa do
-        cliente. A régua para sozinha quando o pagamento chega ou quando o cliente responde, respeita o
-        horário de silêncio e o limite por semana das cadências (Vendas &gt; Configurações) e não manda nada a
-        quem pediu para sair.
+        Lembretes antes e depois do vencimento das contas a receber com cobrança no Asaas, pelos canais da
+        cobrança. A régua para sozinha quando o pagamento chega ou quando o cliente responde, respeita as
+        regras da cobrança acima (silêncio, dias e limite por semana) e não manda nada a quem pediu para sair.
       </CardDescricao>
       {reguas.length === 0 ? (
         <div className="grid gap-2">
@@ -370,7 +378,9 @@ export function ReguaDaConta({
                     : new Date(p.em).getTime() > agora
                       ? `sai em ${quando(p.em)}`
                       : "não saiu"}
+                {p.canais?.length ? ` (${nomesDosCanais(p.canais)})` : ""}
               </span>
+              {p.deFora && <span className="basis-full text-xs text-texto-2">Não foi por: {p.deFora}.</span>}
             </li>
           ))}
         </ol>

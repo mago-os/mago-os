@@ -605,7 +605,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     // Contratos recorrentes (M10-07): cada período vira uma conta a receber.
     registrarRotasDosContratos(app, verificador, banco.pool, {
       pagamentos: cofre ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade } : null,
-      enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+      enviar: (empresaId, mensagemId, segundos) => enfileirarEnvio(empresaId, mensagemId, segundos),
     });
     // A régua de cobrança (M10-08).
     registrarRotasDaRegua(app, verificador, banco.pool);
@@ -632,7 +632,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       arquivos: servicosDosAnexos,
       segredo: config.acesso.segredo,
       urlPublica: config.acesso.urlPublica,
-      enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+      enviar: (empresaId, mensagemId, segundos) => enfileirarEnvio(empresaId, mensagemId, segundos),
       pagamentos: cofre ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade } : null,
     });
     registrarRotasDasConversas(app, verificador, banco.pool);
@@ -997,7 +997,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
             pagamentos: cofre
               ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade }
               : null,
-            enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+            enviar: (empresaId, mensagemId, segundos) => enfileirarEnvio(empresaId, mensagemId, segundos),
           });
           await avisarFimDosContratos(banco.pool);
           await avisarVencimentos(banco.pool);

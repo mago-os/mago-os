@@ -660,6 +660,7 @@ erDiagram
     date ultimo_reajuste_em
     date avisou_fim_em
     uuid regua_id
+    text[] canais_da_cobranca
   }
   conversas {
     uuid id PK
@@ -752,6 +753,8 @@ erDiagram
     timestamp_with_time_zone proxima_tentativa_em
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone enviado_em
+    text assunto
+    text texto
   }
   empresas {
     uuid id PK
@@ -808,6 +811,8 @@ erDiagram
     uuid mensagem_id
     uuid execucao_id
     timestamp_with_time_zone enviado_em
+    uuid email_id
+    text de_fora
   }
   espacos {
     uuid id PK
@@ -992,6 +997,7 @@ erDiagram
     uuid cadencia_padrao_id
     boolean gerar_cobranca_ao_aceitar
     uuid categoria_da_receita_id
+    text[] canais_da_cobranca
   }
   identificadores_de_contato {
     uuid id PK
@@ -1380,6 +1386,7 @@ erDiagram
     smallint dias
     text modo
     text texto
+    text[] canais
   }
   pedidos_de_codigo_no_telegram {
     uuid empresa_id FK
@@ -1513,6 +1520,15 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
     uuid decidido_por_agente_id
+  }
+  regras_da_cobranca {
+    uuid empresa_id PK
+    text[] canais
+    time_without_time_zone silencio_inicio
+    time_without_time_zone silencio_fim
+    smallint[] dias_da_semana
+    smallint limite_por_semana
+    timestamp_with_time_zone atualizado_em
   }
   regras_de_agente {
     uuid empresa_id FK
@@ -2099,6 +2115,7 @@ erDiagram
   empresas ||--o{ projetos : "empresa_id"
   empresas ||--o{ propostas : "empresa_id"
   empresas ||--o{ reembolsos : "empresa_id"
+  empresas ||--o{ regras_da_cobranca : "empresa_id"
   empresas ||--o{ regras_de_agente : "empresa_id"
   empresas ||--o{ regras_de_cadencia : "empresa_id"
   empresas ||--o{ regras_financeiras_dos_agentes : "empresa_id"
@@ -3134,6 +3151,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | ultimo_reajuste_em | date | não |  | sistema | Dia em que o último reajuste foi confirmado. |
 | avisou_fim_em | date | não |  | sistema | Fim da vigência que já teve o aviso de 30 dias antes. |
 | regua_id | uuid | não |  | empresa | A régua de cobrança própria do contrato (nula: a padrão da empresa). |
+| canais_da_cobranca | text[] | não |  | empresa | Os canais da cobrança deste contrato (nulo: os do funil do negócio, ou os da empresa). |
 
 ### conversas
 
@@ -3256,7 +3274,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | --- | --- | --- | --- | --- | --- |
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
-| tipo | text | sim |  | empresa | venda_fechada (no aceite) ou fatura_do_periodo (no período do contrato). |
+| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato) ou lembrete_da_regua. |
 | contato_id | uuid | sim |  | empresa | O contato que recebe. |
 | para | text | não |  | pessoal | O e-mail do contato no momento do envio (nulo: o contato não tinha e-mail). |
 | lancamento_ids | uuid[] | sim |  | empresa | As contas a receber do e-mail (as parcelas da venda, ou o período). |
@@ -3268,6 +3286,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | proxima_tentativa_em | timestamp with time zone | sim | `now()` | sistema | Quando a rotina tenta de novo. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando entrou na fila. |
 | enviado_em | timestamp with time zone | não |  | sistema | Quando o provedor aceitou o e-mail. |
+| assunto | text | não |  | empresa | O assunto do lembrete da régua. |
+| texto | text | não |  | pessoal | O texto do lembrete da régua, pronto (com o nome do contato). |
 
 ### empresas
 
@@ -3352,6 +3372,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | mensagem_id | uuid | não |  | sistema | A mensagem que saiu. |
 | execucao_id | uuid | não |  | sistema | A execução do agente que escreve o lembrete. |
 | enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando saiu. |
+| email_id | uuid | não |  | sistema | O e-mail do lembrete. |
+| de_fora | text | não |  | sistema | O canal que ficou de fora neste lembrete e o motivo. |
 
 ### espacos
 
@@ -3655,6 +3677,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | cadencia_padrao_id | uuid | não |  | empresa | A cadência usada nas etapas abertas sem cadência própria que usam a padrão (nula: nenhuma). |
 | gerar_cobranca_ao_aceitar | boolean | sim | `false` | empresa | Com o Asaas ligado, o aceite gera as cobranças e manda a primeira pela conversa. |
 | categoria_da_receita_id | uuid | não |  | empresa | Categoria das contas a receber criadas pelo aceite. |
+| canais_da_cobranca | text[] | não |  | empresa | Os canais da cobrança das vendas deste funil (nulo: os da empresa). |
 
 ### identificadores_de_contato
 
@@ -4253,6 +4276,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | dias | smallint | sim |  | empresa | Dias em relação ao vencimento (negativo antes, 0 no dia, positivo depois). |
 | modo | text | sim |  | empresa | texto (sai como está) ou agente (o agente escreve pela orientação). |
 | texto | text | sim |  | empresa | O texto da mensagem, ou a orientação para o agente. |
+| canais | text[] | não |  | empresa | Os canais deste passo (nulo: os da cobrança). |
 
 ### pedidos_de_codigo_no_telegram
 
@@ -4449,6 +4473,22 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi pedido. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 | decidido_por_agente_id | uuid | não |  | sistema | Agente que decidiu, a pedido de decidido_por (M10-12). |
+
+### regras_da_cobranca
+
+As regras da cobrança de cada empresa (canais, silêncio, dias e limite da régua), separadas das de vendas.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Chave primária. |
+| canais | text[] | sim | `'{whatsapp,email}'::text[]` | empresa | Os canais em que a cobrança vai ao cliente: whatsapp (a conversa) e email. |
+| silencio_inicio | time without time zone | sim | `'20:00:00'::time without time zone` | empresa | Começo do silêncio da régua (no fuso da empresa). |
+| silencio_fim | time without time zone | sim | `'08:00:00'::time without time zone` | empresa | Fim do silêncio da régua (no fuso da empresa). |
+| dias_da_semana | smallint[] | sim | `'{1,2,3,4,5,6}'::smallint[]` | empresa | Os dias em que a régua pode mandar (0 domingo a 6 sábado). |
+| limite_por_semana | smallint | sim | `7` | empresa | Lembretes da régua por contato em 7 dias (as cadências de vendas contam à parte). |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### regras_de_agente
 

@@ -21,6 +21,7 @@
 import { type Static, Type } from "typebox";
 import { Moeda } from "../catalogo/catalogo.ts";
 import { conferir, DataHora, Dia, Id, OuNulo, type Problema, Texto } from "../comum.ts";
+import { CanaisDaCobranca } from "./canais.ts";
 import { FormaDePagamento } from "./pagamentos.ts";
 
 export const PERIODICIDADES = ["mensal", "trimestral", "anual"] as const;
@@ -110,6 +111,8 @@ export const Contrato = Type.Object(
     formaDePagamento: FormaDePagamento,
     /** M10-08: a régua de cobrança própria do contrato (nula: a padrão da empresa). */
     reguaId: OuNulo(Id),
+    /** M10-14: os canais da cobrança do contrato (nulo: os do funil do negócio, ou os da empresa). */
+    canaisDaCobranca: OuNulo(CanaisDaCobranca),
     /** O aviso do reajuste foi ao responsável e espera a confirmação. */
     reajustePendente: Type.Boolean(),
     /** O percentual proposto (no índice, nulo até quem confirma informar). */
@@ -178,6 +181,7 @@ export const PedidoDeContrato = Type.Object(
     mandarCobranca: Type.Optional(Type.Boolean()),
     formaDePagamento: Type.Optional(FormaDePagamento),
     reguaId: Type.Optional(OuNulo(Id)),
+    canaisDaCobranca: Type.Optional(OuNulo(CanaisDaCobranca)),
     categoriaId: Type.Optional(OuNulo(Id)),
     centroDeCustoId: Type.Optional(OuNulo(Id)),
     contaId: Type.Optional(OuNulo(Id)),
@@ -202,6 +206,7 @@ export const PedidoDeMudarContrato = Type.Object(
     mandarCobranca: Type.Optional(Type.Boolean()),
     formaDePagamento: Type.Optional(FormaDePagamento),
     reguaId: Type.Optional(OuNulo(Id)),
+    canaisDaCobranca: Type.Optional(OuNulo(CanaisDaCobranca)),
     categoriaId: Type.Optional(OuNulo(Id)),
     centroDeCustoId: Type.Optional(OuNulo(Id)),
     contaId: Type.Optional(OuNulo(Id)),

@@ -5,7 +5,9 @@
  * - a venda parcelada com o Asaas: o e-mail lista as parcelas, cada uma com o link da cobrança dela;
  * - a fatura do período do contrato, com o link;
  * - o contato sem e-mail: o registro diz o motivo e nada sai;
- * - o provedor recusa 3 vezes: "falhou" e o aviso ao responsável pela conta (regra 13).
+ * - o provedor recusa 3 vezes: "falhou" e o aviso ao responsável pela conta (regra 13);
+ * - os canais da cobrança (M10-14): o funil só com WhatsApp não manda o e-mail da venda; só com e-mail, a cobrança não
+ *   vai pela conversa; a mensagem da fatura no silêncio espera o fim dele; o contrato só por e-mail não usa a conversa.
  */
 
 import type { EmailDaEmpresaAoContato } from "@mago-os/nucleo/acesso";
@@ -407,6 +409,130 @@ describe.skipIf(!bancoDisponivel)("e-mails ao cliente da venda e da fatura", () 
           /^O e-mail da venda fechada para clara@cliente\.invalid não saiu depois de 3 tentativas\./,
         ),
       },
+    ]);
+  });
+
+  const linksNaConversa = async () =>
+    Number(
+      (
+        await dono.query<{ n: number }>(
+          `select count(*)::int as n from mensagens_com_contatos
+            where conversa_id = $1 and autor = 'sistema' and texto like '%link para pagar%'`,
+          [ids.conversa],
+        )
+      ).rows[0]?.n,
+    );
+
+  it("os canais do funil: só WhatsApp não manda o e-mail da venda; só e-mail, a cobrança não vai pela conversa", async () => {
+    const lista = async () =>
+      (
+        (await pedir("GET", "/vendas/funis")).json().funis as {
+          id: string;
+          nome: string;
+          canaisDaCobranca: string[] | null;
+          etapas: { id: string; nome: string; tipo: string }[];
+        }[]
+      ).find((f) => f.id === ids.funil);
+    const funil = await lista();
+    const salvar = async (extra: Record<string, unknown>) => {
+      const r = await pedir("POST", `/vendas/funis/${ids.funil}`, {
+        nome: funil?.nome,
+        etapas: funil?.etapas.map((e) => ({ id: e.id, nome: e.nome, tipo: e.tipo })),
+        ...extra,
+      });
+      expect(r.statusCode, r.body).toBe(200);
+    };
+    await salvar({ canaisDaCobranca: ["whatsapp"] });
+    expect((await lista())?.canaisDaCobranca).toEqual(["whatsapp"]);
+    const v1 = await propostaEnviada("Site só no WhatsApp", [{ itemId: ids.avulso, quantidade: 1 }], {
+      parcelas: 1,
+      forma: "pix",
+      diasParaPagar: 3,
+    });
+    expect((await aceitar(v1.codigo)).statusCode).toBe(200);
+    const [c1] = await lancamentosDo(v1.negocioId);
+    expect(await emailsDa(c1 as string)).toEqual([]);
+
+    await salvar({ canaisDaCobranca: ["email"], gerarCobrancaAoAceitar: true });
+    const antes = await linksNaConversa();
+    const v2 = await propostaEnviada("Site só por e-mail", [{ itemId: ids.avulso, quantidade: 1 }], {
+      parcelas: 1,
+      forma: "pix",
+      diasParaPagar: 3,
+    });
+    expect((await aceitar(v2.codigo)).statusCode).toBe(200);
+    const [c2] = await lancamentosDo(v2.negocioId);
+    expect(await emailsDa(c2 as string)).toEqual([expect.objectContaining({ tipo: "venda_fechada" })]);
+    const cobrancas = await dono.query("select 1 from cobrancas where lancamento_id = $1", [c2]);
+    expect(cobrancas.rowCount).toBe(1);
+    expect(await linksNaConversa()).toBe(antes);
+    const aviso = await dono.query(
+      "select distinct texto from avisos where tipo = 'proposta_aceita' and texto like '%Site só por e-mail%'",
+    );
+    expect(aviso.rows).toEqual([
+      { texto: expect.stringMatching(/vai pelo e-mail da venda \(o WhatsApp está fora/) },
+    ]);
+    // Com o WhatsApp, no silêncio da cobrança (aqui, o dia todo), a mensagem com o link espera o fim dele.
+    await salvar({ canaisDaCobranca: null });
+    expect((await lista())?.canaisDaCobranca).toBeNull();
+    await dono.query(
+      "insert into regras_da_cobranca (empresa_id, silencio_inicio, silencio_fim) values ($1, '00:00', '23:59')",
+      [ids.empresa],
+    );
+    const v3 = await propostaEnviada("Site no silêncio", [{ itemId: ids.avulso, quantidade: 1 }], {
+      parcelas: 1,
+      forma: "pix",
+      diasParaPagar: 3,
+    });
+    expect((await aceitar(v3.codigo)).statusCode).toBe(200);
+    expect(await linksNaConversa()).toBe(antes + 1);
+    const naFila = api.enviados.at(-1);
+    expect(naFila?.fila).toBe("evolution-envios");
+    expect(naFila?.opcoes?.startAfter).toBeGreaterThan(0);
+    await dono.query("delete from regras_da_cobranca where empresa_id = $1", [ids.empresa]);
+    await salvar({ gerarCobrancaAoAceitar: false });
+  });
+
+  it("a fatura no silêncio espera o fim dele no WhatsApp; o contrato só por e-mail não usa a conversa", async () => {
+    const contrato = async () =>
+      (
+        await dono.query<{ id: string; proximo: string }>(
+          "select id, proximo_vencimento::text as proximo from contratos_financeiros order by criado_em desc limit 1",
+        )
+      ).rows[0] as { id: string; proximo: string };
+    const dezAntesAs = (dia: string, hora: string) => {
+      const d = new Date(`${dia}T${hora}:00Z`);
+      d.setUTCDate(d.getUTCDate() - 10);
+      return d;
+    };
+    const chamadas: (number | undefined)[] = [];
+    const opcoes = {
+      pagamentos: { cofre: api.cofre, conectores: api.gateway.conectores },
+      enviar: async (_e: string, _m: string, segundos?: number) => {
+        chamadas.push(segundos);
+      },
+    };
+    // Às 23h, no silêncio da cobrança (20h às 8h): a mensagem espera 9 horas.
+    const k = await contrato();
+    expect(await gerarContratos(api.poolApp, dezAntesAs(k.proximo, "23:00"), opcoes)).toBe(1);
+    expect(chamadas).toEqual([9 * 3600]);
+    // O contrato só por e-mail: a fatura vai pelo e-mail, e nada pela conversa.
+    const mudou = await pedir("POST", `/financeiro/contratos/${k.id}`, { canaisDaCobranca: ["email"] });
+    expect(mudou.statusCode, mudou.body).toBe(200);
+    expect(mudou.json().contrato.canaisDaCobranca).toEqual(["email"]);
+    const antes = await linksNaConversa();
+    const seguinte = await contrato();
+    expect(await gerarContratos(api.poolApp, dezAntesAs(seguinte.proximo, "12:00"), opcoes)).toBe(1);
+    expect(chamadas).toHaveLength(1);
+    expect(await linksNaConversa()).toBe(antes);
+    const periodo = (
+      await dono.query<{ id: string }>(
+        "select id from lancamentos_financeiros where contrato_id = $1 order by vencimento desc limit 1",
+        [k.id],
+      )
+    ).rows[0] as { id: string };
+    expect(await emailsDa(periodo.id)).toEqual([
+      expect.objectContaining({ tipo: "fatura_do_periodo", situacao: "pendente" }),
     ]);
   });
 });
