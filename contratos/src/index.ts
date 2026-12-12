@@ -37,6 +37,7 @@ export * from "./conversas/especialistas.ts";
 export * from "./financeiro/agentes.ts";
 export * from "./financeiro/cobrancas.ts";
 export * from "./financeiro/contratos.ts";
+export * from "./financeiro/emails.ts";
 export * from "./financeiro/financeiro.ts";
 export * from "./financeiro/fluxo.ts";
 export * from "./financeiro/lancamentos.ts";

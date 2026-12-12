@@ -44,10 +44,13 @@ test.describe("dados da empresa", () => {
     await page.goto("/dados-da-empresa");
     await expect(page.getByRole("heading", { name: "Dados da empresa" })).toBeVisible();
     await page.getByLabel("Fuso horário").selectOption("Europe/Lisbon");
+    // M10-13: o e-mail que recebe as respostas dos clientes (entra em minúsculas).
+    await page.getByLabel("E-mail para os clientes").fill("Financeiro@Empresa.invalid");
     await page.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Dados da empresa salvos.")).toBeVisible();
     await page.reload();
     await expect(page.getByLabel("Fuso horário")).toHaveValue("Europe/Lisbon");
+    await expect(page.getByLabel("E-mail para os clientes")).toHaveValue("financeiro@empresa.invalid");
 
     // M9-02: o logo e o botão do mago.
     const png = Buffer.from(

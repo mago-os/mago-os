@@ -202,4 +202,38 @@ describe.skipIf(!bancoDisponivel)("dados da empresa", () => {
     expect(JSON.stringify(ev.rows[0]?.detalhes)).not.toContain(CPF);
     expect(JSON.stringify(ev.rows[0]?.detalhes)).not.toContain("Silva");
   });
+
+  it("o e-mail para os clientes (M10-13): salva, some do pedido sem mudar e na auditoria fica só que mudou", async () => {
+    const ana = await como("ana@teste.invalid");
+    const atual = (await pedir("GET", "/empresa/dados", ana)).json() as Record<string, unknown>;
+    const pedido = {
+      nome: atual.nome,
+      tipo: atual.tipo,
+      documento: atual.documento,
+      nomeLegal: atual.nomeLegal,
+      fusoHorario: atual.fusoHorario,
+      idioma: atual.idioma,
+      telefone: atual.telefone,
+    };
+    expect(atual.email).toBeNull();
+    const r = await pedir("POST", "/empresa/dados", ana, {
+      ...pedido,
+      email: "financeiro@empresa-um.invalid",
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().email).toBe("financeiro@empresa-um.invalid");
+    const ev = await dono.query<{ detalhes: Record<string, unknown> }>(
+      "select detalhes from auditoria.eventos where empresa_id = $1 and acao = 'empresa.alterou' order by sequencia desc limit 1",
+      [empresaId],
+    );
+    expect(ev.rows[0]?.detalhes).toEqual({ campos: ["email"] });
+    // A tela de uma versão anterior não manda o e-mail: fica o que estava.
+    expect((await pedir("POST", "/empresa/dados", ana, pedido)).json().email).toBe(
+      "financeiro@empresa-um.invalid",
+    );
+    expect((await pedir("POST", "/empresa/dados", ana, { ...pedido, email: "Nao E Email" })).statusCode).toBe(
+      400,
+    );
+    expect((await pedir("POST", "/empresa/dados", ana, { ...pedido, email: null })).json().email).toBeNull();
+  });
 });

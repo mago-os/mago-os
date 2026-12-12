@@ -1,8 +1,8 @@
 /**
  * Dados da empresa (M3-11): todos da empresa veem; quem tem "empresa.editar" (padrão: o administrador) muda. O CPF
  * aparece mascarado para quem não vê dados sensíveis. Mudar o documento pede o segundo fator recente, como as outras
- * ações perigosas. Cada mudança vira o evento empresa.alterou, com os campos que mudaram (documento, nome legal e
- * telefone, só "mudou").
+ * ações perigosas. Cada mudança vira o evento empresa.alterou, com os campos que mudaram (documento, nome legal,
+ * telefone e e-mail, só "mudou").
  */
 import {
   conferirPedidoDeDadosDaEmpresa,
@@ -26,9 +26,10 @@ interface Linha {
   fuso_horario: string;
   idioma: string;
   telefone: string | null;
+  email: string | null;
 }
 
-const COLUNAS = "nome, tipo, documento, nome_legal, fuso_horario, idioma, telefone";
+const COLUNAS = "nome, tipo, documento, nome_legal, fuso_horario, idioma, telefone, email";
 
 /** O fuso existe de verdade (o contrato só confere o formato). */
 export function fusoValido(fuso: string): boolean {
@@ -50,6 +51,7 @@ function paraDados(l: Linha, verSensiveis: boolean, podeEditar: boolean): DadosD
     fusoHorario: l.fuso_horario,
     idioma: l.idioma as DadosDaEmpresa["idioma"],
     telefone: l.telefone,
+    email: l.email,
     podeEditar,
   };
 }
@@ -67,6 +69,8 @@ export function camposQueMudaram(
     ["fusoHorario", antes.fuso_horario, depois.fusoHorario],
     ["idioma", antes.idioma, depois.idioma],
     ["telefone", antes.telefone, depois.telefone],
+    // Sem o e-mail no pedido (tela de uma versão anterior), fica o que já estava.
+    ["email", antes.email, depois.email === undefined ? antes.email : depois.email],
   ];
   return pares.filter(([, a, d]) => a !== d).map(([k]) => k);
 }
@@ -138,7 +142,7 @@ export function registrarRotasDosDadosDaEmpresa(
               };
             const d = await c.query<Linha>(
               `update empresas set nome = $1, tipo = $2, documento = $3, nome_legal = $4, fuso_horario = $5, idioma = $6,
-                  telefone = $7, atualizada_em = now()
+                  telefone = $7, email = $8, atualizada_em = now()
             where id = empresa_ativa() returning ${COLUNAS}`,
               [
                 r.valor.nome.trim(),
@@ -148,6 +152,7 @@ export function registrarRotasDosDadosDaEmpresa(
                 r.valor.fusoHorario,
                 r.valor.idioma,
                 r.valor.telefone,
+                r.valor.email === undefined ? antes.email : r.valor.email,
               ],
             );
             return { mudou, linha: d.rows[0] as Linha, valor: r.valor };

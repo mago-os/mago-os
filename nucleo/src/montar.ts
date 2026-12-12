@@ -66,6 +66,7 @@ import { registrarRotasDosDadosDaEmpresa } from "./dados-da-empresa/index.ts";
 import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
 import { registrarRotasDosAgentesNoFinanceiro } from "./financeiro/agentes.ts";
 import { conferirContasDePagamentos } from "./financeiro/baixa-automatica.ts";
+import { enviarEmailsAosContatos } from "./financeiro/emails.ts";
 import { conectoresDeVerdade, type FabricaDeConectores } from "./financeiro/pagamentos.ts";
 import { cuidarDaReguaDeCobranca } from "./financeiro/regua.ts";
 import { registrarRotasDoFinanceiro } from "./financeiro/rotas.ts";
@@ -116,6 +117,7 @@ import { COMANDOS_LIGADOS, type OpcoesDoTelegram, tratarAtualizacao } from "./te
 import { registrarTempoReal } from "./tempo-real/index.ts";
 import { cuidarDasCadencias } from "./vendas/cadencias.ts";
 import { avisarMidiasVencendo, registrarRotasDasMidias } from "./vendas/midias.ts";
+import { codigoDoLink } from "./vendas/propostas.ts";
 import { registrarRotasDeVendas } from "./vendas/rotas.ts";
 import { registrarRotasDaQualificacao } from "./vendas/rotas-da-qualificacao.ts";
 import { registrarRotasDasCadencias } from "./vendas/rotas-das-cadencias.ts";
@@ -141,6 +143,7 @@ import { type OpcoesDoWhatsapp, tratarAvisoDaMeta } from "./whatsapp/servico.ts"
 /** Fila da verificação de agente vivo (a cada minuto). */
 const FILA_AGENTES_VIVOS = "agentes-vivos";
 const FILA_NOTIFICACOES = "notificacoes";
+const FILA_EMAILS_AOS_CONTATOS = "emails-aos-contatos";
 /** Execuções dos agentes internos (M4-02): uma por trabalho, chegam na hora em que a pessoa manda a mensagem. */
 const FILA_AGENTES_INTERNOS = "agentes-internos";
 const FILA_EXECUCOES_ESQUECIDAS = "agentes-internos-esquecidas";
@@ -916,6 +919,25 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
         continuarRastreio(null, FILA_ROTINAS, async () => {
           const n = await cuidarDasRotinas(opcoesDasRotinas);
           if (n > 0) app.log.info({ evento: "rotinas.cuidadas", n }, "Rotinas cuidadas");
+        }),
+      );
+    });
+    // Os e-mails ao cliente (M10-13): venda fechada e fatura do período, a cada minuto.
+    trabalhos.push(async () => {
+      const acesso = config.acesso as NonNullable<Config["acesso"]>;
+      await fila.createQueue(FILA_EMAILS_AOS_CONTATOS);
+      await fila.schedule(FILA_EMAILS_AOS_CONTATOS, "* * * * *");
+      await fila.work(FILA_EMAILS_AOS_CONTATOS, () =>
+        continuarRastreio(null, FILA_EMAILS_AOS_CONTATOS, async () => {
+          const r = await enviarEmailsAosContatos({
+            poolApp: banco.pool,
+            carteiro,
+            deposito: servicosDosAnexos?.deposito ?? null,
+            linkDaProposta: (id) => `${acesso.urlPublica}/p/${codigoDoLink(acesso.segredo, id)}`,
+            log: app.log,
+          });
+          if (r.enviados + r.falharam > 0)
+            app.log.info({ evento: "financeiro.emails", ...r }, "E-mails ao cliente");
         }),
       );
     });

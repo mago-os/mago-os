@@ -25,6 +25,7 @@ import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
 import type { Filtro } from "../permissoes/calcular.ts";
 import { asaasLigado, gerarCobranca, type ServicosDeCobranca } from "./cobrancas.ts";
+import { agendarEmailDaFatura } from "./emails.ts";
 import { buscarLancamento, conferirLigados, type QuemLanca } from "./lancamentos.ts";
 import { quemCuidaDoFinanceiro } from "./reembolsos.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
@@ -660,8 +661,9 @@ export async function gerarPeriodos(
     forma: Contrato["formaDePagamento"];
     moeda: string;
     responsavel: string;
+    contato_id: string;
   }>(
-    `select k.situacao, k.titulo, ct.nome as contato, k.periodicidade, k.dia_do_vencimento,
+    `select k.situacao, k.titulo, ct.nome as contato, k.contato_id, k.periodicidade, k.dia_do_vencimento,
             to_char(k.inicio, 'YYYY-MM-DD') as inicio, to_char(k.proximo_vencimento, 'YYYY-MM-DD') as proximo,
             to_char(k.fim_da_vigencia, 'YYYY-MM-DD') as fim, k.meses_de_vigencia as meses,
             k.renovacao_automatica as renova, k.dias_de_antecedencia as antecedencia, k.reajuste,
@@ -764,6 +766,13 @@ export async function gerarPeriodos(
           hoje,
         );
         if (mensagem) feito.mensagens.push(mensagem);
+        // O e-mail da fatura do período (M10-13), quando a cobrança nasceu: sai pela rotina, com o link.
+        const cobrado = await c.query(
+          "select 1 from cobrancas where empresa_id = empresa_ativa() and lancamento_id = $1 and link is not null",
+          [id],
+        );
+        if (cobrado.rowCount)
+          await agendarEmailDaFatura(c, { contratoId, contatoId: k.contato_id, lancamentoId: id });
       }
     }
     proximo = vencimentoSeguinte(proximo, k.periodicidade, k.dia_do_vencimento);

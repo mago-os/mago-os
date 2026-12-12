@@ -15,6 +15,7 @@ import type { CondicoesDePagamento, Lancamento } from "@mago-os/contratos";
 import type pg from "pg";
 import { asaasLigado, cancelarCobranca, gerarCobranca, type ServicosDeCobranca } from "./cobrancas.ts";
 import { criarContrato, vencimentoSeguinte } from "./contratos.ts";
+import { agendarEmailDaVenda } from "./emails.ts";
 import { buscarLancamento, criarLancamento, hojeNaEmpresa } from "./lancamentos.ts";
 import { quemCuidaDoFinanceiro } from "./reembolsos.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
@@ -131,6 +132,9 @@ export async function cobrarOAceite(
     a.propostaId,
     primeiro,
   ]);
+  // O e-mail da venda fechada (M10-13): sai pela rotina, depois desta transação, com os links das cobranças que
+  // nascerem aqui (ou sem eles, dizendo que a cobrança vem depois).
+  await agendarEmailDaVenda(c, { propostaId: a.propostaId, contatoId: a.contatoId, lancamentoIds: ids });
   const lembrete = await contratoDoAceite(c, a, recorrencia, {
     responsavel,
     categoria: funil?.categoria ?? null,

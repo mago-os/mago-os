@@ -60,6 +60,22 @@ export interface Carteiro {
   enviarAvisoDeAgente?(dados: DadosDoAvisoDeAgente): Promise<void>;
   /** Entrada em um aparelho novo (M3-06), além do aviso "Foi você?" nos outros aparelhos. */
   enviarAparelhoNovo?(dados: DadosDoAparelhoNovo): Promise<void>;
+  /** E-mail da empresa ao contato (M10-13): sai como "<empresa> via Mago OS", com a resposta para quem cuida. */
+  enviarAoContato?(dados: EmailDaEmpresaAoContato): Promise<void>;
+}
+
+/** Um e-mail da empresa ao contato (M10-13, decisão 0096), já montado. */
+export interface EmailDaEmpresaAoContato {
+  para: string;
+  /** O nome da empresa: o remetente fica "<empresa> via Mago OS <cobranca@osmago.com>". */
+  empresa: string;
+  /** Para onde vai a resposta do cliente (o e-mail de quem cuida da conta); nulo: sem resposta. */
+  responderPara: string | null;
+  assunto: string;
+  html: string;
+  text: string;
+  /** Os anexos; com idDoConteudo, a imagem aparece no corpo (cid:), como o logo. */
+  anexos: { nome: string; conteudo: Buffer; idDoConteudo?: string }[];
 }
 
 export interface DadosDoAparelhoNovo {

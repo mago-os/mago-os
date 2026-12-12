@@ -16,6 +16,15 @@ function Telefone() {
   return Type.String({ pattern: "^\\+?[0-9 ()-]{8,25}$", description: "Telefone de contato." });
 }
 
+/** O e-mail da empresa para os clientes (M10-13): a resposta dos e-mails ao cliente vai para ele. */
+function EmailDaEmpresa() {
+  return Type.String({
+    ...Email,
+    description:
+      "E-mail da empresa para os clientes: as respostas aos e-mails de venda e de cobrança chegam nele.",
+  });
+}
+
 export const Empresa = Type.Object(
   {
     id: Id,
@@ -75,36 +84,44 @@ export const PedidoDeNovaEmpresa = Type.Object(
 );
 export type PedidoDeNovaEmpresa = Static<typeof PedidoDeNovaEmpresa>;
 
+/** Tipo e documento andam juntos, e o documento é conferido pelos dígitos. */
+function regraDoDocumento(p: Pick<PedidoDeNovaEmpresa, "tipo" | "documento">): Problema[] {
+  if (p.documento === null)
+    return p.tipo === null
+      ? []
+      : [{ caminho: "/documento", mensagem: "informe o documento do tipo escolhido" }];
+  if (p.tipo === null) return [{ caminho: "/tipo", mensagem: "diga se o documento é CNPJ ou CPF" }];
+  if (p.tipo === "pf" && p.documento.length !== 11)
+    return [{ caminho: "/documento", mensagem: "pessoa física usa CPF (11 dígitos)" }];
+  if (p.tipo === "pj" && p.documento.length !== 14)
+    return [{ caminho: "/documento", mensagem: "empresa usa CNPJ (14 caracteres)" }];
+  if (!documentoValido(p.tipo, p.documento))
+    return [{ caminho: "/documento", mensagem: p.tipo === "pf" ? "CPF inválido" : "CNPJ inválido" }];
+  return [];
+}
+
 export function conferirPedidoDeNovaEmpresa(valor: unknown) {
-  return conferir(PedidoDeNovaEmpresa, valor, [
-    (p): Problema[] => {
-      if (p.documento === null)
-        return p.tipo === null
-          ? []
-          : [{ caminho: "/documento", mensagem: "informe o documento do tipo escolhido" }];
-      if (p.tipo === null) return [{ caminho: "/tipo", mensagem: "diga se o documento é CNPJ ou CPF" }];
-      if (p.tipo === "pf" && p.documento.length !== 11)
-        return [{ caminho: "/documento", mensagem: "pessoa física usa CPF (11 dígitos)" }];
-      if (p.tipo === "pj" && p.documento.length !== 14)
-        return [{ caminho: "/documento", mensagem: "empresa usa CNPJ (14 caracteres)" }];
-      if (!documentoValido(p.tipo, p.documento))
-        return [{ caminho: "/documento", mensagem: p.tipo === "pf" ? "CPF inválido" : "CNPJ inválido" }];
-      return [];
-    },
-  ]);
+  return conferir(PedidoDeNovaEmpresa, valor, [regraDoDocumento]);
 }
 
 /**
  * Dados da empresa (M3-11): o administrador vê e muda os dados da conta pela tela "Dados da empresa". São os mesmos
  * campos e as mesmas regras do cadastro da conta nova (tipo e documento juntos, documento conferido pelos dígitos).
  * Mudar o documento pede o segundo fator de novo, como as outras ações perigosas. O fuso passa a valer para a
- * recorrência e os prazos.
+ * recorrência e os prazos. O e-mail da empresa (M10-13) recebe as respostas dos e-mails ao cliente; sem ele no pedido
+ * (tela de uma versão anterior), fica o que já estava.
  */
-export const PedidoDeDadosDaEmpresa = PedidoDeNovaEmpresa;
-export type PedidoDeDadosDaEmpresa = PedidoDeNovaEmpresa;
+export const PedidoDeDadosDaEmpresa = Type.Object(
+  {
+    ...PedidoDeNovaEmpresa.properties,
+    email: Type.Optional(OuNulo(EmailDaEmpresa())),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeDadosDaEmpresa = Static<typeof PedidoDeDadosDaEmpresa>;
 
 export function conferirPedidoDeDadosDaEmpresa(valor: unknown) {
-  return conferirPedidoDeNovaEmpresa(valor);
+  return conferir(PedidoDeDadosDaEmpresa, valor, [regraDoDocumento]);
 }
 
 /**
@@ -122,6 +139,7 @@ export const DadosDaEmpresa = Type.Object(
     fusoHorario: FusoHorario,
     idioma: Idioma,
     telefone: OuNulo(Telefone()),
+    email: OuNulo(EmailDaEmpresa()),
     podeEditar: Type.Boolean({ description: "Quem pede pode mudar os dados." }),
   },
   { additionalProperties: false },

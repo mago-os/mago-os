@@ -7,9 +7,27 @@
  * Os textos não usam o travessão, como os outros textos que a pessoa lê.
  */
 import type { FastifyBaseLogger } from "fastify";
-import type { Carteiro, DadosDoAparelhoNovo, DadosDoAvisoDeAgente } from "./login.ts";
+import type {
+  Carteiro,
+  DadosDoAparelhoNovo,
+  DadosDoAvisoDeAgente,
+  EmailDaEmpresaAoContato,
+} from "./login.ts";
 
 export const REMETENTE = "Mago OS <nao-responda@osmago.com>";
+/** O endereço dos e-mails da empresa ao contato (M10-13): o nome dela vai antes, "<empresa> via Mago OS". */
+export const ENDERECO_DA_COBRANCA = "cobranca@osmago.com";
+
+/** O remetente de um e-mail da empresa: só o que é seguro num cabeçalho (sem aspas, < >, quebras ou vírgulas). */
+export function remetenteDaEmpresa(empresa: string): string {
+  const nome =
+    empresa
+      .replace(/[\r\n"<>,;\\]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 80) || "Empresa";
+  return `"${nome} via Mago OS" <${ENDERECO_DA_COBRANCA}>`;
+}
 
 export interface DadosDoConvite {
   para: string;
@@ -19,7 +37,7 @@ export interface DadosDoConvite {
   link: string;
 }
 
-function escapar(texto: string): string {
+export function escapar(texto: string): string {
   return texto.replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
@@ -148,12 +166,38 @@ export function carteiroResend(chave: string, envio: typeof fetch = fetch): Cart
     });
     if (!r.ok) throw new Error(`Resend recusou o e-mail (${r.status}): ${(await r.text()).slice(0, 200)}`);
   }
+  async function mandarDaEmpresa(e: EmailDaEmpresaAoContato) {
+    const r = await envio("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: remetenteDaEmpresa(e.empresa),
+        to: [e.para],
+        ...(e.responderPara ? { reply_to: [e.responderPara] } : {}),
+        subject: e.assunto,
+        html: e.html,
+        text: e.text,
+        ...(e.anexos.length
+          ? {
+              attachments: e.anexos.map((a) => ({
+                filename: a.nome,
+                content: a.conteudo.toString("base64"),
+                ...(a.idDoConteudo ? { content_id: a.idDoConteudo } : {}),
+              })),
+            }
+          : {}),
+      }),
+    });
+    if (!r.ok)
+      throw new Error(`O provedor recusou o e-mail (${r.status}): ${(await r.text()).slice(0, 200)}`);
+  }
   return {
     enviarLinkDeSenha: ({ para, nome, link }) => mandar(para, emailDeSenha(nome, link)),
     enviarConvite: (d) => mandar(d.para, emailDeConvite(d)),
     enviarConviteDeEmpresa: (d) => mandar(d.para, emailDeConviteDeEmpresa(d)),
     enviarAvisoDeAgente: (d) => mandar(d.para, emailDeAvisoDeAgente(d)),
     enviarAparelhoNovo: (d) => mandar(d.para, emailDeAparelhoNovo(d)),
+    enviarAoContato: (d) => mandarDaEmpresa(d),
   };
 }
 
@@ -189,6 +233,14 @@ export function carteiroDoLog(log: FastifyBaseLogger, ambiente: "local" | "teste
     },
     async enviarAparelhoNovo({ para, aparelho }) {
       log.warn({ evento: "sessao.aparelho_novo", para, aparelho }, "Aparelho novo (sem e-mail: ver o log)");
+    },
+    async enviarAoContato({ empresa, assunto, anexos }) {
+      // Na produção, sem o provedor, o e-mail ao cliente não sai: vira falha e aviso ao responsável.
+      if (ambiente === "producao") throw new Error("Sem provedor de e-mail na produção");
+      log.warn(
+        { evento: "financeiro.email_ao_contato", empresa, assunto, anexos: anexos.map((a) => a.nome) },
+        "E-mail ao contato (sem provedor: ver o log)",
+      );
     },
   };
 }
