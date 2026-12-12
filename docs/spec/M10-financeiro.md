@@ -299,7 +299,7 @@ das de vendas. Muda o item 5 da decisão 0091 e o canal da régua. Precisa da ap
 - [ ] Canais da cobrança (WhatsApp e e-mail, e os próximos que existirem): padrão da empresa com todos ligados, troca
   por contrato, por funil e por passo da régua; se um canal não serve, vai pelos outros e a ficha mostra o motivo
 - [ ] Cartão "Regras da cobrança" na aba da régua: horário de silêncio, dias da semana e limite por contato por semana
-  (começa com o silêncio de vendas, sem domingo e 7 por semana)
+  (começa com silêncio das 20h às 8h, sem domingo e 7 por semana, sem ligação com as regras de vendas)
 - [ ] Limites contados em separado de vendas e trava de um lembrete por cobrança por dia
 - [ ] As regras das cadências passam a valer só para vendas, e a tela diz isso
 - [ ] Testes: cada canal, queda de canal, limites separados, trava diária, isolamento e "nada sem dono"

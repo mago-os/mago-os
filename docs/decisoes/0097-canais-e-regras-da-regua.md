@@ -36,8 +36,9 @@ teste do marco do M10 (12/12/2026), o Sandro pediu duas mudanças:
    gastam o da cobrança. As mensagens da venda fechada e da fatura do período (decisão 0096) não contam em nenhum
    limite, mas respeitam o horário de silêncio no WhatsApp.
 7. **Trava fixa:** no máximo **um lembrete por cobrança por dia**, por mais alto que seja o limite.
-8. **Valores iniciais** (recomendado): ao nascer, as regras da cobrança copiam o horário de silêncio de vendas da
-   empresa, todos os dias da semana menos domingo, e o limite de **7 mensagens por contato por semana**.
+8. **Valores iniciais, independentes de vendas** (pedido do Sandro em 12/12/2026): silêncio das **20h às 8h** (no
+   fuso da empresa), todos os dias da semana menos domingo, e o limite de **7 mensagens por contato por semana**.
+   Mudar as regras de vendas não muda as da cobrança, e vice-versa.
 9. **Continua como na 0091:** a régua para quando o pagamento chega ou quando o contato responde por qualquer canal
    depois do primeiro lembrete; quem pediu para sair não recebe lembrete; a régua nasce desligada.
 
