@@ -1,7 +1,7 @@
 # 0096 Financeiro: e-mails da venda fechada e de cada período do contrato
 
 - **Data:** 12/12/2026
-- **Situação:** proposta (aguarda o "ok" do Sandro no PR: é mudança de escopo do M10 e mexe em pagamentos)
+- **Situação:** aceita (o Sandro aprovou as escolhas e o PR #361 em 12/12/2026)
 - **Tarefa:** M10-13
 
 ## Contexto

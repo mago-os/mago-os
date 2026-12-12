@@ -1,7 +1,7 @@
 # 0097 Financeiro: canais e regras próprias da régua de cobrança
 
 - **Data:** 12/12/2026
-- **Situação:** proposta (aguarda o "ok" do Sandro no PR: é mudança de escopo do M10 e muda a decisão 0091)
+- **Situação:** aceita (o Sandro aprovou as escolhas e o PR #361 em 12/12/2026)
 - **Tarefa:** M10-14
 
 ## Contexto

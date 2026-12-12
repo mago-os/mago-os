@@ -36,7 +36,7 @@ quando eles param sozinhos.
 Cartões no quadro: issues #327 (M10-01) a #334 (M10-08), #339 (M10-09), #341 (M10-10), #340 (M10-11) e #342
 (M10-12). As quatro últimas foram aprovadas pelo Sandro em 11/12/2026, depois da M10-02, e não mudam a ordem das
 outras. A M10-13 (#359) e a M10-14 (#360) foram pedidas pelo Sandro em 12/12/2026, no teste do
-marco, e esperam a aprovação dele (decisões 0096 e 0097).
+marco, e aprovadas por ele no mesmo dia (decisões 0096 e 0097).
 
 A ordem da tabela é a de construção. Cada tarefa G é quebrada em dois PRs quando passar de um dia. A M9-10 (WhatsApp
 oficial das empresas) continua esperando a aprovação da Meta e entra em qualquer ponto da fila.
