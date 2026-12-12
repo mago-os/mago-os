@@ -25,9 +25,10 @@ import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
 import type { Filtro } from "../permissoes/calcular.ts";
 import { asaasLigado, gerarCobranca, type ServicosDeCobranca } from "./cobrancas.ts";
-import { agendarEmailDaFatura } from "./emails.ts";
+import { agendarEmailDaFatura, emailDoContato } from "./emails.ts";
 import { buscarLancamento, conferirLigados, type QuemLanca } from "./lancamentos.ts";
 import { quemCuidaDoFinanceiro } from "./reembolsos.ts";
+import { canaisDaConta, canaisEmOrdem } from "./regras-da-cobranca.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
 
 interface LinhaDoContrato {
@@ -53,6 +54,7 @@ interface LinhaDoContrato {
   mandar_cobranca: boolean;
   forma_de_pagamento: Contrato["formaDePagamento"];
   regua_id: string | null;
+  canais_da_cobranca: string[] | null;
   reajuste_pendente: boolean;
   reajuste_pendente_percentual: string | null;
   ultimo_reajuste_em: string | null;
@@ -77,7 +79,7 @@ const SELECT = `
   select k.id, k.titulo, k.contato_id, ct.nome as contato_nome, k.negocio_id, k.proposta_id, k.valor_centavos, k.moeda,
          k.periodicidade, k.dia_do_vencimento, ${dia("inicio")}, ${dia("fim_da_vigencia")}, k.meses_de_vigencia,
          k.renovacao_automatica, k.reajuste, k.reajuste_percentual, k.indice_do_reajuste, k.mes_do_reajuste,
-         k.dias_de_antecedencia, k.mandar_cobranca, k.forma_de_pagamento, k.regua_id, k.reajuste_pendente,
+         k.dias_de_antecedencia, k.mandar_cobranca, k.forma_de_pagamento, k.regua_id, k.canais_da_cobranca, k.reajuste_pendente,
          k.reajuste_pendente_percentual, ${dia("ultimo_reajuste_em")}, k.categoria_id, k.centro_de_custo_id, k.conta_id, k.responsavel_id,
          p.nome as responsavel_nome, ${dia("proximo_vencimento")}, k.situacao, k.encerrado_em,
          k.motivo_do_encerramento, k.observacoes, k.criado_em, k.atualizado_em,
@@ -121,6 +123,7 @@ function paraContrato(k: LinhaDoContrato): Contrato {
     mandarCobranca: k.mandar_cobranca,
     formaDePagamento: k.forma_de_pagamento,
     reguaId: k.regua_id,
+    canaisDaCobranca: k.canais_da_cobranca?.length ? canaisEmOrdem(k.canais_da_cobranca) : null,
     reajustePendente: k.reajuste_pendente,
     reajustePendentePercentual:
       k.reajuste_pendente_percentual === null ? null : Number(k.reajuste_pendente_percentual),
@@ -346,9 +349,9 @@ export async function criarContrato(
         inicio, fim_da_vigencia, meses_de_vigencia, renovacao_automatica, reajuste, reajuste_percentual,
         indice_do_reajuste, mes_do_reajuste, dias_de_antecedencia, mandar_cobranca, categoria_id, centro_de_custo_id,
         conta_id, responsavel_id, proximo_vencimento, criado_por_pessoa_id, criado_por_agente_id, observacoes,
-        forma_de_pagamento, regua_id)
+        forma_de_pagamento, regua_id, canais_da_cobranca)
      values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-             $20, $21, $22, $23, $24, $25, $26, $27, $28)
+             $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)
      returning id`,
     [
       p.titulo.trim(),
@@ -379,6 +382,7 @@ export async function criarContrato(
       p.observacoes?.trim() || null,
       p.formaDePagamento ?? "o_cliente_escolhe",
       p.reguaId ?? null,
+      p.canaisDaCobranca?.length ? canaisEmOrdem(p.canaisDaCobranca) : null,
     ],
   );
   const id = r.rows[0]?.id as string;
@@ -441,6 +445,8 @@ export async function mudarContrato(
   if (p.mandarCobranca !== undefined) por("mandar_cobranca", p.mandarCobranca);
   if (p.formaDePagamento !== undefined) por("forma_de_pagamento", p.formaDePagamento);
   if (p.reguaId !== undefined) por("regua_id", p.reguaId);
+  if (p.canaisDaCobranca !== undefined)
+    por("canais_da_cobranca", p.canaisDaCobranca?.length ? canaisEmOrdem(p.canaisDaCobranca) : null);
   if (p.categoriaId !== undefined) por("categoria_id", p.categoriaId);
   if (p.centroDeCustoId !== undefined) por("centro_de_custo_id", p.centroDeCustoId);
   if (p.contaId !== undefined) por("conta_id", p.contaId);
@@ -558,8 +564,10 @@ async function avisarSobreOContrato(
 }
 
 /**
- * Gera a cobrança do período no Asaas e manda pela conversa aberta do contato, como mensagem da empresa. Se o Asaas
- * recusar, ou não houver conversa aberta, o lançamento fica e o aviso diz o que fazer. Devolve a mensagem a mandar.
+ * Gera a cobrança do período no Asaas e, com o WhatsApp nos canais da cobrança (M10-14), manda pela conversa aberta do
+ * contato, como mensagem da empresa (o e-mail da fatura sai à parte, quando o e-mail está nos canais). Se o Asaas
+ * recusar, ou a cobrança não tiver por onde ir ao cliente, o lançamento fica e o aviso diz o que fazer. Devolve a
+ * mensagem a mandar.
  */
 async function cobrarPeriodo(
   c: pg.PoolClient,
@@ -567,6 +575,7 @@ async function cobrarPeriodo(
   k: { titulo: string; forma: Contrato["formaDePagamento"]; responsavel: string; contratoId: string },
   lancamentoId: string,
   hoje: string,
+  canais: { whatsapp: boolean; email: boolean; temEmail: boolean },
 ): Promise<string | null> {
   const l = (await buscarLancamento(c, lancamentoId, { tipo: "tudo" } as Filtro, hoje)) as Lancamento;
   let cobranca: { id: string; link: string | null };
@@ -594,22 +603,33 @@ async function cobrarPeriodo(
     );
     return null;
   }
-  const conversa = (
-    await c.query<{ id: string; canal_id: string; nome: string }>(
-      `select cv.id, cv.canal_id, ct.nome from conversas_com_contatos cv
-         join contatos ct on ct.empresa_id = cv.empresa_id and ct.id = cv.contato_id
-        where cv.empresa_id = empresa_ativa() and cv.contato_id = $1 and cv.situacao <> 'resolvida'
-        order by cv.ultima_mensagem_em desc nulls last, cv.aberta_em desc limit 1`,
-      [l.contatoId],
-    )
-  ).rows[0];
+  const conversa = canais.whatsapp
+    ? (
+        await c.query<{ id: string; canal_id: string; nome: string }>(
+          `select cv.id, cv.canal_id, ct.nome from conversas_com_contatos cv
+             join contatos ct on ct.empresa_id = cv.empresa_id and ct.id = cv.contato_id
+            where cv.empresa_id = empresa_ativa() and cv.contato_id = $1 and cv.situacao <> 'resolvida'
+            order by cv.ultima_mensagem_em desc nulls last, cv.aberta_em desc limit 1`,
+          [l.contatoId],
+        )
+      ).rows[0]
+    : undefined;
   if (!cobranca.link || !conversa) {
+    // Sem a conversa, o e-mail da fatura leva o link; sem os dois, o aviso chega a quem cuida do contrato.
+    if (cobranca.link && canais.temEmail) return null;
+    const porque = !cobranca.link
+      ? "veio sem o link para pagar"
+      : !canais.whatsapp
+        ? "o cliente não tem e-mail e o WhatsApp está fora dos canais da cobrança"
+        : canais.email
+          ? "o cliente não tem conversa aberta nem e-mail"
+          : "o cliente não tem conversa aberta";
     await avisarSobreOContrato(
       c,
       k.contratoId,
       k.responsavel,
       "contrato_sem_cobranca",
-      `A cobrança do período "${l.descricao}" foi gerada no Asaas, mas o cliente não tem conversa aberta: mande pela ficha do lançamento.`,
+      `A cobrança do período "${l.descricao}" foi gerada no Asaas, mas ${porque}: mande pela ficha do lançamento.`,
     );
     return null;
   }
@@ -758,20 +778,29 @@ export async function gerarPeriodos(
     if (id) {
       feito.ids.push(id);
       if (cobrarAqui) {
+        // Os canais da cobrança (M10-14): os do contrato, os do funil do negócio ou os da empresa.
+        const canais = await canaisDaConta(c, id);
+        const email = canais.includes("email");
         const mensagem = await cobrarPeriodo(
           c,
           cobrarAqui,
           { titulo: k.titulo, forma: k.forma, responsavel: k.responsavel, contratoId },
           id,
           hoje,
+          {
+            whatsapp: canais.includes("whatsapp"),
+            email,
+            temEmail: email && (await emailDoContato(c, k.contato_id)) !== null,
+          },
         );
         if (mensagem) feito.mensagens.push(mensagem);
-        // O e-mail da fatura do período (M10-13), quando a cobrança nasceu: sai pela rotina, com o link.
+        // O e-mail da fatura do período (M10-13), quando a cobrança nasceu e o e-mail está nos canais: sai pela
+        // rotina, com o link.
         const cobrado = await c.query(
           "select 1 from cobrancas where empresa_id = empresa_ativa() and lancamento_id = $1 and link is not null",
           [id],
         );
-        if (cobrado.rowCount)
+        if (cobrado.rowCount && email)
           await agendarEmailDaFatura(c, { contratoId, contatoId: k.contato_id, lancamentoId: id });
       }
     }

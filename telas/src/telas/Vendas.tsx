@@ -51,6 +51,7 @@ import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { CadenciaDoNegocio, RegrasDasCadencias, useCadencias } from "./Cadencias";
+import { SeletorDeCanais } from "./CanaisDaCobranca";
 import { centavosDoTexto } from "./Catalogo";
 import { NOMES_DAS_FORMAS } from "./Cobrancas";
 import { LancamentosLigados } from "./Lancamentos";
@@ -1536,6 +1537,8 @@ function EditorDeFunil({
   const [gerarCobranca, setGerarCobranca] = useState(funil?.gerarCobrancaAoAceitar ?? false);
   const [categoria, setCategoria] = useState(funil?.categoriaDaReceitaId ?? "");
   const [categorias, setCategorias] = useState<{ id: string; nome: string }[]>([]);
+  // M10-14: os canais da cobrança das vendas deste funil (nulo: os da empresa).
+  const [canais, setCanais] = useState(funil?.canaisDaCobranca ?? null);
   useEffect(() => {
     void pedir<{ espacos: { id: string; nome: string }[] }>("GET", "/espacos").then((r) =>
       setEspacos(r.dados?.espacos ?? []),
@@ -1589,6 +1592,7 @@ function EditorDeFunil({
       espacoParaProjetoId: espaco || null,
       cadenciaPadraoId: cadenciaPadrao || null,
       gerarCobrancaAoAceitar: gerarCobranca,
+      canaisDaCobranca: canais,
       ...(categorias.length || categoria ? { categoriaDaReceitaId: categoria || null } : {}),
       etapas: etapas.map((e) => ({
         ...(e.id ? { id: e.id } : {}),
@@ -1642,8 +1646,15 @@ function EditorDeFunil({
       </div>
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input type="checkbox" checked={gerarCobranca} onChange={(e) => setGerarCobranca(e.target.checked)} />
-        Gerar cobrança ao aceitar (com o Asaas ligado, a cobrança vai sozinha pela conversa)
+        Gerar cobrança ao aceitar (com o Asaas ligado, a cobrança vai sozinha pelos canais da cobrança)
       </label>
+      <SeletorDeCanais
+        id="funil-canais"
+        rotulo="Canais da cobrança das vendas deste funil"
+        herdar="Os da empresa (Financeiro > Configurações)"
+        canais={canais}
+        aoMudar={setCanais}
+      />
       {(categorias.length > 0 || categoria) && (
         <div className="grid gap-1.5">
           <label htmlFor="funil-categoria" className="text-sm font-medium">

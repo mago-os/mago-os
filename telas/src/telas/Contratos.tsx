@@ -28,6 +28,7 @@ import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { canaisDoValor, SeletorDeCanais } from "./CanaisDaCobranca";
 import { centavosDoTexto } from "./Catalogo";
 import { NOMES_DAS_FORMAS } from "./Cobrancas";
 import { MenuDoFinanceiro, Seletor, Situacao } from "./Lancamentos";
@@ -485,6 +486,7 @@ function FormularioDoContrato({
       mandarCobranca: f.get("mandarCobranca") === "on",
       formaDePagamento: String(f.get("forma")) as FormaDePagamento,
       reguaId: String(f.get("regua") ?? "") || null,
+      canaisDaCobranca: canaisDoValor(String(f.get("canais") ?? "")),
       categoriaId: String(f.get("categoria") ?? "") || null,
       reajuste,
       reajustePercentual:
@@ -774,6 +776,13 @@ function FormularioDoContrato({
             </option>
           ))}
       </Seletor>
+      <SeletorDeCanais
+        id="contrato-canais"
+        name="canais"
+        rotulo="Canais da cobrança"
+        herdar="Os do funil ou da empresa"
+        canais={k?.canaisDaCobranca ?? null}
+      />
       <Campo
         id="contrato-observacoes"
         name="observacoes"

@@ -5,6 +5,7 @@
  */
 import {
   type Alcance,
+  CANAIS_DA_COBRANCA,
   type FiltroDeNegocios,
   FUNIL_PADRAO,
   type Funil,
@@ -130,10 +131,11 @@ export async function listarFunis(c: pg.PoolClient, comArquivados = false): Prom
     cadencia_padrao: string | null;
     gerar_cobranca: boolean;
     categoria: string | null;
+    canais: string[] | null;
   }>(
     `select f.id, f.nome, f.padrao, f.arquivado, f.espaco_para_projeto_id as espaco,
             f.cadencia_padrao_id as cadencia_padrao, f.gerar_cobranca_ao_aceitar as gerar_cobranca,
-            f.categoria_da_receita_id as categoria,
+            f.categoria_da_receita_id as categoria, f.canais_da_cobranca as canais,
             coalesce((select json_agg(json_build_object('id', e.id, 'nome', e.nome, 'tipo', e.tipo, 'ordem', e.ordem,
                                                     'cadenciaId', e.cadencia_id,
                                                     'usaCadenciaPadrao', e.usa_cadencia_padrao)
@@ -142,12 +144,13 @@ export async function listarFunis(c: pg.PoolClient, comArquivados = false): Prom
        from funis f where f.empresa_id = empresa_ativa() ${comArquivados ? "" : "and not f.arquivado"}
       order by f.padrao desc, f.ordem, f.nome`,
   );
-  return r.rows.map(({ espaco, cadencia_padrao, gerar_cobranca, categoria, ...f }) => ({
+  return r.rows.map(({ espaco, cadencia_padrao, gerar_cobranca, categoria, canais, ...f }) => ({
     ...f,
     espacoParaProjetoId: espaco,
     cadenciaPadraoId: cadencia_padrao,
     gerarCobrancaAoAceitar: gerar_cobranca,
     categoriaDaReceitaId: categoria,
+    canaisDaCobranca: canais?.length ? CANAIS_DA_COBRANCA.filter((k) => canais.includes(k)) : null,
   }));
 }
 
@@ -309,6 +312,12 @@ export async function salvarFunil(c: pg.PoolClient, id: string | null, p: Pedido
         p.categoriaDaReceitaId ?? null,
       ],
     );
+  // M10-14: os canais da cobrança das vendas deste funil (nulo: os da empresa).
+  if (p.canaisDaCobranca !== undefined)
+    await c.query("update funis set canais_da_cobranca = $2 where id = $1 and empresa_id = empresa_ativa()", [
+      funilId,
+      p.canaisDaCobranca?.length ? CANAIS_DA_COBRANCA.filter((k) => p.canaisDaCobranca?.includes(k)) : null,
+    ]);
   if (p.padrao) {
     await c.query(
       "update funis set padrao = false where empresa_id = empresa_ativa() and padrao and id <> $1",

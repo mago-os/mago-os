@@ -10,6 +10,7 @@ export * from "./gateway-falso.ts";
 export * from "./lancamentos.ts";
 export * from "./pagamentos.ts";
 export * from "./reembolsos.ts";
+export * from "./regras-da-cobranca.ts";
 export * from "./regua.ts";
 export * from "./rotas.ts";
 export * from "./rotas-da-regua.ts";

@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { AgentesNoFinanceiro } from "./AgentesNoFinanceiro";
+import { RegrasDaCobrancaCard } from "./CanaisDaCobranca";
 import { centavosDoTexto } from "./Catalogo";
 import { MenuDoFinanceiro } from "./Lancamentos";
 import { Pagamentos } from "./Pagamentos";
@@ -930,7 +931,12 @@ export function ConfigDoFinanceiro({
       {aba === "pagamentos" && verSensiveis && (
         <Pagamentos podeConfigurar={podeConfigurar} avisar={setMensagem} />
       )}
-      {aba === "regua" && <ReguasDeCobranca podeConfigurar={podeConfigurar} avisar={setMensagem} />}
+      {aba === "regua" && (
+        <>
+          <RegrasDaCobrancaCard podeConfigurar={podeConfigurar} avisar={setMensagem} />
+          <ReguasDeCobranca podeConfigurar={podeConfigurar} avisar={setMensagem} />
+        </>
+      )}
       {aba === "agentes" && <AgentesNoFinanceiro administrador={administrador} avisar={setMensagem} />}
     </main>
   );

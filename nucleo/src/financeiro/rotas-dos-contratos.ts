@@ -32,6 +32,7 @@ import {
   verContrato,
 } from "./contratos.ts";
 import { hojeNaEmpresa } from "./lancamentos.ts";
+import { esperaDoSilencio } from "./regras-da-cobranca.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,7 +52,8 @@ export interface OpcoesDosContratos {
   /** O cofre e os conectores do Asaas (sem eles, só os lançamentos). */
   pagamentos?: ServicosDeCobranca | null;
   /** Leva a mensagem com o link da cobrança à fila de envio. */
-  enviar?: (empresaId: string, mensagemId: string) => Promise<void>;
+  /** `segundos`: quanto a mensagem espera antes de sair (o silêncio da cobrança, M10-14). */
+  enviar?: (empresaId: string, mensagemId: string, segundos?: number) => Promise<void>;
 }
 
 export function registrarRotasDosContratos(
@@ -62,12 +64,15 @@ export function registrarRotasDosContratos(
 ): void {
   const cobrarDe = (pedido: FastifyRequest): CobrarPeriodos | null =>
     opcoes.pagamentos ? { servicos: opcoes.pagamentos, empresaId: acessoDo(pedido).sessao.empresaId } : null;
-  const mandar = async (pedido: FastifyRequest, mensagens: string[]) => {
-    for (const m of mensagens) await opcoes.enviar?.(acessoDo(pedido).sessao.empresaId, m);
-  };
   const naEmpresa = <T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) => {
     const { sessao } = acessoDo(pedido);
     return comPessoa(poolApp, sessao.pessoa.id, sessao.empresaId, trabalho);
+  };
+  // M10-14: no silêncio da cobrança, a mensagem da fatura espera o fim dele para sair pelo WhatsApp.
+  const mandar = async (pedido: FastifyRequest, mensagens: string[]) => {
+    if (!mensagens.length || !opcoes.enviar) return;
+    const espera = await naEmpresa(pedido, (c) => esperaDoSilencio(c));
+    for (const m of mensagens) await opcoes.enviar(acessoDo(pedido).sessao.empresaId, m, espera);
   };
   const registrar = (pedido: FastifyRequest, acao: string, id: string, detalhes: Record<string, unknown>) => {
     const { sessao } = acessoDo(pedido);

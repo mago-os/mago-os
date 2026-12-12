@@ -35,7 +35,8 @@ const diaBr = (d: string) => d.split("-").reverse().join("/");
 
 // --- Pôr na fila ---------------------------------------------------------------------------------------------
 
-async function emailDoContato(c: pg.PoolClient, contatoId: string): Promise<string | null> {
+/** O e-mail principal do contato (nulo: não tem). */
+export async function emailDoContato(c: pg.PoolClient, contatoId: string): Promise<string | null> {
   const r = await c.query<{ valor: string }>(
     `select lower(trim(i.valor)) as valor from identificadores_de_contato i
       where i.empresa_id = empresa_ativa() and i.contato_id = $1 and i.tipo = 'email'
@@ -93,6 +94,24 @@ export function agendarEmailDaFatura(
     contratoId: d.contratoId,
     lancamentoIds: [d.lancamentoId],
   });
+}
+
+/**
+ * O lembrete da régua por e-mail (M10-14): o assunto fixo e o texto do passo, para o e-mail principal do contato. Nulo
+ * se o contato não tem e-mail (o lembrete sai pelos outros canais).
+ */
+export async function agendarLembreteDaRegua(
+  c: pg.PoolClient,
+  d: { contatoId: string; lancamentoId: string; assunto: string; texto: string },
+): Promise<string | null> {
+  const para = await emailDoContato(c, d.contatoId);
+  if (!para) return null;
+  const r = await c.query<{ id: string }>(
+    `insert into emails_aos_contatos (empresa_id, tipo, contato_id, para, lancamento_ids, assunto, texto)
+     values (empresa_ativa(), 'lembrete_da_regua', $1, $2, $3, $4, $5) returning id`,
+    [d.contatoId, para, [d.lancamentoId], d.assunto.slice(0, 200), d.texto.slice(0, 4000)],
+  );
+  return r.rows[0]?.id ?? null;
 }
 
 /** Os e-mails ao contato de uma conta a receber, do mais novo ao mais antigo. */
@@ -245,6 +264,8 @@ interface LinhaDoEmail {
   lancamento_ids: string[];
   proposta_id: string | null;
   contrato_id: string | null;
+  assunto: string | null;
+  texto: string | null;
   tentativas: number;
 }
 
@@ -254,7 +275,7 @@ async function reservar(c: pg.PoolClient, id: string, agora: Date): Promise<Linh
     `update emails_aos_contatos set tentativas = tentativas + 1,
             proxima_tentativa_em = $2::timestamptz + make_interval(mins => $3)
       where empresa_id = empresa_ativa() and id = $1 and situacao = 'pendente' and proxima_tentativa_em <= $2
-      returning tipo, para, contato_id, lancamento_ids, proposta_id, contrato_id, tentativas`,
+      returning tipo, para, contato_id, lancamento_ids, proposta_id, contrato_id, assunto, texto, tentativas`,
     [id, agora, MINUTOS_ENTRE_TENTATIVAS],
   );
   return r.rows[0] ?? null;
@@ -340,6 +361,24 @@ async function montar(
       conteudo: logo.imagem,
       idDoConteudo: ID_DO_LOGO,
     });
+
+  if (m.tipo === "lembrete_da_regua") {
+    if (!m.assunto || !m.texto) return null;
+    const { html, text } = montarEmailDaEmpresa({
+      empresa,
+      temLogo: anexos.some((a) => a.idDoConteudo),
+      contato,
+      titulo: m.assunto,
+      paragrafos: m.texto.split(/\n+/).filter((p) => p.trim()),
+      itens: [],
+      totalCentavos: parcelas[0]?.valorCentavos ?? 0,
+      moeda,
+      parcelas,
+      linkDaProposta: null,
+      rodape,
+    });
+    return { empresa, responderPara, assunto: `${empresa}: ${m.assunto}`, html, text, anexos };
+  }
 
   if (m.tipo === "venda_fechada") {
     if (!m.proposta_id) return null;
@@ -557,7 +596,12 @@ export async function enviarEmailsAosContatos(
         [id, erro],
       );
       feito.falharam++;
-      const qual = reservado.tipo === "venda_fechada" ? "da venda fechada" : "da fatura do contrato";
+      const qual =
+        reservado.tipo === "venda_fechada"
+          ? "da venda fechada"
+          : reservado.tipo === "fatura_do_periodo"
+            ? "da fatura do contrato"
+            : "do lembrete da régua";
       await avisarFalha(
         c,
         reservado.lancamento_ids,

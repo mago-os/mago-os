@@ -14,6 +14,7 @@ import type { ServicosDeCobranca } from "./cobrancas.ts";
 import { avisarFimDoContrato, gerarPeriodos } from "./contratos.ts";
 import { gerarRepeticao, hojeNaEmpresa } from "./lancamentos.ts";
 import { quemCuidaDoFinanceiro } from "./reembolsos.ts";
+import { esperaDoSilencio } from "./regras-da-cobranca.ts";
 
 const dataBr = (d: string) => d.split("-").reverse().join("/");
 
@@ -84,7 +85,8 @@ export async function gerarRepeticoes(poolApp: pg.Pool, agora = new Date()): Pro
 /** Para a rotina dos contratos: o Asaas (a cobrança de cada período) e a fila de envio das mensagens. */
 export interface OpcoesDaRotinaDosContratos {
   pagamentos?: ServicosDeCobranca | null;
-  enviar?: (empresaId: string, mensagemId: string) => Promise<void>;
+  /** `segundos`: quanto a mensagem espera antes de sair (o silêncio da cobrança). */
+  enviar?: (empresaId: string, mensagemId: string, segundos?: number) => Promise<void>;
 }
 
 /**
@@ -103,11 +105,13 @@ export async function gerarContratos(
   let gerados = 0;
   for (const l of r.rows) {
     const cobrar = opcoes.pagamentos ? { servicos: opcoes.pagamentos, empresaId: l.empresa_id } : null;
-    const feito = await comEmpresa(poolApp, l.empresa_id, async (c) =>
-      gerarPeriodos(c, l.contrato_id, await hojeNaEmpresa(c, agora), cobrar),
-    );
+    const feito = await comEmpresa(poolApp, l.empresa_id, async (c) => {
+      const f = await gerarPeriodos(c, l.contrato_id, await hojeNaEmpresa(c, agora), cobrar);
+      // M10-14: no silêncio da cobrança, a mensagem da fatura espera o fim dele para sair pelo WhatsApp.
+      return { ...f, espera: f.mensagens.length ? await esperaDoSilencio(c, agora) : 0 };
+    });
     gerados += feito.ids.length;
-    for (const m of feito.mensagens) await opcoes.enviar?.(l.empresa_id, m);
+    for (const m of feito.mensagens) await opcoes.enviar?.(l.empresa_id, m, feito.espera);
   }
   return gerados;
 }

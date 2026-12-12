@@ -28,6 +28,7 @@ import { criarMensagemQueSai } from "../conversas/envio.ts";
 import { buscarConversa, type QuemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
 import { cobrarOAceite } from "../financeiro/aceite.ts";
 import type { ServicosDeCobranca } from "../financeiro/cobrancas.ts";
+import { esperaDoSilencio } from "../financeiro/regras-da-cobranca.ts";
 import { criarProjeto } from "../projetos/servico.ts";
 import { fusoDaEmpresa } from "../tarefas/planejamento.ts";
 import { pdfDaProposta, pdfDoComprovante } from "./pdf-da-proposta.ts";
@@ -51,7 +52,7 @@ export interface OpcoesDasPropostas {
   segredo: string;
   urlPublica: string;
   /** Leva a mensagem que sai (o link, o código) à fila de envio. */
-  enviar(empresaId: string, mensagemId: string): Promise<void>;
+  enviar(empresaId: string, mensagemId: string, segundos?: number): Promise<void>;
   /** O cofre e os conectores do gateway: o aceite gera a cobrança (M10-06). Sem eles, só a conta a receber. */
   pagamentos?: ServicosDeCobranca | null;
 }
@@ -765,7 +766,7 @@ export async function aceitarProposta(
   propostaId: string,
   pedido: { nome: string; codigo: string },
   origem: { ip: string | null; aparelho: string | null },
-): Promise<(Proposta & { mensagemDaCobranca: string | null }) | { erro: string }> {
+): Promise<(Proposta & { mensagemDaCobranca: string | null; esperaDaCobranca: number }) | { erro: string }> {
   await vencerAsAntigas(c);
   const l = await linhaDa(c, propostaId, true);
   if (!l) throw new RecusaDeVendas("Esta proposta não pode mais ser aceita.");
@@ -892,6 +893,8 @@ export async function aceitarProposta(
   // A conta a receber e, com o Asaas e a opção do funil (ou na venda sem humano), a cobrança (M10-06).
   let nota = "";
   let mensagemDaCobranca: string | null = null;
+  // M10-14: no silêncio da cobrança, a mensagem com o link espera o fim dele para sair pelo WhatsApp.
+  let esperaDaCobranca = 0;
   let responsavelDaConta: string | null = null;
   await semTravar("lançar a conta a receber", async () => {
     const projeto = (
@@ -923,6 +926,7 @@ export async function aceitarProposta(
     if (feito) {
       nota = ` ${feito.nota}`;
       mensagemDaCobranca = feito.mensagemId;
+      if (feito.mensagemId) esperaDaCobranca = await esperaDoSilencio(c);
       responsavelDaConta = feito.responsavelId;
     }
   });
@@ -972,6 +976,7 @@ export async function aceitarProposta(
   return {
     ...(await paraProposta(c, null, (await linhaDa(c, l.id)) as LinhaDaProposta)),
     mensagemDaCobranca,
+    esperaDaCobranca,
   };
 }
 

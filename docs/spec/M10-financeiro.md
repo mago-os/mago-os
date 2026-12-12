@@ -288,13 +288,19 @@ ele. A descrição do reembolso de outra pessoa conta como texto de outros (M4-0
 Pedida pelo Sandro em 12/12/2026, no teste do marco: o link de pagamento só ia pela conversa, e a venda precisa de um
 registro formal por e-mail. Precisa da aprovação dele (escopo e pagamentos). Ver a decisão 0096.
 
-- [ ] Carteiro da cobrança: "<empresa> via Mago OS <cobranca@osmago.com>", responder para o e-mail da empresa, com o
+- [x] Carteiro da cobrança: "<empresa> via Mago OS <cobranca@osmago.com>", responder para o e-mail da empresa, com o
   logo e as cores dela e o PDF da proposta anexado
-- [ ] E-mail de venda fechada no aceite: itens, total, condições, link da proposta e o link de pagamento, ou a lista das
+- [x] E-mail de venda fechada no aceite: itens, total, condições, link da proposta e o link de pagamento, ou a lista das
   parcelas com o vencimento e o link de cada uma
-- [ ] E-mail da fatura de cada período do contrato, com o link
-- [ ] Registro na ficha da conta e na linha do tempo do contato; aviso ao responsável se o envio falhar (regra 13)
-- [ ] Testes: à vista, parcelado, contrato, contato sem e-mail, falha do envio e isolamento
+- [x] E-mail da fatura de cada período do contrato, com o link
+- [x] Registro na ficha da conta e na linha do tempo do contato; aviso ao responsável se o envio falhar (regra 13)
+- [x] Testes: à vista, parcelado, contrato, contato sem e-mail, falha do envio e isolamento
+
+Feito em 12/12/2026 (decisão 0096, PR #362): os e-mails entram numa fila no banco na mesma transação do aceite ou do
+período e saem pela rotina de minuto em minuto, com 3 tentativas. O campo "E-mail para os clientes" entrou em Dados da
+empresa (a resposta do cliente vai para ele; vazio, para quem cuida da conta). Ficaram para depois, avisados no PR: as
+cores da marca (o e-mail leva só o logo) e a linha do tempo do contato (o registro fica na ficha da conta). Migração
+0097.
 
 ### M10-14 Canais da cobrança e regras próprias da régua
 
@@ -302,13 +308,21 @@ Pedida pelo Sandro em 12/12/2026, no teste do marco: escolher os canais da cobra
 das de vendas. Muda o item 5 da decisão 0091 e o canal da régua. Precisa da aprovação dele (escopo). Ver a decisão
 0097.
 
-- [ ] Canais da cobrança (WhatsApp e e-mail, e os próximos que existirem): padrão da empresa com todos ligados, troca
+- [x] Canais da cobrança (WhatsApp e e-mail, e os próximos que existirem): padrão da empresa com todos ligados, troca
   por contrato, por funil e por passo da régua; se um canal não serve, vai pelos outros e a ficha mostra o motivo
-- [ ] Cartão "Regras da cobrança" na aba da régua: horário de silêncio, dias da semana e limite por contato por semana
+- [x] Cartão "Regras da cobrança" na aba da régua: horário de silêncio, dias da semana e limite por contato por semana
   (começa com silêncio das 20h às 8h, sem domingo e 7 por semana, sem ligação com as regras de vendas)
-- [ ] Limites contados em separado de vendas e trava de um lembrete por cobrança por dia
-- [ ] As regras das cadências passam a valer só para vendas, e a tela diz isso
-- [ ] Testes: cada canal, queda de canal, limites separados, trava diária, isolamento e "nada sem dono"
+- [x] Limites contados em separado de vendas e trava de um lembrete por cobrança por dia
+- [x] As regras das cadências passam a valer só para vendas, e a tela diz isso
+- [x] Testes: cada canal, queda de canal, limites separados, trava diária, isolamento e "nada sem dono"
+
+Feito em 12/12/2026 (decisão 0097): os canais herdam na ordem passo, contrato, funil do negócio e empresa. O lembrete
+por e-mail entra na fila dos e-mails ao cliente (M10-13), com o assunto fixo e o texto do passo; depois do vencimento
+o assunto diz "venceu em". No passo escrito pelo agente, o agente escreve só na conversa, e o e-mail leva o texto da
+régua sugerida para o mesmo momento (antes, no dia ou depois do vencimento). A mensagem com o link do aceite e a da
+fatura do período esperam o fim do silêncio da cobrança para sair pelo WhatsApp; o e-mail sai na hora. O aceite e a
+fatura também seguem os canais: sem o WhatsApp, nada vai pela conversa; sem o e-mail, nenhum e-mail sai; se a
+cobrança não tem por onde ir, o aviso chega a quem cuida. Migração 0098.
 
 ## Decisões do Sandro (escopo aprovado em 10/12/2026)
 
@@ -318,6 +332,7 @@ das de vendas. Muda o item 5 da decisão 0091 e o canal da régua. Precisa da ap
 2. **Plataformas de venda (B).** Aprovado: Hotmart, Kiwify e Eduzz ficam para o M13 Integrações.
 3. **Canais da régua (C).** Aprovado: WhatsApp e chat do site agora; o e-mail vem com o M13, como nas cadências do M9.
    Em 11/12/2026 o Sandro confirmou que as cobranças dos contratos recorrentes (M10-07) também vão por e-mail quando o
-   M13 trouxer o canal, pelo próprio Mago OS (não pelas notificações do Asaas, que seguem desligadas).
+   M13 trouxer o canal, pelo próprio Mago OS (não pelas notificações do Asaas, que seguem desligadas). Em 12/12/2026 o
+   e-mail da cobrança veio antes, com a M10-13 e a M10-14 (decisões 0096 e 0097).
 4. **Quando a cobrança sai sozinha (D).** Aprovado: a cobrança do aceite da proposta e a da mensalidade saem sozinhas,
    porque o cliente já aceitou o valor. A cobrança avulsa que um agente cria pede aprovação de uma pessoa.

@@ -27,8 +27,8 @@ export interface ApiDeTeste {
   poolApp: pg.Pool;
   poolAcesso: pg.Pool;
   carteiro: ReturnType<typeof carteiroFalsoDoTelegram>;
-  /** Trabalhos que a API mandou para a fila (execuções dos agentes, anexos, Telegram). */
-  enviados: { fila: string; dados: unknown }[];
+  /** Trabalhos que a API mandou para a fila (execuções dos agentes, anexos, Telegram), com as opções do envio. */
+  enviados: { fila: string; dados: unknown; opcoes?: { startAfter?: number } }[];
   /** E-mails que a API mandou (cada chamada ao carteiro, com os argumentos). */
   emails: { tipo: string; argumentos: unknown[] }[];
   interno: NonNullable<Awaited<ReturnType<typeof montarApi>>["interno"]>;
@@ -58,7 +58,7 @@ export async function montarApiDeTeste(
     botLigou = r;
   });
   carteiro.definirComandos = async () => botLigou();
-  const enviados: { fila: string; dados: unknown }[] = [];
+  const enviados: ApiDeTeste["enviados"] = [];
   const evolution = evolutionFalsa();
   const gateway = gatewayFalso();
   const rotas: { metodo: string; url: string }[] = [];
@@ -107,8 +107,8 @@ export async function montarApiDeTeste(
     },
   };
   const fila = {
-    async send(nome: string, dados?: unknown) {
-      enviados.push({ fila: nome, dados });
+    async send(nome: string, dados?: unknown, opcoes?: { startAfter?: number }) {
+      enviados.push({ fila: nome, dados, ...(opcoes ? { opcoes } : {}) });
       return null;
     },
     async createQueue() {},

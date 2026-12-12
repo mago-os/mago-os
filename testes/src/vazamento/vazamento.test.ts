@@ -1068,6 +1068,15 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     });
     await usar(x, admin, "GET", `/financeiro/lancamentos/${aMandar.ids[0]}/regua`);
     await usar(x, admin, "POST", `/financeiro/lancamentos/${aMandar.ids[0]}/regua`, { acao: "parar" });
+    // As regras da cobrança (M10-14).
+    await usar(x, admin, "POST", "/financeiro/regras-da-cobranca", {
+      canais: ["whatsapp", "email"],
+      silencioInicio: "20:00",
+      silencioFim: "08:00",
+      diasDaSemana: [1, 2, 3, 4, 5, 6],
+      limitePorSemana: 7,
+    });
+    await usar(x, admin, "GET", "/financeiro/regras-da-cobranca");
     // O teto de valor dos agentes no financeiro (M10-12).
     await usar(x, admin, "POST", "/financeiro/agentes/teto", { tetoCentavos: 10_000 });
     await usar(x, admin, "GET", "/financeiro/agentes/teto");

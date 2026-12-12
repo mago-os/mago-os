@@ -4,18 +4,25 @@
  *   configura o financeiro cria;
  * - desligada, nada sai; ligada, cada passo sai uma vez na hora do envio (no dia certo), com o nome, o valor, o
  *   vencimento e o link da cobrança; antes da hora, nada;
- * - respeita o silêncio e o limite por contato por semana das cadências;
+ * - respeita o silêncio e o limite por contato por semana das regras da cobrança, separados das cadências de vendas
+ *   (M10-14); os dias da semana e no máximo um lembrete por cobrança por dia;
+ * - os canais (M10-14): o e-mail com o assunto fixo; sem conversa, sai pelo e-mail e a ficha diz o motivo; sem canal
+ *   nenhum, a régua para e avisa; o contrato e o passo trocam os canais; as regras da cobrança por rota, só para quem
+ *   configura, e separadas por empresa;
  * - a régua que ficou para trás manda só o passo mais recente; os outros ficam de fora;
  * - para quando o contato responde (e o responsável é avisado), e retoma pela ficha; quem pede para sair não recebe
  *   mais nada; a conta paga não recebe lembrete;
  * - o contrato com régua própria usa a dele; outra empresa não vê a régua da conta.
  */
 
-import { REGUA_SUGERIDA } from "@mago-os/contratos";
+import { REGRAS_DA_COBRANCA_PADRAO, REGUA_SUGERIDA } from "@mago-os/contratos";
+import type { EmailDaEmpresaAoContato } from "@mago-os/nucleo/acesso";
 import { embaralharSenha } from "@mago-os/nucleo/acesso";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { modelosFalsos } from "@mago-os/nucleo/contas-de-ia";
-import { cuidarDaReguaDeCobranca } from "@mago-os/nucleo/financeiro";
+import { comEmpresa } from "@mago-os/nucleo/empresa";
+import { cuidarDaReguaDeCobranca, enviarEmailsAosContatos } from "@mago-os/nucleo/financeiro";
+import { mensagensAutomaticasNaSemana } from "@mago-os/nucleo/vendas";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bancoDisponivel } from "./preparar-banco.ts";
@@ -190,6 +197,11 @@ describe.skipIf(!bancoDisponivel)("régua de cobrança", () => {
         [ids.empresa, ids.ana],
       )
     ).rows[0]?.id as string;
+    // Todos os dias da semana, para o teste não depender do dia em que roda (o domingo fica de fora por padrão).
+    await dono.query(
+      "insert into regras_da_cobranca (empresa_id, dias_da_semana) values ($1, '{0,1,2,3,4,5,6}')",
+      [ids.empresa],
+    );
     ids.clara = await contato("Clara Moura", "+5511966660001");
     ids.bruno = await contato("Bruno Lima", "+5511966660002");
     ids.duda = await contato("Duda Reis", "+5511966660003");
@@ -279,27 +291,39 @@ describe.skipIf(!bancoDisponivel)("régua de cobrança", () => {
     expect((await cuidar(no(venc, 20))).enviados).toBe(0);
   });
 
-  it("respeita o silêncio e o limite por contato por semana das cadências", async () => {
+  it("respeita o silêncio e o limite por contato por semana das regras da cobrança, separados das cadências", async () => {
     const venc = vencimento(12);
     const conta = await contaComCobranca(ids.duda, "Implantação", venc);
+    // As regras de vendas não valem para a régua: o silêncio do dia todo e o limite de 1 das cadências não seguram nada.
     await dono.query(
       `insert into regras_de_cadencia (empresa_id, silencio_inicio, silencio_fim, limite_por_semana)
-       values ($1, '11:00', '13:00', 1)`,
+       values ($1, '00:00', '23:59', 1)`,
       [ids.empresa],
     );
-    // No silêncio (11h às 13h), nada.
+    await dono.query(
+      "update regras_da_cobranca set silencio_inicio = '11:00', silencio_fim = '13:00', limite_por_semana = 1 where empresa_id = $1",
+      [ids.empresa],
+    );
+    // No silêncio da cobrança (11h às 13h), nada.
     expect((await cuidar(no(venc, -3))).enviados).toBe(0);
     expect((await cuidar(no(venc, -3, "14:00"))).enviados).toBe(1);
-    // O limite é 1 por semana: o do dia do vencimento espera.
+    // O limite da cobrança é 1 por semana: o do dia do vencimento espera.
     expect((await cuidar(no(venc, 0, "14:00"))).enviados).toBe(0);
-    await dono.query("update regras_de_cadencia set limite_por_semana = 3 where empresa_id = $1", [
+    await dono.query("update regras_da_cobranca set limite_por_semana = 3 where empresa_id = $1", [
       ids.empresa,
     ]);
     expect((await cuidar(no(venc, 0, "14:00"))).enviados).toBe(1);
+    // As cadências não contam os lembretes da régua no limite delas.
+    expect(
+      await comEmpresa(api.poolApp, ids.empresa, (c) =>
+        mensagensAutomaticasNaSemana(c, ids.duda, no(venc, 0, "15:00")),
+      ),
+    ).toBe(0);
     await dono.query(
-      "update regras_de_cadencia set silencio_inicio = '21:00', silencio_fim = '08:00' where empresa_id = $1",
+      "update regras_da_cobranca set silencio_inicio = '20:00', silencio_fim = '08:00', limite_por_semana = 7 where empresa_id = $1",
       [ids.empresa],
     );
+    await dono.query("delete from regras_de_cadencia where empresa_id = $1", [ids.empresa]);
     expect((await reguaDa(conta.id)).json().regua.situacao).toBe("na_regua");
     // Uma pessoa para a régua desta conta.
     const parou = await pedir("POST", `/financeiro/lancamentos/${conta.id}/regua`, { acao: "parar" });
@@ -440,5 +464,239 @@ describe.skipIf(!bancoDisponivel)("régua de cobrança", () => {
         texto: expect.stringMatching(/não tem um agente ligado para escrever o lembrete/),
       },
     ]);
+  });
+
+  // --- M10-14: canais e regras próprias da régua --------------------------------------------------------------------
+
+  /** Um contato com CPF, sem conversa, com e-mail (ou sem). */
+  async function contatoSemConversa(nome: string, email: string | null) {
+    const id = (
+      await dono.query<{ id: string }>(
+        `insert into contatos (empresa_id, tipo, nome, documento, papeis, criado_por)
+         values ($1, 'pessoa', $2, '52998224725', '{cliente}', $3) returning id`,
+        [ids.empresa, nome, ids.ana],
+      )
+    ).rows[0]?.id as string;
+    if (email) await comEmail(id, email);
+    return id;
+  }
+  const comEmail = (contatoId: string, email: string) =>
+    dono.query(
+      `insert into identificadores_de_contato (empresa_id, contato_id, tipo, valor, principal)
+       values ($1, $2, 'email', $3, true)`,
+      [ids.empresa, contatoId, email],
+    );
+  /** Um contrato do contato com a régua dada; a conta passa a ser dele. */
+  async function noContrato(contatoId: string, contaId: string, extra: Record<string, unknown>) {
+    const k = await pedir("POST", "/financeiro/contratos", {
+      contatoId,
+      titulo: "Plano",
+      itens: [{ nome: "Plano", quantidade: 1, precoCentavos: 10_000 }],
+      periodicidade: "mensal",
+      diaDoVencimento: 7,
+      inicio: "2040-01-01",
+      ...extra,
+    });
+    expect(k.statusCode, k.body).toBe(201);
+    await dono.query("update lancamentos_financeiros set contrato_id = $2 where id = $1", [
+      contaId,
+      k.json().contrato.id,
+    ]);
+    return k.json().contrato as { id: string; canaisDaCobranca: string[] | null };
+  }
+  const encerrar = (contaId: string) =>
+    dono.query(
+      "update lancamentos_financeiros set regua_parada_em = now(), regua_parada_motivo = 'fim do teste' where id = $1",
+      [contaId],
+    );
+  const emailsDaRegua = (contatoId: string) =>
+    dono.query<{ assunto: string; texto: string; para: string; situacao: string }>(
+      `select assunto, texto, para, situacao from emails_aos_contatos
+        where contato_id = $1 and tipo = 'lembrete_da_regua' order by criado_em`,
+      [contatoId],
+    );
+
+  it("as regras da cobrança: os valores iniciais, só quem configura muda, pedido inválido recusado, cada empresa a sua", async () => {
+    const daOutra = await pedir("GET", "/financeiro/regras-da-cobranca", undefined, cookies.olga);
+    expect(daOutra.statusCode, daOutra.body).toBe(200);
+    expect(daOutra.json().regras).toEqual(REGRAS_DA_COBRANCA_PADRAO);
+    const novas = {
+      canais: ["whatsapp", "email"],
+      silencioInicio: "20:00",
+      silencioFim: "08:00",
+      diasDaSemana: [0, 1, 2, 3, 4, 5, 6],
+      limitePorSemana: 5,
+    };
+    expect((await pedir("POST", "/financeiro/regras-da-cobranca", novas, cookies.rita)).statusCode).toBe(403);
+    const vazio = await pedir("POST", "/financeiro/regras-da-cobranca", { ...novas, canais: [] });
+    expect(vazio.statusCode).toBe(400);
+    const outro = await pedir("POST", "/financeiro/regras-da-cobranca", { ...novas, canais: ["sms"] });
+    expect(outro.statusCode).toBe(400);
+    const salvou = await pedir("POST", "/financeiro/regras-da-cobranca", novas);
+    expect(salvou.statusCode, salvou.body).toBe(200);
+    expect(salvou.json().regras).toEqual(novas);
+    expect(
+      (await pedir("GET", "/financeiro/regras-da-cobranca", undefined, cookies.rita)).json().regras,
+    ).toEqual(novas);
+    // A outra empresa continua com os valores iniciais.
+    expect(
+      (await pedir("GET", "/financeiro/regras-da-cobranca", undefined, cookies.olga)).json().regras,
+    ).toEqual(REGRAS_DA_COBRANCA_PADRAO);
+    await pedir("POST", "/financeiro/regras-da-cobranca", { ...novas, limitePorSemana: 7 });
+  });
+
+  it("os dias da semana e no máximo um lembrete por cobrança por dia", async () => {
+    const eva = await contato("Eva Souza", "+5511966660004");
+    const regua = await pedir("POST", "/financeiro/reguas", {
+      nome: "Dois seguidos",
+      ativa: true,
+      passos: [
+        { dias: -1, modo: "texto", texto: "{nome}, amanhã vence {valor}: {link}" },
+        { dias: 0, modo: "texto", texto: "{nome}, hoje vence {valor}: {link}" },
+      ],
+    });
+    expect(regua.statusCode, regua.body).toBe(201);
+    const venc = vencimento(30);
+    const conta = await contaComCobranca(eva, "Plano de junho", venc);
+    await noContrato(eva, conta.id, { reguaId: regua.json().regua.id });
+    // O dia antes do vencimento fica fora dos dias da régua.
+    const semana = no(venc, -1).getUTCDay();
+    await dono.query("update regras_da_cobranca set dias_da_semana = $2 where empresa_id = $1", [
+      ids.empresa,
+      [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== semana),
+    ]);
+    expect((await cuidar(no(venc, -1))).enviados).toBe(0);
+    // No dia do vencimento, às 8h (antes da hora do envio), sai o lembrete atrasado da véspera.
+    expect((await cuidar(no(venc, 0, "08:00"))).enviados).toBe(1);
+    expect((await textos(eva)).at(-1)).toMatch(/^Eva, amanhã vence/);
+    // Às 10h o do dia já está na hora, mas a cobrança já recebeu um lembrete hoje: espera o dia seguinte.
+    expect((await cuidar(no(venc, 0, "10:00"))).enviados).toBe(0);
+    expect((await cuidar(no(venc, 1, "10:00"))).enviados).toBe(1);
+    expect((await textos(eva)).at(-1)).toMatch(/^Eva, hoje vence/);
+    expect((await textos(eva)).length).toBe(2);
+    await dono.query(
+      "update regras_da_cobranca set dias_da_semana = '{0,1,2,3,4,5,6}' where empresa_id = $1",
+      [ids.empresa],
+    );
+    await encerrar(conta.id);
+  });
+
+  it("sem conversa, o lembrete sai por e-mail com o assunto fixo e a ficha diz por que o WhatsApp ficou de fora", async () => {
+    const gil = await contatoSemConversa("Gil Matos", "gil@cliente.invalid");
+    const venc = vencimento(40);
+    const conta = await contaComCobranca(gil, "Mentoria", venc);
+    expect(await cuidar(no(venc, -3))).toEqual({ enviados: 1, pararam: 0 });
+    const dia = venc.split("-").reverse().join("/");
+    expect((await emailsDaRegua(gil)).rows).toEqual([
+      {
+        assunto: `Lembrete: cobrança de R$ 150,00 vence em ${dia}`,
+        texto: `Olá, Gil! Passando para lembrar que a sua cobrança de R$ 150,00 vence em ${dia}. Para pagar: ${conta.link}`,
+        para: "gil@cliente.invalid",
+        situacao: "pendente",
+      },
+    ]);
+    const ficha = (await reguaDa(conta.id)).json().regua as {
+      situacao: string;
+      passos: { dias: number; canais: string[]; emailId: string | null; deFora: string | null }[];
+    };
+    expect(ficha.situacao).toBe("na_regua");
+    expect(ficha.passos[0]).toMatchObject({
+      dias: -3,
+      canais: ["whatsapp", "email"],
+      emailId: expect.any(String),
+      deFora: "WhatsApp: o contato não tem conversa num canal ligado (WhatsApp ou chat do site)",
+    });
+    // A rotina dos e-mails manda, em nome da empresa.
+    const enviados: EmailDaEmpresaAoContato[] = [];
+    const feito = await enviarEmailsAosContatos(
+      {
+        poolApp: api.poolApp,
+        carteiro: {
+          async enviarAoContato(e: EmailDaEmpresaAoContato) {
+            enviados.push(e);
+          },
+        },
+        deposito: { ler: async () => Buffer.from("") } as unknown as Parameters<
+          typeof enviarEmailsAosContatos
+        >[0]["deposito"],
+        linkDaProposta: (id) => `${SITE}/p/${id}`,
+      },
+      no(venc, -3, "12:01"),
+    );
+    expect(feito).toEqual({ enviados: 1, falharam: 0 });
+    const e = enviados[0] as EmailDaEmpresaAoContato;
+    expect(e.assunto).toBe(`Clínicas Web: Lembrete: cobrança de R$ 150,00 vence em ${dia}`);
+    expect(e.para).toBe("gil@cliente.invalid");
+    expect(e.text).toContain(conta.link);
+    expect(e.html).toContain(conta.link);
+    expect(`${e.html}${e.text}${e.assunto}`).not.toContain("—");
+    // Depois do vencimento, o assunto diz que venceu.
+    expect((await cuidar(no(venc, 3))).enviados).toBe(1);
+    expect((await emailsDaRegua(gil)).rows.at(-1)?.assunto).toBe(
+      `Lembrete: cobrança de R$ 150,00 venceu em ${dia}`,
+    );
+    await encerrar(conta.id);
+  });
+
+  it("sem canal nenhum que sirva, a régua para e avisa quem cuida da conta", async () => {
+    const hugo = await contatoSemConversa("Hugo Dias", null);
+    const venc = vencimento(45);
+    const conta = await contaComCobranca(hugo, "Treinamento", venc, { responsavelId: ids.rita });
+    expect(await cuidar(no(venc, -3))).toEqual({ enviados: 0, pararam: 1 });
+    expect((await reguaDa(conta.id)).json().regua).toMatchObject({
+      situacao: "parada",
+      motivo:
+        "WhatsApp: o contato não tem conversa num canal ligado (WhatsApp ou chat do site); E-mail: o contato não tem e-mail",
+    });
+    const aviso = await dono.query<{ pessoa_id: string; texto: string }>(
+      "select pessoa_id, texto from avisos where tipo = 'regua_parada' and link = $1",
+      [`/financeiro/a-receber/${conta.id}`],
+    );
+    expect(aviso.rows).toEqual([
+      {
+        pessoa_id: ids.rita,
+        texto:
+          'O lembrete para Hugo Dias não saiu: WhatsApp, o contato não tem conversa num canal ligado (WhatsApp ou chat do site); E-mail, o contato não tem e-mail. A régua de cobrança de "Treinamento" parou; retome pela ficha da conta, se fizer sentido.',
+      },
+    ]);
+  });
+
+  it("o contrato e o passo trocam os canais: o contrato só por e-mail, o passo só pelo WhatsApp", async () => {
+    const ivo = await contato("Ivo Prado", "+5511966660005");
+    await comEmail(ivo, "ivo@cliente.invalid");
+    const regua = await pedir("POST", "/financeiro/reguas", {
+      nome: "Por canal",
+      ativa: true,
+      passos: [
+        { dias: -3, modo: "texto", texto: "{nome}, vence em {vencimento}: {link}" },
+        { dias: 0, modo: "texto", texto: "{nome}, vence hoje: {link}", canais: ["whatsapp"] },
+      ],
+    });
+    expect(regua.statusCode, regua.body).toBe(201);
+    expect(regua.json().regua.passos.map((p: { canais: unknown }) => p.canais)).toEqual([null, ["whatsapp"]]);
+    const venc = vencimento(50);
+    const conta = await contaComCobranca(ivo, "Plano de agosto", venc);
+    const k = await noContrato(ivo, conta.id, {
+      reguaId: regua.json().regua.id,
+      canaisDaCobranca: ["email"],
+    });
+    expect(k.canaisDaCobranca).toEqual(["email"]);
+    expect((await reguaDa(conta.id)).json().regua.passos.map((p: { canais: string[] }) => p.canais)).toEqual([
+      ["email"],
+      ["whatsapp"],
+    ]);
+    // 3 dias antes: só o e-mail (o contrato).
+    expect((await cuidar(no(venc, -3))).enviados).toBe(1);
+    expect(await textos(ivo)).toEqual([]);
+    expect((await emailsDaRegua(ivo)).rows).toHaveLength(1);
+    // No dia: só o WhatsApp (o passo).
+    expect((await cuidar(no(venc, 0))).enviados).toBe(1);
+    expect(await textos(ivo)).toEqual([`Ivo, vence hoje: ${conta.link}`]);
+    expect((await emailsDaRegua(ivo)).rows).toHaveLength(1);
+    // Voltar aos canais de cima: nulo.
+    const voltou = await pedir("POST", `/financeiro/contratos/${k.id}`, { canaisDaCobranca: null });
+    expect(voltou.statusCode, voltou.body).toBe(200);
+    expect(voltou.json().contrato.canaisDaCobranca).toBeNull();
+    await encerrar(conta.id);
   });
 });

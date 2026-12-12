@@ -334,9 +334,29 @@ test.describe("financeiro: régua de cobrança", () => {
     await page.getByRole("button", { name: "Editar" }).click();
     await expect(page.getByLabel("Texto do passo 1")).toHaveValue(/vence em \{vencimento\}/);
     await page.getByLabel("Ligada (manda os lembretes sem uma pessoa a cada vez)").check();
+    // M10-14: o primeiro passo só por e-mail.
+    await page.getByLabel("Canais", { exact: true }).first().selectOption({ label: "Só e-mail" });
     await page.getByRole("button", { name: "Salvar régua" }).click();
     await expect(page.getByText('Régua "Régua padrão" salva.')).toBeVisible();
     await expect(page.getByText(/^Ligada, às 09:00:/)).toBeVisible();
+    await page.getByRole("button", { name: "Editar" }).click();
+    await expect(page.getByLabel("Canais", { exact: true }).first()).toHaveValue("email");
+    await expect(page.getByLabel("Canais", { exact: true }).nth(1)).toHaveValue("");
+    await page.getByRole("button", { name: "Cancelar" }).click();
+
+    // As regras da cobrança (M10-14): os canais, os dias e o limite, separados de vendas.
+    await expect(page.getByLabel("WhatsApp ou chat do site")).toBeChecked();
+    await expect(page.getByLabel("E-mail", { exact: true })).toBeChecked();
+    await expect(page.getByLabel("Domingo")).not.toBeChecked();
+    await expect(page.getByLabel("Silêncio a partir de")).toHaveValue("20:00");
+    await page.getByLabel("Sábado").uncheck();
+    await page.getByLabel("Lembretes por cliente por semana").fill("4");
+    await page.getByRole("button", { name: "Salvar regras" }).click();
+    await expect(page.getByText("Regras da cobrança salvas.")).toBeVisible();
+    await page.reload();
+    await page.getByRole("tab", { name: "Régua de cobrança" }).click();
+    await expect(page.getByLabel("Sábado")).not.toBeChecked();
+    await expect(page.getByLabel("Lembretes por cliente por semana")).toHaveValue("4");
 
     // Uma conta a receber sem cobrança no Asaas: fora da régua, e a ficha diz por quê.
     const contato = await page.request.post("/api/contatos", {
