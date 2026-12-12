@@ -25,9 +25,40 @@ export function maisRestrito(a: ModoDeAcao, b: ModoDeAcao): boolean {
   return MODOS_DE_ACAO.indexOf(b) >= MODOS_DE_ACAO.indexOf(a);
 }
 
+/**
+ * Áreas das ações, na ordem em que aparecem no quadro de regras do agente (pedido do Sandro em 12/12/2026, cartão
+ * #366: com mais de 100 ações, o quadro agrupa por área e tem busca e filtros).
+ */
+export const AREAS_DAS_ACOES = [
+  "tarefas",
+  "conversas",
+  "contatos",
+  "vendas",
+  "financeiro",
+  "agenda",
+  "rotinas",
+  "conhecimento",
+  "geral",
+] as const;
+export const AreaDaAcao = Type.Enum(AREAS_DAS_ACOES, { description: "A área da ação no quadro de regras." });
+export type AreaDaAcao = Static<typeof AreaDaAcao>;
+export const NOMES_DAS_AREAS_DAS_ACOES: Record<AreaDaAcao, string> = {
+  tarefas: "Tarefas e projetos",
+  conversas: "Conversas e atendimento",
+  contatos: "Contatos",
+  vendas: "Vendas",
+  financeiro: "Financeiro",
+  agenda: "Agenda",
+  rotinas: "Rotinas",
+  conhecimento: "Base de conhecimento",
+  geral: "Geral (busca, arquivos, instruções e perguntas)",
+};
+
 export interface AcaoDoCatalogo {
   /** O nome da ferramenta (interna ou do MCP). */
   acao: string;
+  /** A área, para agrupar no quadro de regras. */
+  area: AreaDaAcao;
   /** Como aparece na tela. */
   nome: string;
   /** Muda dados da empresa (as que só leem ou conversam não pedem aprovação). */
@@ -51,6 +82,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Ler e conversar: executa sempre (pode ser bloqueado, nunca pede aprovação).
   {
     acao: "minhas_tarefas",
+    area: "tarefas",
     nome: "Ver as próprias tarefas",
     mudaDados: false,
     padraoInterno: "executa",
@@ -58,6 +90,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_tarefa",
+    area: "tarefas",
     nome: "Ver uma tarefa",
     mudaDados: false,
     padraoInterno: "executa",
@@ -65,6 +98,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "procurar_projeto",
+    area: "tarefas",
     nome: "Procurar projeto",
     mudaDados: false,
     padraoInterno: "executa",
@@ -72,6 +106,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "procurar_pessoa",
+    area: "geral",
     nome: "Procurar pessoa",
     mudaDados: false,
     padraoInterno: "executa",
@@ -79,6 +114,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "listar_tarefas",
+    area: "tarefas",
     nome: "Listar tarefas",
     mudaDados: false,
     padraoInterno: "executa",
@@ -86,6 +122,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "minhas_prioridades",
+    area: "tarefas",
     nome: "Ver as prioridades de quem pediu",
     mudaDados: false,
     padraoInterno: "executa",
@@ -93,6 +130,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "buscar",
+    area: "geral",
     nome: "Buscar",
     mudaDados: false,
     padraoInterno: "executa",
@@ -101,6 +139,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Arquivos recebidos (M5-03, M10-09: de qualquer canal): ver os que esperam e anexar numa tarefa que quem pediu pode editar.
   {
     acao: "arquivos_recebidos",
+    area: "geral",
     nome: "Ver os arquivos recebidos",
     mudaDados: false,
     padraoInterno: "executa",
@@ -108,6 +147,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "anexar_arquivo",
+    area: "geral",
     nome: "Anexar arquivo recebido",
     mudaDados: true,
     padraoInterno: "executa",
@@ -116,6 +156,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Agente SDR (M9-06, decisão 0074): só o cliente da conversa e o negócio aberto dele; executam.
   {
     acao: "ver_negocio_do_cliente",
+    area: "vendas",
     nome: "Ver o negócio do cliente da conversa",
     mudaDados: false,
     padraoInterno: "executa",
@@ -124,6 +165,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "abrir_negocio_do_cliente",
+    area: "vendas",
     nome: "Abrir um negócio para o cliente da conversa",
     mudaDados: true,
     padraoInterno: "executa",
@@ -132,6 +174,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "avaliar_lead",
+    area: "vendas",
     nome: "Dar a nota do lead",
     mudaDados: true,
     padraoInterno: "executa",
@@ -140,6 +183,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "mover_negocio_do_cliente",
+    area: "vendas",
     nome: "Mover o negócio do cliente entre etapas abertas",
     mudaDados: true,
     padraoInterno: "executa",
@@ -148,6 +192,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "atualizar_negocio_do_cliente",
+    area: "vendas",
     nome: "Atualizar o valor e a previsão do negócio do cliente",
     mudaDados: true,
     padraoInterno: "executa",
@@ -156,6 +201,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "horarios_livres",
+    area: "vendas",
     nome: "Ver os horários livres do vendedor",
     mudaDados: false,
     padraoInterno: "executa",
@@ -164,6 +210,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "marcar_reuniao",
+    area: "vendas",
     nome: "Marcar a reunião do cliente com o vendedor",
     mudaDados: true,
     padraoInterno: "executa",
@@ -175,6 +222,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // deles (ou sem limites), o núcleo transforma em pedido de aprovação.
   {
     acao: "passar_para_especialista",
+    area: "vendas",
     nome: "Passar a conversa com o cliente a um agente especialista",
     mudaDados: true,
     padraoInterno: "executa",
@@ -183,6 +231,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "devolver_ao_agente_geral",
+    area: "vendas",
     nome: "Devolver a conversa com o cliente ao agente geral",
     mudaDados: true,
     padraoInterno: "executa",
@@ -191,6 +240,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "itens_do_negocio_do_cliente",
+    area: "vendas",
     nome: "Pôr os itens do catálogo no negócio do cliente",
     mudaDados: true,
     padraoInterno: "executa",
@@ -199,6 +249,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "oferecer_desconto",
+    area: "vendas",
     nome: "Oferecer desconto no negócio do cliente (acima dos limites, pede aprovação)",
     mudaDados: true,
     padraoInterno: "executa",
@@ -209,6 +260,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // executam na própria conversa, até o valor máximo do canal (a ferramenta confere).
   {
     acao: "enviar_proposta_ao_cliente",
+    area: "vendas",
     nome: "Mandar a proposta ao cliente da conversa (venda sem humano)",
     mudaDados: true,
     padraoInterno: "executa",
@@ -217,6 +269,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "marcar_perdido_do_cliente",
+    area: "vendas",
     nome: "Marcar o negócio do cliente da conversa como perdido (venda sem humano)",
     mudaDados: true,
     padraoInterno: "executa",
@@ -228,6 +281,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // canal (sugere ou responde sozinho).
   {
     acao: "listar_midias",
+    area: "vendas",
     nome: "Listar as mídias comerciais",
     mudaDados: false,
     padraoInterno: "executa",
@@ -235,6 +289,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "enviar_midia",
+    area: "vendas",
     nome: "Mandar uma mídia comercial numa conversa",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -242,6 +297,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "enviar_midia_ao_cliente",
+    area: "vendas",
     nome: "Mandar uma mídia comercial ao cliente da conversa",
     mudaDados: true,
     padraoInterno: "executa",
@@ -252,6 +308,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // permissão de quem pediu; marcar ganho ou perdido pede aprovação por padrão.
   {
     acao: "listar_negocios",
+    area: "vendas",
     nome: "Listar negócios",
     mudaDados: false,
     padraoInterno: "executa",
@@ -259,6 +316,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_negocio",
+    area: "vendas",
     nome: "Ver um negócio",
     mudaDados: false,
     padraoInterno: "executa",
@@ -266,6 +324,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "criar_negocio",
+    area: "vendas",
     nome: "Cadastrar negócio",
     mudaDados: true,
     padraoInterno: "executa",
@@ -273,6 +332,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "atualizar_negocio",
+    area: "vendas",
     nome: "Mudar negócio",
     mudaDados: true,
     padraoInterno: "executa",
@@ -280,6 +340,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "mover_negocio",
+    area: "vendas",
     nome: "Mover negócio entre etapas abertas",
     mudaDados: true,
     padraoInterno: "executa",
@@ -287,6 +348,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "fechar_negocio",
+    area: "vendas",
     nome: "Marcar negócio como ganho ou perdido",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -296,6 +358,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // alcançam); escrever pede aprovação por padrão, porque o texto da base vale como instrução para outros agentes.
   {
     acao: "consultar_base_de_conhecimento",
+    area: "conhecimento",
     nome: "Consultar a base de conhecimento",
     mudaDados: false,
     padraoInterno: "executa",
@@ -303,6 +366,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "listar_documentos_da_base",
+    area: "conhecimento",
     nome: "Listar os documentos da base de conhecimento",
     mudaDados: false,
     padraoInterno: "executa",
@@ -310,6 +374,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_documento_da_base",
+    area: "conhecimento",
     nome: "Abrir um documento da base de conhecimento",
     mudaDados: false,
     padraoInterno: "executa",
@@ -317,6 +382,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "escrever_na_base",
+    area: "conhecimento",
     nome: "Escrever um documento na base de conhecimento",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -326,6 +392,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // aprovação por padrão; o agente de atendimento põe o cliente da própria conversa.
   {
     acao: "listar_cadencias",
+    area: "vendas",
     nome: "Listar as cadências de follow-up",
     mudaDados: false,
     padraoInterno: "executa",
@@ -333,6 +400,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "colocar_na_cadencia",
+    area: "vendas",
     nome: "Pôr um negócio numa cadência de follow-up",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -340,6 +408,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "colocar_cliente_na_cadencia",
+    area: "vendas",
     nome: "Pôr o cliente da conversa numa cadência de follow-up",
     mudaDados: true,
     padraoInterno: "executa",
@@ -349,6 +418,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Propostas (M9-08, decisão 0076): criar o rascunho e ver executam; enviar sai da empresa e pede aprovação.
   {
     acao: "criar_proposta",
+    area: "vendas",
     nome: "Criar o rascunho de uma proposta",
     mudaDados: true,
     padraoInterno: "executa",
@@ -356,6 +426,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_proposta",
+    area: "vendas",
     nome: "Ver uma proposta",
     mudaDados: false,
     padraoInterno: "executa",
@@ -363,6 +434,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "enviar_proposta",
+    area: "vendas",
     nome: "Mandar a proposta ao contato",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -372,6 +444,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // sensível). Arquivar é mudar a situação; apagar não existe.
   {
     acao: "procurar_no_catalogo",
+    area: "vendas",
     nome: "Procurar no catálogo",
     mudaDados: false,
     padraoInterno: "executa",
@@ -379,6 +452,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_item_do_catalogo",
+    area: "vendas",
     nome: "Ver um item ou pacote do catálogo",
     mudaDados: false,
     padraoInterno: "executa",
@@ -386,6 +460,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "criar_item_do_catalogo",
+    area: "vendas",
     nome: "Cadastrar item no catálogo",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -393,6 +468,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "atualizar_item_do_catalogo",
+    area: "vendas",
     nome: "Mudar item do catálogo",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -401,6 +477,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Financeiro (M10-01, decisão 0084): listar executa (só leitura). Configurar o financeiro não vira ferramenta.
   {
     acao: "listar_categorias_financeiras",
+    area: "financeiro",
     nome: "Listar o plano de contas e os centros de custo",
     mudaDados: false,
     padraoInterno: "executa",
@@ -408,6 +485,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "listar_contas_financeiras",
+    area: "financeiro",
     nome: "Listar as contas financeiras",
     mudaDados: false,
     padraoInterno: "executa",
@@ -416,6 +494,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Fluxo de caixa (M10-03, decisão 0086): ver executa (só leitura). Transferir não vira ferramenta.
   {
     acao: "ver_fluxo_de_caixa",
+    area: "financeiro",
     nome: "Ver o fluxo de caixa e os saldos",
     mudaDados: false,
     padraoInterno: "executa",
@@ -425,6 +504,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // de quem pediu. Dar baixa, estornar e cancelar não viram ferramenta.
   {
     acao: "listar_lancamentos",
+    area: "financeiro",
     nome: "Listar as contas a pagar e a receber",
     mudaDados: false,
     padraoInterno: "executa",
@@ -432,6 +512,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_lancamento",
+    area: "financeiro",
     nome: "Ver um lançamento",
     mudaDados: false,
     padraoInterno: "executa",
@@ -439,6 +520,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "lancar_despesa",
+    area: "financeiro",
     nome: "Lançar uma conta a pagar",
     mudaDados: true,
     padraoInterno: "executa",
@@ -446,6 +528,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "lancar_receita",
+    area: "financeiro",
     nome: "Lançar uma conta a receber",
     mudaDados: true,
     padraoInterno: "executa",
@@ -454,6 +537,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Cobranças (M10-05): ver executa; gerar no gateway pede aprovação (decisão D da spec do M10).
   {
     acao: "ver_cobranca",
+    area: "financeiro",
     nome: "Ver as cobranças de um lançamento",
     mudaDados: false,
     padraoInterno: "executa",
@@ -461,6 +545,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "criar_cobranca",
+    area: "financeiro",
     nome: "Gerar a cobrança de uma conta a receber no Asaas",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -470,6 +555,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // empresa muda para pede aprovação ou executa), com as travas fixas e o teto de valor da empresa.
   {
     acao: "listar_reembolsos",
+    area: "financeiro",
     nome: "Listar os pedidos de reembolso",
     mudaDados: false,
     padraoInterno: "executa",
@@ -477,6 +563,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "decidir_reembolso",
+    area: "financeiro",
     nome: "Aprovar ou recusar um pedido de reembolso",
     mudaDados: true,
     padraoInterno: "bloqueado",
@@ -484,6 +571,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "dar_baixa",
+    area: "financeiro",
     nome: "Dar baixa (registrar o pagamento) num lançamento",
     mudaDados: true,
     padraoInterno: "bloqueado",
@@ -492,6 +580,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Contratos recorrentes (M10-07): só leitura.
   {
     acao: "listar_contratos",
+    area: "financeiro",
     nome: "Listar os contratos recorrentes",
     mudaDados: false,
     padraoInterno: "executa",
@@ -499,6 +588,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_contrato",
+    area: "financeiro",
     nome: "Ver um contrato recorrente",
     mudaDados: false,
     padraoInterno: "executa",
@@ -506,6 +596,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "pedir_reembolso",
+    area: "financeiro",
     nome: "Pedir reembolso (Meu financeiro)",
     mudaDados: true,
     padraoInterno: "executa",
@@ -515,6 +606,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Juntar e apagar são de alto risco (só no app). Também pelo MCP, com a permissão do responsável pelo agente.
   {
     acao: "listar_contatos",
+    area: "contatos",
     nome: "Listar contatos",
     mudaDados: false,
     padraoInterno: "executa",
@@ -522,6 +614,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_contato",
+    area: "contatos",
     nome: "Ver um contato",
     mudaDados: false,
     padraoInterno: "executa",
@@ -529,6 +622,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "criar_contato",
+    area: "contatos",
     nome: "Cadastrar contato",
     mudaDados: true,
     padraoInterno: "executa",
@@ -536,6 +630,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "atualizar_contato",
+    area: "contatos",
     nome: "Atualizar contato",
     mudaDados: true,
     padraoInterno: "executa",
@@ -543,6 +638,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ligar_contato",
+    area: "contatos",
     nome: "Ligar contato a tarefa",
     mudaDados: true,
     padraoInterno: "executa",
@@ -552,6 +648,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // completar o contato não identificado e criar a tarefa executam mesmo com o texto do cliente (texto de outros).
   {
     acao: "ver_ficha_do_cliente",
+    area: "conversas",
     nome: "Ver a ficha do cliente da conversa",
     mudaDados: false,
     padraoInterno: "executa",
@@ -559,6 +656,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "completar_cliente",
+    area: "conversas",
     nome: "Completar o nome e o e-mail do cliente da conversa",
     mudaDados: true,
     padraoInterno: "executa",
@@ -567,6 +665,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "criar_tarefa_para_a_equipe",
+    area: "conversas",
     nome: "Criar tarefa para a equipe a partir da conversa",
     mudaDados: true,
     padraoInterno: "executa",
@@ -575,6 +674,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "responder_ao_cliente",
+    area: "conversas",
     nome: "Responder ao cliente",
     mudaDados: true,
     padraoInterno: "executa",
@@ -583,6 +683,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "passar_para_uma_pessoa",
+    area: "conversas",
     nome: "Passar a conversa com o cliente para uma pessoa",
     mudaDados: true,
     padraoInterno: "executa",
@@ -594,6 +695,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // (e pedem aprovação depois de o agente ler o texto do cliente, pela regra do texto de outros).
   {
     acao: "listar_conversas",
+    area: "conversas",
     nome: "Listar conversas com contatos",
     mudaDados: false,
     padraoInterno: "executa",
@@ -601,6 +703,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_conversa",
+    area: "conversas",
     nome: "Ver uma conversa com contato",
     mudaDados: false,
     padraoInterno: "executa",
@@ -608,6 +711,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "mandar_mensagem_ao_contato",
+    area: "conversas",
     nome: "Mandar mensagem a um contato numa conversa",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -615,6 +719,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "escrever_nota_na_conversa",
+    area: "conversas",
     nome: "Escrever nota interna numa conversa",
     mudaDados: true,
     padraoInterno: "executa",
@@ -622,6 +727,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "atribuir_conversa",
+    area: "conversas",
     nome: "Passar uma conversa para uma pessoa",
     mudaDados: true,
     padraoInterno: "executa",
@@ -629,6 +735,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "resolver_conversa",
+    area: "conversas",
     nome: "Resolver uma conversa",
     mudaDados: true,
     padraoInterno: "executa",
@@ -637,6 +744,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Agenda (M5-07): ver executa; marcar um evento pede aprovação (manda convite a outras pessoas).
   {
     acao: "ver_agenda",
+    area: "agenda",
     nome: "Ver a agenda",
     mudaDados: false,
     padraoInterno: "executa",
@@ -644,6 +752,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "criar_evento",
+    area: "agenda",
     nome: "Marcar evento na agenda",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -652,6 +761,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Rotinas (M5-05): ler executa; criar e ligar pedem aprovação (a rotina age sozinha depois); parar executa.
   {
     acao: "listar_rotinas",
+    area: "rotinas",
     nome: "Ver as rotinas",
     mudaDados: false,
     padraoInterno: "executa",
@@ -659,6 +769,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_rotina",
+    area: "rotinas",
     nome: "Ver uma rotina",
     mudaDados: false,
     padraoInterno: "executa",
@@ -666,6 +777,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "criar_rotina",
+    area: "rotinas",
     nome: "Criar rotina",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -673,6 +785,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ligar_rotina",
+    area: "rotinas",
     nome: "Ligar rotina",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -680,6 +793,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "parar_rotina",
+    area: "rotinas",
     nome: "Desligar rotina",
     mudaDados: true,
     padraoInterno: "executa",
@@ -687,6 +801,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "ver_custos",
+    area: "geral",
     nome: "Ver os custos",
     mudaDados: false,
     padraoInterno: "executa",
@@ -694,6 +809,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "pegar_instrucoes",
+    area: "geral",
     nome: "Ler as instruções",
     mudaDados: false,
     padraoInterno: "executa",
@@ -701,6 +817,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "listar_skills",
+    area: "geral",
     nome: "Listar as skills",
     mudaDados: false,
     padraoInterno: "executa",
@@ -708,6 +825,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "pegar_skill",
+    area: "geral",
     nome: "Ler uma skill",
     mudaDados: false,
     padraoInterno: "executa",
@@ -715,6 +833,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "baixar_anexo",
+    area: "geral",
     nome: "Baixar anexo",
     mudaDados: false,
     padraoInterno: "executa",
@@ -722,6 +841,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "estou_vivo",
+    area: "geral",
     nome: "Avisar que está vivo",
     mudaDados: false,
     padraoInterno: "executa",
@@ -729,6 +849,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "perguntar",
+    area: "geral",
     nome: "Perguntar à pessoa",
     mudaDados: false,
     padraoInterno: "executa",
@@ -736,15 +857,24 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "responder",
+    area: "geral",
     nome: "Responder à pessoa",
     mudaDados: false,
     padraoInterno: "executa",
     padraoExterno: null,
   },
   // Mexer nas tarefas: comentar e criar executam; o resto, só nas tarefas do próprio agente.
-  { acao: "comentar", nome: "Comentar", mudaDados: true, padraoInterno: "executa", padraoExterno: "executa" },
+  {
+    acao: "comentar",
+    area: "tarefas",
+    nome: "Comentar",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   {
     acao: "criar_tarefa",
+    area: "tarefas",
     nome: "Criar tarefa",
     mudaDados: true,
     padraoInterno: "executa",
@@ -752,6 +882,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "pegar_tarefa",
+    area: "tarefas",
     nome: "Pegar tarefa",
     mudaDados: true,
     padraoInterno: "executa_nas_dele",
@@ -759,6 +890,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "soltar_tarefa",
+    area: "tarefas",
     nome: "Soltar tarefa",
     mudaDados: true,
     padraoInterno: "executa_nas_dele",
@@ -766,6 +898,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "mudar_status",
+    area: "tarefas",
     nome: "Mudar status",
     mudaDados: true,
     padraoInterno: "executa_nas_dele",
@@ -773,6 +906,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "entregar_resultado",
+    area: "tarefas",
     nome: "Entregar resultado",
     mudaDados: true,
     padraoInterno: "executa_nas_dele",
@@ -780,6 +914,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "criar_subtarefa",
+    area: "tarefas",
     nome: "Criar subtarefa",
     mudaDados: true,
     padraoInterno: "executa_nas_dele",
@@ -787,6 +922,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "marcar_checklist",
+    area: "tarefas",
     nome: "Marcar checklist",
     mudaDados: true,
     padraoInterno: "executa_nas_dele",
@@ -794,6 +930,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "acrescentar_checklist",
+    area: "tarefas",
     nome: "Acrescentar ao checklist",
     mudaDados: true,
     padraoInterno: "executa_nas_dele",
@@ -801,6 +938,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "mudar_projeto",
+    area: "tarefas",
     nome: "Mudar o projeto da tarefa",
     mudaDados: true,
     padraoInterno: "executa_nas_dele",
@@ -808,6 +946,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "planejar",
+    area: "tarefas",
     nome: "Planejar (subtarefas e checklist)",
     mudaDados: true,
     padraoInterno: "executa_nas_dele",
@@ -815,6 +954,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "delegar",
+    area: "tarefas",
     nome: "Passar a um especialista",
     mudaDados: true,
     padraoInterno: "executa",
@@ -823,6 +963,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   // Pôr outra pessoa ou agente como responsável: pede aprovação.
   {
     acao: "atribuir",
+    area: "tarefas",
     nome: "Atribuir a outra pessoa",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -830,6 +971,7 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
   },
   {
     acao: "mudar_prazo",
+    area: "tarefas",
     nome: "Mudar prazo e prioridade",
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
@@ -898,6 +1040,7 @@ export const RegraDeAgente = Type.Object(
   {
     acao: Texto(60, "O nome da ferramenta."),
     nome: Texto(80, "Como aparece na tela."),
+    area: AreaDaAcao,
     mudaDados: Type.Boolean(),
     modo: ModoDeAcao,
     /** O modo do catálogo (ou o de agente novo). */

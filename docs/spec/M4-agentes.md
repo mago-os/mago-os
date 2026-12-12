@@ -81,6 +81,7 @@ Precisa da aprovação do Sandro (o que os agentes podem fazer sozinhos).
 - [ ] Tabelas `regras_de_agente` e `aprovacoes` (com `empresa_id`, RLS e marcas)
 - [ ] Eventos de auditoria: `agente.pediu_aprovacao`, `aprovacao.aprovou`, `aprovacao.recusou`, `aprovacao.venceu`, `agente.mudou_regra`
 - [ ] Testes: ação bloqueada nunca executa, aprovação vencida não executa, parâmetro trocado depois da aprovação é recusado
+- [x] Ajuste de 12/12/2026 (cartão #366, pedido do Sandro nos testes do M10): com mais de 100 ações, o quadro de regras do agente agrupa as ações por área (Tarefas e projetos, Conversas e atendimento, Contatos, Vendas, Financeiro, Agenda, Rotinas, Base de conhecimento e Geral), tem busca pelo nome e filtros por área, por modo e pelas que foram mudadas; o "mudar todas" vale para as ações da lista filtrada. A área de cada ação fica no catálogo (`area`, `AREAS_DAS_ACOES`)
 
 Pronto quando: o especialista pede aprovação para atribuir uma subtarefa à Ana, o Sandro aprova na central de prioridades e a subtarefa é atribuída.
 

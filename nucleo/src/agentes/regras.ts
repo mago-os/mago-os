@@ -102,6 +102,7 @@ export async function listarRegras(
       {
         acao: a.acao,
         nome: a.nome,
+        area: a.area,
         mudaDados: a.mudaDados,
         modo: ajuste?.modo ?? padrao,
         padrao,

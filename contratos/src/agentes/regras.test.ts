@@ -4,10 +4,12 @@ import { FERRAMENTAS_MCP } from "../mcp/ferramentas.ts";
 import { FERRAMENTAS_INTERNAS } from "./internos.ts";
 import {
   ACOES_DE_ALTO_RISCO,
+  AREAS_DAS_ACOES,
   CATALOGO_DE_ACOES,
   conferirAprovacao,
   maisRestrito,
   modoDepoisDeTextoDeOutros,
+  NOMES_DAS_AREAS_DAS_ACOES,
   PedidoDeDecisao,
   PedidoDeMudarRegras,
   PREFIXOS_DE_ALTO_RISCO,
@@ -26,6 +28,20 @@ describe("regras por ação", () => {
       expect(noCatalogo.has(f.nome), f.nome).toBe(true);
     for (const f of FERRAMENTAS_MCP) expect(padraoDaAcao(f.nome, "externo"), f.nome).not.toBeNull();
     expect(new Set(CATALOGO_DE_ACOES.map((a) => a.acao)).size).toBe(CATALOGO_DE_ACOES.length);
+  });
+
+  it("toda ação tem uma área do quadro de regras, e toda área tem ações e nome (cartão #366)", () => {
+    for (const a of CATALOGO_DE_ACOES) expect(AREAS_DAS_ACOES, a.acao).toContain(a.area);
+    for (const area of AREAS_DAS_ACOES) {
+      expect(
+        CATALOGO_DE_ACOES.some((a) => a.area === area),
+        area,
+      ).toBe(true);
+      expect(NOMES_DAS_AREAS_DAS_ACOES[area]).toBeTruthy();
+    }
+    expect(CATALOGO_DE_ACOES.find((a) => a.acao === "lancar_despesa")?.area).toBe("financeiro");
+    expect(CATALOGO_DE_ACOES.find((a) => a.acao === "fechar_negocio")?.area).toBe("vendas");
+    expect(CATALOGO_DE_ACOES.find((a) => a.acao === "mudar_status")?.area).toBe("tarefas");
   });
 
   it("segue a decisão 6: ler executa, mexer só nas dele, atribuir pede aprovação; externos executam (decisão 7)", () => {

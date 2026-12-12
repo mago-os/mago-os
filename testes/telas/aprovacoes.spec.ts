@@ -74,6 +74,34 @@ test.describe("regras e aprovações", () => {
     await expect(page.getByLabel("Regra de Ver uma tarefa").locator("option")).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
+    // Busca, filtros e grupos por área (cartão #366).
+    const regras = page.getByRole("combobox", { name: /^Regra de / });
+    await expect(page.getByRole("heading", { name: /^Tarefas e projetos/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Financeiro/ })).toBeVisible();
+    await page.getByLabel("Buscar ação").fill("atribuir a outra");
+    await expect(regras).toHaveCount(1);
+    await expect(page.getByLabel("Regra de Atribuir a outra pessoa")).toBeVisible();
+    await page.getByLabel("Buscar ação").fill("lancar");
+    await expect(page.getByLabel("Regra de Lançar uma conta a pagar")).toBeVisible();
+    await page.getByLabel("Buscar ação").fill("");
+    await page.getByLabel("Filtrar por área").selectOption("financeiro");
+    await expect(page.getByRole("heading", { name: /^Tarefas e projetos/ })).toHaveCount(0);
+    await expect(page.getByLabel("Regra de Ver uma tarefa")).toHaveCount(0);
+    // Com filtro, o "mudar todas" vale só para as da lista.
+    await page.getByLabel("Modo para todas as regras").selectOption("pede_aprovacao");
+    await page.getByRole("button", { name: "Aplicar às da lista" }).click();
+    await expect(page.getByLabel("Regra de Lançar uma conta a pagar")).toHaveValue("pede_aprovacao");
+    await page.getByLabel("Filtrar por área").selectOption("");
+    await expect(page.getByLabel("Regra de Atribuir a outra pessoa")).toHaveValue("executa");
+    await page.getByLabel("Filtrar por modo").selectOption("bloqueado");
+    await expect(page.getByText("Nenhuma ação com essa busca e esses filtros.")).toBeVisible();
+    await page.getByLabel("Filtrar por modo").selectOption("");
+    await page.getByLabel("Só as que foram mudadas").check();
+    await expect(page.getByLabel("Regra de Atribuir a outra pessoa")).toBeVisible();
+    await expect(page.getByLabel("Regra de Ver uma tarefa")).toHaveCount(0);
+    await page.getByLabel("Só as que foram mudadas").uncheck();
+    await expect(regras.first()).toBeVisible();
+
     // Um pedido do coordenador, em nome da Dora (o motor cria assim; aqui vai direto no banco).
     const parametros = { tarefaId: "00000000-0000-7000-8000-000000000000", agente: "Gerente de projetos" };
     const conferencia = createHash("sha256").update(JSON.stringify(parametros)).digest("hex");
