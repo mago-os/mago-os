@@ -1,8 +1,7 @@
 # 0095 O agente aprova reembolsos e dá baixa
 
 - **Data:** 11/12/2026
-- **Situação:** proposta (aguarda o "ok" do Sandro no PR: muda os contratos das ferramentas, mexe em pagamentos e no
-  banco, e é mudança de escopo)
+- **Situação:** aceita (o Sandro aprovou o PR #357 em 11/12/2026)
 - **Tarefa:** M10-12, cartão #342
 
 ## Contexto

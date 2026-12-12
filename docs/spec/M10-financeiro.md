@@ -2,7 +2,13 @@
 
 Quarto marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: **escopo, ordem e as 4 recomendações do fim
 deste arquivo aprovados pelo Sandro em 10/12/2026**, com o Stripe fora do M10 (resposta dele no mesmo dia). As
-subtarefas abaixo detalham o escopo aprovado; mudança de escopo continua precisando da aprovação dele.
+subtarefas abaixo detalham o escopo aprovado; mudança de escopo continua precisando da aprovação dele. **Concluído em
+12/12/2026**: o Sandro fez o teste do marco em teste.osmago.com nos dias 11 e 12/12, com o Asaas de testes (Sandbox):
+contas e plano de contas, despesa e receita parcelada no fluxo de caixa, o Asaas ligado, a proposta aceita virando
+cobrança Pix paga com baixa automática e tarifa, o contrato recorrente gerando a cobrança do mês, a régua lembrando a
+cobrança atrasada até o pagamento e o reembolso com recibo decidido pelo agente dentro do teto. Deu o M10 por testado.
+Os únicos ajustes foram no roteiro do teste (a lista de contas mostra o saldo inicial; o saldo de hoje fica no fluxo de
+caixa).
 
 O M10 traz o dinheiro da empresa para dentro do Mago OS: as contas bancárias e o plano de contas, as contas a pagar e
 a receber, o fluxo de caixa, as cobranças por boleto, Pix, cartão e link pelo Asaas da própria empresa, a cobrança que
