@@ -1097,7 +1097,9 @@ export function Auditoria({ nomes }: { nomes: Map<string, string> }) {
                 {e.ator.pessoaId
                   ? (nomes.get(e.ator.pessoaId) ?? "Pessoa")
                   : e.ator.tipo === "agente"
-                    ? "Agente"
+                    ? e.nome_do_agente
+                      ? `${e.nome_do_agente} (agente)`
+                      : "Agente"
                     : "Sistema"}
                 {e.origem.aparelho ? ` · ${e.origem.aparelho}` : ""}
                 {e.origem.ip ? ` · IP ${e.origem.ip}` : ""}
