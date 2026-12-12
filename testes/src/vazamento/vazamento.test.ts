@@ -897,6 +897,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       forma: "pix",
     });
     await usar(x, admin, "GET", `/financeiro/lancamentos/${aCobrar.ids[0]}/cobrancas`);
+    await usar(x, admin, "GET", `/financeiro/lancamentos/${aCobrar.ids[0]}/emails`);
     const segunda = await usar(x, admin, "POST", `/financeiro/cobrancas/${cobrou.cobranca.id}/segunda-via`, {
       vencimento: "2099-02-10",
     });

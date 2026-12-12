@@ -76,6 +76,7 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   contrato_renovado: "Um contrato foi renovado",
   contrato_sem_cobranca: "A cobrança de um contrato não foi mandada",
   regua_parada: "A régua de cobrança de uma conta parou (o cliente respondeu ou não há como mandar)",
+  email_ao_cliente_falhou: "Um e-mail ao cliente (venda fechada ou fatura) não saiu",
 };
 
 /**

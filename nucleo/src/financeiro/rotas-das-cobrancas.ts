@@ -31,6 +31,7 @@ import {
   listarLinksDePagamento,
   registrarEnvio,
 } from "./cobrancas.ts";
+import { listarEmailsDoLancamento } from "./emails.ts";
 import { buscarLancamento, hojeNaEmpresa } from "./lancamentos.ts";
 import { conectoresDeVerdade, type FabricaDeConectores } from "./pagamentos.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
@@ -121,6 +122,19 @@ export function registrarRotasDasCobrancas(app: FastifyInstance, o: OpcoesDasCob
       (await buscarLancamento(c, id, filtro, await hojeNaEmpresa(c))) ? listarCobrancas(c, id) : null,
     );
     return cobrancas ? { cobrancas } : naoEncontrado(resposta);
+  });
+
+  // Os e-mails ao cliente da conta (M10-13): venda fechada e fatura do período, com a situação de cada um.
+  app.get("/financeiro/lancamentos/:id/emails", exigir("ver"), async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!UUID.test(id)) return naoEncontrado(resposta);
+    const { filtro } = acessoDo(pedido);
+    const emails = await naEmpresa(pedido, async (c) =>
+      (await buscarLancamento(c, id, filtro, await hojeNaEmpresa(c)))
+        ? listarEmailsDoLancamento(c, id)
+        : null,
+    );
+    return emails ? { emails } : naoEncontrado(resposta);
   });
 
   app.post("/financeiro/lancamentos/:id/cobrancas", exigir("editar"), async (pedido, resposta) => {

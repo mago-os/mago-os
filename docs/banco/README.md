@@ -737,6 +737,22 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
   }
+  emails_aos_contatos {
+    uuid id PK
+    uuid empresa_id FK
+    text tipo
+    uuid contato_id
+    text para
+    uuid[] lancamento_ids
+    uuid proposta_id
+    uuid contrato_id
+    text situacao
+    text motivo
+    smallint tentativas
+    timestamp_with_time_zone proxima_tentativa_em
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone enviado_em
+  }
   empresas {
     uuid id PK
     text nome
@@ -2018,6 +2034,7 @@ erDiagram
   empresas ||--o{ criterios_de_qualificacao : "empresa_id"
   empresas ||--o{ dados_para_receber : "empresa_id"
   empresas ||--o{ documentos_de_conhecimento : "empresa_id"
+  empresas ||--o{ emails_aos_contatos : "empresa_id"
   empresas ||--o{ entregas_de_webhook : "empresa_id"
   empresas ||--o{ envios_de_cadencia : "empresa_id"
   empresas ||--o{ envios_de_regua : "empresa_id"
@@ -3227,6 +3244,29 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | atualizado_por_agente_id | uuid | não |  | sistema | O agente da última mudança, quando foi um agente. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### emails_aos_contatos
+
+Os e-mails da empresa ao contato pelo Mago OS (M10-13): a venda fechada e a fatura de cada período do contrato.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| tipo | text | sim |  | empresa | venda_fechada (no aceite) ou fatura_do_periodo (no período do contrato). |
+| contato_id | uuid | sim |  | empresa | O contato que recebe. |
+| para | text | não |  | pessoal | O e-mail do contato no momento do envio (nulo: o contato não tinha e-mail). |
+| lancamento_ids | uuid[] | sim |  | empresa | As contas a receber do e-mail (as parcelas da venda, ou o período). |
+| proposta_id | uuid | não |  | empresa | A proposta aceita (venda fechada). |
+| contrato_id | uuid | não |  | empresa | O contrato (fatura do período). |
+| situacao | text | sim | `'pendente'::text` | sistema | pendente, enviado, falhou ou sem_email. |
+| motivo | text | não |  | sistema | Por que não saiu (falhou ou sem_email). |
+| tentativas | smallint | sim | `0` | sistema | Quantas vezes a rotina tentou mandar. |
+| proxima_tentativa_em | timestamp with time zone | sim | `now()` | sistema | Quando a rotina tenta de novo. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando entrou na fila. |
+| enviado_em | timestamp with time zone | não |  | sistema | Quando o provedor aceitou o e-mail. |
 
 ### empresas
 

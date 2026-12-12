@@ -865,3 +865,16 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   empresa ativa: a baixa pelo agente exige, como a tela, que quem pede e o responsável pelo agente tenham a
   verificação em duas etapas ligada. Compatível com a versão anterior da API (decisão 0044): tabela nova, colunas
   novas que aceitam nulo e uma função nova. Ver decisão 0095.
+
+## 100. Os e-mails ao cliente da venda e da fatura (12/12/2026)
+
+- `emails_aos_contatos`: a fila e o registro dos e-mails que a empresa manda ao contato pelo Mago OS, a venda fechada
+  (no aceite da proposta) e a fatura de cada período do contrato. Nasce na mesma transação do aceite ou do período,
+  "pendente" com o e-mail principal do contato, ou "sem_email" (com o motivo) quando o contato não tem e-mail. A
+  rotina manda e marca "enviado"; depois de 3 tentativas, "falhou", e o aviso `email_ao_cliente_falhou` vai ao
+  responsável pela conta (sem ele ativo, a quem cuida do financeiro).
+- `lancamento_ids` guarda as contas do e-mail (as parcelas da venda, ou o período), com índice GIN para a ficha da
+  conta achar os e-mails dela. `para` é `[pessoal]`: o e-mail do contato no momento do envio. Sem DELETE: o registro
+  sai com o contato ou a empresa.
+- `emails_para_enviar(agora)` é `SECURITY DEFINER` e devolve só ids, como as outras rotinas. Compatível com a versão
+  anterior da API (decisão 0044): tabela e função novas e um tipo de aviso a mais. Ver decisão 0096.

@@ -3,6 +3,7 @@ export * from "./asaas.ts";
 export * from "./baixa-automatica.ts";
 export * from "./cobrancas.ts";
 export * from "./contratos.ts";
+export * from "./emails.ts";
 export * from "./ferramentas.ts";
 export * from "./fluxo.ts";
 export * from "./gateway-falso.ts";

@@ -201,6 +201,9 @@ export const TIPOS_DE_AVISO = [
   "contrato_renovado",
   "contrato_sem_cobranca",
   "regua_parada",
+  // M10-13: o e-mail ao cliente (venda fechada ou fatura do período) não saiu depois das tentativas (vai ao responsável
+  // pela conta; sem ele ativo, a quem cuida do financeiro).
+  "email_ao_cliente_falhou",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

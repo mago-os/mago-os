@@ -8,9 +8,11 @@ import {
   COBRANCA_EM_ANDAMENTO,
   type Cobranca,
   dinheiroParaMostrar,
+  type EmailAoContato,
   FORMAS_DE_PAGAMENTO,
   type FormaDePagamento,
   type Lancamento,
+  NOMES_DOS_EMAILS_AO_CONTATO,
   type ResumoDaConversa,
   type SituacaoDeCobranca,
 } from "@mago-os/contratos";
@@ -340,6 +342,51 @@ export function CobrancaDoLancamento({
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+const NOMES_DAS_SITUACOES_DO_EMAIL: Record<EmailAoContato["situacao"], string> = {
+  pendente: "Na fila para sair",
+  enviado: "Enviado",
+  falhou: "Não saiu",
+  sem_email: "Não saiu",
+};
+
+const quando = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+/** Os e-mails ao cliente da conta (M10-13): venda fechada e fatura do período, com a situação e o motivo. */
+export function EmailsDoLancamento({ lancamentoId }: { lancamentoId: string }) {
+  const [emails, setEmails] = useState<EmailAoContato[] | null>(null);
+  useEffect(() => {
+    void pedir<{ emails: EmailAoContato[] }>("GET", `/financeiro/lancamentos/${lancamentoId}/emails`).then(
+      (r) => {
+        if (r.ok && r.dados) setEmails(r.dados.emails);
+      },
+    );
+  }, [lancamentoId]);
+  if (!emails?.length) return null;
+  return (
+    <section className="grid gap-2" aria-label="E-mails ao cliente">
+      <h3 className="font-semibold">E-mails ao cliente</h3>
+      <ul className="grid gap-1 text-sm">
+        {emails.map((e) => (
+          <li key={e.id}>
+            <span className="font-medium">{NOMES_DOS_EMAILS_AO_CONTATO[e.tipo]}</span>
+            {" · "}
+            {NOMES_DAS_SITUACOES_DO_EMAIL[e.situacao]}
+            {e.para && <span className="text-texto-2"> · para {e.para}</span>}
+            {e.enviadoEm && <span className="text-texto-2"> · {quando(e.enviadoEm)}</span>}
+            {e.situacao !== "enviado" && e.motivo && <span className="text-texto-2"> · {e.motivo}</span>}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

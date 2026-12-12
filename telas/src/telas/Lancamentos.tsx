@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { centavosDoTexto } from "./Catalogo";
-import { CobrancaDoLancamento } from "./Cobrancas";
+import { CobrancaDoLancamento, EmailsDoLancamento } from "./Cobrancas";
 import { ReguaDaConta } from "./Reguas";
 
 type Tipo = "despesa" | "receita";
@@ -684,6 +684,7 @@ function DetalheDoLancamento({
       )}
 
       {l.tipo === "receita" && <CobrancaDoLancamento l={l} podeEditar={podeEditar} avisar={setMensagem} />}
+      {l.tipo === "receita" && <EmailsDoLancamento lancamentoId={l.id} />}
       {l.tipo === "receita" && (
         <ReguaDaConta lancamentoId={l.id} podeEditar={podeEditar} avisar={setMensagem} />
       )}
