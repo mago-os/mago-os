@@ -63,4 +63,42 @@ test.describe("meus aparelhos", () => {
     await expect(outraPagina).toHaveURL(/\/entrar$/);
     await outro.close();
   });
+
+  test("sem internet ou com o servidor reiniciando, continua no sistema; com a sessão encerrada, vai para entrar", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await entrar(page);
+    const inicio = page.getByRole("heading", { name: /, Ana!$/ });
+    let modo: "erro" | "sem_rede" | "normal" = "erro";
+    await page.route("**/api/acesso/estado", (rota) =>
+      modo === "erro"
+        ? rota.fulfill({ status: 502, body: "Bad Gateway" })
+        : modo === "sem_rede"
+          ? rota.abort("internetdisconnected")
+          : rota.continue(),
+    );
+
+    // A conferência de cada minuto falha (servidor reiniciando, depois sem internet): a pessoa continua na tela.
+    await page.clock.runFor(61_000);
+    modo = "sem_rede";
+    await page.clock.runFor(61_000);
+    await expect(inicio).toBeVisible();
+    await expect(page).not.toHaveURL(/\/entrar$/);
+
+    // Ao abrir sem conexão, avisa e tenta de novo sozinho, sem mandar para a tela de entrar.
+    await page.reload();
+    await expect(page.getByRole("status").filter({ hasText: "Sem conexão com o Mago OS" })).toBeVisible();
+    modo = "normal";
+    await page.clock.runFor(5_000);
+    await expect(inicio).toBeVisible();
+
+    // A sessão acabou de verdade (desconectada em outro lugar): na próxima conferência, vai para entrar.
+    await dono.query(
+      "delete from acesso.sessoes where pessoa_id = (select id from pessoas where email = $1)",
+      [email],
+    );
+    await page.clock.runFor(61_000);
+    await expect(page).toHaveURL(/\/entrar$/);
+  });
 });
