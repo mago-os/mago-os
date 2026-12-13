@@ -144,7 +144,7 @@ function paraContrato(k: LinhaDoContrato): Contrato {
 }
 
 /** A condição do alcance: $n é a pessoa. Em "equipe" e "tudo", todos os contratos. */
-function condicaoDoAlcance(filtro: Filtro, params: unknown[]): string {
+export function condicaoDosContratos(filtro: Filtro, params: unknown[]): string {
   if (filtro.tipo !== "meus") return "";
   params.push(filtro.pessoaId);
   const n = params.length;
@@ -157,7 +157,7 @@ export async function listarContratos(
   alcance: Filtro,
 ): Promise<Contrato[]> {
   const params: unknown[] = [];
-  let onde = condicaoDoAlcance(alcance, params);
+  let onde = condicaoDosContratos(alcance, params);
   if (filtro.situacao) {
     params.push(filtro.situacao);
     onde += ` and k.situacao = $${params.length}`;
@@ -181,7 +181,7 @@ export async function buscarContrato(
 ): Promise<Contrato | null> {
   const params: unknown[] = [id];
   const r = await c.query<LinhaDoContrato>(
-    `${SELECT} and k.id = $1${condicaoDoAlcance(alcance, params)}`,
+    `${SELECT} and k.id = $1${condicaoDosContratos(alcance, params)}`,
     params,
   );
   return r.rows[0] ? paraContrato(r.rows[0]) : null;

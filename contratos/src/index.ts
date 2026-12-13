@@ -31,6 +31,7 @@ export * from "./canais/whatsapp.ts";
 export * from "./catalogo/catalogo.ts";
 export * from "./comum.ts";
 export * from "./contatos/contatos.ts";
+export * from "./contatos/historico.ts";
 export * from "./conversas/balao.ts";
 export * from "./conversas/conversas.ts";
 export * from "./conversas/especialistas.ts";

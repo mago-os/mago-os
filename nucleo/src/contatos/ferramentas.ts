@@ -8,12 +8,14 @@ import {
   conferirPedidoDeContato,
   conferirPedidoDeEditarContato,
   type FiltroDeContatos,
+  type GrupoDoHistorico,
   type PedidoDeEditarContato,
   type Tarefa,
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { comEmpresa } from "../empresa.ts";
+import { historicoDoContato, type OlharDoHistorico } from "./historico.ts";
 import {
   buscarContato,
   criarContato,
@@ -29,6 +31,7 @@ import {
 export const FERRAMENTAS_DE_CONTATOS = [
   "listar_contatos",
   "ver_contato",
+  "ver_historico_do_contato",
   "criar_contato",
   "atualizar_contato",
   "ligar_contato",
@@ -48,6 +51,8 @@ export interface ContextoDosContatos {
   olham: (acao: "ver" | "criar" | "editar") => QuemOlhaContatos[];
   /** As tarefas ligadas ao contato que o agente pode mostrar. */
   tarefasDoContato(c: pg.PoolClient, contatoId: string): Promise<Tarefa[]>;
+  /** Quem olha o histórico (M8-01, decisão 0101): cada grupo com a permissão de todos (vale o menor). */
+  olharDoHistorico: OlharDoHistorico[];
   /** A tarefa que o agente pode mudar (para ligar contatos), ou nulo. */
   tarefaQueEdita(c: pg.PoolClient, tarefaId: string): Promise<Tarefa | null>;
   /** Limite de linhas da lista (o MCP devolve até 100). */
@@ -101,6 +106,25 @@ export async function executarFerramentaDeContatos(
           pessoasLigadas: contato.tipo === "organizacao" ? await pessoasDaOrganizacao(c, ver, id) : [],
           tarefas: (await ctx.tarefasDoContato(c, id)).map((t) => t.id),
         };
+      });
+      if (!feito) throw new RecusaDosContatos("Contato não encontrado entre os que você alcança.");
+      return feito;
+    }
+    case "ver_historico_do_contato": {
+      const id = entrada.contatoId as string;
+      const feito = await naEmpresa(async (c) => {
+        const contato = await buscarContato(c, ver, id);
+        if (!contato || contato.situacao === "juntado") return null;
+        return historicoDoContato(
+          c,
+          ctx.olharDoHistorico,
+          { id: contato.id, nome: contato.nome },
+          {
+            ...(entrada.grupo ? { grupo: entrada.grupo as GrupoDoHistorico } : {}),
+            ...(entrada.antes ? { antes: entrada.antes as string } : {}),
+            tarefas: (cc) => ctx.tarefasDoContato(cc, id),
+          },
+        );
       });
       if (!feito) throw new RecusaDosContatos("Contato não encontrado entre os que você alcança.");
       return feito;

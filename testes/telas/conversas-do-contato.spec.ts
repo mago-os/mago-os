@@ -11,6 +11,7 @@ import { criarPessoaDeTeste, entrar, type PessoaDeTeste } from "./ajuda.ts";
 test.describe("conversas na ficha do contato", () => {
   let pessoa: PessoaDeTeste;
   let contatoId: string;
+  let conversaId: string;
 
   test.beforeAll(async () => {
     pessoa = await criarPessoaDeTeste(`conversas-${test.info().project.name}`, {
@@ -40,7 +41,7 @@ test.describe("conversas na ficha do contato", () => {
        values ($1, $2, $3, 'visitante:abcdefgh1234', 'esperando_equipe', 'contato', now()) returning id`,
       [pessoa.empresaId, canalId, contatoId],
     );
-    const conversaId = conversa.rows[0]?.id as string;
+    conversaId = conversa.rows[0]?.id as string;
     await c.query(
       `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto, enviada_em)
        values ($1, $2, $3, 'interna', 'sistema', 'nota', 'Cliente antigo, atenção', now() - interval '2 minutes'),
@@ -71,5 +72,23 @@ test.describe("conversas na ficha do contato", () => {
     await expect(secao.getByText("Nota interna", { exact: false }).first()).toBeVisible();
     await expect(secao.getByText("Cliente antigo, atenção")).toBeVisible();
     await expect(secao.getByText("Vocês atendem no sábado?", { exact: true })).toBeVisible();
+  });
+
+  // O histórico do contato (M8-01, ajuste de 13/12/2026, decisão 0101): a conversa vira um item, com quantas mensagens
+  // teve (a nota interna não conta) e o link; os filtros trocam o grupo.
+  test("o histórico junta o que aconteceu, com o link e os filtros", async ({ page }) => {
+    await entrar(page, pessoa.email);
+    await page.goto(`/contatos/${contatoId}`);
+    const secao = page.getByRole("region", { name: "Histórico do contato" });
+    await expect(secao.getByRole("heading", { name: "Histórico" })).toBeVisible();
+    const item = secao.getByRole("link", { name: /Conversa em Balão do site/ });
+    await expect(item).toBeVisible();
+    await expect(item).toContainText("1 mensagem, esperando a equipe");
+    await expect(item).toHaveAttribute("href", `/conversas/${conversaId}`);
+    await secao.getByRole("button", { name: "Tarefas" }).click();
+    await expect(secao.getByText("Nada por aqui ainda.")).toBeVisible();
+    await expect(secao.getByRole("button", { name: "Tarefas" })).toHaveAttribute("aria-pressed", "true");
+    await secao.getByRole("button", { name: "Conversas" }).click();
+    await expect(secao.getByRole("link", { name: /Conversa em Balão do site/ })).toBeVisible();
   });
 });

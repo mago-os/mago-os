@@ -12,6 +12,7 @@ import {
   conferirPedidoDeJuntar,
   FiltroDeContatos,
   PedidoDeContatosLigados,
+  PedidoDeHistorico,
   PedidoDeVisaoDeContatos,
   type Problema,
   type Tarefa,
@@ -31,6 +32,7 @@ import {
 import { type AlcanceDeProjeto, buscarProjeto } from "../projetos/servico.ts";
 import { quemDoPedido } from "../tarefas/rotas.ts";
 import { buscarTarefa, listarTarefas, type Quem } from "../tarefas/servico.ts";
+import { historicoDoContato } from "./historico.ts";
 import {
   type AcaoNosContatos,
   apagarContato,
@@ -191,6 +193,34 @@ export function registrarRotasDosContatos(
       contatos: await listarContatos(c, [olha(pedido, "ver")], r.valor),
     }));
   });
+
+  // O histórico do contato (M8-01, ajuste de 13/12/2026, decisão 0101): cada grupo com a permissão de quem olha.
+  app.get(
+    "/contatos/:id/historico",
+    { preHandler: verificador.exigir("contatos", "ver") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeHistorico, pedido.query ?? {});
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const { sessao, permissoes } = acessoDo(pedido);
+      const feito = await naEmpresa(pedido, async (c) => {
+        const contato = await buscarContato(c, [olha(pedido, "ver")], id);
+        if (!contato || contato.situacao === "juntado") return null;
+        const quem = quemVeTarefas(permissoes, sessao.pessoa.id);
+        return historicoDoContato(
+          c,
+          [{ pessoaId: sessao.pessoa.id, permissoes }],
+          { id: contato.id, nome: contato.nome },
+          {
+            ...r.valor,
+            tarefas: async (cc) => (quem ? listarTarefas(cc, quem, { contatoId: contato.id }) : null),
+          },
+        );
+      });
+      if (!feito) return naoEncontrado(resposta);
+      return feito;
+    },
+  );
 
   app.get(
     "/contatos/:id",

@@ -826,6 +826,7 @@ export async function executar(
     // Contatos (M7-01): com a permissão da pessoa responsável pelo agente; ligar, só nas tarefas dele.
     case "listar_contatos":
     case "ver_contato":
+    case "ver_historico_do_contato":
     case "criar_contato":
     case "atualizar_contato":
     case "ligar_contato": {
@@ -849,6 +850,7 @@ export async function executar(
             agenteId: agente.agenteId,
             autorId: responsavelId,
             olham: (acao) => [quemOlhaContatos(permissoes, responsavelId, acao)],
+            olharDoHistorico: [{ pessoaId: responsavelId, permissoes }],
             tarefasDoContato: (c, contatoId) =>
               listarTarefas(c, { ...quem, comoGerente: true }, { contatoId }),
             tarefaQueEdita: (c, tarefaId) => buscarTarefa(c, quem, tarefaId, true),
@@ -864,6 +866,8 @@ export async function executar(
         if (nome === "listar_contatos")
           await ler(Math.max(1, (feito.contatos as unknown[] | undefined)?.length ?? 0));
         else if (nome === "ver_contato") await ler(1);
+        else if (nome === "ver_historico_do_contato")
+          await ler(Math.max(1, (feito.itens as unknown[] | undefined)?.length ?? 0));
         return feito;
       } catch (e) {
         if (e instanceof RecusaDosContatos) throw new RecusaDaFerramenta(e.message);

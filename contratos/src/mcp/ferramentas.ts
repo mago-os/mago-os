@@ -29,6 +29,7 @@ import {
   PedidoDeEditarContato,
   ResumoDoContato,
 } from "../contatos/contatos.ts";
+import { EntradaDoHistorico, HistoricoDoContato } from "../contatos/historico.ts";
 import {
   ConversaComContato,
   EntradaDeAtribuirConversa,
@@ -470,6 +471,13 @@ export const FERRAMENTAS_MCP = [
       { contato: Contato, pessoasLigadas: Type.Array(ResumoDoContato), tarefas: Type.Array(Id) },
       { additionalProperties: false },
     ),
+  },
+  {
+    nome: "ver_historico_do_contato",
+    descricao:
+      "Mostra o histórico de um contato que o seu responsável pode ver, do mais novo ao mais antigo: conversas, negócios e propostas, contas, cobranças, e-mails ao cliente, lembretes da régua, contratos e tarefas, com quem fez cada coisa. Cada grupo segue a permissão do seu responsável. Filtre por grupo (conversas, vendas, financeiro ou tarefas) e passe antes para ver os mais antigos.",
+    entrada: EntradaDoHistorico,
+    saida: HistoricoDoContato,
   },
   {
     nome: "criar_contato",
