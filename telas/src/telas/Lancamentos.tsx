@@ -420,6 +420,8 @@ function DetalheDoLancamento({
 }) {
   const [completo, setCompleto] = useState<LancamentoCompleto | null>(null);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
+  // O e-mail da cobrança mandado agora entra na lista de "E-mails ao cliente" (ajuste da M10-05).
+  const [emailsMudaram, setEmailsMudaram] = useState(0);
   const [acao, setAcao] = useState<"baixa" | "mudar" | "cancelar" | null>(null);
   const [contas, setContas] = useState<ContaFinanceira[]>([]);
 
@@ -683,8 +685,15 @@ function DetalheDoLancamento({
         </form>
       )}
 
-      {l.tipo === "receita" && <CobrancaDoLancamento l={l} podeEditar={podeEditar} avisar={setMensagem} />}
-      {l.tipo === "receita" && <EmailsDoLancamento lancamentoId={l.id} />}
+      {l.tipo === "receita" && (
+        <CobrancaDoLancamento
+          l={l}
+          podeEditar={podeEditar}
+          avisar={setMensagem}
+          aoMandarEmail={() => setEmailsMudaram((n) => n + 1)}
+        />
+      )}
+      {l.tipo === "receita" && <EmailsDoLancamento key={emailsMudaram} lancamentoId={l.id} />}
       {l.tipo === "receita" && (
         <ReguaDaConta lancamentoId={l.id} podeEditar={podeEditar} avisar={setMensagem} />
       )}

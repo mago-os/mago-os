@@ -3274,7 +3274,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | --- | --- | --- | --- | --- | --- |
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
-| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato) ou lembrete_da_regua. |
+| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato), lembrete_da_regua ou envio_da_cobranca (uma pessoa mandou o link pela ficha da conta). |
 | contato_id | uuid | sim |  | empresa | O contato que recebe. |
 | para | text | não |  | pessoal | O e-mail do contato no momento do envio (nulo: o contato não tinha e-mail). |
 | lancamento_ids | uuid[] | sim |  | empresa | As contas a receber do e-mail (as parcelas da venda, ou o período). |
@@ -3286,8 +3286,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | proxima_tentativa_em | timestamp with time zone | sim | `now()` | sistema | Quando a rotina tenta de novo. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando entrou na fila. |
 | enviado_em | timestamp with time zone | não |  | sistema | Quando o provedor aceitou o e-mail. |
-| assunto | text | não |  | empresa | O assunto do lembrete da régua. |
-| texto | text | não |  | pessoal | O texto do lembrete da régua, pronto (com o nome do contato). |
+| assunto | text | não |  | empresa | O assunto do lembrete da régua ou do envio da cobrança. |
+| texto | text | não |  | pessoal | O texto do lembrete da régua ou do envio da cobrança, pronto (com o nome do contato). |
 
 ### empresas
 

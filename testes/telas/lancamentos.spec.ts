@@ -110,7 +110,9 @@ test.describe("financeiro: contas a pagar", () => {
     let cobrancas: Record<string, unknown>[] = [];
     await page.route("**/api/financeiro/lancamentos/*/cobrancas", async (rota) => {
       const lancamentoId = rota.request().url().split("/").at(-2) as string;
-      if (rota.request().method() === "GET") return rota.fulfill({ json: { cobrancas } });
+      // Os canais da cobrança da conta e o contato com e-mail: o envio já vem com os dois marcados.
+      if (rota.request().method() === "GET")
+        return rota.fulfill({ json: { cobrancas, canais: ["whatsapp", "email"], contatoTemEmail: true } });
       const corpo = rota.request().postDataJSON() as { forma: string };
       expect(corpo.forma).toBe("pix");
       const cobranca = {
@@ -187,6 +189,31 @@ test.describe("financeiro: contas a pagar", () => {
       cobrancas = cobrancas.map((c) => ({ ...c, enviadaEm: "2026-12-11T10:30:00.000Z" }));
       return rota.fulfill({ json: { cobranca: cobrancas[0] } });
     });
+    let porEmail = "";
+    await page.route("**/api/financeiro/cobrancas/*/email", async (rota) => {
+      porEmail = (rota.request().postDataJSON() as { texto: string }).texto;
+      return rota.fulfill({ json: { cobranca: cobrancas[0] } });
+    });
+    // A ficha carrega de novo os e-mails ao cliente depois do envio.
+    await page.route("**/api/financeiro/lancamentos/*/emails", (rota) =>
+      rota.fulfill({
+        json: {
+          emails: porEmail
+            ? [
+                {
+                  id: "0190f3c1-0000-7000-8000-0000000000a9",
+                  tipo: "envio_da_cobranca",
+                  para: "bia@cliente.invalid",
+                  situacao: "pendente",
+                  motivo: null,
+                  criadoEm: "2026-12-11T10:30:00.000Z",
+                  enviadoEm: null,
+                },
+              ]
+            : [],
+        },
+      }),
+    );
     await page.route("**/api/financeiro/cobrancas/*/cancelar", async (rota) => {
       cobrancas = cobrancas.map((c) => ({
         ...c,
@@ -216,14 +243,30 @@ test.describe("financeiro: contas a pagar", () => {
     );
 
     await secao.getByRole("button", { name: "Enviar ao contato" }).click();
+    await expect(secao.getByLabel("WhatsApp ou chat do site")).toBeChecked();
+    await expect(secao.getByLabel("E-mail")).toBeChecked();
     await expect(secao.getByLabel("Conversa")).toHaveValue(CONVERSA);
     await expect(secao.getByLabel("Mensagem")).toHaveValue(
       /^Olá, Bia! Segue o link para pagar Consultoria de dezembro, .*: https:\/\/sandbox\.asaas\.com\/i\/abc123$/,
     );
+    // Sem nenhum canal marcado, não manda.
+    await secao.getByLabel("WhatsApp ou chat do site").uncheck();
+    await expect(secao.getByLabel("Conversa")).toBeHidden();
+    await secao.getByLabel("E-mail").uncheck();
     await secao.getByRole("button", { name: "Enviar", exact: true }).click();
-    await expect(page.getByText("Cobrança enviada ao contato pela conversa.")).toBeVisible();
+    await expect(page.getByText("Escolha por onde mandar.")).toBeVisible();
+    await secao.getByLabel("WhatsApp ou chat do site").check();
+    await secao.getByLabel("E-mail").check();
+    await secao.getByRole("button", { name: "Enviar", exact: true }).click();
+    await expect(
+      page.getByText("Cobrança enviada ao contato pela conversa e por e-mail (sai em até um minuto)."),
+    ).toBeVisible();
     expect(mandada).toContain("https://sandbox.asaas.com/i/abc123");
+    expect(porEmail).toBe(mandada);
     await expect(secao.getByText(/enviada ao contato em 11\/12\/2026/)).toBeVisible();
+    const emails = page.getByRole("region", { name: "E-mails ao cliente" });
+    await expect(emails.getByText("Cobrança enviada por uma pessoa")).toBeVisible();
+    await expect(emails.getByText(/para bia@cliente\.invalid/)).toBeVisible();
 
     page.once("dialog", (d) => void d.accept());
     await secao.getByRole("button", { name: "Cancelar cobrança" }).click();

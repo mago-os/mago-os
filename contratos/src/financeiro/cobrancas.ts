@@ -114,6 +114,16 @@ export const PedidoDeCobrancaEnviada = Type.Object(
 );
 export type PedidoDeCobrancaEnviada = Static<typeof PedidoDeCobrancaEnviada>;
 
+/**
+ * Mandar a cobrança ao contato por e-mail (M10-05, ajuste de 12/12/2026): o texto de quem manda, com o link de
+ * pagamento; o assunto é fixo. Sai pela fila dos e-mails ao cliente (M10-13) e fica na ficha da conta.
+ */
+export const PedidoDeCobrancaPorEmail = Type.Object(
+  { texto: Type.String({ minLength: 1, maxLength: 4000 }) },
+  { additionalProperties: false },
+);
+export type PedidoDeCobrancaPorEmail = Static<typeof PedidoDeCobrancaPorEmail>;
+
 export const SITUACOES_DO_LINK_DE_PAGAMENTO = ["ativo", "desativado"] as const;
 
 export const LinkDePagamento = Type.Object(

@@ -906,3 +906,11 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   enviada é o histórico do que foi ao cliente). Os itens saem junto pelo ON DELETE CASCADE de `itens_da_proposta`; o
   rascunho nunca tem aceite, confirmação, contrato nem e-mail ligados.
 - Compatível com a versão anterior da API (decisão 0044): só uma política a mais. Ver decisão 0098.
+
+## 103. Mandar a cobrança por e-mail pela ficha da conta (12/12/2026)
+
+- `emails_aos_contatos.tipo` aceita `envio_da_cobranca`: uma pessoa manda o link da cobrança por e-mail pela ficha
+  da conta. Como o lembrete da régua, o e-mail pendente desse tipo precisa do assunto e do texto prontos (a regra
+  `emails_aos_contatos_de_onde` passa a valer para os dois); os comentários do tipo, do assunto e do texto mudam junto.
+- Compatível com a versão anterior da API (decisão 0044): só um valor a mais no CHECK. O caminho de volta apaga os
+  e-mails desse tipo antes de voltar o CHECK. Ver decisão 0099.

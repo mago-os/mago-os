@@ -7,7 +7,9 @@
  * - o contato sem e-mail: o registro diz o motivo e nada sai;
  * - o provedor recusa 3 vezes: "falhou" e o aviso ao responsável pela conta (regra 13);
  * - os canais da cobrança (M10-14): o funil só com WhatsApp não manda o e-mail da venda; só com e-mail, a cobrança não
- *   vai pela conversa; a mensagem da fatura no silêncio espera o fim dele; o contrato só por e-mail não usa a conversa.
+ *   vai pela conversa; a mensagem da fatura no silêncio espera o fim dele; o contrato só por e-mail não usa a conversa;
+ * - mandar a cobrança por e-mail pela ficha (M10-05, ajuste de 12/12/2026): os canais da conta vêm na lista, o texto
+ *   precisa do link, o e-mail sai pela rotina com o assunto fixo e fica na ficha; sem e-mail no contato, recusa.
  */
 
 import type { EmailDaEmpresaAoContato } from "@mago-os/nucleo/acesso";
@@ -534,5 +536,79 @@ describe.skipIf(!bancoDisponivel)("e-mails ao cliente da venda e da fatura", () 
     expect(await emailsDa(periodo.id)).toEqual([
       expect.objectContaining({ tipo: "fatura_do_periodo", situacao: "pendente" }),
     ]);
+  });
+
+  it("manda a cobrança por e-mail pela ficha: os canais da conta, o texto com o link e a ficha", async () => {
+    const periodo = (
+      await dono.query<{ id: string }>(
+        `select l.id from lancamentos_financeiros l join cobrancas cb on cb.lancamento_id = l.id
+          where l.contrato_id is not null order by l.vencimento desc limit 1`,
+      )
+    ).rows[0] as { id: string };
+    const lista = await pedir("GET", `/financeiro/lancamentos/${periodo.id}/cobrancas`);
+    expect(lista.statusCode, lista.body).toBe(200);
+    // O contrato está só por e-mail (o teste anterior) e a Clara tem e-mail: o envio já vem com o e-mail marcado.
+    expect(lista.json()).toEqual(expect.objectContaining({ canais: ["email"], contatoTemEmail: true }));
+    const cb = (lista.json().cobrancas as { id: string; link: string; vencimento: string }[])[0] as {
+      id: string;
+      link: string;
+      vencimento: string;
+    };
+    const semLink = await pedir("POST", `/financeiro/cobrancas/${cb.id}/email`, {
+      texto: "Oi Clara, tudo bem?",
+    });
+    expect(semLink.statusCode).toBe(400);
+    expect(semLink.json().message).toBe("Deixe o link de pagamento no texto.");
+    const r = await pedir("POST", `/financeiro/cobrancas/${cb.id}/email`, {
+      texto: `Oi Clara! Segue o link da manutenção deste mês: ${cb.link}`,
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().cobranca.enviadaEm).toEqual(expect.any(String));
+    expect((await emailsDa(periodo.id))[0]).toEqual(
+      expect.objectContaining({
+        tipo: "envio_da_cobranca",
+        para: "clara@cliente.invalid",
+        situacao: "pendente",
+      }),
+    );
+    enviados = [];
+    await rodar();
+    const e = enviados.find((x) => x.assunto.includes("Cobrança de")) as EmailDaEmpresaAoContato;
+    const dia = cb.vencimento.split("-").reverse().join("/");
+    expect(e.assunto).toBe(`Clínicas "Web": Cobrança de R$ 300,00, vence em ${dia}`);
+    expect(e.para).toBe("clara@cliente.invalid");
+    expect(e.text).toContain("Segue o link da manutenção deste mês");
+    expect(e.text).toContain(cb.link);
+    expect(e.html).toContain(cb.link);
+    expect(`${e.html}${e.text}${e.assunto}`).not.toContain("\u2014");
+    expect((await emailsDa(periodo.id))[0]).toEqual(
+      expect.objectContaining({ tipo: "envio_da_cobranca", situacao: "enviado" }),
+    );
+    const audit = await dono.query(
+      `select 1 from auditoria.eventos where acao = 'financeiro.enviou_cobranca' and detalhes->>'meio' = 'email'
+          and detalhes->>'cobrancaId' = $1`,
+      [cb.id],
+    );
+    expect(audit.rowCount).toBe(1);
+    // Sem e-mail no contato: a lista diz, e o envio é recusado sem pôr nada na fila.
+    await dono.query("delete from identificadores_de_contato where contato_id = $1 and tipo = 'email'", [
+      ids.contato,
+    ]);
+    expect(
+      (await pedir("GET", `/financeiro/lancamentos/${periodo.id}/cobrancas`)).json().contatoTemEmail,
+    ).toBe(false);
+    const semEmail = await pedir("POST", `/financeiro/cobrancas/${cb.id}/email`, {
+      texto: `Oi Clara! ${cb.link}`,
+    });
+    expect(semEmail.statusCode).toBe(400);
+    expect(semEmail.json().message).toMatch(/^O contato não tem e-mail\./);
+    expect((await emailsDa(periodo.id)).filter((m) => m.tipo === "envio_da_cobranca")).toHaveLength(1);
+    expect(
+      (
+        await pedir("POST", "/financeiro/cobrancas/00000000-0000-7000-8000-000000000000/email", {
+          texto: "x",
+        })
+      ).statusCode,
+    ).toBe(404);
   });
 });

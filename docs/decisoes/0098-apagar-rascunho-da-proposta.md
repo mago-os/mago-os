@@ -1,7 +1,7 @@
 # 0098 Vendas: apagar o rascunho da proposta que nunca foi enviado
 
 - **Data:** 12/12/2026
-- **Situação:** proposta (aguarda o "ok merge" do Sandro, que pediu o ajuste em 12/12/2026)
+- **Situação:** aceita (ok merge do Sandro em 12/12/2026, PR #371)
 - **Tarefa:** M9-08 (ajuste), cartão #370
 
 ## Contexto

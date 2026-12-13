@@ -1025,6 +1025,10 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       conversaId: ids.conversaComContato,
       mensagemId: comLink.mensagemId,
     });
+    // E por e-mail (ajuste de 12/12/2026): o texto com o link vai para a fila dos e-mails ao cliente.
+    await usar(x, admin, "POST", `/financeiro/cobrancas/${mandar.cobranca.id}/email`, {
+      texto: `E-mail ${M}: ${mandar.cobranca.link}`,
+    });
     const linkAvulso = await usar(x, admin, "POST", "/financeiro/links-de-pagamento", {
       nome: `Link avulso ${M}`,
       forma: "pix",
