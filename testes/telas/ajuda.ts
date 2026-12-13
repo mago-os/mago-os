@@ -141,3 +141,17 @@ export async function entrar(page: Page, email: string) {
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
 }
+
+/**
+ * Tira as passkeys da pessoa antes de um teste que entra com um autenticador virtual novo. Com os testes em paralelo, o
+ * mesmo trabalhador pode rodar dois testes do mesmo bloco: o segundo já acharia a passkey do primeiro (que o
+ * autenticador novo não tem) e a tela de entrar pediria outra coisa.
+ */
+export async function semPasskey(email: string) {
+  const c = new pg.Client({ connectionString: BANCO_DONO });
+  await c.connect();
+  await c.query("delete from acesso.passkeys where pessoa_id = (select id from pessoas where email = $1)", [
+    email,
+  ]);
+  await c.end();
+}

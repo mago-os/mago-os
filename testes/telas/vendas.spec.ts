@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 import { BANCO_DONO } from "../../playwright.config.ts";
-import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA } from "./ajuda.ts";
+import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA, semPasskey } from "./ajuda.ts";
 
 /** Vendas (M9-04): o funil padrão, criar um negócio, mover, perder com o motivo, a ficha e o contato. */
 async function autenticadorVirtual(page: Page) {
@@ -36,6 +36,11 @@ test.describe("vendas", () => {
     );
     contatoId = k.rows[0]?.id as string;
     await c.end();
+  });
+
+  // Os testes deste bloco entram com o mesmo administrador, cada um com um autenticador novo.
+  test.beforeEach(async () => {
+    await semPasskey(admin.email);
   });
 
   test.afterAll(async () => {

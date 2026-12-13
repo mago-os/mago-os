@@ -1,7 +1,7 @@
 import { type Dialog, expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 import { BANCO_DONO } from "../../playwright.config.ts";
-import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA } from "./ajuda.ts";
+import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA, semPasskey } from "./ajuda.ts";
 
 /**
  * Financeiro > A pagar (M10-02): o administrador lança uma despesa em duas parcelas, paga a primeira, anexa o
@@ -32,6 +32,11 @@ test.describe("financeiro: contas a pagar", () => {
       nome: "Lia Lançamentos",
       perfil: "administrador",
     });
+  });
+
+  // Três testes deste bloco entram com o mesmo administrador, cada um com um autenticador novo.
+  test.beforeEach(async () => {
+    await semPasskey(admin.email);
   });
 
   test.afterAll(async () => {
@@ -501,8 +506,8 @@ test.describe("financeiro: contratos", () => {
     await expect(lista.getByText(/R\$\s?330,00/).first()).toBeVisible();
 
     await page.goto(`/contatos/${contatoId}`);
-    await expect(page.getByRole("link", { name: /Suporte mensal/ })).toBeVisible();
-    await page.getByRole("link", { name: /Suporte mensal/ }).click();
+    await expect(page.getByRole("link", { name: /^Suporte mensal/ })).toBeVisible();
+    await page.getByRole("link", { name: /^Suporte mensal/ }).click();
     await expect(page.getByRole("heading", { name: "Contratos" })).toBeVisible();
     await page.getByRole("button", { name: "Pausar" }).click();
     await expect(page.getByText("Contrato pausado.")).toBeVisible();

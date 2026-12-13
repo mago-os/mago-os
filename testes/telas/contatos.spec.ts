@@ -99,6 +99,6 @@ test.describe("contatos", () => {
     await page.getByRole("button", { name: /Beatriz Lima/ }).click();
     await expect(page.getByRole("link", { name: "Beatriz Lima" })).toBeVisible();
     await page.goto(primeiraUrl);
-    await expect(page.getByRole("link", { name: /Proposta para a Beatriz/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Proposta para a Beatriz/ })).toBeVisible();
   });
 });
