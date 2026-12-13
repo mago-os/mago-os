@@ -1,7 +1,8 @@
 # Spec da Fase 2: M11 Atendimento
 
-Quinto marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: **proposta escrita em 13/12/2026, esperando
-a aprovação do Sandro** do escopo, da ordem e das 7 decisões do fim deste arquivo. Nenhum código começa antes disso.
+Quinto marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: **escopo, ordem e as 7 decisões do fim deste
+arquivo aprovados pelo Sandro em 13/12/2026**, com o NPS no M14 e a M11-13 antecipada do M15 (respostas dele no mesmo
+dia). As subtarefas abaixo detalham o escopo aprovado; mudança de escopo continua precisando da aprovação dele.
 
 O M11 traz o atendimento ao cliente para dentro do Mago OS: o **service desk** (chamados com fila, prioridade e prazo),
 a **central de ajuda** pública de cada empresa, o **portal do cliente** (chamados, projetos e entregas, faturas,
@@ -36,8 +37,8 @@ painel do atendimento mostra o tempo de primeira resposta, o de solução e a sa
 
 A ordem da tabela é a de construção: primeiro o service desk por dentro (M11-01 a M11-05), depois o que o cliente vê
 (M11-06 a M11-10) e por fim a satisfação e os números. Cada tarefa G é quebrada em dois PRs quando passar de um dia. A
-M9-10 (WhatsApp oficial das empresas) continua esperando a aprovação da Meta e entra em qualquer ponto da fila. Os
-cartões no quadro são criados depois da aprovação.
+M9-10 (WhatsApp oficial das empresas) continua esperando a aprovação da Meta e entra em qualquer ponto da fila. Cartões no
+quadro: issues #381 (M11-01) a #393 (M11-13).
 
 **Vale para todas as tarefas do M11:**
 
@@ -247,26 +248,25 @@ Antecipada do M15 Plataforma, aprovada pelo Sandro em 13/12/2026 (decisão G).
 - [ ] Testes: o chamado vai para a plataforma e não para a empresa, a empresa não vê os chamados das outras, "nada sem
   dono"
 
-## Decisões em aberto (recomendação do Claude para o Sandro aprovar)
+## Decisões do Sandro (escopo aprovado em 13/12/2026)
 
-1. **Chamado separado da conversa (A).** Recomendo: o chamado é uma coisa nova, ligada a uma ou mais conversas, e não
+1. **Chamado separado da conversa (A).** Aprovado: o chamado é uma coisa nova, ligada a uma ou mais conversas, e não
    uma conversa com prazo. Assim ele junta WhatsApp, portal e e-mail, existe sem conversa (aberto pela equipe ou pelo
    portal) e a conversa de vendas segue como está.
-2. **Chamado por e-mail recebido (B).** Recomendo deixar para o M13, com o agregador de e-mail: no M11 a equipe já
+2. **Chamado por e-mail recebido (B).** Aprovado: deixar para o M13, com o agregador de e-mail: no M11 a equipe já
    responde por e-mail, e o e-mail leva o link para o cliente responder no portal.
-3. **Endereço do portal e da central de ajuda (C).** Recomendo `portal.osmago.com/<empresa>` e
+3. **Endereço do portal e da central de ajuda (C).** Aprovado: `portal.osmago.com/<empresa>` e
    `ajuda.osmago.com/<empresa>`, com a marca da empresa, e o domínio próprio (portal.empresa.com.br) no M13, junto com
-   o domínio próprio dos e-mails. Os dois endereços novos pedem registros no DNS da Cloudflare, que eu só crio com a sua
-   aprovação escrita.
-4. **Entrada do cliente e organização (D).** Recomendo link por e-mail e, como opção, código pelo WhatsApp, sem
+   o domínio próprio dos e-mails. Os dois endereços novos pedem registros no DNS da Cloudflare, criados só com a
+   aprovação escrita do Sandro na hora (regra de DNS do projeto).
+4. **Entrada do cliente e organização (D).** Aprovado: link por e-mail e, como opção, código pelo WhatsApp, sem
    senha; e "vê tudo da organização" desligado por padrão, marcado pela equipe só para quem pode ver tudo (ex.: o
    sócio ou o financeiro do cliente).
-5. **Tipo de pesquisa (E).** Recomendo só a nota de 1 a 5 depois de cada atendimento (CSAT) no M11. O NPS ("de 0 a 10,
+5. **Tipo de pesquisa (E).** Aprovado: só a nota de 1 a 5 depois de cada atendimento (CSAT) no M11. O NPS ("de 0 a 10,
    indicaria?") vai para o M14 Organização, junto com os indicadores (decidido pelo Sandro em 13/12/2026); as
    pesquisas avulsas ficam para depois.
-6. **Horário do prazo (F).** Recomendo contar o prazo no horário de atendimento da empresa, com os feriados
+6. **Horário do prazo (F).** Aprovado: contar o prazo no horário de atendimento da empresa, com os feriados
    cadastrados à mão (com um botão para trazer os nacionais do ano), e não 24 horas por dia.
-7. **Agente no portal e suporte da plataforma (G).** Recomendo que o agente responda no portal em "sugere" por padrão
-   (a empresa pode mudar para "sozinho"), e incluir a M11-13 neste marco: é pequena, usa o mesmo service desk e põe a
-   Nolask para usar os chamados de verdade. Aprovado pelo Sandro em 13/12/2026: a M11-13 fica no M11 (o plano a
-   punha no M15 Plataforma).
+7. **Agente no portal e suporte da plataforma (G).** Aprovado: o agente responde no portal em "sugere" por padrão (a
+   empresa pode mudar para "sozinho"), e a M11-13 entra neste marco, antecipada do M15 Plataforma: é pequena, usa o
+   mesmo service desk e põe a Nolask para usar os chamados de verdade.
