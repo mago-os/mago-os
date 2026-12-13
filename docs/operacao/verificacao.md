@@ -5,7 +5,7 @@ Fluxo `.github/workflows/verificacao.yml`, criado na M0-07. Roda em todo PR, em 
 | Trabalho | O que confere | Se falhar |
 | --- | --- | --- |
 | Tipos, estilo e testes | TypeScript, Biome, testes de unidade e testes com PostgreSQL 18 de verdade (isolamento entre empresas, regras do banco, migrações, documentação do banco) | Rodar no Mac `pnpm local:subir` e `pnpm verificar`. Se for a documentação do banco: `pnpm banco:documentar` |
-| Testes de tela | Playwright no tamanho de celular e de computador, contra a API e a versão construída da tela | `pnpm telas:testes` no Mac. No GitHub, o relatório fica em "Artifacts" por 7 dias |
+| Testes de tela | Playwright no tamanho de celular e de computador, contra a API e a versão construída da tela. No GitHub, em 4 partes ao mesmo tempo ("Testes de tela (parte N de 4)"), e "Testes de tela" junta o resultado; o PR só de documentação (`docs/` e `.md`) pula as partes (decisão 0100) | `pnpm telas:testes` no Mac (uma parte: `pnpm telas:testes --shard=2/4`). No GitHub, o relatório de cada parte fica em "Artifacts" por 7 dias |
 | Segurança | `pnpm audit` (falhas graves ou críticas em bibliotecas) e gitleaks (senhas e chaves em todo o histórico) | Atualizar a biblioteca numa tarefa própria. Senha vazada: trocar a senha **antes** de qualquer outra coisa, depois limpar |
 
 ## Provado na prática
