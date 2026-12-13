@@ -237,7 +237,7 @@ Precisa da aprovação do Sandro (mensagens enviadas para fora sem uma pessoa a 
 
 ### M11-13 "Falar com o suporte" vira chamado na Mago Plataforma
 
-Depende da decisão G.
+Antecipada do M15 Plataforma, aprovada pelo Sandro em 13/12/2026 (decisão G).
 
 - [ ] Botão novo **"Falar com o suporte"** no menu de ajuda e no aviso de erro (que hoje só mostra o número de rastreio
   para copiar), que abre um chamado no service desk da **Mago Plataforma** (M9-01), com a tela, o erro, o número de
@@ -268,4 +268,5 @@ Depende da decisão G.
    cadastrados à mão (com um botão para trazer os nacionais do ano), e não 24 horas por dia.
 7. **Agente no portal e suporte da plataforma (G).** Recomendo que o agente responda no portal em "sugere" por padrão
    (a empresa pode mudar para "sozinho"), e incluir a M11-13 neste marco: é pequena, usa o mesmo service desk e põe a
-   Nolask para usar os chamados de verdade. Se preferir, ela sai do M11 sem mudar o resto.
+   Nolask para usar os chamados de verdade. Aprovado pelo Sandro em 13/12/2026: a M11-13 fica no M11 (o plano a
+   punha no M15 Plataforma).
