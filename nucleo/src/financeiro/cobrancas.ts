@@ -8,15 +8,18 @@ import {
   COBRANCA_EM_ANDAMENTO,
   type Cobranca,
   type CobrancaNoGateway,
+  dinheiroParaMostrar,
   type FormaDePagamento,
   type Lancamento,
   type LinkDePagamento,
+  type Moeda,
   type PedidoDeLinkDePagamento,
   type SituacaoDeCobranca,
 } from "@mago-os/contratos";
 import type pg from "pg";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
 import { ErroDoGateway } from "./asaas.ts";
+import { agendarEnvioDaCobranca } from "./emails.ts";
 import { abrirChave, buscarContaDePagamentos, type FabricaDeConectores } from "./pagamentos.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
 
@@ -365,6 +368,54 @@ export async function registrarEnvio(
     [cobrancaId, pessoaId],
   );
   return (await buscarCobranca(c, cobrancaId)) as Cobranca;
+}
+
+/**
+ * Manda a cobrança ao contato por e-mail (M10-05, ajuste de 12/12/2026): o texto de quem manda, com o link, e o assunto
+ * fixo, pela fila dos e-mails ao cliente (sai em até um minuto e fica na ficha da conta). Só a cobrança em andamento,
+ * com o link no texto e o contato com e-mail. Marca a cobrança como mandada, como o envio pela conversa.
+ */
+export async function enviarCobrancaPorEmail(
+  c: pg.PoolClient,
+  pessoaId: string,
+  cobrancaId: string,
+  texto: string,
+): Promise<{ cobranca: Cobranca; emailId: string }> {
+  const r = await c.query<{
+    link: string | null;
+    contato_id: string | null;
+    lancamento_id: string;
+    situacao: SituacaoDeCobranca;
+    valor: string;
+    moeda: Moeda;
+    vencimento: string;
+  }>(
+    `select link, contato_id, lancamento_id, situacao, valor_centavos as valor, moeda,
+            to_char(vencimento, 'DD/MM/YYYY') as vencimento
+       from cobrancas where empresa_id = empresa_ativa() and id = $1 for update`,
+    [cobrancaId],
+  );
+  const cb = r.rows[0];
+  if (!cb) throw new RecusaDoFinanceiro("Cobrança não encontrada.");
+  if (!COBRANCA_EM_ANDAMENTO.includes(cb.situacao))
+    throw new RecusaDoFinanceiro("Esta cobrança não está mais em andamento.");
+  if (!cb.link || !cb.contato_id) throw new RecusaDoFinanceiro("Esta cobrança não tem link para mandar.");
+  if (!texto.includes(cb.link)) throw new RecusaDoFinanceiro("Deixe o link de pagamento no texto.");
+  const emailId = await agendarEnvioDaCobranca(c, {
+    contatoId: cb.contato_id,
+    lancamentoId: cb.lancamento_id,
+    assunto: `Cobrança de ${dinheiroParaMostrar(Number(cb.valor), cb.moeda)}, vence em ${cb.vencimento}`,
+    texto: texto.trim(),
+  });
+  if (!emailId)
+    throw new RecusaDoFinanceiro(
+      "O contato não tem e-mail. Ponha o e-mail na ficha do contato ou mande pela conversa.",
+    );
+  await c.query(
+    "update cobrancas set enviada_em = now(), enviada_por = $2, atualizada_em = now() where id = $1",
+    [cobrancaId, pessoaId],
+  );
+  return { cobranca: (await buscarCobranca(c, cobrancaId)) as Cobranca, emailId };
 }
 
 // ---------- Link de pagamento avulso (M10-05, segunda parte) ----------

@@ -3,12 +3,14 @@
  * - ver: as cobranças de um lançamento que a pessoa vê;
  * - editar: gerar, segunda via e cancelar, no alcance de "editar" e com o segundo fator ligado (como dar baixa);
  * - editar: marcar a cobrança como mandada ao contato (a mensagem sai pela rota das conversas, com as regras delas);
+ * - editar: mandar a cobrança ao contato por e-mail (ajuste de 12/12/2026), pela fila dos e-mails ao cliente;
  * - links de pagamento avulsos: ver com "ver"; criar e desativar com "editar" e o segundo fator.
  */
 import {
   conferir,
   PedidoDeCobranca,
   PedidoDeCobrancaEnviada,
+  PedidoDeCobrancaPorEmail,
   PedidoDeLinkDePagamento,
   PedidoDeSegundaVia,
   type Problema,
@@ -26,14 +28,16 @@ import {
   cancelarCobranca,
   criarLinkDePagamento,
   desativarLinkDePagamento,
+  enviarCobrancaPorEmail,
   gerarCobranca,
   listarCobrancas,
   listarLinksDePagamento,
   registrarEnvio,
 } from "./cobrancas.ts";
-import { listarEmailsDoLancamento } from "./emails.ts";
+import { emailDoContato, listarEmailsDoLancamento } from "./emails.ts";
 import { buscarLancamento, hojeNaEmpresa } from "./lancamentos.ts";
 import { conectoresDeVerdade, type FabricaDeConectores } from "./pagamentos.ts";
+import { canaisDaConta } from "./regras-da-cobranca.ts";
 import { RecusaDoFinanceiro } from "./servico.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -118,10 +122,17 @@ export function registrarRotasDasCobrancas(app: FastifyInstance, o: OpcoesDasCob
     const { id } = pedido.params as { id: string };
     if (!UUID.test(id)) return naoEncontrado(resposta);
     const { filtro } = acessoDo(pedido);
-    const cobrancas = await naEmpresa(pedido, async (c) =>
-      (await buscarLancamento(c, id, filtro, await hojeNaEmpresa(c))) ? listarCobrancas(c, id) : null,
-    );
-    return cobrancas ? { cobrancas } : naoEncontrado(resposta);
+    // Com os canais da cobrança da conta e se o contato tem e-mail: o "Enviar ao contato" já vem com eles marcados.
+    const feito = await naEmpresa(pedido, async (c) => {
+      const l = await buscarLancamento(c, id, filtro, await hojeNaEmpresa(c));
+      if (!l) return null;
+      return {
+        cobrancas: await listarCobrancas(c, id),
+        canais: await canaisDaConta(c, id),
+        contatoTemEmail: l.contatoId ? (await emailDoContato(c, l.contatoId)) !== null : false,
+      };
+    });
+    return feito ?? naoEncontrado(resposta);
   });
 
   // Os e-mails ao cliente da conta (M10-13): venda fechada e fatura do período, com a situação de cada um.
@@ -252,6 +263,30 @@ export function registrarRotasDasCobrancas(app: FastifyInstance, o: OpcoesDasCob
       await registrar(pedido, "financeiro.enviou_cobranca", feito.lancamentoId, {
         cobrancaId: id,
         conversaId: r.valor.conversaId,
+      });
+      return { cobranca: feito.cobranca };
+    });
+  });
+
+  // Mandar a cobrança por e-mail (ajuste de 12/12/2026): o e-mail sai pela fila dos e-mails ao cliente.
+  app.post("/financeiro/cobrancas/:id/email", exigir("editar"), async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!UUID.test(id)) return naoEncontrado(resposta, "Cobrança");
+    const r = conferir(PedidoDeCobrancaPorEmail, pedido.body);
+    if (!r.ok) return invalido(resposta, r.problemas);
+    const { sessao } = acessoDo(pedido);
+    return comRecusa(resposta, async () => {
+      const feito = await naEmpresa(pedido, async (c) => {
+        const achada = await daPessoa(c, pedido, id);
+        if (!achada) return null;
+        const { cobranca, emailId } = await enviarCobrancaPorEmail(c, sessao.pessoa.id, id, r.valor.texto);
+        return { cobranca, emailId, lancamentoId: achada.l.id };
+      });
+      if (!feito) return naoEncontrado(resposta, "Cobrança");
+      await registrar(pedido, "financeiro.enviou_cobranca", feito.lancamentoId, {
+        cobrancaId: id,
+        meio: "email",
+        emailId: feito.emailId,
       });
       return { cobranca: feito.cobranca };
     });

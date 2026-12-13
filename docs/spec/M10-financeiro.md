@@ -175,7 +175,9 @@ automática (cartão na confirmação, tarifa lançada sozinha como despesa paga
 **Primeira parte em 11/12/2026** (decisão 0088): gerar, segunda via e cancelar a partir do lançamento, a situação
 pelos avisos, juros, multa e desconto da empresa e as ferramentas dos agentes. **Segunda parte em 11/12/2026:** o
 link avulso (o pagamento vira um lançamento a receber pago, ligado ao contato pelo CPF ou e-mail de quem pagou) e o
-envio ao contato pela conversa, com o texto e o link.
+envio ao contato pela conversa, com o texto e o link. **Ajuste em 12/12/2026** (decisão 0099, pedido do Sandro no
+teste da M10-13 e da M10-14): o "Enviar ao contato" pergunta o canal (conversa, e-mail ou os dois), com os canais da
+cobrança da conta já marcados, e o e-mail sai pela fila dos e-mails ao cliente, com o link, e fica na ficha da conta.
 
 ### M10-06 Cobrança gerada pelo aceite da proposta
 

@@ -5,16 +5,24 @@
  *    da proposta, o PDF anexado e o link de pagamento (ou a lista das parcelas, cada uma com o link dela).
  * 2. Fatura do período: quando o contrato lança um período com a cobrança, o contato recebe o e-mail com o link.
  * 3. Lembrete da régua (M10-14): o passo da régua com o canal e-mail, com o assunto fixo e o texto do passo.
+ * 3b. Envio da cobrança (M10-05, ajuste de 12/12/2026): uma pessoa manda o link da cobrança por e-mail pela ficha da
+ *    conta ("Enviar ao contato"), com o texto dela e o assunto fixo.
  * 4. Sai pelo Mago OS com o nome e o logo da empresa, e a resposta do cliente vai para o e-mail da pessoa responsável
  *    pela conta. Fica registrado na ficha da conta a receber; sem e-mail no contato, o registro diz o motivo.
  */
 import { type Static, Type } from "typebox";
 import { DataHora, Id, OuNulo } from "../comum.ts";
 
-export const TIPOS_DE_EMAIL_AO_CONTATO = ["venda_fechada", "fatura_do_periodo", "lembrete_da_regua"] as const;
+export const TIPOS_DE_EMAIL_AO_CONTATO = [
+  "venda_fechada",
+  "fatura_do_periodo",
+  "lembrete_da_regua",
+  "envio_da_cobranca",
+] as const;
 export const TipoDeEmailAoContato = Type.Enum(TIPOS_DE_EMAIL_AO_CONTATO, {
   description:
-    "venda_fechada (no aceite da proposta), fatura_do_periodo (no período do contrato) ou lembrete_da_regua (M10-14).",
+    "venda_fechada (no aceite da proposta), fatura_do_periodo (no período do contrato), lembrete_da_regua (M10-14) " +
+    "ou envio_da_cobranca (uma pessoa mandou o link pela ficha da conta).",
 });
 export type TipoDeEmailAoContato = (typeof TIPOS_DE_EMAIL_AO_CONTATO)[number];
 
@@ -29,6 +37,7 @@ export const NOMES_DOS_EMAILS_AO_CONTATO: Record<TipoDeEmailAoContato, string> =
   venda_fechada: "Venda fechada",
   fatura_do_periodo: "Fatura do período",
   lembrete_da_regua: "Lembrete da régua",
+  envio_da_cobranca: "Cobrança enviada por uma pessoa",
 };
 
 /** Um e-mail ao contato, como a ficha da conta a receber mostra. */

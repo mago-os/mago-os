@@ -100,16 +100,36 @@ export function agendarEmailDaFatura(
  * O lembrete da régua por e-mail (M10-14): o assunto fixo e o texto do passo, para o e-mail principal do contato. Nulo
  * se o contato não tem e-mail (o lembrete sai pelos outros canais).
  */
-export async function agendarLembreteDaRegua(
+export function agendarLembreteDaRegua(
   c: pg.PoolClient,
+  d: { contatoId: string; lancamentoId: string; assunto: string; texto: string },
+): Promise<string | null> {
+  return agendarComTexto(c, "lembrete_da_regua", d);
+}
+
+/**
+ * O envio da cobrança por e-mail (M10-05, ajuste de 12/12/2026): uma pessoa manda o link pela ficha da conta, com o
+ * texto dela e o assunto fixo. Nulo se o contato não tem e-mail.
+ */
+export function agendarEnvioDaCobranca(
+  c: pg.PoolClient,
+  d: { contatoId: string; lancamentoId: string; assunto: string; texto: string },
+): Promise<string | null> {
+  return agendarComTexto(c, "envio_da_cobranca", d);
+}
+
+/** Os e-mails com o assunto e o texto prontos, para o e-mail principal do contato. */
+async function agendarComTexto(
+  c: pg.PoolClient,
+  tipo: "lembrete_da_regua" | "envio_da_cobranca",
   d: { contatoId: string; lancamentoId: string; assunto: string; texto: string },
 ): Promise<string | null> {
   const para = await emailDoContato(c, d.contatoId);
   if (!para) return null;
   const r = await c.query<{ id: string }>(
     `insert into emails_aos_contatos (empresa_id, tipo, contato_id, para, lancamento_ids, assunto, texto)
-     values (empresa_ativa(), 'lembrete_da_regua', $1, $2, $3, $4, $5) returning id`,
-    [d.contatoId, para, [d.lancamentoId], d.assunto.slice(0, 200), d.texto.slice(0, 4000)],
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6) returning id`,
+    [tipo, d.contatoId, para, [d.lancamentoId], d.assunto.slice(0, 200), d.texto.slice(0, 4000)],
   );
   return r.rows[0]?.id ?? null;
 }
@@ -291,12 +311,16 @@ async function parcelasDo(c: pg.PoolClient, ids: string[]) {
     responsavel_id: string | null;
     link: string | null;
   }>(
-    `select l.id, l.descricao, to_char(l.vencimento, 'YYYY-MM-DD') as vencimento, l.valor_centavos as valor, l.moeda,
-            l.responsavel_id,
-            (select cb.link from cobrancas cb where cb.empresa_id = l.empresa_id and cb.lancamento_id = l.id
-                and cb.situacao not in ('cancelada', 'estornada') and cb.link is not null
-              order by cb.id desc limit 1) as link
+    `select l.id, l.descricao, to_char(coalesce(cb.vencimento, l.vencimento), 'YYYY-MM-DD') as vencimento,
+            l.valor_centavos as valor, l.moeda, l.responsavel_id, cb.link
        from lancamentos_financeiros l
+       -- A cobrança em andamento: o link e o vencimento dela (a segunda via muda o vencimento só na cobrança).
+       left join lateral (
+         select x.link, x.vencimento from cobrancas x
+          where x.empresa_id = l.empresa_id and x.lancamento_id = l.id
+            and x.situacao not in ('cancelada', 'estornada') and x.link is not null
+          order by x.id desc limit 1
+       ) cb on true
       where l.empresa_id = empresa_ativa() and l.id = any($1::uuid[])
       order by l.vencimento, l.parcela nulls first, l.id`,
     [ids],
@@ -362,7 +386,7 @@ async function montar(
       idDoConteudo: ID_DO_LOGO,
     });
 
-  if (m.tipo === "lembrete_da_regua") {
+  if (m.tipo === "lembrete_da_regua" || m.tipo === "envio_da_cobranca") {
     if (!m.assunto || !m.texto) return null;
     const { html, text } = montarEmailDaEmpresa({
       empresa,
