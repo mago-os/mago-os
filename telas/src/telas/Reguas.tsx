@@ -24,6 +24,10 @@ type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 
 const seletor = "min-h-11 rounded-md border border-linha bg-cartao px-3 text-base";
 
+/** O fuso da hora do envio, como a tela mostra: "horário de Brasília" no fuso de São Paulo. */
+export const nomeDoFuso = (fuso: string) =>
+  fuso === "America/Sao_Paulo" ? "horário de Brasília" : `fuso ${fuso.replaceAll("_", " ")}`;
+
 const quando = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", {
     day: "2-digit",
@@ -34,10 +38,12 @@ const quando = (iso: string) =>
 
 function FichaDaRegua({
   regua,
+  fuso,
   aoSalvar,
   aoFechar,
 }: {
   regua: Regua | null;
+  fuso: string;
   aoSalvar: (r: Regua) => void;
   aoFechar: () => void;
 }) {
@@ -91,7 +97,7 @@ function FichaDaRegua({
             id="regua-hora"
             name="hora"
             type="time"
-            rotulo="Hora do envio"
+            rotulo={`Hora do envio (${nomeDoFuso(fuso)})`}
             required
             defaultValue={inicial.horaDoEnvio ?? "09:00"}
           />
@@ -207,6 +213,19 @@ function FichaDaRegua({
   );
 }
 
+/**
+ * O aviso quando a régua padrão falta ou está desligada (ajuste de 13/12/2026): sem ela, as contas sem contrato e os
+ * contratos sem régua própria não recebem lembrete. Nulo quando está tudo certo.
+ */
+function avisoDaPadrao(reguas: Regua[]): string | null {
+  const padrao = reguas.find((r) => r.padrao);
+  if (!padrao)
+    return 'Nenhuma régua é a padrão: as contas sem contrato e os contratos sem régua própria não recebem lembrete. Edite uma régua e marque "Régua padrão".';
+  if (!padrao.ativa)
+    return `A régua padrão "${padrao.nome}" está desligada: as contas sem contrato e os contratos sem régua própria não recebem lembrete. Edite a régua e marque "Ligada".`;
+  return null;
+}
+
 /** As réguas da empresa (Financeiro > Configurações > Régua de cobrança). */
 export function ReguasDeCobranca({
   podeConfigurar,
@@ -216,10 +235,12 @@ export function ReguasDeCobranca({
   avisar: (m: Mensagem) => void;
 }) {
   const [reguas, setReguas] = useState<Regua[] | null>(null);
+  const [fuso, setFuso] = useState("America/Sao_Paulo");
   const [aberta, setAberta] = useState<Regua | "nova" | null>(null);
   const carregar = useCallback(async () => {
-    const r = await pedir<{ reguas: Regua[] }>("GET", "/financeiro/reguas");
+    const r = await pedir<{ reguas: Regua[]; fuso: string }>("GET", "/financeiro/reguas");
     setReguas(r.dados?.reguas ?? []);
+    if (r.dados?.fuso) setFuso(r.dados.fuso);
   }, []);
   useEffect(() => {
     void carregar();
@@ -237,6 +258,7 @@ export function ReguasDeCobranca({
     return (
       <FichaDaRegua
         regua={aberta === "nova" ? null : aberta}
+        fuso={fuso}
         aoFechar={() => setAberta(null)}
         aoSalvar={(r) => {
           setAberta(null);
@@ -265,6 +287,11 @@ export function ReguasDeCobranca({
         </div>
       ) : (
         <ul className="grid gap-2">
+          {avisoDaPadrao(reguas) && (
+            <li role="alert" className="rounded-md border border-perigo p-3 text-sm text-perigo">
+              {avisoDaPadrao(reguas)}
+            </li>
+          )}
           {reguas.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-md border border-linha p-3">
               <div className="grid flex-1 gap-0.5">
@@ -273,7 +300,7 @@ export function ReguasDeCobranca({
                   {r.padrao ? " (padrão)" : ""}
                 </span>
                 <span className="text-sm text-texto-2">
-                  {r.ativa ? "Ligada" : "Desligada"}, às {r.horaDoEnvio}:{" "}
+                  {r.ativa ? "Ligada" : "Desligada"}, às {r.horaDoEnvio} ({nomeDoFuso(fuso)}):{" "}
                   {r.passos.map((p) => nomeDoDiaDoPasso(p.dias).toLowerCase()).join(", ")}
                   {r.contratos > 0
                     ? `. Em ${r.contratos} ${r.contratos === 1 ? "contrato" : "contratos"}.`

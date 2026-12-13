@@ -68,9 +68,18 @@ export function registrarRotasDaRegua(
   const naoEncontrada = (resposta: FastifyReply, o = "Régua") =>
     resposta.code(404).send({ code: "NAO_ENCONTRADO", message: `${o} não encontrada.` });
 
-  app.get("/financeiro/reguas", exigir("ver"), async (pedido) => ({
-    reguas: await naEmpresa(pedido, (c) => listarReguas(c)),
-  }));
+  // Com o fuso da empresa: a hora do envio vale nele, e a tela mostra qual é (ajuste de 13/12/2026).
+  app.get("/financeiro/reguas", exigir("ver"), async (pedido) =>
+    naEmpresa(pedido, async (c) => ({
+      reguas: await listarReguas(c),
+      fuso:
+        (
+          await c.query<{ fuso: string }>(
+            "select fuso_horario as fuso from empresas where id = empresa_ativa()",
+          )
+        ).rows[0]?.fuso ?? "America/Sao_Paulo",
+    })),
+  );
 
   app.get("/financeiro/regras-da-cobranca", exigir("ver"), async (pedido) => ({
     regras: await naEmpresa(pedido, (c) => buscarRegrasDaCobranca(c)),

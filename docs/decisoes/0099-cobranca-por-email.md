@@ -1,7 +1,7 @@
 # 0099 Financeiro: mandar a cobrança ao contato por e-mail pela ficha da conta
 
 - **Data:** 12/12/2026
-- **Situação:** proposta (aguarda o "ok merge" do Sandro, que pediu o ajuste em 12/12/2026)
+- **Situação:** aceita (ok do Sandro em 13/12/2026, PR #373)
 - **Tarefa:** M10-05 (ajuste), cartão #372
 
 ## Contexto
