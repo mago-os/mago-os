@@ -9,19 +9,36 @@ import {
   type ItemDoHistorico,
   NOMES_DOS_GRUPOS_DO_HISTORICO,
 } from "@mago-os/contratos";
-import { Bot, Building2, CircleDollarSign, ListTodo, MessageCircle, ShoppingBag, User } from "lucide-react";
+import {
+  Bot,
+  Building2,
+  CircleDollarSign,
+  LifeBuoy,
+  ListTodo,
+  MessageCircle,
+  ShoppingBag,
+  User,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 
-const FILTROS: (GrupoDoHistorico | "tudo")[] = ["tudo", "conversas", "vendas", "financeiro", "tarefas"];
+const FILTROS: (GrupoDoHistorico | "tudo")[] = [
+  "tudo",
+  "conversas",
+  "vendas",
+  "financeiro",
+  "tarefas",
+  "atendimento",
+];
 
 const ICONES: Record<GrupoDoHistorico, typeof MessageCircle> = {
   conversas: MessageCircle,
   vendas: ShoppingBag,
   financeiro: CircleDollarSign,
   tarefas: ListTodo,
+  atendimento: LifeBuoy,
 };
 
 const quando = (iso: string) =>
@@ -49,6 +66,9 @@ function linkDo(item: ItemDoHistorico): string | null {
       return `/financeiro/contratos?id=${l.id}`;
     case "tarefa":
       return `/tarefas/${l.id}`;
+    // A tela dos chamados chega no M11-03; até lá, o item aparece sem link.
+    case "chamado":
+      return null;
   }
 }
 

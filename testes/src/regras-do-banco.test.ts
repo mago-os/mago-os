@@ -130,6 +130,7 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
     "e-mails ao cliente pendentes de todas as empresas, na hora da tentativa (só ids)",
   "public.tem_segundo_fator":
     "se quem comanda o agente, com vínculo ativo na empresa ativa, tem o segundo fator ligado (só sim ou não)",
+  "public.chamados_para_fechar": "chamados resolvidos que passaram dos dias para fechar sozinhos (só ids)",
   "public.contratos_para_gerar": "contratos ativos com período a lançar dentro da antecedência (só ids)",
   "public.lancamentos_para_avisar":
     "lançamentos em aberto para o aviso de vencimento às 8h, sem aviso ainda (só ids)",

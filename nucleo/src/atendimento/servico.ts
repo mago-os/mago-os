@@ -1,0 +1,794 @@
+/**
+ * Chamados do atendimento (M11-01, decisão 0102). Tudo roda numa conexão já aberta na empresa (comEmpresa ou
+ * comPessoa). O alcance de cada ação (módulo de permissão "atendimento") vira o filtro: tudo (o administrador e o gestor
+ * da área atendimento) ou meus (sou o responsável ou abri). O texto do chamado nunca vai à auditoria nem aos registros.
+ *
+ * Nada sem dono (regra 13): todo chamado tem uma pessoa responsável ativa (o banco recusa sem ela). Sem responsável
+ * escolhido, fica com quem abriu; aberto por um agente, pela API ou pelo sistema, com quem cuida do atendimento (o
+ * responsável pelo contato, o gestor da área atendimento e os administradores). Quem recebe um chamado que não escolheu
+ * é avisado.
+ */
+import {
+  type AcontecimentoDoChamado,
+  type Alcance,
+  type AutorNoChamado,
+  type Chamado,
+  type ConfiguracaoDoAtendimento,
+  DIAS_PARA_FECHAR_PADRAO,
+  type FiltroDeChamados,
+  MAXIMO_DE_CONVERSAS_NO_CHAMADO,
+  NOMES_DAS_SITUACOES_DO_CHAMADO,
+  type OrigemDoChamado,
+  type PedidoDeChamado,
+  type PedidoDeMudarChamado,
+  type PrioridadeDoChamado,
+  type ResumoDoChamado,
+  SITUACOES_EM_ANDAMENTO,
+  type SituacaoDoChamado,
+  type TipoDeAcontecimentoDoChamado,
+} from "@mago-os/contratos";
+import type pg from "pg";
+import { criarAviso } from "../avisos/index.ts";
+import { condicaoDosContatos, type QuemOlhaContatos } from "../contatos/servico.ts";
+import { comEmpresa } from "../empresa.ts";
+import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
+
+/** Recusa que a rota devolve como 400, com a mensagem para a pessoa. */
+export class RecusaDoAtendimento extends Error {}
+
+export type AcaoNoAtendimento = "ver" | "criar" | "editar" | "aprovar";
+
+export interface QuemOlhaChamados {
+  pessoaId: string;
+  alcance: Alcance;
+}
+
+export function quemOlhaChamados(
+  p: PermissoesNaEmpresa,
+  pessoaId: string,
+  acao: AcaoNoAtendimento,
+): QuemOlhaChamados {
+  return { pessoaId, alcance: p.modulos.get("atendimento")?.acoes[acao] ?? "nada" };
+}
+
+export const naoAlcanca = (olham: QuemOlhaChamados[]) => olham.some((q) => q.alcance === "nada");
+
+/**
+ * A condição SQL (sobre o apelido "ch") dos chamados que todos os que olham alcançam. "Equipe" vale como "tudo": todo
+ * chamado é da área atendimento (as filas do M11-02 vão separar a equipe por fila).
+ */
+export function condicaoDosChamados(olham: QuemOlhaChamados[], valores: unknown[], ch = "ch"): string {
+  const partes = olham.map((q) => {
+    if (q.alcance === "nada") return "false";
+    if (q.alcance === "tudo" || q.alcance === "equipe") return "true";
+    valores.push(q.pessoaId);
+    const eu = `$${valores.length}`;
+    return `(${ch}.responsavel_pessoa_id = ${eu} or ${ch}.criado_por = ${eu})`;
+  });
+  return partes.length === 0 ? "false" : `(${partes.join(" and ")})`;
+}
+
+/** Quem fez: uma pessoa (ou em nome de quem o agente agiu), um agente, ou o sistema (os dois nulos). */
+export interface AutorDoChamado {
+  pessoaId: string | null;
+  agenteId: string | null;
+}
+
+interface LinhaDoChamado {
+  id: string;
+  numero: number;
+  titulo: string;
+  descricao: string;
+  contato_id: string;
+  contato_nome: string;
+  organizacao_id: string | null;
+  organizacao_nome: string | null;
+  prioridade: PrioridadeDoChamado;
+  situacao: SituacaoDoChamado;
+  responsavel_pessoa_id: string;
+  responsavel_nome: string;
+  agente_id: string | null;
+  agente_nome: string | null;
+  origem: OrigemDoChamado;
+  negocio_id: string | null;
+  projeto_id: string | null;
+  contrato_id: string | null;
+  lancamento_id: string | null;
+  anterior_id: string | null;
+  anterior_numero: number | null;
+  criado_em: Date;
+  atualizado_em: Date;
+  primeira_resposta_em: Date | null;
+  resolvido_em: Date | null;
+  fechado_em: Date | null;
+}
+
+const COLUNAS = `ch.id, ch.numero, ch.titulo, ch.descricao, ch.contato_id, k.nome as contato_nome, ch.organizacao_id,
+  o.nome as organizacao_nome, ch.prioridade, ch.situacao, ch.responsavel_pessoa_id, p.nome as responsavel_nome,
+  ch.agente_id, a.nome as agente_nome, ch.origem, ch.negocio_id, ch.projeto_id, ch.contrato_id, ch.lancamento_id,
+  ch.chamado_anterior_id as anterior_id, ant.numero as anterior_numero, ch.criado_em, ch.atualizado_em,
+  ch.primeira_resposta_em, ch.resolvido_em, ch.fechado_em`;
+
+const DE = `from chamados ch
+  join contatos k on k.id = ch.contato_id and k.empresa_id = ch.empresa_id
+  left join contatos o on o.id = ch.organizacao_id and o.empresa_id = ch.empresa_id
+  join pessoas p on p.id = ch.responsavel_pessoa_id
+  left join agentes a on a.id = ch.agente_id and a.empresa_id = ch.empresa_id
+  left join chamados ant on ant.id = ch.chamado_anterior_id and ant.empresa_id = ch.empresa_id`;
+
+function paraResumo(l: LinhaDoChamado): ResumoDoChamado {
+  return {
+    id: l.id,
+    numero: l.numero,
+    titulo: l.titulo,
+    contato: { id: l.contato_id, nome: l.contato_nome },
+    organizacao: l.organizacao_id ? { id: l.organizacao_id, nome: l.organizacao_nome ?? "" } : null,
+    prioridade: l.prioridade,
+    situacao: l.situacao,
+    responsavel: { id: l.responsavel_pessoa_id, nome: l.responsavel_nome },
+    agente: l.agente_id ? { id: l.agente_id, nome: l.agente_nome ?? "" } : null,
+    origem: l.origem,
+    criadoEm: l.criado_em.toISOString(),
+    atualizadoEm: l.atualizado_em.toISOString(),
+  };
+}
+
+async function paraChamado(c: pg.PoolClient, l: LinhaDoChamado): Promise<Chamado> {
+  const conversas = await c.query<{ conversa_id: string }>(
+    `select conversa_id from conversas_de_chamado where chamado_id = $1 and empresa_id = empresa_ativa()
+      order by ligada_em`,
+    [l.id],
+  );
+  return {
+    ...paraResumo(l),
+    descricao: l.descricao,
+    vinculos: {
+      negocioId: l.negocio_id,
+      projetoId: l.projeto_id,
+      contratoId: l.contrato_id,
+      lancamentoId: l.lancamento_id,
+    },
+    conversaIds: conversas.rows.map((x) => x.conversa_id),
+    chamadoAnterior:
+      l.anterior_id && l.anterior_numero !== null ? { id: l.anterior_id, numero: l.anterior_numero } : null,
+    primeiraRespostaEm: l.primeira_resposta_em ? l.primeira_resposta_em.toISOString() : null,
+    resolvidoEm: l.resolvido_em ? l.resolvido_em.toISOString() : null,
+    fechadoEm: l.fechado_em ? l.fechado_em.toISOString() : null,
+  };
+}
+
+const escaparLike = (t: string) => `%${t.trim().replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
+
+export async function listarChamados(
+  c: pg.PoolClient,
+  olham: QuemOlhaChamados[],
+  f: FiltroDeChamados,
+  limite = 500,
+): Promise<ResumoDoChamado[]> {
+  const valores: unknown[] = [];
+  const v = (x: unknown) => {
+    valores.push(x);
+    return `$${valores.length}`;
+  };
+  const partes = ["ch.empresa_id = empresa_ativa()", condicaoDosChamados(olham, valores)];
+  if (f.situacao === "em_andamento") partes.push(`ch.situacao = any(${v(SITUACOES_EM_ANDAMENTO)}::text[])`);
+  else if (f.situacao) partes.push(`ch.situacao = ${v(f.situacao)}`);
+  if (f.prioridade) partes.push(`ch.prioridade = ${v(f.prioridade)}`);
+  if (f.responsavelPessoaId) partes.push(`ch.responsavel_pessoa_id = ${v(f.responsavelPessoaId)}`);
+  if (f.agenteId) partes.push(`ch.agente_id = ${v(f.agenteId)}`);
+  if (f.contatoId) partes.push(`ch.contato_id = ${v(f.contatoId)}`);
+  if (f.organizacaoId) partes.push(`ch.organizacao_id = ${v(f.organizacaoId)}`);
+  if (f.negocioId) partes.push(`ch.negocio_id = ${v(f.negocioId)}`);
+  if (f.projetoId) partes.push(`ch.projeto_id = ${v(f.projetoId)}`);
+  if (f.contratoId) partes.push(`ch.contrato_id = ${v(f.contratoId)}`);
+  if (f.lancamentoId) partes.push(`ch.lancamento_id = ${v(f.lancamentoId)}`);
+  if (f.conversaId)
+    partes.push(`exists (select 1 from conversas_de_chamado cc where cc.chamado_id = ch.id
+                   and cc.empresa_id = ch.empresa_id and cc.conversa_id = ${v(f.conversaId)})`);
+  if (f.texto?.trim()) {
+    const texto = f.texto.trim();
+    const t = v(escaparLike(texto));
+    const numero = /^#?\d{1,9}$/.test(texto) ? Number(texto.replace("#", "")) : null;
+    partes.push(
+      `(unaccent(ch.titulo) ilike unaccent(${t}) or unaccent(k.nome) ilike unaccent(${t})${
+        numero !== null ? ` or ch.numero = ${v(numero)}` : ""
+      })`,
+    );
+  }
+  const r = await c.query<LinhaDoChamado>(
+    `select ${COLUNAS} ${DE} where ${partes.join(" and ")} order by ch.atualizado_em desc limit ${v(limite)}`,
+    valores,
+  );
+  return r.rows.map(paraResumo);
+}
+
+export async function buscarChamado(
+  c: pg.PoolClient,
+  olham: QuemOlhaChamados[],
+  id: string,
+  travar = false,
+): Promise<Chamado | null> {
+  const valores: unknown[] = [id];
+  const r = await c.query<LinhaDoChamado>(
+    `select ${COLUNAS} ${DE} where ch.id = $1 and ch.empresa_id = empresa_ativa()
+        and ${condicaoDosChamados(olham, valores)} ${travar ? "for update of ch" : ""}`,
+    valores,
+  );
+  return r.rows[0] ? paraChamado(c, r.rows[0]) : null;
+}
+
+export async function registrarNoChamado(
+  c: pg.PoolClient,
+  chamadoId: string,
+  tipo: TipoDeAcontecimentoDoChamado,
+  autor: AutorDoChamado | { contatoId: string },
+  extra: { texto?: string; detalhes?: Record<string, unknown> } = {},
+): Promise<void> {
+  const contatoId = "contatoId" in autor ? autor.contatoId : null;
+  const pessoaId = "contatoId" in autor ? null : autor.pessoaId;
+  const agenteId = "contatoId" in autor ? null : autor.agenteId;
+  await c.query(
+    `insert into acontecimentos_de_chamado (empresa_id, chamado_id, tipo, contato_id, pessoa_id, agente_id, texto, detalhes)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7)`,
+    [chamadoId, tipo, contatoId, pessoaId, agenteId, extra.texto ?? null, extra.detalhes ?? {}],
+  );
+}
+
+/** A linha do tempo do chamado, da mais antiga para a mais nova. Sem as notas internas, para quem não é da equipe. */
+export async function acontecimentosDoChamado(
+  c: pg.PoolClient,
+  chamadoId: string,
+  opcoes: { semNotas?: boolean } = {},
+): Promise<AcontecimentoDoChamado[]> {
+  const r = await c.query<{
+    id: string;
+    tipo: TipoDeAcontecimentoDoChamado;
+    contato_id: string | null;
+    contato_nome: string | null;
+    pessoa_id: string | null;
+    pessoa_nome: string | null;
+    agente_id: string | null;
+    agente_nome: string | null;
+    texto: string | null;
+    detalhes: Record<string, unknown>;
+    criado_em: Date;
+  }>(
+    `select e.id, e.tipo, e.contato_id, k.nome as contato_nome, e.pessoa_id, p.nome as pessoa_nome, e.agente_id,
+            a.nome as agente_nome, e.texto, e.detalhes, e.criado_em
+       from acontecimentos_de_chamado e
+       left join contatos k on k.id = e.contato_id and k.empresa_id = e.empresa_id
+       left join pessoas p on p.id = e.pessoa_id
+       left join agentes a on a.id = e.agente_id and a.empresa_id = e.empresa_id
+      where e.chamado_id = $1 and e.empresa_id = empresa_ativa() ${opcoes.semNotas ? "and e.tipo <> 'nota'" : ""}
+      order by e.criado_em, e.id`,
+    [chamadoId],
+  );
+  return r.rows.map((l) => {
+    const autor: AutorNoChamado = l.contato_id
+      ? { tipo: "contato", id: l.contato_id, nome: l.contato_nome ?? "" }
+      : l.agente_id
+        ? { tipo: "agente", id: l.agente_id, nome: l.agente_nome ?? "" }
+        : l.pessoa_id
+          ? { tipo: "pessoa", id: l.pessoa_id, nome: l.pessoa_nome ?? "" }
+          : { tipo: "sistema" };
+    return {
+      id: l.id,
+      tipo: l.tipo,
+      autor,
+      texto: l.texto,
+      detalhes: l.detalhes,
+      em: l.criado_em.toISOString(),
+    };
+  });
+}
+
+const pessoaAtiva = async (c: pg.PoolClient, pessoaId: string) =>
+  (
+    await c.query(
+      "select 1 from vinculos where empresa_id = empresa_ativa() and pessoa_id = $1 and situacao = 'ativo'",
+      [pessoaId],
+    )
+  ).rowCount === 1;
+
+/**
+ * Quem cuida do atendimento de um contato, quando ninguém escolheu (regra 13): o responsável pelo contato, se ativo; o
+ * gestor da área atendimento (o que entrou primeiro); um administrador. Sempre termina numa pessoa ativa, porque toda
+ * empresa tem um administrador.
+ */
+export async function pessoaQueCuidaDoAtendimento(
+  c: pg.PoolClient,
+  contatoId: string | null,
+): Promise<string> {
+  const r = await c.query<{ pessoa: string | null }>(
+    `select coalesce(
+       (select v.pessoa_id from contatos k join vinculos v on v.pessoa_id = k.responsavel_id
+          and v.empresa_id = k.empresa_id and v.situacao = 'ativo'
+         where k.id = $1 and k.empresa_id = empresa_ativa()),
+       (select v.pessoa_id from vinculos v where v.empresa_id = empresa_ativa() and v.situacao = 'ativo'
+           and exists (select 1 from areas_do_vinculo av
+                        where av.vinculo_id = v.id and av.area = 'atendimento' and av.papel = 'gestor')
+         order by v.entrou_em limit 1),
+       (select v.pessoa_id from vinculos v where v.empresa_id = empresa_ativa() and v.situacao = 'ativo'
+           and v.perfil = 'administrador' order by v.entrou_em limit 1)) as pessoa`,
+    [contatoId],
+  );
+  const pessoa = r.rows[0]?.pessoa;
+  if (!pessoa) throw new RecusaDoAtendimento("A empresa não tem ninguém ativo para cuidar do chamado.");
+  return pessoa;
+}
+
+/** O agente existe na empresa e não está desligado; devolve a pessoa responsável por ele. */
+async function agenteDaEmpresa(c: pg.PoolClient, agenteId: string): Promise<string> {
+  const r = await c.query<{ responsavel_id: string }>(
+    "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa() and situacao <> 'desligado'",
+    [agenteId],
+  );
+  const responsavel = r.rows[0]?.responsavel_id;
+  if (!responsavel) throw new RecusaDoAtendimento("O agente não está ativo nesta empresa.");
+  return responsavel;
+}
+
+/** O contato existe, está ativo e (num pedido de pessoa) quem pede o vê. */
+async function conferirContato(
+  c: pg.PoolClient,
+  contatoId: string,
+  olhamContatos: QuemOlhaContatos[] | null,
+) {
+  const valores: unknown[] = [contatoId];
+  const r = await c.query(
+    `select 1 from contatos k where k.id = $1 and k.empresa_id = empresa_ativa() and k.situacao = 'ativo'
+        and ${olhamContatos ? condicaoDosContatos(olhamContatos, valores) : "true"}`,
+    valores,
+  );
+  if (!r.rowCount) throw new RecusaDoAtendimento("Contato não encontrado.");
+}
+
+async function conferirOrganizacao(c: pg.PoolClient, organizacaoId: string) {
+  const r = await c.query(
+    `select 1 from contatos where id = $1 and empresa_id = empresa_ativa() and tipo = 'organizacao'
+        and situacao = 'ativo'`,
+    [organizacaoId],
+  );
+  if (!r.rowCount) throw new RecusaDoAtendimento("Organização não encontrada.");
+}
+
+/** Os itens ligados existem na empresa (o banco também confere). */
+async function conferirVinculos(
+  c: pg.PoolClient,
+  p: {
+    negocioId?: string | null;
+    projetoId?: string | null;
+    contratoId?: string | null;
+    lancamentoId?: string | null;
+  },
+) {
+  const itens: [string | null | undefined, string, string][] = [
+    [p.negocioId, "negocios", "Negócio não encontrado."],
+    [p.projetoId, "projetos", "Projeto não encontrado."],
+    [p.contratoId, "contratos_financeiros", "Contrato não encontrado."],
+    [p.lancamentoId, "lancamentos_financeiros", "Conta não encontrada."],
+  ];
+  for (const [id, tabela, mensagem] of itens) {
+    if (!id) continue;
+    const r = await c.query(`select 1 from ${tabela} where id = $1 and empresa_id = empresa_ativa()`, [id]);
+    if (!r.rowCount) throw new RecusaDoAtendimento(mensagem);
+  }
+}
+
+async function conferirConversa(c: pg.PoolClient, conversaId: string) {
+  const r = await c.query(
+    "select 1 from conversas_com_contatos where id = $1 and empresa_id = empresa_ativa()",
+    [conversaId],
+  );
+  if (!r.rowCount) throw new RecusaDoAtendimento("Conversa não encontrada.");
+}
+
+async function avisarResponsavel(
+  c: pg.PoolClient,
+  chamado: { id: string; numero: number; titulo: string; responsavel: { id: string } },
+  autor: AutorDoChamado,
+  motivo: string,
+) {
+  // Quem escolheu ficar com o chamado não precisa de aviso; o agente agindo por uma pessoa avisa essa pessoa.
+  if (autor.pessoaId === chamado.responsavel.id && !autor.agenteId) return;
+  await criarAviso(c, {
+    pessoaId: chamado.responsavel.id,
+    tipo: "chamado_para_voce",
+    texto: `Chamado #${chamado.numero} ${motivo}: ${chamado.titulo}`,
+    link: `/atendimento/chamados/${chamado.id}`,
+  });
+}
+
+/**
+ * Abre um chamado. A origem diz de onde veio (equipe, conversa, portal, central, agente ou api). Quem abre precisa
+ * poder criar chamados (a rota confere); o número vem da sequência da empresa, sob trava.
+ */
+export async function criarChamado(
+  c: pg.PoolClient,
+  autor: AutorDoChamado,
+  p: PedidoDeChamado,
+  origem: OrigemDoChamado,
+  extra: { chamadoAnteriorId?: string | null; olhamContatos?: QuemOlhaContatos[] | null } = {},
+): Promise<Chamado> {
+  await conferirContato(c, p.contatoId, extra.olhamContatos ?? null);
+  if (p.organizacaoId) await conferirOrganizacao(c, p.organizacaoId);
+  await conferirVinculos(c, p);
+  if (p.conversaId) await conferirConversa(c, p.conversaId);
+
+  const responsavelDoAgente = p.agenteId ? await agenteDaEmpresa(c, p.agenteId) : null;
+  let responsavel = p.responsavelPessoaId ?? null;
+  if (responsavel && !(await pessoaAtiva(c, responsavel)))
+    throw new RecusaDoAtendimento("O responsável não está ativo nesta empresa.");
+  if (!responsavel) {
+    if (responsavelDoAgente && (await pessoaAtiva(c, responsavelDoAgente))) responsavel = responsavelDoAgente;
+    else if (autor.pessoaId && !autor.agenteId && (await pessoaAtiva(c, autor.pessoaId)))
+      responsavel = autor.pessoaId;
+    else responsavel = await pessoaQueCuidaDoAtendimento(c, p.contatoId);
+  }
+
+  await c.query(
+    "select pg_advisory_xact_lock(hashtextextended(empresa_ativa()::text || ':numero-do-chamado', 0))",
+  );
+  const n = await c.query<{ n: number }>(
+    "select coalesce(max(numero), 0) + 1 as n from chamados where empresa_id = empresa_ativa()",
+  );
+  const r = await c.query<{ id: string }>(
+    `insert into chamados (empresa_id, numero, titulo, descricao, contato_id, organizacao_id, prioridade,
+                           responsavel_pessoa_id, agente_id, origem, negocio_id, projeto_id, contrato_id, lancamento_id,
+                           chamado_anterior_id, criado_por, criado_por_agente_id)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+     returning id`,
+    [
+      n.rows[0]?.n ?? 1,
+      p.titulo.trim(),
+      p.descricao ?? "",
+      p.contatoId,
+      p.organizacaoId ?? null,
+      p.prioridade ?? "normal",
+      responsavel,
+      p.agenteId ?? null,
+      origem,
+      p.negocioId ?? null,
+      p.projetoId ?? null,
+      p.contratoId ?? null,
+      p.lancamentoId ?? null,
+      extra.chamadoAnteriorId ?? null,
+      autor.pessoaId,
+      autor.agenteId,
+    ],
+  );
+  const id = r.rows[0]?.id as string;
+  if (p.conversaId)
+    await c.query(
+      "insert into conversas_de_chamado (empresa_id, chamado_id, conversa_id) values (empresa_ativa(), $1, $2)",
+      [id, p.conversaId],
+    );
+  await registrarNoChamado(c, id, "criou", autor, {
+    detalhes: { origem, ...(extra.chamadoAnteriorId ? { chamadoAnteriorId: extra.chamadoAnteriorId } : {}) },
+  });
+  const chamado = (await buscarChamado(c, [{ pessoaId: responsavel, alcance: "tudo" }], id)) as Chamado;
+  await avisarResponsavel(c, chamado, autor, "aberto para você");
+  return chamado;
+}
+
+/** A pessoa ou o agente da equipe agiu no chamado novo: ele passa a "aberto". */
+async function abrirSeNovo(c: pg.PoolClient, chamadoId: string) {
+  await c.query(
+    "update chamados set situacao = 'aberto' where id = $1 and empresa_id = empresa_ativa() and situacao = 'novo'",
+    [chamadoId],
+  );
+}
+
+const CAMPOS_SIMPLES = {
+  titulo: "titulo",
+  descricao: "descricao",
+  organizacaoId: "organizacao_id",
+  prioridade: "prioridade",
+  negocioId: "negocio_id",
+  projetoId: "projeto_id",
+  contratoId: "contrato_id",
+  lancamentoId: "lancamento_id",
+} as const;
+
+/** Campos cujo antes e depois vão à linha do tempo (o título e a descrição são texto livre: só o nome do campo). */
+const CAMPOS_COM_VALOR = new Set([
+  "prioridade",
+  "situacao",
+  "responsavelPessoaId",
+  "agenteId",
+  "negocioId",
+  "projetoId",
+  "contratoId",
+  "lancamentoId",
+  "organizacaoId",
+]);
+
+export interface ChamadoMudado {
+  chamado: Chamado;
+  campos: string[];
+  situacaoAntes: SituacaoDoChamado;
+}
+
+/**
+ * Muda o chamado. Fechado não muda mais. Mudar a situação acerta as datas: resolvido guarda quando; sair de resolvido
+ * reabre (e limpa a data); fechar guarda quando. Passar para outra pessoa avisa quem recebeu.
+ */
+export async function mudarChamado(
+  c: pg.PoolClient,
+  olham: QuemOlhaChamados[],
+  autor: AutorDoChamado,
+  id: string,
+  p: PedidoDeMudarChamado,
+): Promise<ChamadoMudado | null> {
+  if (naoAlcanca(olham)) return null;
+  const antes = await buscarChamado(c, olham, id, true);
+  if (!antes) return null;
+  if (antes.situacao === "fechado") throw new RecusaDoAtendimento("O chamado fechado não muda mais.");
+  if (p.organizacaoId) await conferirOrganizacao(c, p.organizacaoId);
+  await conferirVinculos(c, p);
+
+  const sets: string[] = [];
+  const valores: unknown[] = [id];
+  const v = (x: unknown) => {
+    valores.push(x);
+    return `$${valores.length}`;
+  };
+  const campos: string[] = [];
+  const mudancas: Record<string, { de: unknown; para: unknown }> = {};
+  const atual: Record<string, unknown> = {
+    titulo: antes.titulo,
+    descricao: antes.descricao,
+    organizacaoId: antes.organizacao?.id ?? null,
+    prioridade: antes.prioridade,
+    ...antes.vinculos,
+  };
+  for (const [campo, coluna] of Object.entries(CAMPOS_SIMPLES) as [keyof typeof CAMPOS_SIMPLES, string][]) {
+    const novo = p[campo];
+    if (novo === undefined) continue;
+    const valor = typeof novo === "string" && campo === "titulo" ? novo.trim() : novo;
+    if (valor === atual[campo]) continue;
+    sets.push(`${coluna} = ${v(valor)}`);
+    campos.push(campo);
+    if (CAMPOS_COM_VALOR.has(campo)) mudancas[campo] = { de: atual[campo], para: valor };
+  }
+
+  let agenteNovo = antes.agente?.id ?? null;
+  if (p.agenteId !== undefined && p.agenteId !== agenteNovo) {
+    const responsavelDoAgente = p.agenteId ? await agenteDaEmpresa(c, p.agenteId) : null;
+    sets.push(`agente_id = ${v(p.agenteId)}`);
+    campos.push("agenteId");
+    mudancas.agenteId = { de: agenteNovo, para: p.agenteId };
+    agenteNovo = p.agenteId;
+    // Sem responsável escolhido junto, o chamado passa para quem responde pelo agente.
+    if (
+      p.responsavelPessoaId === undefined &&
+      responsavelDoAgente &&
+      responsavelDoAgente !== antes.responsavel.id
+    )
+      p = { ...p, responsavelPessoaId: responsavelDoAgente };
+  }
+  const passouPara =
+    p.responsavelPessoaId !== undefined && p.responsavelPessoaId !== antes.responsavel.id
+      ? p.responsavelPessoaId
+      : null;
+  if (passouPara) {
+    if (!(await pessoaAtiva(c, passouPara)))
+      throw new RecusaDoAtendimento("O responsável não está ativo nesta empresa.");
+    sets.push(`responsavel_pessoa_id = ${v(passouPara)}`);
+    campos.push("responsavelPessoaId");
+    mudancas.responsavelPessoaId = { de: antes.responsavel.id, para: passouPara };
+  }
+
+  const situacao = p.situacao ?? (antes.situacao === "novo" ? "aberto" : antes.situacao);
+  let reabriu = false;
+  if (situacao !== antes.situacao) {
+    sets.push(`situacao = ${v(situacao)}`);
+    if (p.situacao) {
+      campos.push("situacao");
+      mudancas.situacao = { de: antes.situacao, para: situacao };
+    }
+    if (situacao === "resolvido") sets.push("resolvido_em = now()");
+    else if (situacao === "fechado")
+      sets.push("resolvido_em = coalesce(resolvido_em, now()), fechado_em = now()");
+    else if (antes.situacao === "resolvido") {
+      sets.push("resolvido_em = null");
+      reabriu = true;
+    }
+  }
+  if (sets.length === 0) return { chamado: antes, campos: [], situacaoAntes: antes.situacao };
+
+  await c.query(
+    `update chamados set ${sets.join(", ")}, atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()`,
+    valores,
+  );
+  if (campos.length > 0)
+    await registrarNoChamado(c, id, reabriu ? "reabriu" : "mudou", autor, { detalhes: { campos, mudancas } });
+  const chamado = (await buscarChamado(
+    c,
+    [{ pessoaId: autor.pessoaId ?? "", alcance: "tudo" }],
+    id,
+  )) as Chamado;
+  if (passouPara) await avisarResponsavel(c, chamado, autor, "passado para você");
+  return { chamado, campos, situacaoAntes: antes.situacao };
+}
+
+/**
+ * Escreve no chamado: a resposta ao cliente (a primeira guarda o tempo da primeira resposta) ou a nota interna. A
+ * resposta não sai para o cliente daqui: o envio pelo canal certo entra com a tela (M11-03) e o portal (M11-08). O
+ * chamado fechado só aceita nota.
+ */
+export async function escreverNoChamado(
+  c: pg.PoolClient,
+  olham: QuemOlhaChamados[],
+  autor: AutorDoChamado,
+  id: string,
+  p: { tipo: "resposta" | "nota"; texto: string },
+): Promise<Chamado | null> {
+  if (naoAlcanca(olham)) return null;
+  const antes = await buscarChamado(c, olham, id, true);
+  if (!antes) return null;
+  if (antes.situacao === "fechado" && p.tipo === "resposta")
+    throw new RecusaDoAtendimento(
+      "O chamado fechado não recebe resposta. Escreva uma nota ou abra outro chamado.",
+    );
+  await registrarNoChamado(c, id, p.tipo, autor, { texto: p.texto.trim() });
+  await abrirSeNovo(c, id);
+  await c.query(
+    `update chamados set atualizado_em = now()${p.tipo === "resposta" ? ", primeira_resposta_em = coalesce(primeira_resposta_em, now())" : ""}
+      where id = $1 and empresa_id = empresa_ativa()`,
+    [id],
+  );
+  return buscarChamado(c, olham, id);
+}
+
+/** Liga ou desliga uma conversa do chamado. */
+export async function conversaNoChamado(
+  c: pg.PoolClient,
+  olham: QuemOlhaChamados[],
+  autor: AutorDoChamado,
+  id: string,
+  p: { conversaId: string; ligar: boolean },
+): Promise<{ chamado: Chamado; mudou: boolean } | null> {
+  if (naoAlcanca(olham)) return null;
+  const antes = await buscarChamado(c, olham, id, true);
+  if (!antes) return null;
+  if (antes.situacao === "fechado") throw new RecusaDoAtendimento("O chamado fechado não muda mais.");
+  let mudou = false;
+  if (p.ligar) {
+    await conferirConversa(c, p.conversaId);
+    if (!antes.conversaIds.includes(p.conversaId)) {
+      if (antes.conversaIds.length >= MAXIMO_DE_CONVERSAS_NO_CHAMADO)
+        throw new RecusaDoAtendimento(
+          `O chamado já tem ${MAXIMO_DE_CONVERSAS_NO_CHAMADO} conversas ligadas.`,
+        );
+      await c.query(
+        "insert into conversas_de_chamado (empresa_id, chamado_id, conversa_id) values (empresa_ativa(), $1, $2)",
+        [id, p.conversaId],
+      );
+      mudou = true;
+    }
+  } else {
+    const r = await c.query(
+      "delete from conversas_de_chamado where chamado_id = $1 and conversa_id = $2 and empresa_id = empresa_ativa()",
+      [id, p.conversaId],
+    );
+    mudou = (r.rowCount ?? 0) > 0;
+  }
+  if (mudou) {
+    await registrarNoChamado(c, id, p.ligar ? "ligou" : "desligou", autor, {
+      detalhes: { conversaId: p.conversaId },
+    });
+    await abrirSeNovo(c, id);
+    await c.query(
+      "update chamados set atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()",
+      [id],
+    );
+  }
+  return { chamado: (await buscarChamado(c, olham, id)) as Chamado, mudou };
+}
+
+/**
+ * A mensagem do cliente num chamado (os canais entram no M11-04 e o portal no M11-08). Em andamento, entra na linha do
+ * tempo (e "esperando o cliente" volta a "aberto"); resolvido, reabre; fechado, abre outro chamado ligado ao anterior,
+ * com o mesmo responsável se ele seguir ativo. Devolve o chamado onde a mensagem ficou e avisa o responsável quando o
+ * chamado reabriu ou nasceu.
+ */
+export async function mensagemDoCliente(
+  c: pg.PoolClient,
+  chamadoId: string,
+  texto: string,
+): Promise<{ chamadoId: string; reabriu: boolean; novo: boolean }> {
+  const tudo = [{ pessoaId: "", alcance: "tudo" as const }];
+  const antes = await buscarChamado(c, tudo, chamadoId, true);
+  if (!antes) throw new RecusaDoAtendimento("Chamado não encontrado.");
+  const contato = { contatoId: antes.contato.id };
+  if (antes.situacao === "fechado") {
+    const responsavel = (await pessoaAtiva(c, antes.responsavel.id)) ? antes.responsavel.id : null;
+    const novo = await criarChamado(
+      c,
+      { pessoaId: null, agenteId: null },
+      {
+        titulo: antes.titulo,
+        descricao: texto,
+        contatoId: antes.contato.id,
+        organizacaoId: antes.organizacao?.id ?? null,
+        prioridade: antes.prioridade,
+        responsavelPessoaId: responsavel,
+        ...antes.vinculos,
+      },
+      antes.origem === "portal" ? "portal" : "conversa",
+      { chamadoAnteriorId: antes.id },
+    );
+    await registrarNoChamado(c, novo.id, "mensagem_do_cliente", contato, { texto });
+    return { chamadoId: novo.id, reabriu: false, novo: true };
+  }
+  await registrarNoChamado(c, chamadoId, "mensagem_do_cliente", contato, { texto });
+  const reabriu = antes.situacao === "resolvido";
+  const situacao: SituacaoDoChamado =
+    antes.situacao === "resolvido" || antes.situacao === "esperando_cliente" ? "aberto" : antes.situacao;
+  await c.query(
+    `update chamados set situacao = $2, atualizado_em = now()${reabriu ? ", resolvido_em = null" : ""}
+      where id = $1 and empresa_id = empresa_ativa()`,
+    [chamadoId, situacao],
+  );
+  if (reabriu) {
+    await registrarNoChamado(
+      c,
+      chamadoId,
+      "reabriu",
+      { pessoaId: null, agenteId: null },
+      {
+        detalhes: { campos: ["situacao"], mudancas: { situacao: { de: "resolvido", para: "aberto" } } },
+      },
+    );
+    await avisarResponsavel(c, antes, { pessoaId: null, agenteId: null }, "reaberto pelo cliente");
+  }
+  return { chamadoId, reabriu, novo: false };
+}
+
+export async function configuracaoDoAtendimento(c: pg.PoolClient): Promise<ConfiguracaoDoAtendimento> {
+  const r = await c.query<{ dias_para_fechar: number }>(
+    "select dias_para_fechar from configuracoes_do_atendimento where empresa_id = empresa_ativa()",
+  );
+  return { diasParaFechar: r.rows[0]?.dias_para_fechar ?? DIAS_PARA_FECHAR_PADRAO };
+}
+
+export async function salvarConfiguracaoDoAtendimento(
+  c: pg.PoolClient,
+  p: ConfiguracaoDoAtendimento,
+): Promise<ConfiguracaoDoAtendimento> {
+  await c.query(
+    `insert into configuracoes_do_atendimento (empresa_id, dias_para_fechar) values (empresa_ativa(), $1)
+     on conflict (empresa_id) do update set dias_para_fechar = excluded.dias_para_fechar, atualizado_em = now()`,
+    [p.diasParaFechar],
+  );
+  return configuracaoDoAtendimento(c);
+}
+
+/**
+ * A rotina do sistema: fecha os chamados resolvidos que passaram dos dias da empresa sem resposta do cliente. Devolve
+ * quantos fechou.
+ */
+export async function fecharChamadosResolvidos(poolApp: pg.Pool, agora = new Date()): Promise<number> {
+  const r = await poolApp.query<{ empresa_id: string; chamado_id: string }>(
+    "select * from chamados_para_fechar($1)",
+    [agora],
+  );
+  let fechados = 0;
+  for (const l of r.rows)
+    await comEmpresa(poolApp, l.empresa_id, async (c) => {
+      const u = await c.query(
+        `update chamados set situacao = 'fechado', fechado_em = $2, atualizado_em = $2
+          where id = $1 and empresa_id = empresa_ativa() and situacao = 'resolvido'`,
+        [l.chamado_id, agora],
+      );
+      if (u.rowCount) {
+        fechados += 1;
+        await registrarNoChamado(c, l.chamado_id, "fechou_sozinho", { pessoaId: null, agenteId: null });
+      }
+    });
+  return fechados;
+}
+
+/** O nome da situação, para textos às pessoas. */
+export const nomeDaSituacao = (s: SituacaoDoChamado) => NOMES_DAS_SITUACOES_DO_CHAMADO[s];

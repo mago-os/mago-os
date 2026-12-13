@@ -36,6 +36,8 @@ import {
 import { registrarDepositoLocal, registrarRotasDosAnexos } from "./anexos/index.ts";
 import { cuidarDosAnexos, espacoTotal, type ServicosDosAnexos } from "./anexos/servico.ts";
 import { avisarChavesVencendo, registrarApiPublica } from "./api-publica/index.ts";
+import { registrarRotasDoAtendimento } from "./atendimento/rotas.ts";
+import { fecharChamadosResolvidos } from "./atendimento/servico.ts";
 import { registrarRotasDosAvisos } from "./avisos/index.ts";
 import { enviadorWebPush, enviarPushPendentes, verificarPrazos } from "./avisos/notificacoes.ts";
 import type { criarBanco } from "./banco.ts";
@@ -584,6 +586,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosContatos(app, verificador, banco.pool);
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDoFinanceiro(app, verificador, banco.pool);
+    registrarRotasDoAtendimento(app, verificador, banco.pool);
     registrarRotasDosLancamentos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDosReembolsos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDoFluxo(app, verificador, banco.pool);
@@ -993,6 +996,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           await avisarChavesVencendo(banco.pool);
           await avisarMidiasVencendo(banco.pool);
           await gerarRepeticoes(banco.pool);
+          // M11-01: o chamado resolvido sem resposta do cliente fecha sozinho depois dos dias da empresa.
+          await fecharChamadosResolvidos(banco.pool);
           await gerarContratos(banco.pool, new Date(), {
             pagamentos: cofre
               ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade }

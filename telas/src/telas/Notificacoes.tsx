@@ -75,6 +75,7 @@ const NOMES: Record<TipoDeAviso, string> = {
   contrato_sem_cobranca: "Cobrança de contrato que não saiu",
   regua_parada: "Régua de cobrança parada",
   email_ao_cliente_falhou: "E-mail ao cliente que não saiu",
+  chamado_para_voce: "Chamado que ficou comigo",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

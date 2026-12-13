@@ -749,7 +749,7 @@ Mostra o histórico de um contato que o seu responsável pode ver, do mais novo 
 Recebe:
 
 - `contatoId` (id, obrigatório): Identificador (UUID).
-- `grupo` ("conversas" | "vendas" | "financeiro" | "tarefas"): conversas, vendas (negócios e propostas), financeiro (contas, cobranças, e-mails, régua, contratos) ou tarefas.
+- `grupo` ("conversas" | "vendas" | "financeiro" | "tarefas" | "atendimento"): conversas, vendas (negócios e propostas), financeiro (contas, cobranças, e-mails, régua, contratos), tarefas ou atendimento (chamados).
 - `antes` (data e hora): Data e hora ISO 8601 com fuso.
 
 Devolve:

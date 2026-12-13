@@ -11,15 +11,18 @@ import {
   type ItemDoHistorico,
   LIMITE_DO_HISTORICO,
   type Moeda,
+  NOMES_DAS_SITUACOES_DO_CHAMADO,
   NOMES_DOS_EMAILS_AO_CONTATO,
   NOMES_STATUS_TAREFA,
   nomeDoDiaDoPasso,
   type SituacaoDeConversa,
+  type SituacaoDoChamado,
   type Tarefa,
   type TipoDeEmailAoContato,
   type TipoDoHistorico,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { condicaoDosChamados, quemOlhaChamados } from "../atendimento/servico.ts";
 import { condicaoDasConversas, quemOlhaConversas } from "../conversas/servico.ts";
 import { condicaoDosContratos as alcanceDosContratos } from "../financeiro/contratos.ts";
 import { condicaoDosLancamentos as alcanceDosLancamentos } from "../financeiro/lancamentos.ts";
@@ -93,6 +96,8 @@ const GRUPO_DO_TIPO: Record<TipoDoHistorico, GrupoDoHistorico> = {
   contrato_encerrado: "financeiro",
   tarefa_criada: "tarefas",
   tarefa_encerrada: "tarefas",
+  chamado_aberto: "atendimento",
+  chamado_resolvido: "atendimento",
 };
 
 /** Os acontecimentos de cada grupo (sobre os ids que quem olha alcança), num formato só. */
@@ -209,7 +214,19 @@ const ACONTECIMENTOS = `
   select 'contrato_encerrado', k.encerrado_em, k.id::text, 'contrato', k.id, null, null,
          jsonb_build_object('titulo', k.titulo)
     from contratos_financeiros k
-   where k.empresa_id = empresa_ativa() and k.id = any($5::uuid[]) and k.encerrado_em is not null`;
+   where k.empresa_id = empresa_ativa() and k.id = any($5::uuid[]) and k.encerrado_em is not null
+  union all
+  select 'chamado_aberto', ch.criado_em, ch.id::text, 'chamado', ch.id,
+         case when ch.criado_por_agente_id is not null then 'agente' when ch.criado_por is not null then 'pessoa'
+              when ch.origem in ('portal', 'central', 'conversa') then 'contato' else 'sistema' end,
+         coalesce(ch.criado_por_agente_id, ch.criado_por),
+         jsonb_build_object('numero', ch.numero, 'titulo', ch.titulo, 'situacao', ch.situacao)
+    from chamados ch where ch.empresa_id = empresa_ativa() and ch.id = any($9::uuid[])
+  union all
+  select 'chamado_resolvido', ch.resolvido_em, ch.id::text, 'chamado', ch.id, null, null,
+         jsonb_build_object('numero', ch.numero, 'titulo', ch.titulo)
+    from chamados ch
+   where ch.empresa_id = empresa_ativa() and ch.id = any($9::uuid[]) and ch.resolvido_em is not null`;
 
 const dinheiro = (d: Record<string, unknown>) =>
   dinheiroParaMostrar(Number(d.valor ?? 0), (d.moeda as Moeda | undefined) ?? "BRL");
@@ -276,6 +293,13 @@ function texto(l: Linha): { titulo: string; detalhe: string | null } {
       return { titulo: `Contrato criado: ${d.titulo}`, detalhe: `${dinheiro(d)}, ${d.periodicidade}` };
     case "contrato_encerrado":
       return { titulo: `Contrato encerrado: ${d.titulo}`, detalhe: null };
+    case "chamado_aberto":
+      return {
+        titulo: `Chamado #${d.numero} aberto: ${d.titulo}`,
+        detalhe: NOMES_DAS_SITUACOES_DO_CHAMADO[d.situacao as SituacaoDoChamado] ?? null,
+      };
+    case "chamado_resolvido":
+      return { titulo: `Chamado #${d.numero} resolvido: ${d.titulo}`, detalhe: null };
     default:
       return { titulo: String(l.tipo), detalhe: null };
   }
@@ -292,6 +316,7 @@ async function idsQueVeem(c: pg.PoolClient, olham: OlharDoHistorico[], contatoId
   const negocios = olham.map((o) => quemOlhaNegocios(o.permissoes, o.pessoaId, "ver"));
   const financeiro = olham.map((o) => filtroDaAcao(o.permissoes, o.pessoaId, "financeiro", "ver"));
   const veFinanceiro = financeiro.every((f) => f !== null);
+  const chamados = olham.map((o) => quemOlhaChamados(o.permissoes, o.pessoaId, "ver"));
   return {
     conversas: conversas.some((q) => q.alcance === "nada")
       ? null
@@ -321,6 +346,12 @@ async function idsQueVeem(c: pg.PoolClient, olham: OlharDoHistorico[], contatoId
                    where k.empresa_id = empresa_ativa() and k.contato_id = $1${financeiro
                      .map((f) => alcanceDosContratos(f as NonNullable<typeof f>, v))
                      .join("")}`,
+        ),
+    chamados: chamados.some((q) => q.alcance === "nada")
+      ? null
+      : await ids(
+          (v) => `select ch.id from chamados ch
+                   where ch.empresa_id = empresa_ativa() and ch.contato_id = $1 and ${condicaoDosChamados(chamados, v)}`,
         ),
   };
 }
@@ -416,6 +447,7 @@ export async function historicoDoContato(
       antes,
       limite + 1,
       tipos,
+      quer("atendimento") ? (ids.chamados ?? vazio) : vazio,
     ],
   );
   const linhas = r.rows.map((l) => ({ ...l, quando: new Date(l.quando) }));

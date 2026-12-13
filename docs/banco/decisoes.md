@@ -914,3 +914,19 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   `emails_aos_contatos_de_onde` passa a valer para os dois); os comentários do tipo, do assunto e do texto mudam junto.
 - Compatível com a versão anterior da API (decisão 0044): só um valor a mais no CHECK. O caminho de volta apaga os
   e-mails desse tipo antes de voltar o CHECK. Ver decisão 0099.
+
+## 104. Os chamados do atendimento (13/12/2026)
+
+- `chamados`: o pedido do cliente, com `numero` único por empresa, o contato e a organização (chaves compostas para
+  `contatos`), prioridade, situação, origem, o agente que atende, os itens ligados (negócio, projeto, contrato, conta) e
+  o chamado anterior. `responsavel_pessoa_id` é obrigatório e o gatilho `chamado_com_dono` recusa pessoa que não esteja
+  ativa na empresa (regra 13). CHECKs amarram a situação às datas (resolvido e fechado). Sem DELETE.
+- `conversas_de_chamado`: as conversas ligadas, com chaves compostas para os dois lados.
+- `acontecimentos_de_chamado`: a linha do tempo, só SELECT e INSERT; o texto (`[pessoal]`) só nas respostas, notas e
+  mensagens do cliente; os detalhes nunca levam texto livre.
+- `configuracoes_do_atendimento`: uma linha por empresa, com os dias para fechar sozinho (padrão 3, de 1 a 30).
+- `chamados_para_fechar(agora)`: SECURITY DEFINER, devolve só ids dos resolvidos vencidos, até 500 por vez.
+- `avisos.tipo` aceita `chamado_para_voce`, e `webhooks.eventos` aceita `chamado.criado`,
+  `chamado.mudou_de_situacao` e `chamado.resolvido`, gravados pelo gatilho `avisos_de_webhook_do_chamado` só com ids.
+- Compatível com a versão anterior da API (decisão 0044): tabelas novas e CHECKs só mais largos. O caminho de volta
+  tira os eventos dos webhooks e os avisos antes de voltar os CHECKs. Ver decisão 0102.
