@@ -37,6 +37,10 @@ export const EVENTOS_DE_WEBHOOK = [
   "lancamento.criado",
   "lancamento.pago",
   "lancamento.cancelado",
+  // Chamados do atendimento (M11-01, decisão 0102): só os ids, nunca o texto do cliente.
+  "chamado.criado",
+  "chamado.mudou_de_situacao",
+  "chamado.resolvido",
 ] as const;
 export const EventoDeWebhook = Type.Enum(EVENTOS_DE_WEBHOOK);
 export type EventoDeWebhook = Static<typeof EventoDeWebhook>;
@@ -77,6 +81,9 @@ export const NOMES_DOS_EVENTOS_DE_WEBHOOK: Record<EventoDeWebhook, string> = {
   "lancamento.criado": "Conta a pagar ou a receber lançada",
   "lancamento.pago": "Conta a pagar ou a receber paga por completo",
   "lancamento.cancelado": "Conta a pagar ou a receber cancelada",
+  "chamado.criado": "Chamado aberto",
+  "chamado.mudou_de_situacao": "Chamado mudou de situação",
+  "chamado.resolvido": "Chamado resolvido",
 };
 
 /** Só https, sem usuário e senha no endereço, até 500 caracteres. O núcleo também recusa IP de rede interna. */

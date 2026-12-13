@@ -1061,6 +1061,29 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/financeiro/contratos/${contrato.contrato.id}/encerrar`, {
       motivo: "Teste",
     });
+    // Chamados do atendimento (M11-01): abrir ligado ao contrato, listar, ver, mudar, escrever, ligar a conversa e
+    // a configuração.
+    const chamado = (
+      await usar(x, admin, "POST", "/atendimento/chamados", {
+        titulo: `Chamado ${M}`,
+        descricao: `Pedido ${M}`,
+        contatoId: ids.contato,
+        contratoId: contrato.contrato.id,
+      })
+    ).chamado;
+    await usar(x, admin, "GET", `/atendimento/chamados?texto=${M}`);
+    await usar(x, admin, "GET", `/atendimento/chamados/${chamado.id}`);
+    await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}`, { prioridade: "alta" });
+    await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}/escrever`, {
+      tipo: "nota",
+      texto: `Nota ${M}`,
+    });
+    await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}/conversas`, {
+      conversaId: ids.conversaComContato,
+      ligar: true,
+    });
+    await usar(x, admin, "GET", "/atendimento/configuracao");
+    await usar(x, admin, "POST", "/atendimento/configuracao", { diasParaFechar: 4 });
     // A régua de cobrança (M10-08).
     const regua = await usar(x, admin, "POST", "/financeiro/reguas", {
       nome: `Régua ${M}`,

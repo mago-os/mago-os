@@ -19,6 +19,18 @@ erDiagram
     text comprovante_caminho
     text comprovante_sha256
   }
+  acontecimentos_de_chamado {
+    uuid id PK
+    uuid empresa_id FK
+    uuid chamado_id
+    text tipo
+    uuid contato_id
+    uuid pessoa_id
+    uuid agente_id
+    text texto
+    jsonb detalhes
+    timestamp_with_time_zone criado_em
+  }
   acontecimentos_de_negocio {
     uuid id PK
     uuid empresa_id FK
@@ -342,6 +354,32 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
   }
+  chamados {
+    uuid id PK
+    uuid empresa_id FK
+    integer numero
+    text titulo
+    text descricao
+    uuid contato_id
+    uuid organizacao_id
+    text prioridade
+    text situacao
+    uuid responsavel_pessoa_id
+    uuid agente_id
+    text origem
+    uuid negocio_id
+    uuid projeto_id
+    uuid contrato_id
+    uuid lancamento_id
+    uuid chamado_anterior_id
+    uuid criado_por
+    uuid criado_por_agente_id
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+    timestamp_with_time_zone primeira_resposta_em
+    timestamp_with_time_zone resolvido_em
+    timestamp_with_time_zone fechado_em
+  }
   chaves_de_agente {
     uuid id PK
     uuid empresa_id FK
@@ -467,6 +505,11 @@ erDiagram
     uuid enviado_por_pessoa_id
     uuid enviado_por_agente_id
     timestamp_with_time_zone enviado_em
+  }
+  configuracoes_do_atendimento {
+    uuid empresa_id PK
+    smallint dias_para_fechar
+    timestamp_with_time_zone atualizado_em
   }
   confirmacoes_de_identidade {
     uuid id PK
@@ -698,6 +741,12 @@ erDiagram
     uuid pode_ser_contato_id
     uuid agente_atual_id
     smallint passagens_entre_agentes
+  }
+  conversas_de_chamado {
+    uuid empresa_id FK
+    uuid chamado_id PK
+    uuid conversa_id PK
+    timestamp_with_time_zone ligada_em
   }
   criterios_de_qualificacao {
     uuid id PK
@@ -1995,6 +2044,7 @@ erDiagram
     timestamp_with_time_zone atualizada_em
   }
   empresas ||--o{ aceites_de_proposta : "empresa_id"
+  empresas ||--o{ acontecimentos_de_chamado : "empresa_id"
   empresas ||--o{ acontecimentos_de_negocio : "empresa_id"
   empresas ||--o{ acontecimentos_de_tarefa : "empresa_id"
   empresas ||--o{ agentes : "empresa_id"
@@ -2022,6 +2072,7 @@ erDiagram
   empresas ||--o{ canais_de_contato : "empresa_id"
   empresas ||--o{ categorias_financeiras : "empresa_id"
   empresas ||--o{ centros_de_custo : "empresa_id"
+  empresas ||--o{ chamados : "empresa_id"
   empresas ||--o{ chaves_de_agente : "empresa_id"
   empresas ||--o{ chaves_de_api : "empresa_id"
   empresas ||--o{ chaves_de_dados : "empresa_id"
@@ -2034,6 +2085,7 @@ erDiagram
   empresas ||--o{ codigos_para_o_whatsapp : "empresa_id"
   empresas ||--o{ comentarios_de_tarefa : "empresa_id"
   empresas ||--o{ comprovantes_financeiros : "empresa_id"
+  empresas ||--o{ configuracoes_do_atendimento : "empresa_id"
   empresas ||--o{ confirmacoes_de_identidade : "empresa_id"
   empresas ||--o{ consumo_de_ia : "empresa_id"
   empresas ||--o{ contadores_da_api : "empresa_id"
@@ -2048,6 +2100,7 @@ erDiagram
   empresas ||--o{ contratos_financeiros : "empresa_id"
   empresas ||--o{ conversas : "empresa_id"
   empresas ||--o{ conversas_com_contatos : "empresa_id"
+  empresas ||--o{ conversas_de_chamado : "empresa_id"
   empresas ||--o{ criterios_de_qualificacao : "empresa_id"
   empresas ||--o{ dados_para_receber : "empresa_id"
   empresas ||--o{ documentos_de_conhecimento : "empresa_id"
@@ -2194,6 +2247,25 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | pdf_sha256 | text | sim |  | sistema | A impressão digital do PDF aceito. |
 | comprovante_caminho | text | não |  | sistema | Onde o comprovante (PDF) está no depósito. |
 | comprovante_sha256 | text | não |  | sistema | Impressão digital do comprovante. |
+
+### acontecimentos_de_chamado
+
+A linha do tempo de cada chamado (M11-01): abertura, respostas, notas internas, mensagens do cliente e mudanças.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| chamado_id | uuid | sim |  | sistema | Chamado. |
+| tipo | text | sim |  | sistema | criou, resposta, nota (interna), mensagem_do_cliente, mudou, ligou, desligou, reabriu ou fechou_sozinho. |
+| contato_id | uuid | não |  | sistema | O contato, quando foi ele quem escreveu. |
+| pessoa_id | uuid | não |  | sistema | Pessoa da equipe que fez, ou em nome de quem o agente agiu. |
+| agente_id | uuid | não |  | sistema | Agente que fez, se foi um agente. |
+| texto | text | não |  | pessoal | O texto da resposta, da nota ou da mensagem. |
+| detalhes | jsonb | sim | `'{}'::jsonb` | empresa | O que mudou (campos com antes e depois), o item ligado ou desligado, sem texto livre. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando aconteceu. |
 
 ### acontecimentos_de_negocio
 
@@ -2679,6 +2751,39 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
+### chamados
+
+Chamados do atendimento (M11-01): o pedido do cliente, com número, dono, prioridade, situação e itens ligados.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do chamado. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do chamado. Aponta para empresas.id. |
+| numero | integer | sim |  | sistema | Número do chamado na empresa (#1, #2...), que nunca se repete. |
+| titulo | text | sim |  | pessoal | Do que se trata. |
+| descricao | text | sim | `''::text` | pessoal | O pedido do cliente, como chegou ou como a equipe escreveu. |
+| contato_id | uuid | sim |  | empresa | Contato que pediu. |
+| organizacao_id | uuid | não |  | empresa | Organização do contato, quando o chamado é dela. |
+| prioridade | text | sim | `'normal'::text` | empresa | baixa, normal, alta ou urgente. |
+| situacao | text | sim | `'novo'::text` | empresa | novo, aberto, esperando_cliente, esperando_terceiros, resolvido ou fechado. |
+| responsavel_pessoa_id | uuid | sim |  | empresa | A pessoa responsável, sempre ativa na empresa (quando um agente atende, quem responde por ele). |
+| agente_id | uuid | não |  | empresa | Agente que atende o chamado, se houver. |
+| origem | text | sim |  | sistema | equipe, conversa, portal, central (de ajuda), agente ou api. |
+| negocio_id | uuid | não |  | empresa | Negócio ligado. |
+| projeto_id | uuid | não |  | empresa | Projeto ligado. |
+| contrato_id | uuid | não |  | empresa | Contrato ligado. |
+| lancamento_id | uuid | não |  | empresa | Conta a receber (ou a pagar) ligada. |
+| chamado_anterior_id | uuid | não |  | sistema | O chamado fechado de que este nasceu (o cliente respondeu depois de fechado). |
+| criado_por | uuid | não |  | sistema | Pessoa que abriu (ou em nome de quem o agente agiu). |
+| criado_por_agente_id | uuid | não |  | sistema | Agente que abriu, se foi um agente. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi aberto. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança ou mensagem. |
+| primeira_resposta_em | timestamp with time zone | não |  | sistema | Primeira resposta da equipe ou do agente ao cliente. |
+| resolvido_em | timestamp with time zone | não |  | sistema | Quando foi resolvido (vazio se foi reaberto). |
+| fechado_em | timestamp with time zone | não |  | sistema | Quando foi fechado. |
+
 ### chaves_de_agente
 
 Chaves dos agentes. Só o começo e o resumo SHA-256 ficam aqui: a chave inteira aparece uma vez, na tela.
@@ -2874,6 +2979,18 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | enviado_por_pessoa_id | uuid | não |  | sistema | Pessoa que enviou. |
 | enviado_por_agente_id | uuid | não |  | sistema | Agente que enviou. |
 | enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi enviado. |
+
+### configuracoes_do_atendimento
+
+Configurações do atendimento de cada empresa (M11-01). Sem linha, valem os padrões.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Chave primária. |
+| dias_para_fechar | smallint | sim | `3` | empresa | Dias que o chamado resolvido espera a resposta do cliente antes de fechar sozinho. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### confirmacoes_de_identidade
 
@@ -3203,6 +3320,19 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | pode_ser_contato_id | uuid | não |  | sistema | O contato que já tem o e-mail ou o telefone que o cliente deixou: a equipe confere e troca (nunca junta sozinho). |
 | agente_atual_id | uuid | não |  | sistema | O especialista que atende agora (vazio: o agente geral do canal). |
 | passagens_entre_agentes | smallint | sim | `0` | sistema | Passagens seguidas entre agentes sem uma resposta ao cliente (na quarta, vai para uma pessoa). |
+
+### conversas_de_chamado
+
+As conversas com contatos (M8) ligadas a cada chamado (M11-01).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| chamado_id | uuid | sim |  | sistema | Chamado. Chave primária. |
+| conversa_id | uuid | sim |  | sistema | Conversa ligada. Chave primária. |
+| ligada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi ligada. |
 
 ### criterios_de_qualificacao
 

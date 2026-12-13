@@ -1,0 +1,278 @@
+/**
+ * Chamados do atendimento (M11-01, decisão 0102): o pedido do cliente, com número, dono, prioridade, situação e a linha
+ * do tempo. O chamado é separado da conversa (decisão A da spec do M11): pode juntar várias conversas e existir sem
+ * nenhuma.
+ *
+ * Regras:
+ * 1. Número sequencial por empresa (#1, #2...), que nunca se repete.
+ * 2. Nada sem dono (regra 13): todo chamado tem uma pessoa responsável ativa. Quando um agente atende, a pessoa
+ *    responsável é quem responde pelo agente no chamado. Sem responsável escolhido, fica com quem abriu; aberto por
+ *    agente, pela API ou pelo sistema, com o responsável pelo contato, o gestor da área atendimento ou um administrador.
+ * 3. Situações: novo, aberto, esperando o cliente, esperando terceiros, resolvido e fechado. "Novo" vira "aberto" na
+ *    primeira ação da equipe. Resolvido sem resposta do cliente vira fechado sozinho depois dos dias da empresa (padrão
+ *    3). Fechado não muda mais: a resposta do cliente abre outro chamado, ligado a ele (M11-04).
+ * 4. O texto do chamado, das respostas e das notas é dado pessoal: nunca vai à auditoria nem aos registros.
+ */
+import { type Static, Type } from "typebox";
+import { conferir, DataHora, Id, OuNulo, type Problema, Texto } from "../comum.ts";
+
+export const PRIORIDADES_DO_CHAMADO = ["baixa", "normal", "alta", "urgente"] as const;
+export const PrioridadeDoChamado = Type.Enum(PRIORIDADES_DO_CHAMADO, {
+  description: "baixa, normal, alta ou urgente.",
+});
+export type PrioridadeDoChamado = Static<typeof PrioridadeDoChamado>;
+
+export const NOMES_DAS_PRIORIDADES_DO_CHAMADO: Record<PrioridadeDoChamado, string> = {
+  baixa: "Baixa",
+  normal: "Normal",
+  alta: "Alta",
+  urgente: "Urgente",
+};
+
+export const SITUACOES_DO_CHAMADO = [
+  "novo",
+  "aberto",
+  "esperando_cliente",
+  "esperando_terceiros",
+  "resolvido",
+  "fechado",
+] as const;
+export const SituacaoDoChamado = Type.Enum(SITUACOES_DO_CHAMADO, {
+  description: "novo, aberto, esperando_cliente, esperando_terceiros, resolvido ou fechado.",
+});
+export type SituacaoDoChamado = Static<typeof SituacaoDoChamado>;
+
+export const NOMES_DAS_SITUACOES_DO_CHAMADO: Record<SituacaoDoChamado, string> = {
+  novo: "Novo",
+  aberto: "Aberto",
+  esperando_cliente: "Esperando o cliente",
+  esperando_terceiros: "Esperando terceiros",
+  resolvido: "Resolvido",
+  fechado: "Fechado",
+};
+
+/** As situações em que o chamado ainda pede trabalho (o prazo do M11-02 conta nas três primeiras). */
+export const SITUACOES_EM_ANDAMENTO: readonly SituacaoDoChamado[] = [
+  "novo",
+  "aberto",
+  "esperando_cliente",
+  "esperando_terceiros",
+];
+
+/** As situações que uma pessoa escolhe à mão ("novo" é só do começo). */
+export const SITUACOES_ESCOLHIDAS = [
+  "aberto",
+  "esperando_cliente",
+  "esperando_terceiros",
+  "resolvido",
+  "fechado",
+] as const;
+export const SituacaoEscolhida = Type.Enum(SITUACOES_ESCOLHIDAS);
+export type SituacaoEscolhida = Static<typeof SituacaoEscolhida>;
+
+export const ORIGENS_DO_CHAMADO = ["equipe", "conversa", "portal", "central", "agente", "api"] as const;
+export const OrigemDoChamado = Type.Enum(ORIGENS_DO_CHAMADO, {
+  description: "equipe, conversa, portal, central (de ajuda), agente ou api.",
+});
+export type OrigemDoChamado = Static<typeof OrigemDoChamado>;
+
+/** Dias que um chamado resolvido espera a resposta do cliente antes de fechar sozinho. */
+export const DIAS_PARA_FECHAR_PADRAO = 3;
+export const MAXIMO_DE_DIAS_PARA_FECHAR = 30;
+export const MAXIMO_DE_CONVERSAS_NO_CHAMADO = 20;
+export const TAMANHO_DO_TEXTO_DO_CHAMADO = 10_000;
+
+const Titulo = Texto(200, "Do que se trata (ex.: Não consigo emitir a segunda via).");
+const TextoDoChamado = Type.String({ maxLength: TAMANHO_DO_TEXTO_DO_CHAMADO });
+const TextoEscrito = Texto(TAMANHO_DO_TEXTO_DO_CHAMADO, "O texto.");
+const Referencia = Type.Object({ id: Id, nome: Type.String() }, { additionalProperties: false });
+
+/** Os itens a que o chamado pode estar ligado, além das conversas. */
+export const VinculosDoChamado = Type.Object(
+  {
+    negocioId: OuNulo(Id),
+    projetoId: OuNulo(Id),
+    contratoId: OuNulo(Id),
+    lancamentoId: OuNulo(Id),
+  },
+  { additionalProperties: false },
+);
+export type VinculosDoChamado = Static<typeof VinculosDoChamado>;
+
+export const ResumoDoChamado = Type.Object(
+  {
+    id: Id,
+    numero: Type.Integer({ minimum: 1 }),
+    titulo: Titulo,
+    contato: Referencia,
+    organizacao: OuNulo(Referencia),
+    prioridade: PrioridadeDoChamado,
+    situacao: SituacaoDoChamado,
+    responsavel: Referencia,
+    agente: OuNulo(Referencia),
+    origem: OrigemDoChamado,
+    criadoEm: DataHora,
+    atualizadoEm: DataHora,
+  },
+  { additionalProperties: false, description: "Um chamado na lista." },
+);
+export type ResumoDoChamado = Static<typeof ResumoDoChamado>;
+
+export const Chamado = Type.Object(
+  {
+    ...ResumoDoChamado.properties,
+    descricao: TextoDoChamado,
+    vinculos: VinculosDoChamado,
+    conversaIds: Type.Array(Id, { maxItems: MAXIMO_DE_CONVERSAS_NO_CHAMADO }),
+    /** O chamado fechado de que este nasceu (a resposta do cliente depois de fechado). */
+    chamadoAnterior: OuNulo(Type.Object({ id: Id, numero: Type.Integer() }, { additionalProperties: false })),
+    primeiraRespostaEm: OuNulo(DataHora),
+    resolvidoEm: OuNulo(DataHora),
+    fechadoEm: OuNulo(DataHora),
+  },
+  { additionalProperties: false, description: "Um chamado com os detalhes." },
+);
+export type Chamado = Static<typeof Chamado>;
+
+export const TIPOS_DE_ACONTECIMENTO_DO_CHAMADO = [
+  "criou",
+  "resposta",
+  "nota",
+  "mensagem_do_cliente",
+  "mudou",
+  "ligou",
+  "desligou",
+  "reabriu",
+  "fechou_sozinho",
+] as const;
+export const TipoDeAcontecimentoDoChamado = Type.Enum(TIPOS_DE_ACONTECIMENTO_DO_CHAMADO);
+export type TipoDeAcontecimentoDoChamado = Static<typeof TipoDeAcontecimentoDoChamado>;
+
+/** Quem fez cada coisa no chamado: o contato, uma pessoa da equipe, um agente ou o próprio Mago OS. */
+export const AutorNoChamado = Type.Union([
+  Type.Object(
+    { tipo: Type.Literal("contato"), id: Id, nome: Type.String() },
+    { additionalProperties: false },
+  ),
+  Type.Object({ tipo: Type.Literal("pessoa"), id: Id, nome: Type.String() }, { additionalProperties: false }),
+  Type.Object({ tipo: Type.Literal("agente"), id: Id, nome: Type.String() }, { additionalProperties: false }),
+  Type.Object({ tipo: Type.Literal("sistema") }, { additionalProperties: false }),
+]);
+export type AutorNoChamado = Static<typeof AutorNoChamado>;
+
+export const AcontecimentoDoChamado = Type.Object(
+  {
+    id: Id,
+    tipo: TipoDeAcontecimentoDoChamado,
+    autor: AutorNoChamado,
+    /** O texto da resposta, da nota ou da mensagem do cliente (nulo nos outros). */
+    texto: OuNulo(Type.String()),
+    /** O que mudou: campos com o antes e o depois, o item ligado ou desligado (sem texto livre). */
+    detalhes: Type.Record(Type.String(), Type.Unknown()),
+    em: DataHora,
+  },
+  { additionalProperties: false },
+);
+export type AcontecimentoDoChamado = Static<typeof AcontecimentoDoChamado>;
+
+/** Abrir um chamado. Sem responsável, fica com quem abriu (pessoa) ou com quem cuida do atendimento. */
+export const PedidoDeChamado = Type.Object(
+  {
+    titulo: Titulo,
+    descricao: Type.Optional(TextoDoChamado),
+    contatoId: Id,
+    organizacaoId: Type.Optional(OuNulo(Id)),
+    prioridade: Type.Optional(PrioridadeDoChamado),
+    responsavelPessoaId: Type.Optional(OuNulo(Id)),
+    agenteId: Type.Optional(OuNulo(Id)),
+    negocioId: Type.Optional(OuNulo(Id)),
+    projetoId: Type.Optional(OuNulo(Id)),
+    contratoId: Type.Optional(OuNulo(Id)),
+    lancamentoId: Type.Optional(OuNulo(Id)),
+    conversaId: Type.Optional(OuNulo(Id)),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeChamado = Static<typeof PedidoDeChamado>;
+
+export function conferirPedidoDeChamado(valor: unknown) {
+  return conferir(PedidoDeChamado, valor);
+}
+
+/** Mudar um chamado: só o que vier muda. */
+export const PedidoDeMudarChamado = Type.Partial(
+  Type.Object(
+    {
+      titulo: Titulo,
+      descricao: TextoDoChamado,
+      organizacaoId: OuNulo(Id),
+      prioridade: PrioridadeDoChamado,
+      situacao: SituacaoEscolhida,
+      responsavelPessoaId: Id,
+      agenteId: OuNulo(Id),
+      negocioId: OuNulo(Id),
+      projetoId: OuNulo(Id),
+      contratoId: OuNulo(Id),
+      lancamentoId: OuNulo(Id),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type PedidoDeMudarChamado = Static<typeof PedidoDeMudarChamado>;
+
+export function conferirPedidoDeMudarChamado(valor: unknown) {
+  return conferir(PedidoDeMudarChamado, valor, [
+    (p): Problema[] => (Object.keys(p).length === 0 ? [{ caminho: "/", mensagem: "nada para mudar" }] : []),
+  ]);
+}
+
+/** Escrever no chamado: a resposta ao cliente ou a nota interna (só a equipe vê). */
+export const PedidoDeEscreverNoChamado = Type.Object(
+  {
+    tipo: Type.Enum(["resposta", "nota"] as const, {
+      description: "resposta (o cliente vê) ou nota (só a equipe vê).",
+    }),
+    texto: TextoEscrito,
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeEscreverNoChamado = Static<typeof PedidoDeEscreverNoChamado>;
+
+/** Ligar ou desligar uma conversa do chamado. */
+export const PedidoDeConversaNoChamado = Type.Object(
+  { conversaId: Id, ligar: Type.Boolean() },
+  { additionalProperties: false },
+);
+export type PedidoDeConversaNoChamado = Static<typeof PedidoDeConversaNoChamado>;
+
+export const FiltroDeChamados = Type.Object(
+  {
+    situacao: Type.Optional(Type.Union([SituacaoDoChamado, Type.Literal("em_andamento")])),
+    prioridade: Type.Optional(PrioridadeDoChamado),
+    responsavelPessoaId: Type.Optional(Id),
+    agenteId: Type.Optional(Id),
+    contatoId: Type.Optional(Id),
+    organizacaoId: Type.Optional(Id),
+    negocioId: Type.Optional(Id),
+    projetoId: Type.Optional(Id),
+    contratoId: Type.Optional(Id),
+    lancamentoId: Type.Optional(Id),
+    conversaId: Type.Optional(Id),
+    texto: Type.Optional(Type.String({ maxLength: 100 })),
+  },
+  { additionalProperties: false },
+);
+export type FiltroDeChamados = Static<typeof FiltroDeChamados>;
+
+/** As configurações do atendimento da empresa (o M11-02 acrescenta filas, prazos e o horário). */
+export const ConfiguracaoDoAtendimento = Type.Object(
+  {
+    diasParaFechar: Type.Integer({
+      minimum: 1,
+      maximum: MAXIMO_DE_DIAS_PARA_FECHAR,
+      description: "Dias que o chamado resolvido espera a resposta do cliente antes de fechar sozinho.",
+    }),
+  },
+  { additionalProperties: false },
+);
+export type ConfiguracaoDoAtendimento = Static<typeof ConfiguracaoDoAtendimento>;

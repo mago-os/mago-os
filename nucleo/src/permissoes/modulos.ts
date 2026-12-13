@@ -123,6 +123,17 @@ export const MODULOS_DO_NUCLEO: readonly DeclaracaoDeModulo[] = [
     temDadosSensiveis: true,
     area: "financeiro",
   },
+  // Atendimento (M11-01, decisão 0102): módulo com a área "atendimento". ver; criar (abrir o chamado, responder e
+  // escrever nota interna); editar (mudar situação e prioridade, passar para outra pessoa e ligar itens); aprovar
+  // (configurar). O administrador e o gestor da área veem todos; o membro da área, os que são dele (responsável ou abriu).
+  // Não há apagar: o chamado é fechado.
+  {
+    id: "atendimento",
+    nome: "Atendimento",
+    acoes: ["ver", "criar", "editar", "aprovar"],
+    temDadosSensiveis: false,
+    area: "atendimento",
+  },
   // Base de conhecimento dos agentes (M9-14, decisão 0081): ver (todos da empresa, como o catálogo); criar e editar
   // (inclui arquivar), o administrador e quem ele liberar. Não há apagar.
   {
