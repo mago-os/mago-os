@@ -70,7 +70,7 @@ agregador de e-mail, M13, decisão B); chamado pelo Telegram do cliente (o Teleg
 próprio do portal e da central de ajuda (portal.empresa.com.br, vai com o domínio próprio dos e-mails no M13, decisão
 C); reuniões ligadas ao chamado (M13); memória de relacionamento tirada dos chamados (M12); chamados encerrados virando
 base de soluções na wiki (M14); painel do cliente montável por conversa e os painéis de indicadores completos (M14);
-NPS e pesquisas avulsas (decisão E); assinatura eletrônica avançada no portal (M14); indicações pelo portal (CRM, mais
+NPS (M14 Organização, com os indicadores, decidido pelo Sandro em 13/12/2026) e pesquisas avulsas (decisão E); assinatura eletrônica avançada no portal (M14); indicações pelo portal (CRM, mais
 tarde); o revendedor recebendo os chamados de suporte dos clientes dele (quando a revenda existir).
 
 ### M11-01 Módulo Atendimento e chamados
@@ -262,7 +262,8 @@ Depende da decisão G.
    senha; e "vê tudo da organização" desligado por padrão, marcado pela equipe só para quem pode ver tudo (ex.: o
    sócio ou o financeiro do cliente).
 5. **Tipo de pesquisa (E).** Recomendo só a nota de 1 a 5 depois de cada atendimento (CSAT) no M11. O NPS ("de 0 a 10,
-   indicaria?") e as pesquisas avulsas ficam para depois, com o marketing.
+   indicaria?") vai para o M14 Organização, junto com os indicadores (decidido pelo Sandro em 13/12/2026); as
+   pesquisas avulsas ficam para depois.
 6. **Horário do prazo (F).** Recomendo contar o prazo no horário de atendimento da empresa, com os feriados
    cadastrados à mão (com um botão para trazer os nacionais do ano), e não 24 horas por dia.
 7. **Agente no portal e suporte da plataforma (G).** Recomendo que o agente responda no portal em "sugere" por padrão
