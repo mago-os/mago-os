@@ -222,7 +222,10 @@ Precisa da aprovação do Sandro (mensagens enviadas para fora sem uma pessoa a 
 Feito em 11/12/2026 (decisão 0091): a régua nasce desligada; só entram as contas com cobrança no Asaas (cada passo
 leva o link); a régua e as cadências somam no mesmo limite por semana; quando o contato responde, a régua daquela
 conta para, o responsável é avisado e pode retomar na ficha. O passo escrito pelo agente usa uma execução própria
-(`regua`), que só lê a ficha e responde.
+(`regua`), que só lê a ficha e responde. **Ajuste em 13/12/2026** (pedido do Sandro depois do teste da M10-13 e da
+M10-14, em que o lembrete não saiu por falta de régua padrão e pela hora pensada noutro fuso): a hora do envio mostra
+o fuso da empresa ("horário de Brasília" no fuso de São Paulo), na ficha e na lista das réguas, e a lista avisa quando
+nenhuma régua é a padrão ou quando a padrão está desligada.
 
 ### M10-09 Caixa única de arquivos recebidos
 

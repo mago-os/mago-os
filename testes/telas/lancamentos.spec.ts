@@ -371,17 +371,21 @@ test.describe("financeiro: régua de cobrança", () => {
     ).toBeVisible();
     await expect(
       page.getByText(
-        "Desligada, às 09:00: 3 dias antes, no dia do vencimento, 3 dias depois, 7 dias depois.",
+        "Desligada, às 09:00 (horário de Brasília): 3 dias antes, no dia do vencimento, 3 dias depois, 7 dias depois.",
       ),
     ).toBeVisible();
+    // A régua padrão desligada: o aviso diz que nenhum lembrete sai (ajuste de 13/12/2026).
+    await expect(page.getByRole("alert")).toHaveText(/^A régua padrão "Régua padrão" está desligada/);
     await page.getByRole("button", { name: "Editar" }).click();
+    await expect(page.getByLabel("Hora do envio (horário de Brasília)")).toHaveValue("09:00");
     await expect(page.getByLabel("Texto do passo 1")).toHaveValue(/vence em \{vencimento\}/);
     await page.getByLabel("Ligada (manda os lembretes sem uma pessoa a cada vez)").check();
     // M10-14: o primeiro passo só por e-mail.
     await page.getByLabel("Canais", { exact: true }).first().selectOption({ label: "Só e-mail" });
     await page.getByRole("button", { name: "Salvar régua" }).click();
     await expect(page.getByText('Régua "Régua padrão" salva.')).toBeVisible();
-    await expect(page.getByText(/^Ligada, às 09:00:/)).toBeVisible();
+    await expect(page.getByText(/^Ligada, às 09:00 \(horário de Brasília\):/)).toBeVisible();
+    await expect(page.getByText(/está desligada: as contas sem contrato/)).toBeHidden();
     await page.getByRole("button", { name: "Editar" }).click();
     await expect(page.getByLabel("Canais", { exact: true }).first()).toHaveValue("email");
     await expect(page.getByLabel("Canais", { exact: true }).nth(1)).toHaveValue("");
@@ -420,6 +424,14 @@ test.describe("financeiro: régua de cobrança", () => {
     const regua = page.getByRole("region", { name: "Régua de cobrança" });
     await expect(regua.getByText("Régua de cobrança: Régua padrão (Fora da régua)")).toBeVisible();
     await expect(regua.getByText("Motivo: a conta não tem cobrança no Asaas.")).toBeVisible();
+
+    // Sem régua padrão: o aviso diz que as contas sem contrato ficam sem lembrete.
+    await page.goto("/financeiro/configuracoes");
+    await page.getByRole("tab", { name: "Régua de cobrança" }).click();
+    await page.getByRole("button", { name: "Editar" }).click();
+    await page.getByLabel(/^Régua padrão/).uncheck();
+    await page.getByRole("button", { name: "Salvar régua" }).click();
+    await expect(page.getByRole("alert")).toHaveText(/^Nenhuma régua é a padrão: as contas sem contrato/);
   });
 });
 

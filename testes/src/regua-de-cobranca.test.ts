@@ -220,7 +220,8 @@ describe.skipIf(!bancoDisponivel)("régua de cobrança", () => {
   });
 
   it("a régua nasce desligada e a primeira é a padrão; nome repetido, passos fora de ordem e quem não configura são recusados", async () => {
-    expect((await pedir("GET", "/financeiro/reguas")).json().reguas).toEqual([]);
+    // O fuso da empresa vem junto: a hora do envio vale nele (ajuste de 13/12/2026).
+    expect((await pedir("GET", "/financeiro/reguas")).json()).toEqual({ reguas: [], fuso: "UTC" });
     const { ativa: _a, padrao: _p, ...semEstado } = REGUA_SUGERIDA;
     const r = await pedir("POST", "/financeiro/reguas", semEstado);
     expect(r.statusCode, r.body).toBe(201);
