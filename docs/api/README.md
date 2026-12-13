@@ -742,6 +742,21 @@ Devolve:
 - `pessoasLigadas` (lista de objeto, obrigatório)
 - `tarefas` (lista de id, obrigatório)
 
+### `ver_historico_do_contato`
+
+Mostra o histórico de um contato que o seu responsável pode ver, do mais novo ao mais antigo: conversas, negócios e propostas, contas, cobranças, e-mails ao cliente, lembretes da régua, contratos e tarefas, com quem fez cada coisa. Cada grupo segue a permissão do seu responsável. Filtre por grupo (conversas, vendas, financeiro ou tarefas) e passe antes para ver os mais antigos.
+
+Recebe:
+
+- `contatoId` (id, obrigatório): Identificador (UUID).
+- `grupo` ("conversas" | "vendas" | "financeiro" | "tarefas"): conversas, vendas (negócios e propostas), financeiro (contas, cobranças, e-mails, régua, contratos) ou tarefas.
+- `antes` (data e hora): Data e hora ISO 8601 com fuso.
+
+Devolve:
+
+- `itens` (lista de objeto, obrigatório)
+- `antes` (data e hora ou null, obrigatório)
+
 ### `criar_contato`
 
 Cadastra um contato (pessoa ou organização), com os e-mails, telefones (no formato internacional, como +5511987654321) e redes. Procure antes com listar_contatos: se o e-mail ou o telefone já estiver em outro contato, a resposta avisa em repetidos. Nunca invente dados.

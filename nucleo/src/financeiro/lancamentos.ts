@@ -134,7 +134,7 @@ export async function hojeNaEmpresa(c: pg.PoolClient, agora = new Date()): Promi
 }
 
 /** A condição do alcance: $n é a pessoa. Em "equipe" e "tudo", todos os lançamentos. */
-function condicaoDoAlcance(filtro: Filtro, params: unknown[]): string {
+export function condicaoDosLancamentos(filtro: Filtro, params: unknown[]): string {
   if (filtro.tipo !== "meus") return "";
   params.push(filtro.pessoaId);
   const n = params.length;
@@ -178,7 +178,7 @@ export async function listarLancamentos(
   limite = 500,
 ): Promise<{ lancamentos: Lancamento[]; totais: TotalDaMoeda[] }> {
   const params: unknown[] = [hoje];
-  const onde = condicaoDoAlcance(alcance, params) + condicoesDoFiltro(filtro, params);
+  const onde = condicaoDosLancamentos(alcance, params) + condicoesDoFiltro(filtro, params);
   const r = await c.query<LinhaDoLancamento>(
     `${SELECT}${onde} order by l.vencimento, l.parcela nulls first, l.criado_em limit ${Math.max(1, Math.min(limite, 1000))}`,
     params,
@@ -218,7 +218,7 @@ export async function buscarLancamento(
 ): Promise<Lancamento | null> {
   const params: unknown[] = [hoje, id];
   const r = await c.query<LinhaDoLancamento>(
-    `${SELECT} and l.id = $2${condicaoDoAlcance(alcance, params)}`,
+    `${SELECT} and l.id = $2${condicaoDosLancamentos(alcance, params)}`,
     params,
   );
   return r.rows[0] ? paraLancamento(r.rows[0]) : null;

@@ -337,6 +337,14 @@ function fontesDaFerramenta(
       return { reembolsos: typeof entrada.reembolsoId === "string" ? [entrada.reembolsoId] : [] };
     case "ver_contato":
       return typeof entrada.contatoId === "string" ? { contatos: [entrada.contatoId] } : null;
+    // O histórico (M8-01, decisão 0101) não traz o texto das mensagens nem das observações: só os títulos das
+    // tarefas, que outras pessoas escreveram.
+    case "ver_historico_do_contato": {
+      const itens = ((conteudo as { itens?: { link?: { tipo?: string; id?: string } | null }[] })?.itens ??
+        []) as { link?: { tipo?: string; id?: string } | null }[];
+      const tarefas = itens.flatMap((i) => (i.link?.tipo === "tarefa" && i.link.id ? [i.link.id] : []));
+      return tarefas.length ? { tarefas } : null;
+    }
     // Conversas (M8-01): o que o contato escreveu é sempre de fora da empresa, na lista (o começo da última
     // mensagem) e na conversa aberta.
     case "listar_conversas":
@@ -1082,6 +1090,7 @@ async function executarSemMarca(
     // Contatos (M7-01): com o alcance de quem pediu e o do responsável pelo agente (o menor dos dois).
     case "listar_contatos":
     case "ver_contato":
+    case "ver_historico_do_contato":
     case "criar_contato":
     case "atualizar_contato":
     case "ligar_contato": {
@@ -1096,6 +1105,12 @@ async function executarSemMarca(
             olham: (acao) => [
               quemOlhaContatos(ctx.permissoes, pessoaId, acao),
               ...(responsavel ? [quemOlhaContatos(responsavel.permissoes, responsavel.pessoaId, acao)] : []),
+            ],
+            olharDoHistorico: [
+              { pessoaId, permissoes: ctx.permissoes },
+              ...(responsavel
+                ? [{ pessoaId: responsavel.pessoaId, permissoes: responsavel.permissoes }]
+                : []),
             ],
             tarefasDoContato: async (c, contatoId) => {
               const quem = quemPediu(ctx.permissoes, pessoaId, "ver");

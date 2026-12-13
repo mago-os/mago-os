@@ -140,6 +140,7 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
       "ver_contrato",
       "listar_contatos",
       "ver_contato",
+      "ver_historico_do_contato",
       "criar_contato",
       "atualizar_contato",
       "ligar_contato",
@@ -228,6 +229,14 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
     expect(ligou.structuredContent).toEqual({ tarefaId, contatos: [contatoId] });
     const ver = await chamar(cliente, "ver_contato", { contatoId });
     expect(ver.structuredContent?.tarefas).toEqual([tarefaId]);
+    // O histórico (M8-01, decisão 0101) mostra a tarefa ligada, com o link.
+    const historico = await chamar(cliente, "ver_historico_do_contato", { contatoId });
+    expect(historico.isError, JSON.stringify(historico.content)).toBeFalsy();
+    expect(
+      ((historico.structuredContent?.itens ?? []) as { tipo: string; link: { id: string } | null }[]).filter(
+        (i) => i.tipo === "tarefa_criada",
+      ),
+    ).toEqual([expect.objectContaining({ link: { tipo: "tarefa", id: tarefaId } })]);
     // Tarefa que não é dele: recusa.
     const alheia = await dono.query<{ id: string }>(
       "insert into tarefas (empresa_id, titulo) values ($1, 'De outra pessoa') returning id",
@@ -240,6 +249,7 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
     await cliente.close();
     const outro = await conectar(chaves.Dois?.chave ?? "");
     expect((await chamar(outro, "ver_contato", { contatoId })).isError).toBe(true);
+    expect((await chamar(outro, "ver_historico_do_contato", { contatoId })).isError).toBe(true);
     expect((await chamar(outro, "listar_contatos", { texto: "acme" })).structuredContent?.contatos).toEqual(
       [],
     );

@@ -72,6 +72,11 @@ Precisa da aprovação do Sandro (estrutura do banco que mexe no isolamento entr
 - [ ] **Conversa nova ou a mesma:** a mensagem que chega continua a conversa aberta do contato naquele canal. Depois
   de resolvida, uma mensagem nova abre outra conversa (decisão 1)
 - [ ] A ficha do contato ganha a **linha do tempo** das conversas, de todos os canais, com o link para abrir cada uma
+- [x] Ajuste de 13/12/2026 (cartão #378, pedido do Sandro, decisão 0101): a seção **Histórico** na ficha do contato
+  junta numa linha do tempo só tudo o que aconteceu com ele (conversas, negócios e propostas, contas, cobranças,
+  e-mails ao cliente, lembretes da régua, contratos e tarefas), com quem fez cada coisa (o contato, uma pessoa, um
+  agente ou o Mago OS), o link para o detalhe, filtros por grupo e "Carregar mais". Cada grupo segue a permissão de
+  quem olha. Os agentes internos e os do MCP leem pela ferramenta `ver_historico_do_contato`
 - [ ] Permissões (módulo novo `conversas`: ver, responder, atribuir, configurar canais e apagar) e o alcance da
   decisão 2. Auditoria das ações importantes, sem o texto das mensagens
 - [ ] Testes de banco (isolamento), de unidade e o teste de vazamento da M6-01 cobrindo as rotas novas

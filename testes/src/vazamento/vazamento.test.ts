@@ -880,6 +880,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     ).contato.id;
     await usar(x, func, "GET", `/contatos?texto=${encodeURIComponent(M)}&organizacao=${ids.organizacao}`);
     await usar(x, admin, "GET", `/contatos/${ids.organizacao}`);
+    await usar(x, admin, "GET", `/contatos/${ids.organizacao}/historico`);
     await usar(x, admin, "POST", `/contatos/${ids.contato}`, {
       observacoes: `Mudou ${M}`,
       etiquetas: [ids.etiqueta],
@@ -1701,6 +1702,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       ],
       ["listar_contatos", { texto: M, organizacaoId: ids.organizacao }],
       ["ver_contato", { contatoId: ids.organizacao }],
+      ["ver_historico_do_contato", { contatoId: ids.organizacao }],
       [
         "criar_contato",
         {
@@ -1827,6 +1829,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await chamar("entregar_resultado", { tarefaId: ids.tarefa2, resultado: `Resultado ${M}` });
     await chamar("listar_contatos", { texto: M, organizacaoId: ids.organizacao });
     await chamar("ver_contato", { contatoId: ids.organizacao });
+    await chamar("ver_historico_do_contato", { contatoId: ids.organizacao });
     await chamar("criar_contato", {
       tipo: "pessoa",
       nome: `Contato pelo MCP ${M}`,

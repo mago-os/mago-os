@@ -621,6 +621,14 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoExterno: "executa",
   },
   {
+    acao: "ver_historico_do_contato",
+    area: "contatos",
+    nome: "Ver o histórico de um contato",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
     acao: "criar_contato",
     area: "contatos",
     nome: "Cadastrar contato",

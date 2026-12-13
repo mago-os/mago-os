@@ -1,7 +1,7 @@
 # 0100 Verificação: testes de tela em 4 partes e pulados nos PRs só de documentação
 
 - **Data:** 13/12/2026
-- **Situação:** proposta (aguarda o "ok merge" do Sandro, que pediu o ajuste em 13/12/2026)
+- **Situação:** aceita (ok merge do Sandro em 13/12/2026, PR #377)
 - **Tarefa:** M0-07 (ajuste), cartão #376
 
 ## Contexto

@@ -15,6 +15,7 @@ import {
 } from "../catalogo/catalogo.ts";
 import { conferir, DataHora, Dia, Id, OuNulo, type Problema, type Regra, Texto } from "../comum.ts";
 import { FiltroDeContatos, PedidoDeContato, PedidoDeEditarContato } from "../contatos/contatos.ts";
+import { EntradaDoHistorico } from "../contatos/historico.ts";
 import {
   EntradaDeAtribuirConversa,
   EntradaDeMandarMensagem,
@@ -870,6 +871,13 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Abre um contato que quem pediu pode ver, com todos os e-mails, telefones e redes, as organizações (ou as pessoas ligadas, na organização), as observações e as tarefas abertas e fechadas ligadas a ele.",
     entrada: Type.Object({ contatoId: Id }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "ver_historico_do_contato",
+    descricao:
+      "Mostra o histórico de um contato que quem pediu pode ver, do mais novo ao mais antigo: conversas, negócios e propostas, contas, cobranças, e-mails ao cliente, lembretes da régua, contratos e tarefas, com quem fez cada coisa (o contato, uma pessoa, um agente ou o sistema). Cada grupo segue a permissão de quem pediu. Filtre por grupo (conversas, vendas, financeiro ou tarefas) e passe antes para ver os mais antigos. Use antes de responder sobre o que já foi combinado com o cliente.",
+    entrada: EntradaDoHistorico,
     papeis: ["coordenador", "especialista"],
   },
   {

@@ -611,4 +611,93 @@ describe.skipIf(!bancoDisponivel)("e-mails ao cliente da venda e da fatura", () 
       ).statusCode,
     ).toBe(404);
   });
+
+  // O histórico do contato (M8-01, ajuste de 13/12/2026, decisão 0101): a linha do tempo junta o que os testes de
+  // cima criaram, cada grupo com a permissão de quem olha.
+  it("o histórico do contato junta vendas, contas, cobranças e e-mails, com a permissão de quem olha", async () => {
+    const h = await pedir("GET", `/contatos/${ids.contato}/historico`);
+    expect(h.statusCode, h.body).toBe(200);
+    const pagina = h.json() as {
+      itens: { id: string; tipo: string; grupo: string; quando: string; titulo: string; quem: unknown }[];
+      antes: string | null;
+    };
+    const tipos = new Set(pagina.itens.map((i) => i.tipo));
+    for (const t of ["email_ao_cliente", "cobranca_gerada", "cobranca_enviada", "conta_lancada"])
+      expect(tipos, t).toContain(t);
+    // Do mais novo ao mais antigo, e mais páginas até acabar, sem repetir.
+    const quando = pagina.itens.map((i) => i.quando);
+    expect([...quando].sort().reverse()).toEqual(quando);
+    expect(pagina.antes).not.toBeNull();
+    const todos = [...pagina.itens];
+    let antes = pagina.antes;
+    while (antes) {
+      const prox = await pedir(
+        "GET",
+        `/contatos/${ids.contato}/historico?antes=${encodeURIComponent(antes)}`,
+      );
+      expect(prox.statusCode, prox.body).toBe(200);
+      todos.push(...prox.json().itens);
+      antes = prox.json().antes;
+    }
+    expect(new Set(todos.map((i) => i.id)).size).toBe(todos.length);
+    const todosTipos = new Set(todos.map((i) => i.tipo));
+    for (const t of ["negocio_criado", "proposta_enviada", "proposta_aceita", "negocio_ganho", "conversa"])
+      expect(todosTipos, t).toContain(t);
+    expect(todos.find((i) => i.tipo === "proposta_aceita")?.quem).toEqual({
+      tipo: "contato",
+      nome: "Clara Moura",
+    });
+    expect(todos.find((i) => i.tipo === "negocio_criado")?.quem).toEqual({
+      tipo: "pessoa",
+      nome: "Ana Admin",
+    });
+    expect(JSON.stringify(todos)).not.toContain("\u2014");
+    // O filtro por grupo.
+    const vendas = await pedir("GET", `/contatos/${ids.contato}/historico?grupo=vendas`);
+    expect(vendas.json().itens.length).toBeGreaterThan(0);
+    expect(vendas.json().itens.every((i: { grupo: string }) => i.grupo === "vendas")).toBe(true);
+    expect((await pedir("GET", `/contatos/${ids.contato}/historico?grupo=outro`)).statusCode).toBe(400);
+    expect((await pedir("GET", "/contatos/00000000-0000-7000-8000-000000000000/historico")).statusCode).toBe(
+      404,
+    );
+
+    // O Beto (funcionário) vê o contato, mas não o financeiro nem os negócios dos outros.
+    const beto = await pessoa("Beto Atende", "beto@emails.invalid");
+    const vinculo = await dono.query<{ id: string }>(
+      "update vinculos set perfil = 'funcionario' where pessoa_id = $1 returning id",
+      [beto],
+    );
+    const ajustar = (modulo: string, alcance: string) =>
+      dono.query(
+        `insert into ajustes_de_permissao (empresa_id, vinculo_id, modulo, acao, alcance, feito_por)
+         values ($1, $2, $3, 'ver', $4, $5)`,
+        [ids.empresa, vinculo.rows[0]?.id, modulo, alcance, ids.ana],
+      );
+    await ajustar("contatos", "tudo");
+    const r = await api.app.inject({
+      method: "POST",
+      url: "/acesso/sign-in/email",
+      headers: { origin: SITE, "content-type": "application/json", "x-forwarded-for": "198.18.97.3" },
+      payload: JSON.stringify({ email: "beto@emails.invalid", password: SENHA }),
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    const cookieDoBeto = ([] as string[])
+      .concat(r.headers["set-cookie"] ?? [])
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    const doBeto = async (url: string) => {
+      const x = await api.app.inject({ method: "GET", url, headers: { cookie: cookieDoBeto, origin: SITE } });
+      expect(x.statusCode, x.body).toBe(200);
+      return x.json().itens as { grupo: string }[];
+    };
+    const grupos = async () =>
+      new Set((await doBeto(`/contatos/${ids.contato}/historico`)).map((i) => i.grupo));
+    expect([...(await grupos())].filter((g) => g === "financeiro" || g === "vendas")).toEqual([]);
+    expect(await doBeto(`/contatos/${ids.contato}/historico?grupo=financeiro`)).toEqual([]);
+    // Com vendas liberado, os negócios aparecem; o financeiro continua de fora.
+    await ajustar("vendas", "tudo");
+    const depois = await grupos();
+    expect(depois.has("vendas")).toBe(true);
+    expect(depois.has("financeiro")).toBe(false);
+  });
 });

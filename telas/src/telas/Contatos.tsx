@@ -29,6 +29,7 @@ import { Aviso } from "./Acesso";
 import { ContratosDoContato } from "./Contratos";
 import { ConversasDoContato } from "./ConversasDoContato";
 import { ConfirmarSegundoFator } from "./DoisFatores";
+import { HistoricoDoContato } from "./HistoricoDoContato";
 import { LancamentosLigados } from "./Lancamentos";
 import { Etiqueta as EtiquetaDeStatus, Filtro, usePessoas } from "./Tarefas";
 import { NegociosDoContato } from "./Vendas";
@@ -1033,6 +1034,8 @@ export function PaginaDoContato({ id }: { id: string }) {
           </ul>
         </section>
       )}
+
+      <HistoricoDoContato contatoId={contato.id} />
 
       <section className="grid gap-2" aria-label="Tarefas do contato">
         <h2 className="text-lg font-semibold">Tarefas</h2>
