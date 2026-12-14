@@ -297,8 +297,9 @@ export function App() {
     return <AjudaPublica caminho={caminho.replace(/\/$/, "")} />;
   }
 
-  // O portal do cliente (M11-07): pelo endereço da empresa, com a sessão própria do cliente e sem a casca.
-  if (/^\/portal\/[a-z0-9-]{3,40}(\/entrar)?\/?$/.test(caminho)) {
+  // O portal do cliente (M11-07; os chamados, M11-08): pelo endereço da empresa, com a sessão própria do cliente e
+  // sem a casca.
+  if (/^\/portal\/[a-z0-9-]{3,40}(\/entrar|\/chamados(\/(novo|[0-9a-f-]{36}))?)?\/?$/.test(caminho)) {
     return <PortalPublico caminho={caminho.replace(/\/$/, "")} />;
   }
 

@@ -2,8 +2,9 @@
  * O portal do cliente (M11-07, decisão 0110), em /portal/<endereço>, sem login da equipe: a entrada sem senha (o link
  * por e-mail ou, se a empresa ligar, o código pelo WhatsApp), o link do e-mail em /portal/<endereço>/entrar#<código>
  * (o código fica depois do #: não vai para o servidor no endereço) e o início do cliente, com os dados dele, a troca
- * de e-mail com código e a saída deste aparelho ou de todos. Os chamados, os projetos e o financeiro do cliente entram
- * nas próximas tarefas (M11-08 a M11-10).
+ * de e-mail com código e a saída deste aparelho ou de todos. Os chamados (M11-08) moram em /portal/<endereço>/chamados,
+ * /chamados/novo e /chamados/<id>; sem sessão, a página pede a entrada e depois mostra o que foi pedido. Os projetos e
+ * o financeiro do cliente entram nas próximas tarefas (M11-09 e M11-10).
  */
 import {
   type ClienteNoPortal,
@@ -19,11 +20,12 @@ import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { textoSobre, whatsappInternacional } from "./AjudaPublica";
+import { ChamadoDoCliente, ListaDeChamados, NovoChamado, ResumoDosChamados } from "./PortalChamados";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 
 export function PortalPublico({ caminho }: { caminho: string }) {
-  const [, , endereco = "", passo = ""] = caminho.split("/");
+  const [, , endereco = "", passo = "", sub = ""] = caminho.split("/");
   const base = `/publico/portal/${encodeURIComponent(endereco)}`;
   const [portal, setPortal] = useState<Portal | null | undefined>(undefined);
   const [cliente, setCliente] = useState<ClienteNoPortal | null | undefined>(undefined);
@@ -103,9 +105,16 @@ export function PortalPublico({ caminho }: { caminho: string }) {
       </header>
       <main className="mx-auto grid max-w-3xl gap-4 px-4 py-6">
         {mensagem && <Aviso {...mensagem} />}
-        {cliente ? (
+        {cliente && passo === "chamados" && sub === "novo" ? (
+          <NovoChamado base={base} endereco={endereco} centralNoAr={portal.centralNoAr} />
+        ) : cliente && passo === "chamados" && sub ? (
+          <ChamadoDoCliente base={base} endereco={endereco} id={sub} />
+        ) : cliente && passo === "chamados" ? (
+          <ListaDeChamados base={base} endereco={endereco} />
+        ) : cliente ? (
           <Inicio
             base={base}
+            endereco={endereco}
             cliente={cliente}
             aoMudar={setCliente}
             aoSair={(texto) => {
@@ -259,11 +268,13 @@ function Entrada({
 /** O início do cliente: os dados dele, a troca de e-mail com código e a saída. */
 function Inicio({
   base,
+  endereco,
   cliente,
   aoMudar,
   aoSair,
 }: {
   base: string;
+  endereco: string;
   cliente: ClienteNoPortal;
   aoMudar: (c: ClienteNoPortal) => void;
   aoSair: (texto: string) => void;
@@ -303,6 +314,7 @@ function Inicio({
         <p className="text-texto-2">Este é o seu espaço com {cliente.empresa}.</p>
       </div>
       {mensagem && <Aviso {...mensagem} />}
+      <ResumoDosChamados base={base} endereco={endereco} />
       <Card className="gap-3">
         <CardTitulo>Meus dados</CardTitulo>
         <dl className="grid gap-1 text-sm">
