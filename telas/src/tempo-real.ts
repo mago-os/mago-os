@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
 
 export type AvisoDeMudanca =
   | {
-      tipo: "tarefa" | "agente" | "projeto" | "aviso" | "conversa";
+      tipo: "tarefa" | "agente" | "projeto" | "aviso" | "conversa" | "chamado";
       id: string;
       operacao: "insert" | "update" | "delete";
     }

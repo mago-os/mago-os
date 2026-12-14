@@ -539,6 +539,30 @@ describe.skipIf(!bancoDisponivel)("atendimento: a ficha do chamado", () => {
     expect(daOutra.statusCode).toBe(400);
   });
 
+  it("tempo real: a mudança no chamado avisa a tela da empresa, só com o tipo e o id", async () => {
+    const ouvinte = new pg.Client({ connectionString: banco.urlApp });
+    await ouvinte.connect();
+    const avisos: { empresaId: string; tipo: string; id: string }[] = [];
+    ouvinte.on("notification", (m) => {
+      if (m.channel === "mago_mudancas" && m.payload) avisos.push(JSON.parse(m.payload));
+    });
+    await ouvinte.query("listen mago_mudancas");
+    try {
+      const ch = await abrir(C.gil as string, { titulo: "Ao vivo" });
+      await pedir("POST", `/atendimento/chamados/${ch.id}/escrever`, C.gil as string, {
+        tipo: "nota",
+        texto: "segredo",
+      });
+      await new Promise((r) => setTimeout(r, 300));
+      const doChamado = avisos.filter((x) => x.tipo === "chamado" && x.id === ch.id);
+      expect(doChamado.length).toBeGreaterThanOrEqual(2);
+      expect(doChamado.every((x) => x.empresaId === E.Um)).toBe(true);
+      expect(JSON.stringify(avisos)).not.toContain("segredo");
+    } finally {
+      await ouvinte.end();
+    }
+  });
+
   it("a lista filtra pelas minhas filas, pelo prazo de hoje e pelo período", async () => {
     const fila = (
       await pedir("POST", "/atendimento/filas", C.gil as string, {
@@ -577,5 +601,15 @@ describe.skipIf(!bancoDisponivel)("atendimento: a ficha do chamado", () => {
     const vencendo = await pedir("GET", "/atendimento/chamados?prazo=hoje", C.gil as string);
     expect(vencendo.statusCode, vencendo.body).toBe(200);
     expect(vencendo.json().chamados.map((x: { id: string }) => x.id)).toContain(naFila.id);
+    // Passou do aviso e ainda não venceu: "perto", a cor amarela da lista.
+    await dono.query("update chamados set avisar_solucao_em = now() - interval '1 minute' where id = $1", [
+      naFila.id,
+    ]);
+    const perto = (await pedir("GET", "/atendimento/chamados?prazo=perto", C.gil as string)).json()
+      .chamados as {
+      id: string;
+      prazo: { perto: boolean } | null;
+    }[];
+    expect(perto.find((x) => x.id === naFila.id)?.prazo?.perto).toBe(true);
   });
 });

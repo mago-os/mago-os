@@ -135,6 +135,7 @@ interface LinhaDoChamado {
   resolver_ate: Date | null;
   estourou_resposta: boolean;
   estourou_solucao: boolean;
+  perto: boolean;
 }
 
 const COLUNAS = `ch.id, ch.numero, ch.titulo, ch.descricao, ch.contato_id, k.nome as contato_nome, ch.organizacao_id,
@@ -147,7 +148,9 @@ const COLUNAS = `ch.id, ch.numero, ch.titulo, ch.descricao, ch.contato_id, k.nom
   fl.nome as fila_nome, ch.na_fila,
   (ch.minutos_para_responder is not null or ch.minutos_para_resolver is not null) as tem_prazo, ch.contando_desde,
   ch.responder_ate, ch.resolver_ate, (ch.estourou_resposta or coalesce(ch.responder_ate <= now(), false)) as estourou_resposta,
-  (ch.estourou_solucao or coalesce(ch.resolver_ate <= now(), false)) as estourou_solucao`;
+  (ch.estourou_solucao or coalesce(ch.resolver_ate <= now(), false)) as estourou_solucao,
+  (coalesce(ch.avisar_resposta_em <= now() and ch.responder_ate > now(), false)
+    or coalesce(ch.avisar_solucao_em <= now() and ch.resolver_ate > now(), false)) as perto`;
 
 const DE = `from chamados ch
   join contatos k on k.id = ch.contato_id and k.empresa_id = ch.empresa_id
@@ -183,6 +186,7 @@ function paraResumo(l: LinhaDoChamado): ResumoDoChamado {
           parado: l.contando_desde === null,
           estourouResposta: l.estourou_resposta,
           estourouSolucao: l.estourou_solucao,
+          perto: l.perto,
         }
       : null,
     criadoEm: l.criado_em.toISOString(),

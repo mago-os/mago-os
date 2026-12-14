@@ -5,6 +5,7 @@
 -- 3. tarefas_de_chamado: as tarefas criadas a partir do chamado.
 -- 4. acontecimentos_de_chamado: os tipos juntou, foi_juntado, dividiu, veio_de e criou_tarefa.
 -- 5. emails_aos_contatos: o tipo resposta_do_chamado (sem contas a receber, com o chamado, o assunto e o texto).
+-- 6. Tempo real: o chamado e a linha do tempo dele avisam a tela (tipo "chamado", só o id), como as conversas.
 -- Explicado em docs/banco/decisoes.md, seção 107.
 
 -- Up Migration
@@ -93,7 +94,37 @@ COMMENT ON COLUMN public.emails_aos_contatos.assunto IS
 COMMENT ON COLUMN public.emails_aos_contatos.texto IS
   '[pessoal] O texto do lembrete da régua, do envio da cobrança ou da resposta do chamado, pronto.';
 
+-- Tempo real (como nas conversas): só o tipo e o id do chamado; a tela busca pela rota, que confere a permissão.
+CREATE FUNCTION public.avisar_mudanca_de_chamado() RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+  DECLARE
+    linha record := CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+    id uuid;
+  BEGIN
+    IF TG_TABLE_NAME = 'chamados' THEN
+      id := linha.id;
+    ELSE
+      id := linha.chamado_id;
+    END IF;
+    PERFORM pg_notify('mago_mudancas',
+      json_build_object('empresaId', linha.empresa_id, 'tipo', 'chamado', 'id', id, 'operacao', lower(TG_OP))::text);
+    RETURN NULL;
+  END
+  $$;
+CREATE TRIGGER chamados_avisam AFTER INSERT OR UPDATE ON public.chamados
+  FOR EACH ROW EXECUTE FUNCTION public.avisar_mudanca_de_chamado();
+CREATE TRIGGER acontecimentos_de_chamado_avisam AFTER INSERT ON public.acontecimentos_de_chamado
+  FOR EACH ROW EXECUTE FUNCTION public.avisar_mudanca_de_chamado();
+CREATE TRIGGER conversas_de_chamado_avisam AFTER INSERT OR DELETE ON public.conversas_de_chamado
+  FOR EACH ROW EXECUTE FUNCTION public.avisar_mudanca_de_chamado();
+
 -- Down Migration
+
+DROP TRIGGER conversas_de_chamado_avisam ON public.conversas_de_chamado;
+DROP TRIGGER acontecimentos_de_chamado_avisam ON public.acontecimentos_de_chamado;
+DROP TRIGGER chamados_avisam ON public.chamados;
+DROP FUNCTION public.avisar_mudanca_de_chamado();
 
 DELETE FROM public.emails_aos_contatos WHERE tipo = 'resposta_do_chamado';
 COMMENT ON COLUMN public.emails_aos_contatos.texto IS

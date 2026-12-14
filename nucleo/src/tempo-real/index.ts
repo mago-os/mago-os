@@ -21,7 +21,8 @@ export const CANAL = "mago_mudancas";
 /** O que a tela recebe. "reconectou": avisos podem ter se perdido, busque tudo de novo. */
 export type AvisoDeMudanca =
   | {
-      tipo: "tarefa" | "agente" | "projeto" | "aviso" | "conversa";
+      // M11-03: "chamado" (o chamado ou a linha do tempo dele mudou).
+      tipo: "tarefa" | "agente" | "projeto" | "aviso" | "conversa" | "chamado";
       id: string;
       operacao: "insert" | "update" | "delete";
     }
@@ -138,7 +139,8 @@ export async function registrarTempoReal(app: FastifyInstance, o: OpcoesDoTempoR
           tipo !== "agente" &&
           tipo !== "projeto" &&
           tipo !== "aviso" &&
-          tipo !== "conversa") ||
+          tipo !== "conversa" &&
+          tipo !== "chamado") ||
         !aviso.id
       )
         return;

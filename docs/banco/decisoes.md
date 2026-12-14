@@ -962,4 +962,6 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `acontecimentos_de_chamado` aceita `juntou`, `foi_juntado`, `dividiu`, `veio_de` e `criou_tarefa`.
 - `emails_aos_contatos` aceita o tipo `resposta_do_chamado`, com `chamado_id`, o assunto e o texto (até 10 mil
   caracteres) e sem contas a receber (`lancamento_ids` vazio só nesse tipo).
+- Tempo real: `chamados`, `acontecimentos_de_chamado` e `conversas_de_chamado` avisam a tela pelo canal
+  `mago_mudancas` com o tipo `chamado` e só o id (a tela busca pela rota, que confere a permissão).
 - Compatível com a versão anterior da API (decisão 0044): colunas novas com nulo e tipos a mais. Ver decisão 0104.

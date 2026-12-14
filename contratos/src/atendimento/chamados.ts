@@ -99,6 +99,8 @@ export const PrazoDoChamado = Type.Object(
     parado: Type.Boolean(),
     estourouResposta: Type.Boolean(),
     estourouSolucao: Type.Boolean(),
+    /** Passou do momento do aviso da empresa (80% do prazo, por padrão) e ainda não estourou (M11-03: a cor). */
+    perto: Type.Boolean(),
   },
   { additionalProperties: false },
 );

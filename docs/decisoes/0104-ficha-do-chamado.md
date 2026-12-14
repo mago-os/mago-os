@@ -43,7 +43,11 @@ criar tarefa a partir do chamado e as visões prontas da lista. No M11-01 a resp
 6. **Lista:** os filtros novos são `prazo=hoje` (o prazo de responder ou de resolver vence hoje, no fuso da empresa),
    `minhasFilas` (as filas em que quem olha está) e o período de abertura (`criadoDe`, `criadoAte`). As visões prontas
    da tela (meus, da minha fila, sem responsável, vencendo hoje, estourados) são combinações desses filtros.
-7. **Ferramentas dos agentes:** `listar_chamados` aceita os filtros novos e `ver_chamado` devolve por onde responder e
+   O prazo do chamado ganha `perto` (passou do momento do aviso da empresa e ainda não venceu), para a cor da lista
+   ser a mesma do aviso.
+7. **Tempo real:** o chamado, a linha do tempo dele e as conversas ligadas avisam a tela (tipo `chamado`, só o id, como
+   as conversas no M8-04); a ficha e a lista buscam de novo pela rota.
+8. **Ferramentas dos agentes:** `listar_chamados` aceita os filtros novos e `ver_chamado` devolve por onde responder e
    as tarefas. Responder ao cliente pelos agentes fica no M11-05 (agente de suporte), como a spec pede.
 
 ## Consequências
