@@ -118,6 +118,30 @@ export function agendarEnvioDaCobranca(
   return agendarComTexto(c, "envio_da_cobranca", d);
 }
 
+/**
+ * A resposta de um chamado por e-mail (M11-03): o texto de quem respondeu, com o número do chamado no assunto. Nulo: o
+ * contato não tem e-mail (quem responde escolhe outro canal).
+ */
+export async function agendarRespostaDoChamado(
+  c: pg.PoolClient,
+  d: { contatoId: string; chamadoId: string; numero: number; titulo: string; texto: string },
+): Promise<string | null> {
+  const para = await emailDoContato(c, d.contatoId);
+  if (!para) return null;
+  const r = await c.query<{ id: string }>(
+    `insert into emails_aos_contatos (empresa_id, tipo, contato_id, para, lancamento_ids, chamado_id, assunto, texto)
+     values (empresa_ativa(), 'resposta_do_chamado', $1, $2, '{}', $3, $4, $5) returning id`,
+    [
+      d.contatoId,
+      para,
+      d.chamadoId,
+      `Chamado Nº ${d.numero}: ${d.titulo}`.slice(0, 200),
+      d.texto.slice(0, 10_000),
+    ],
+  );
+  return r.rows[0]?.id ?? null;
+}
+
 /** Os e-mails com o assunto e o texto prontos, para o e-mail principal do contato. */
 async function agendarComTexto(
   c: pg.PoolClient,
@@ -284,6 +308,7 @@ interface LinhaDoEmail {
   lancamento_ids: string[];
   proposta_id: string | null;
   contrato_id: string | null;
+  chamado_id: string | null;
   assunto: string | null;
   texto: string | null;
   tentativas: number;
@@ -295,7 +320,7 @@ async function reservar(c: pg.PoolClient, id: string, agora: Date): Promise<Linh
     `update emails_aos_contatos set tentativas = tentativas + 1,
             proxima_tentativa_em = $2::timestamptz + make_interval(mins => $3)
       where empresa_id = empresa_ativa() and id = $1 and situacao = 'pendente' and proxima_tentativa_em <= $2
-      returning tipo, para, contato_id, lancamento_ids, proposta_id, contrato_id, assunto, texto, tentativas`,
+      returning tipo, para, contato_id, lancamento_ids, proposta_id, contrato_id, chamado_id, assunto, texto, tentativas`,
     [id, agora, MINUTOS_ENTRE_TENTATIVAS],
   );
   return r.rows[0] ?? null;
@@ -364,6 +389,47 @@ async function montar(
       )
     ).rows[0]?.nome ?? "";
   const primeiroNome = contato.trim().split(/\s+/)[0] ?? "";
+  const anexosDoLogo = (): EmailDaEmpresaAoContato["anexos"] =>
+    logo && (logo.tipo === "image/png" || logo.tipo === "image/jpeg" || logo.tipo === "image/webp")
+      ? [
+          {
+            nome: `logo.${logo.tipo === "image/png" ? "png" : logo.tipo === "image/webp" ? "webp" : "jpg"}`,
+            conteudo: logo.imagem,
+            idDoConteudo: ID_DO_LOGO,
+          },
+        ]
+      : [];
+
+  // A resposta do chamado (M11-03): sem contas; a resposta do cliente vai para o e-mail da empresa ou de quem cuida.
+  if (m.tipo === "resposta_do_chamado") {
+    if (!m.chamado_id || !m.assunto || !m.texto) return null;
+    const ch = (
+      await c.query<{ responsavel: string }>(
+        "select responsavel_pessoa_id as responsavel from chamados where empresa_id = empresa_ativa() and id = $1",
+        [m.chamado_id],
+      )
+    ).rows[0];
+    if (!ch) return null;
+    const responderPara = daEmpresa?.email ?? (await emailDoResponsavel(c, ch.responsavel));
+    const anexos = anexosDoLogo();
+    const { html, text } = montarEmailDaEmpresa({
+      empresa,
+      temLogo: anexos.length > 0,
+      contato,
+      titulo: m.assunto,
+      paragrafos: m.texto.split(/\n+/).filter((p) => p.trim()),
+      itens: [],
+      totalCentavos: 0,
+      moeda: "BRL",
+      parcelas: [],
+      linkDaProposta: null,
+      rodape: `Este e-mail foi mandado pelo Mago OS em nome de ${empresa}.${
+        responderPara ? " Para responder, é só responder este e-mail." : ""
+      }`,
+    });
+    return { empresa, responderPara, assunto: `${empresa}: ${m.assunto}`, html, text, anexos };
+  }
+
   const linhas = await parcelasDo(c, m.lancamento_ids);
   if (!linhas.length) return null;
   const moeda = (linhas[0]?.moeda ?? "BRL") as Moeda;
@@ -551,6 +617,33 @@ async function avisarFalha(c: pg.PoolClient, ids: string[], texto: string): Prom
     await criarAviso(c, { pessoaId, tipo: "email_ao_cliente_falhou", texto, link: "/financeiro/a-receber" });
 }
 
+/**
+ * A resposta do chamado que não saiu: o aviso vai ao responsável pelo chamado; sem ele ativo, aos administradores
+ * (regra 13).
+ */
+async function avisarFalhaDoChamado(c: pg.PoolClient, chamadoId: string, texto: string): Promise<void> {
+  const r = await c.query<{ pessoa_id: string }>(
+    `select v.pessoa_id from chamados ch join vinculos v on v.empresa_id = ch.empresa_id
+        and v.pessoa_id = ch.responsavel_pessoa_id and v.situacao = 'ativo'
+      where ch.empresa_id = empresa_ativa() and ch.id = $1`,
+    [chamadoId],
+  );
+  const quem = r.rows.length
+    ? r.rows.map((x) => x.pessoa_id)
+    : (
+        await c.query<{ pessoa_id: string }>(
+          "select pessoa_id from vinculos where empresa_id = empresa_ativa() and perfil = 'administrador' and situacao = 'ativo'",
+        )
+      ).rows.map((x) => x.pessoa_id);
+  for (const pessoaId of quem)
+    await criarAviso(c, {
+      pessoaId,
+      tipo: "email_ao_cliente_falhou",
+      texto,
+      link: `/atendimento/chamados/${chamadoId}`,
+    });
+}
+
 /** Manda os e-mails pendentes de todas as empresas. Devolve quantos saíram e quantos falharam de vez. */
 export async function enviarEmailsAosContatos(
   o: OpcoesDosEmailsAosContatos,
@@ -582,9 +675,14 @@ export async function enviarEmailsAosContatos(
       // O que o e-mail apontava sumiu (proposta, contrato ou contas apagados): não há o que mandar.
       await comEmpresa(o.poolApp, empresaId, (c) =>
         c.query(
-          `update emails_aos_contatos set situacao = 'falhou', motivo = 'A venda ou o contrato não existe mais.'
+          `update emails_aos_contatos set situacao = 'falhou', motivo = $2
             where empresa_id = empresa_ativa() and id = $1`,
-          [id],
+          [
+            id,
+            reservado.tipo === "resposta_do_chamado"
+              ? "O chamado não existe mais."
+              : "A venda ou o contrato não existe mais.",
+          ],
         ),
       );
       continue;
@@ -620,6 +718,14 @@ export async function enviarEmailsAosContatos(
         [id, erro],
       );
       feito.falharam++;
+      if (reservado.tipo === "resposta_do_chamado" && reservado.chamado_id) {
+        await avisarFalhaDoChamado(
+          c,
+          reservado.chamado_id,
+          `A resposta por e-mail para ${reservado.para} não saiu depois de ${TENTATIVAS_DO_EMAIL} tentativas. Confira o e-mail do contato e responda por outro canal.`,
+        );
+        return;
+      }
       const qual =
         reservado.tipo === "venda_fechada"
           ? "da venda fechada"

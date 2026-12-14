@@ -14,7 +14,7 @@
  * 4. O texto do chamado, das respostas e das notas é dado pessoal: nunca vai à auditoria nem aos registros.
  */
 import { type Static, Type } from "typebox";
-import { conferir, DataHora, Id, OuNulo, type Problema, Texto } from "../comum.ts";
+import { conferir, DataHora, Dia, Id, OuNulo, type Problema, Texto } from "../comum.ts";
 import { TipoDeComprovante } from "../financeiro/lancamentos.ts";
 
 export const PRIORIDADES_DO_CHAMADO = ["baixa", "normal", "alta", "urgente"] as const;
@@ -99,6 +99,8 @@ export const PrazoDoChamado = Type.Object(
     parado: Type.Boolean(),
     estourouResposta: Type.Boolean(),
     estourouSolucao: Type.Boolean(),
+    /** Passou do momento do aviso da empresa (80% do prazo, por padrão) e ainda não estourou (M11-03: a cor). */
+    perto: Type.Boolean(),
   },
   { additionalProperties: false },
 );
@@ -149,6 +151,10 @@ export const Chamado = Type.Object(
     conversaIds: Type.Array(Id, { maxItems: MAXIMO_DE_CONVERSAS_NO_CHAMADO }),
     /** O chamado fechado de que este nasceu (a resposta do cliente depois de fechado). */
     chamadoAnterior: OuNulo(Type.Object({ id: Id, numero: Type.Integer() }, { additionalProperties: false })),
+    /** Juntado a outro chamado do mesmo contato (M11-03): fechado, a conversa segue no outro. */
+    juntadoEm: OuNulo(Type.Object({ id: Id, numero: Type.Integer() }, { additionalProperties: false })),
+    /** Nasceu da divisão de outro chamado (M11-03). */
+    divididoDe: OuNulo(Type.Object({ id: Id, numero: Type.Integer() }, { additionalProperties: false })),
     primeiraRespostaEm: OuNulo(DataHora),
     resolvidoEm: OuNulo(DataHora),
     fechadoEm: OuNulo(DataHora),
@@ -168,6 +174,12 @@ export const TIPOS_DE_ACONTECIMENTO_DO_CHAMADO = [
   "reabriu",
   "fechou_sozinho",
   "anexou",
+  // M11-03: juntar e dividir chamados e a tarefa criada a partir do chamado.
+  "juntou",
+  "foi_juntado",
+  "dividiu",
+  "veio_de",
+  "criou_tarefa",
 ] as const;
 export const TipoDeAcontecimentoDoChamado = Type.Enum(TIPOS_DE_ACONTECIMENTO_DO_CHAMADO);
 export type TipoDeAcontecimentoDoChamado = Static<typeof TipoDeAcontecimentoDoChamado>;
@@ -258,6 +270,17 @@ export function conferirPedidoDeMudarChamado(valor: unknown) {
   ]);
 }
 
+/**
+ * Por onde a resposta chega ao cliente (M11-03): conversa (pela conversa ligada ao chamado, no WhatsApp ou no balão do
+ * site), email (pela fila dos e-mails ao cliente, com o nome e o logo da empresa) ou portal (fica no chamado e o
+ * cliente vê no portal, M11-08).
+ */
+export const CANAIS_DA_RESPOSTA = ["conversa", "email", "portal"] as const;
+export const CanalDaResposta = Type.Enum(CANAIS_DA_RESPOSTA, {
+  description: "conversa (a conversa ligada ao chamado), email ou portal (fica só no chamado).",
+});
+export type CanalDaResposta = Static<typeof CanalDaResposta>;
+
 /** Escrever no chamado: a resposta ao cliente ou a nota interna (só a equipe vê). */
 export const PedidoDeEscreverNoChamado = Type.Object(
   {
@@ -265,6 +288,10 @@ export const PedidoDeEscreverNoChamado = Type.Object(
       description: "resposta (o cliente vê) ou nota (só a equipe vê).",
     }),
     texto: TextoEscrito,
+    /** Só na resposta. Sem canal, a resposta fica no chamado (portal). */
+    canal: Type.Optional(CanalDaResposta),
+    /** Na resposta pela conversa: qual das conversas ligadas (sem ela, a mais recente aberta). */
+    conversaId: Type.Optional(Id),
   },
   { additionalProperties: false },
 );
@@ -285,8 +312,13 @@ export const FiltroDeChamados = Type.Object(
     filaId: Type.Optional(Id),
     /** Só os que ninguém pegou ainda. */
     naFila: Type.Optional(Type.Boolean()),
-    /** perto: passou do aviso e ainda não estourou; estourado: passou do prazo. */
-    prazo: Type.Optional(Type.Enum(["perto", "estourado"] as const)),
+    /** perto: passou do aviso e ainda não estourou; estourado: passou do prazo; hoje: o prazo vence hoje. */
+    prazo: Type.Optional(Type.Enum(["perto", "estourado", "hoje"] as const)),
+    /** Só os das filas em que quem olha está (M11-03). */
+    minhasFilas: Type.Optional(Type.Boolean()),
+    /** Abertos a partir deste dia e até este dia, no fuso da empresa (M11-03). */
+    criadoDe: Type.Optional(Dia),
+    criadoAte: Type.Optional(Dia),
     responsavelPessoaId: Type.Optional(Id),
     agenteId: Type.Optional(Id),
     contatoId: Type.Optional(Id),
@@ -342,12 +374,83 @@ export const PedidoDeAnexoDoChamado = Type.Object(
 );
 export type PedidoDeAnexoDoChamado = Static<typeof PedidoDeAnexoDoChamado>;
 
+/** Por onde a resposta pode sair: as conversas ligadas e o e-mail do contato (mascarado). */
+export const OndeResponder = Type.Object(
+  {
+    conversas: Type.Array(
+      Type.Object(
+        {
+          id: Id,
+          canal: Type.String({ description: "O nome do canal (ex.: WhatsApp do suporte)." }),
+          provedor: Type.String({ description: "evolution (WhatsApp), site (balão) ou outro." }),
+          aberta: Type.Boolean({ description: "Resolvida não recebe resposta (reabra pela conversa)." }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    email: OuNulo(Type.String({ description: "O e-mail do contato, mascarado (nulo: não tem)." })),
+  },
+  { additionalProperties: false },
+);
+export type OndeResponder = Static<typeof OndeResponder>;
+
+export const TarefaDoChamado = Type.Object(
+  {
+    id: Id,
+    titulo: Type.String(),
+    status: Type.String({ description: "O status da tarefa." }),
+    responsavel: OuNulo(Referencia),
+  },
+  { additionalProperties: false },
+);
+export type TarefaDoChamado = Static<typeof TarefaDoChamado>;
+
+/** Juntar chamados repetidos do mesmo contato neste (M11-03): os outros fecham e as conversas vêm para cá. */
+export const MAXIMO_DE_CHAMADOS_PARA_JUNTAR = 10;
+export const PedidoDeJuntarChamados = Type.Object(
+  {
+    chamadoIds: Type.Array(Id, { minItems: 1, maxItems: MAXIMO_DE_CHAMADOS_PARA_JUNTAR, uniqueItems: true }),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeJuntarChamados = Static<typeof PedidoDeJuntarChamados>;
+
+/** Dividir: um chamado novo do mesmo contato, com os mesmos itens ligados (M11-03). Sem fila nem responsável, a fila deste distribui. */
+export const PedidoDeDividirChamado = Type.Object(
+  {
+    titulo: Titulo,
+    descricao: Type.Optional(TextoDoChamado),
+    prioridade: Type.Optional(PrioridadeDoChamado),
+    categoriaId: Type.Optional(OuNulo(Id)),
+    filaId: Type.Optional(OuNulo(Id)),
+    responsavelPessoaId: Type.Optional(OuNulo(Id)),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeDividirChamado = Static<typeof PedidoDeDividirChamado>;
+
+/** A tarefa criada a partir do chamado (M11-03): ligada a ele e ao contato. Sem responsável, a do chamado. */
+export const PedidoDeTarefaDoChamado = Type.Object(
+  {
+    titulo: Texto(200, "O que fazer."),
+    descricao: Type.Optional(Type.String({ maxLength: 4000 })),
+    responsavelPessoaId: Type.Optional(OuNulo(Id)),
+    prazo: Type.Optional(OuNulo(Dia)),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeTarefaDoChamado = Static<typeof PedidoDeTarefaDoChamado>;
+
 /** O chamado com a linha do tempo e os anexos (a tela, a API e as ferramentas dos agentes). */
 export const ChamadoCompleto = Type.Object(
   {
     chamado: Chamado,
     acontecimentos: Type.Array(AcontecimentoDoChamado),
     anexos: Type.Array(AnexoDoChamado),
+    /** Por onde a resposta pode sair (M11-03). */
+    ondeResponder: OndeResponder,
+    /** As tarefas criadas a partir do chamado (M11-03). */
+    tarefas: Type.Array(TarefaDoChamado),
   },
   { additionalProperties: false },
 );

@@ -720,7 +720,10 @@ Recebe:
 - `categoriaId` (id): Identificador (UUID).
 - `filaId` (id): Identificador (UUID).
 - `naFila` (boolean)
-- `prazo` ("perto" | "estourado")
+- `prazo` ("perto" | "estourado" | "hoje")
+- `minhasFilas` (boolean)
+- `criadoDe` (string): Dia no formato AAAA-MM-DD.
+- `criadoAte` (string): Dia no formato AAAA-MM-DD.
 - `responsavelPessoaId` (id): Identificador (UUID).
 - `agenteId` (id): Identificador (UUID).
 - `contatoId` (id): Identificador (UUID).
@@ -749,6 +752,8 @@ Devolve:
 - `chamado` (objeto, obrigatório): Um chamado com os detalhes.
 - `acontecimentos` (lista de objeto, obrigatório)
 - `anexos` (lista de objeto, obrigatório)
+- `ondeResponder` (objeto, obrigatório)
+- `tarefas` (lista de objeto, obrigatório)
 
 ### `abrir_chamado`
 

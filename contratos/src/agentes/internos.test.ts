@@ -95,7 +95,7 @@ const ASSINATURAS: Record<string, string> = {
   criar_cobranca: "1e27eed4960b7728",
   ver_contrato: "20bccc9bb20866ae",
   // M11-01: os chamados do atendimento (decisão 0102).
-  listar_chamados: "d97471dab0c6d93e",
+  listar_chamados: "4413edc4ea1ed254",
   ver_chamado: "df93856eeb5a4bc3",
   abrir_chamado: "c3ccf77d6885aa9e",
   escrever_nota_no_chamado: "67f413978ece791d",

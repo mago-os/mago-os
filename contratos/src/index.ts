@@ -24,6 +24,7 @@ export * from "./api/publica.ts";
 export * from "./api/webhooks.ts";
 export * from "./atendimento/chamados.ts";
 export * from "./atendimento/filas.ts";
+export * from "./atendimento/respostas-prontas.ts";
 export * from "./auditoria.ts";
 export * from "./avisos/notificacoes.ts";
 export * from "./busca/busca.ts";

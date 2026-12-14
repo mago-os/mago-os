@@ -419,6 +419,8 @@ erDiagram
     boolean estourou_solucao
     boolean avisou_resposta_estourada
     boolean avisou_solucao_estourada
+    uuid juntado_em_id
+    uuid dividido_de_id
   }
   chaves_de_agente {
     uuid id PK
@@ -846,6 +848,7 @@ erDiagram
     timestamp_with_time_zone enviado_em
     text assunto
     text texto
+    uuid chamado_id
   }
   empresas {
     uuid id PK
@@ -1721,6 +1724,7 @@ erDiagram
     uuid criada_por
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
+    uuid categoria_id
   }
   resumos_da_venda_sem_humano {
     uuid empresa_id PK
@@ -1825,6 +1829,12 @@ erDiagram
     uuid recorrente_de_id
     timestamp_with_time_zone avisou_prazo_hoje_em
     timestamp_with_time_zone avisou_prazo_vencido_em
+  }
+  tarefas_de_chamado {
+    uuid empresa_id FK
+    uuid chamado_id PK
+    uuid tarefa_id PK
+    timestamp_with_time_zone criada_em
   }
   tetos_de_gasto {
     uuid empresa_id FK
@@ -2266,6 +2276,7 @@ erDiagram
   empresas ||--o{ status_de_projeto : "empresa_id"
   empresas ||--o{ sugestoes_de_resposta : "empresa_id"
   empresas ||--o{ tarefas : "empresa_id"
+  empresas ||--o{ tarefas_de_chamado : "empresa_id"
   empresas ||--o{ tetos_de_gasto : "empresa_id"
   empresas ||--o{ times_de_vendas : "empresa_id"
   empresas ||--o{ transferencias_financeiras : "empresa_id"
@@ -2342,7 +2353,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
 | chamado_id | uuid | sim |  | sistema | Chamado. |
-| tipo | text | sim |  | sistema | criou, resposta, nota (interna), mensagem_do_cliente, mudou, ligou, desligou, reabriu, fechou_sozinho ou anexou. |
+| tipo | text | sim |  | sistema | criou, resposta, nota (interna), mensagem_do_cliente, mudou, ligou, desligou, reabriu, fechou_sozinho, anexou, juntou, foi_juntado, dividiu, veio_de ou criou_tarefa. |
 | contato_id | uuid | não |  | sistema | O contato, quando foi ele quem escreveu. |
 | pessoa_id | uuid | não |  | sistema | Pessoa da equipe que fez, ou em nome de quem o agente agiu. |
 | agente_id | uuid | não |  | sistema | Agente que fez, se foi um agente. |
@@ -2920,6 +2931,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | estourou_solucao | boolean | sim | `false` | sistema | A solução passou do prazo. |
 | avisou_resposta_estourada | boolean | sim | `false` | sistema | Já avisou que a resposta estourou o prazo. |
 | avisou_solucao_estourada | boolean | sim | `false` | sistema | Já avisou que a solução estourou o prazo. |
+| juntado_em_id | uuid | não |  | empresa | O chamado em que este foi juntado (repetido do mesmo contato): este fica fechado. |
+| dividido_de_id | uuid | não |  | empresa | O chamado de que este nasceu, na divisão. |
 
 ### chaves_de_agente
 
@@ -3543,10 +3556,10 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | --- | --- | --- | --- | --- | --- |
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
-| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato), lembrete_da_regua ou envio_da_cobranca (uma pessoa mandou o link pela ficha da conta). |
+| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato), lembrete_da_regua, envio_da_cobranca (uma pessoa mandou o link pela ficha da conta) ou resposta_do_chamado (M11-03). |
 | contato_id | uuid | sim |  | empresa | O contato que recebe. |
 | para | text | não |  | pessoal | O e-mail do contato no momento do envio (nulo: o contato não tinha e-mail). |
-| lancamento_ids | uuid[] | sim |  | empresa | As contas a receber do e-mail (as parcelas da venda, ou o período). |
+| lancamento_ids | uuid[] | sim |  | empresa | As contas a receber do e-mail (as parcelas da venda, ou o período); vazio na resposta do chamado. |
 | proposta_id | uuid | não |  | empresa | A proposta aceita (venda fechada). |
 | contrato_id | uuid | não |  | empresa | O contrato (fatura do período). |
 | situacao | text | sim | `'pendente'::text` | sistema | pendente, enviado, falhou ou sem_email. |
@@ -3555,8 +3568,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | proxima_tentativa_em | timestamp with time zone | sim | `now()` | sistema | Quando a rotina tenta de novo. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando entrou na fila. |
 | enviado_em | timestamp with time zone | não |  | sistema | Quando o provedor aceitou o e-mail. |
-| assunto | text | não |  | empresa | O assunto do lembrete da régua ou do envio da cobrança. |
-| texto | text | não |  | pessoal | O texto do lembrete da régua ou do envio da cobrança, pronto (com o nome do contato). |
+| assunto | text | não |  | empresa | O assunto do lembrete da régua, do envio da cobrança ou da resposta do chamado. |
+| texto | text | não |  | pessoal | O texto do lembrete da régua, do envio da cobrança ou da resposta do chamado, pronto. |
+| chamado_id | uuid | não |  | empresa | O chamado (resposta do chamado). |
 
 ### empresas
 
@@ -4916,7 +4930,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 
 ### respostas_prontas
 
-Respostas prontas da empresa (M8-04): na caixa, "/" e o nome trazem o texto.
+Respostas prontas da empresa (M8-04): na caixa, "/" e o nome trazem o texto; no chamado (M11-03), também por categoria.
 
 Isolamento por empresa (Row Level Security): ligado e forçado.
 
@@ -4925,10 +4939,11 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
 | nome | text | sim |  | empresa | O atalho (minúsculas, números, _ ou -), sem a barra. |
-| texto | text | sim |  | empresa | O texto que entra na resposta. |
+| texto | text | sim |  | empresa | O texto que entra na resposta, com os campos entre chaves ({primeiro_nome}, {numero}...). |
 | criada_por | uuid | sim |  | sistema | Quem criou. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
+| categoria_id | uuid | não |  | empresa | A categoria do chamado em que a resposta aparece primeiro (nula: em todas). |
 
 ### resumos_da_venda_sem_humano
 
@@ -5089,6 +5104,19 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | recorrente_de_id | uuid | não |  | sistema | A tarefa anterior da recorrência, que ao ser concluída criou esta. |
 | avisou_prazo_hoje_em | timestamp with time zone | não |  | sistema | Quando o aviso de "vence hoje" foi mandado (mudar o prazo apaga). |
 | avisou_prazo_vencido_em | timestamp with time zone | não |  | sistema | Quando o aviso de "venceu" foi mandado (mudar o prazo apaga). |
+
+### tarefas_de_chamado
+
+As tarefas criadas a partir de um chamado (M11-03).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| chamado_id | uuid | sim |  | sistema | O chamado. Chave primária. |
+| tarefa_id | uuid | sim |  | sistema | A tarefa. Chave primária. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi ligada. |
 
 ### tetos_de_gasto
 

@@ -22,6 +22,8 @@ import { auditar } from "../auditoria/registrar.ts";
 import { quemOlhaContatos } from "../contatos/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import { mandarResposta, type RespostaMandada } from "./acoes.ts";
+import { registrarRotasDasAcoes } from "./rotas-das-acoes.ts";
 import { registrarRotasDasFilas } from "./rotas-das-filas.ts";
 import {
   type AcaoNoAtendimento,
@@ -59,6 +61,8 @@ export function registrarRotasDoAtendimento(
   verificador: Verificador,
   poolApp: pg.Pool,
   arquivos: ServicosDosAnexos | null = null,
+  /** Põe na fila de envio a mensagem da resposta pela conversa (M11-03). */
+  enviar: ((empresaId: string, mensagemId: string) => Promise<void>) | null = null,
 ): void {
   const naEmpresa = <T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) => {
     const { sessao } = acessoDo(pedido);
@@ -101,7 +105,8 @@ export function registrarRotasDoAtendimento(
     async (pedido, resposta) => {
       const q: Record<string, unknown> = { ...(pedido.query as Record<string, string>) };
       for (const k of Object.keys(q)) if (q[k] === "") delete q[k];
-      if (q.naFila === "true" || q.naFila === "false") q.naFila = q.naFila === "true";
+      for (const k of ["naFila", "minhasFilas"])
+        if (q[k] === "true" || q[k] === "false") q[k] = q[k] === "true";
       const r = conferir(FiltroDeChamados, q);
       if (!r.ok) return invalido(resposta, r.problemas);
       return { chamados: await naEmpresa(pedido, (c) => listarChamados(c, [olha(pedido, "ver")], r.valor)) };
@@ -184,12 +189,54 @@ export function registrarRotasDoAtendimento(
       if (!r.ok) return invalido(resposta, r.problemas);
       if (!r.valor.texto.trim())
         return invalido(resposta, [{ caminho: "/texto", mensagem: "escreva o texto" }]);
+      if (r.valor.tipo === "nota" && (r.valor.canal || r.valor.conversaId))
+        return invalido(resposta, [
+          { caminho: "/canal", mensagem: "a nota interna não sai por canal nenhum" },
+        ]);
+      const canal = r.valor.canal ?? (r.valor.conversaId ? "conversa" : null);
+      if (r.valor.conversaId && canal !== "conversa")
+        return invalido(resposta, [
+          { caminho: "/conversaId", mensagem: "a conversa só vale com o canal conversa" },
+        ]);
+      const { sessao } = acessoDo(pedido);
       return comRecusa(resposta, async () => {
+        // A resposta sai pelo canal escolhido (M11-03); sem canal, fica no chamado (o cliente vê no portal, M11-08).
+        let mandada: RespostaMandada | null = null;
         const chamado = await naEmpresa(pedido, (c) =>
-          escreverNoChamado(c, [olha(pedido, "criar"), olha(pedido, "ver")], autor(pedido), id, r.valor),
+          escreverNoChamado(
+            c,
+            [olha(pedido, "criar"), olha(pedido, "ver")],
+            autor(pedido),
+            id,
+            r.valor,
+            canal
+              ? async (ch) => {
+                  mandada = await mandarResposta(
+                    { poolApp, arquivos },
+                    c,
+                    sessao.empresaId,
+                    autor(pedido),
+                    ch,
+                    {
+                      canal,
+                      ...(r.valor.conversaId ? { conversaId: r.valor.conversaId } : {}),
+                      texto: r.valor.texto,
+                    },
+                  );
+                  return mandada.detalhes;
+                }
+              : undefined,
+          ),
         );
         if (!chamado) return naoEncontrado(resposta);
-        await registrar(pedido, r.valor.tipo === "resposta" ? "chamado.respondeu" : "chamado.anotou", id);
+        const mensagemId = (mandada as RespostaMandada | null)?.mensagemId ?? null;
+        if (mensagemId && enviar) await enviar(sessao.empresaId, mensagemId);
+        await registrar(
+          pedido,
+          r.valor.tipo === "resposta" ? "chamado.respondeu" : "chamado.anotou",
+          id,
+          r.valor.tipo === "resposta" ? { canal: canal ?? "portal" } : {},
+        );
         return { chamado };
       });
     },
@@ -306,4 +353,5 @@ export function registrarRotasDoAtendimento(
     },
   );
   registrarRotasDasFilas(app, verificador, poolApp);
+  registrarRotasDasAcoes(app, verificador, poolApp);
 }

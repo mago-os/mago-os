@@ -64,11 +64,11 @@ const ASSINATURAS: Record<string, string> = {
   criar_cobranca: "f3eb622e16277e60",
   ver_contrato: "b0d188117d48ca47",
   // M11-01: os chamados do atendimento (decisão 0102).
-  listar_chamados: "68188c173623c8a8",
-  ver_chamado: "530b8e8b97d19517",
-  abrir_chamado: "195b025c96f8f835",
-  escrever_nota_no_chamado: "80f55a127bc46ff0",
-  mudar_situacao_do_chamado: "51b762528bc99fa4",
+  listar_chamados: "d241238fca8bcb58",
+  ver_chamado: "8af250dc5ed4b15a",
+  abrir_chamado: "dfb27d88f2aabef4",
+  escrever_nota_no_chamado: "44e2145abd644ebc",
+  mudar_situacao_do_chamado: "ce29f04b00de65b2",
   ver_filas_do_atendimento: "2fcef6124044c38f",
   listar_contratos: "3341c8c89d559d0c",
   // M10-03: o fluxo de caixa (decisão 0086).

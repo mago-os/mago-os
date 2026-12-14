@@ -953,3 +953,15 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `chamados_com_prazo_para_avisar(agora)` é SECURITY DEFINER e devolve só ids, como `chamados_para_fechar`.
 - Avisos novos: `chamado_na_fila`, `prazo_do_chamado_perto` e `prazo_do_chamado_estourado`.
 - Compatível com a versão anterior da API (decisão 0044): tabelas novas e colunas com padrão. Ver decisão 0103.
+
+## 107. A ficha do chamado: canal da resposta, respostas prontas, juntar, dividir e tarefa (14/12/2026)
+
+- `respostas_prontas` (as da caixa, M8-04) ganha `categoria_id` (FK composta com a empresa; nula: todas).
+- `chamados` ganha `juntado_em_id` (só fechado, e nunca ele mesmo) e `dividido_de_id`, as duas com FK composta.
+- `tarefas_de_chamado` liga as tarefas criadas a partir do chamado (RLS pela empresa, apaga junto com qualquer lado).
+- `acontecimentos_de_chamado` aceita `juntou`, `foi_juntado`, `dividiu`, `veio_de` e `criou_tarefa`.
+- `emails_aos_contatos` aceita o tipo `resposta_do_chamado`, com `chamado_id`, o assunto e o texto (até 10 mil
+  caracteres) e sem contas a receber (`lancamento_ids` vazio só nesse tipo).
+- Tempo real: `chamados`, `acontecimentos_de_chamado` e `conversas_de_chamado` avisam a tela pelo canal
+  `mago_mudancas` com o tipo `chamado` e só o id (a tela busca pela rota, que confere a permissão).
+- Compatível com a versão anterior da API (decisão 0044): colunas novas com nulo e tipos a mais. Ver decisão 0104.
