@@ -529,7 +529,9 @@ export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal):
       comCliente(pedido, resposta, async (c, cliente, empresaId, endereco) => {
         const n = await sairDoPortal(c, cliente, todas);
         await registrarDoCliente(empresaId, pedido, "portal.saiu", cliente.contatoId, { todas, sessoes: n });
-        return resposta.header("set-cookie", cookie(endereco, "", 0)).send({ ok: true });
+        // A resposta sai depois de a transação gravar (o valor devolvido; nunca send dentro dela).
+        resposta.header("set-cookie", cookie(endereco, "", 0));
+        return { ok: true };
       }),
     );
 
@@ -591,7 +593,9 @@ export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal):
       await registrarDoCliente(empresaId, pedido, "portal.abriu_chamado", cliente.contatoId, {
         chamadoId: id,
       });
-      return resposta.code(201).send(await chamadoNoPortal(c, cliente, id));
+      // A resposta sai depois de a transação gravar: o próximo pedido já vê este chamado (o limite por hora).
+      resposta.code(201);
+      return chamadoNoPortal(c, cliente, id);
     });
   });
 
@@ -658,17 +662,22 @@ export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal):
         if (erro instanceof RecusaDoAtendimento) return recusado(resposta, erro.message);
         throw erro;
       }
+      // O arquivo só fica no depósito se a transação gravou o anexo (senão, sai de novo).
+      let gravou = false;
       try {
-        return await comCliente(pedido, resposta, async (c, cliente) => {
+        const feito = await comCliente(pedido, resposta, async (c, cliente) => {
           await anexarNoPortal(c, cliente, id, { ...guardado, nome: r.valor.nome, tipo: r.valor.tipo });
           await registrarDoCliente(empresaId, pedido, "portal.anexou", cliente.contatoId, {
             chamadoId: id,
             anexoId: guardado.id,
           });
-          return resposta.code(201).send(await chamadoNoPortal(c, cliente, id));
+          resposta.code(201);
+          return chamadoNoPortal(c, cliente, id);
         });
+        gravou = resposta.statusCode === 201;
+        return feito;
       } finally {
-        if (resposta.statusCode !== 201) await o.arquivos?.deposito.apagar(guardado.caminho).catch(() => {});
+        if (!gravou) await o.arquivos?.deposito.apagar(guardado.caminho).catch(() => {});
       }
     },
   );
