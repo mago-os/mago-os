@@ -1,11 +1,12 @@
 /**
  * Atendimento › Configurações (M11-02, decisão 0103): a disponibilidade de cada pessoa, o agente de suporte (M11-05), as filas, as categorias, os
- * prazos e o horário de atendimento com os feriados; e as respostas prontas por categoria (M11-03). Quem vê chamados vê tudo; mudar é de quem configura o atendimento
+ * prazos e o horário de atendimento com os feriados; as respostas prontas por categoria (M11-03); e o portal do cliente (M11-07). Quem vê chamados vê tudo; mudar é de quem configura o atendimento
  * (o administrador e o gestor da área atendimento). A API confere de novo.
  */
 import {
   CAMPOS_DA_RESPOSTA_PRONTA,
   type CategoriaDeChamado,
+  type ConfiguracaoDoPortal,
   type DistribuicaoDaFila,
   type Feriado,
   type Fila,
@@ -81,6 +82,7 @@ export function ConfigDoAtendimento({ podeConfigurar }: { podeConfigurar: boolea
       <RespostasProntas categorias={categorias.dados?.categorias ?? []} />
       <Prazos categorias={categorias.dados?.categorias ?? []} podeConfigurar={podeConfigurar} />
       <Horario podeConfigurar={podeConfigurar} />
+      <PortalDoCliente podeConfigurar={podeConfigurar} />
     </main>
   );
 }
@@ -1078,6 +1080,85 @@ function RespostasProntas({ categorias }: { categorias: CategoriaDeChamado[] }) 
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+/**
+ * O portal do cliente (M11-07, decisão 0110): no ar, a entrada pelo código no WhatsApp e o acesso automático (o contato
+ * do chamado novo ou do projeto ganha o acesso). O endereço é o da central de ajuda.
+ */
+function PortalDoCliente({ podeConfigurar }: { podeConfigurar: boolean }) {
+  const { dados, carregar } = useCarregar<{ portal: ConfiguracaoDoPortal }>("/atendimento/portal");
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  const portal = dados?.portal;
+  async function salvar(campo: "ligado" | "entradaPorWhatsapp" | "acessoAutomatico", valor: boolean) {
+    const r = await pedir("POST", "/atendimento/portal", { [campo]: valor });
+    setMensagem(r.ok ? { tipo: "ok", texto: "Portal salvo." } : { tipo: "erro", texto: r.mensagem ?? "" });
+    void carregar();
+  }
+  const opcoes = [
+    {
+      campo: "ligado",
+      rotulo: "Portal no ar",
+      dica: "Os contatos convidados entram e acompanham o que é deles.",
+    },
+    {
+      campo: "entradaPorWhatsapp",
+      rotulo: "Entrada pelo código no WhatsApp",
+      dica: "Além do link por e-mail, o cliente pode receber um código pela conversa do WhatsApp da empresa.",
+    },
+    {
+      campo: "acessoAutomatico",
+      rotulo: "Acesso automático",
+      dica: "O contato do chamado novo ou do projeto ganha o acesso sozinho, sem e-mail. Quem teve o acesso tirado não volta.",
+    },
+  ] as const;
+  return (
+    <Card className="gap-3">
+      <CardTitulo>Portal do cliente</CardTitulo>
+      <CardDescricao>
+        O cliente entra sem senha, por um link no e-mail, e acompanha o que é dele. Convide cada contato pela
+        ficha dele.
+      </CardDescricao>
+      {mensagem && <Aviso {...mensagem} />}
+      {portal && (
+        <>
+          {portal.endereco ? (
+            <p className="text-sm break-all">
+              Endereço:{" "}
+              <a className="underline" href={`/portal/${portal.endereco}`} target="_blank" rel="noreferrer">
+                {location.host}/portal/{portal.endereco}
+              </a>
+            </p>
+          ) : (
+            <CardDescricao>
+              O portal usa o endereço da central de ajuda.{" "}
+              <a className="underline" href="/atendimento/central">
+                Defina o endereço da central
+              </a>{" "}
+              para ligar o portal.
+            </CardDescricao>
+          )}
+          <div className="grid gap-3">
+            {opcoes.map((o) => (
+              <label key={o.campo} className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={portal[o.campo]}
+                  disabled={!podeConfigurar || (o.campo === "ligado" && !portal.endereco && !portal.ligado)}
+                  onChange={(e) => void salvar(o.campo, e.target.checked)}
+                />
+                <span>
+                  {o.rotulo}
+                  <span className="block text-texto-2">{o.dica}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
     </Card>
   );
 }

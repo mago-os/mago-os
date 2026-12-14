@@ -17,7 +17,7 @@ import { Aviso } from "./Acesso";
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 
 /** O texto sobre a cor da empresa: escuro nas cores claras, branco nas escuras. */
-function textoSobre(cor: string): string {
+export function textoSobre(cor: string): string {
   const n = Number.parseInt(cor.slice(1), 16);
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? "#111827" : "#ffffff";
