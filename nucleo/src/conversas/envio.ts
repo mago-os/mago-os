@@ -21,6 +21,7 @@ import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { identidadeDaPonte } from "../api-publica/ponte.ts";
+import { respostaNaConversa } from "../atendimento/conversas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
@@ -299,6 +300,8 @@ export async function criarMensagemQueSai(
   pedido: { texto?: string; arquivo?: { nome: string; tipo: string; base64: string }; voz?: boolean },
   /** A chave de API que mandou pela API pública (M8-11): fica marcada na mensagem. */
   chaveDeApiId: string | null = null,
+  /** A resposta que sai pelo próprio chamado (M11-03) já fica na linha do tempo dele: não entra de novo (M11-04). */
+  opcoes: { semChamado?: boolean } = {},
 ): Promise<string> {
   // O balão do site (M8-07) recebe só texto: o visitante busca a mensagem pelo próprio balão.
   if (conversa.canal.provedor === "site" && pedido.arquivo)
@@ -374,6 +377,9 @@ export async function criarMensagemQueSai(
       where id = $1 and empresa_id = empresa_ativa()`,
     [conversa.id, "pessoaId" in autor ? "pessoa" : "agente"],
   );
+  // A resposta da equipe ou do agente pela conversa entra no chamado em andamento dela (M11-04).
+  if (!opcoes.semChamado)
+    await respostaNaConversa(c, conversa.id, autor, { mensagemId, tipo, texto: pedido.texto ?? null });
   return mensagemId;
 }
 

@@ -10,6 +10,7 @@ import {
   conferirPedidoDeMudarChamado,
   FiltroDeChamados,
   PedidoDeAnexoDoChamado,
+  PedidoDeChamadoDaConversa,
   PedidoDeConversaNoChamado,
   PedidoDeEscreverNoChamado,
   type Problema,
@@ -20,9 +21,11 @@ import { origemDoPedido } from "../acesso/rotas.ts";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { quemOlhaContatos } from "../contatos/servico.ts";
+import { buscarConversa, quemOlhaConversas } from "../conversas/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { mandarResposta, type RespostaMandada } from "./acoes.ts";
+import { abrirChamadoDaConversa } from "./conversas.ts";
 import { registrarRotasDasAcoes } from "./rotas-das-acoes.ts";
 import { registrarRotasDasFilas } from "./rotas-das-filas.ts";
 import {
@@ -98,6 +101,32 @@ export function registrarRotasDoAtendimento(
       throw erro;
     }
   };
+
+  // O botão "Abrir chamado" da caixa (M11-04): quem abre precisa ver a conversa. A conversa com um chamado em
+  // andamento devolve o que já existe (200, novo falso), sem abrir outro.
+  app.post(
+    "/atendimento/conversas/:id/chamado",
+    { preHandler: verificador.exigir("atendimento", "criar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const naoAchou = () =>
+        resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Conversa não encontrada." });
+      if (!UUID.test(id)) return naoAchou();
+      const r = conferir(PedidoDeChamadoDaConversa, pedido.body ?? {});
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const { sessao, permissoes } = acessoDo(pedido);
+      return comRecusa(resposta, async () => {
+        const feito = await naEmpresa(pedido, async (c) => {
+          if (!(await buscarConversa(c, [quemOlhaConversas(permissoes, sessao.pessoa.id, "ver")], id)))
+            return null;
+          return abrirChamadoDaConversa(c, autor(pedido), id, r.valor);
+        });
+        if (!feito) return naoAchou();
+        if (feito.novo) await registrar(pedido, "chamado.criou", feito.chamado.id, { origem: "conversa" });
+        return resposta.code(feito.novo ? 201 : 200).send(feito);
+      });
+    },
+  );
 
   app.get(
     "/atendimento/chamados",

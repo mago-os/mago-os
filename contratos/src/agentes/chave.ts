@@ -212,6 +212,8 @@ export const TIPOS_DE_AVISO = [
   "chamado_na_fila",
   "prazo_do_chamado_perto",
   "prazo_do_chamado_estourado",
+  // M11-04: o cliente escreveu na conversa ligada a um chamado de outra pessoa (no máximo um a cada 5 minutos).
+  "mensagem_no_chamado",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

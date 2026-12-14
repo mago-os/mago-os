@@ -535,6 +535,35 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
               [id],
             );
           }
+          // O canal de suporte (M11-04): só para clientes, com a categoria e a fila da empresa.
+          const chamados = v.chamados !== undefined ? v.chamados : (antes.chamados ?? null);
+          if (chamados && (v.finalidade ?? antes.finalidade) === "equipe")
+            throw new RecusaDasConversas("O número da equipe não abre chamados. Use um canal de clientes.");
+          if (v.chamados) {
+            if (v.chamados.categoriaId) {
+              const cat = await c.query(
+                "select 1 from categorias_de_chamado where id = $1 and empresa_id = empresa_ativa() and ativa",
+                [v.chamados.categoriaId],
+              );
+              if ((cat.rowCount ?? 0) === 0)
+                throw new RecusaDasConversas("Escolha uma categoria ativa do atendimento.");
+            }
+            if (v.chamados.filaId) {
+              const fila = await c.query(
+                "select 1 from filas_de_atendimento where id = $1 and empresa_id = empresa_ativa()",
+                [v.chamados.filaId],
+              );
+              if ((fila.rowCount ?? 0) === 0)
+                throw new RecusaDasConversas("Escolha uma fila do atendimento.");
+            }
+          }
+          if (v.chamados !== undefined)
+            await c.query(
+              `update canais_de_contato set abre_chamado = $2, categoria_do_chamado_id = $3, fila_do_chamado_id = $4,
+                      atualizado_em = now()
+                where id = $1 and empresa_id = empresa_ativa()`,
+              [id, v.chamados !== null, v.chamados?.categoriaId ?? null, v.chamados?.filaId ?? null],
+            );
           await c.query(
             `update canais_de_contato set nome = coalesce($2, nome),
                 area = case when $3::boolean then $4 else area end,
@@ -618,6 +647,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             "nomesNoBalao",
             "assinaturaNoWhatsapp",
             "vendaSemHumano",
+            "chamados",
           ] as const
         ).filter((k) => JSON.stringify(feito.antes[k]) !== JSON.stringify(feito.depois[k]));
         if (campos.length > 0) await registrar(pedido, "canal.editou", id, { campos });
@@ -634,6 +664,12 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
         else if (vsh.antes && vsh.depois && vsh.antes.valorMaximoCentavos !== vsh.depois.valorMaximoCentavos)
           await registrar(pedido, "canal.mudou_venda_sem_humano", id, {
             valorMaximoCentavos: vsh.depois.valorMaximoCentavos,
+          });
+        if (JSON.stringify(feito.antes.chamados ?? null) !== JSON.stringify(feito.depois.chamados ?? null))
+          await registrar(pedido, "canal.mudou_chamados", id, {
+            ligado: !!feito.depois.chamados,
+            categoriaId: feito.depois.chamados?.categoriaId ?? null,
+            filaId: feito.depois.chamados?.filaId ?? null,
           });
         return { canal: feito.depois };
       });

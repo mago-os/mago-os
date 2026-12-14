@@ -194,6 +194,22 @@ export const VendaSemHumano = Type.Object(
 export type VendaSemHumano = Static<typeof VendaSemHumano>;
 
 /**
+ * O canal de suporte (M11-04, decisão 0105): toda conversa do canal vira chamado, com a categoria e a fila padrão. A
+ * conversa atendida por pessoas vira chamado na primeira mensagem do cliente; a atendida pelo agente, na passagem para
+ * uma pessoa, com o resumo do agente. Nulo: o canal não abre chamado sozinho (o botão "Abrir chamado" segue valendo).
+ */
+export const ChamadosDoCanal = Type.Object(
+  {
+    /** A categoria dos chamados do canal (nula: sem categoria). */
+    categoriaId: OuNulo(Id),
+    /** A fila dos chamados do canal (nula: a da categoria, ou a padrão). */
+    filaId: OuNulo(Id),
+  },
+  { additionalProperties: false },
+);
+export type ChamadosDoCanal = Static<typeof ChamadosDoCanal>;
+
+/**
  * Para que serve o número de WhatsApp (M8-13, decisão 0062): clientes (a caixa, o padrão), equipe (avisos, aprovações
  * e o coordenador, pelo celular vinculado de cada pessoa) ou os dois. Só um número de equipe por empresa.
  */
@@ -246,6 +262,8 @@ export const Canal = Type.Object(
     assinaturaNoWhatsapp: Type.Optional(AssinaturaNoWhatsapp),
     /** M9-11: a venda sem humano (nula: desligada). */
     vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),
+    /** M11-04: o canal de suporte (nulo: não abre chamado sozinho). */
+    chamados: Type.Optional(OuNulo(ChamadosDoCanal)),
     criadoEm: DataHora,
   },
   {
@@ -709,6 +727,8 @@ export const ACOES_CONVERSAS = [
   "canal.ligou_venda_sem_humano",
   "canal.desligou_venda_sem_humano",
   "canal.mudou_venda_sem_humano",
+  // M11-04: o canal de suporte ligado, desligado ou com outra categoria ou fila.
+  "canal.mudou_chamados",
 ] as const;
 export type AcaoDasConversas = (typeof ACOES_CONVERSAS)[number];
 
@@ -751,6 +771,8 @@ export const PedidoDeEditarCanal = Type.Object(
     assinaturaNoWhatsapp: Type.Optional(AssinaturaNoWhatsapp),
     // A venda sem humano (M9-11, só o administrador; nula desliga).
     vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),
+    // O canal de suporte (M11-04; nulo desliga).
+    chamados: Type.Optional(OuNulo(ChamadosDoCanal)),
   },
   { additionalProperties: false, minProperties: 1 },
 );

@@ -1085,6 +1085,8 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       conversaId: ids.conversaComContato,
       ligar: true,
     });
+    // M11-04: o botão "Abrir chamado" da caixa (a conversa já ligada devolve o mesmo chamado).
+    await usar(x, admin, "POST", `/atendimento/conversas/${ids.conversaComContato}/chamado`, {});
     await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}/anexos`, {
       nome: `print-${M}.pdf`,
       tipo: "application/pdf",
