@@ -111,6 +111,9 @@ export async function criarPessoaDeTeste(
         await c.query("delete from transferencias_financeiras where feita_por = $1 or estornada_por = $1", [
           pessoaId,
         ]);
+        // As filas do atendimento (M11-02) prendem o gestor e as pessoas delas.
+        await c.query("delete from membros_da_fila where pessoa_id = $1", [pessoaId]);
+        await c.query("delete from filas_de_atendimento where gestor_pessoa_id = $1", [pessoaId]);
         await c.query(
           "delete from agentes where responsavel_id = $1 and tipo = 'interno' and papel = 'especialista'",
           [pessoaId],
