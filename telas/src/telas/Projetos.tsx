@@ -24,6 +24,7 @@ import {
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
 import { useAoVoltar } from "./Administrador";
+import { ChamadosLigados } from "./Chamados";
 import { ListasDoProjeto, StatusDoProjetoEditor } from "./ConfigDoProjeto";
 import { ContatosLigados } from "./Contatos";
 import {
@@ -676,6 +677,7 @@ export function PaginaDoProjeto({
           vazio="Nenhuma tarefa que você vê neste projeto."
         />
       </section>
+      <ChamadosLigados filtros={[{ projetoId: projeto.id }]} />
     </main>
   );
 }

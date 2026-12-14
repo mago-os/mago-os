@@ -51,6 +51,7 @@ import { Cadencias } from "./telas/Cadencias";
 import { CaixaDeConversas, ContarConversas } from "./telas/CaixaDeConversas";
 import { Canais } from "./telas/Canais";
 import { Catalogo } from "./telas/Catalogo";
+import { Chamados, PaginaDoChamado } from "./telas/Chamados";
 import { ChavesDeApi } from "./telas/ChavesDeApi";
 import { ConfigDoAtendimento } from "./telas/ConfigDoAtendimento";
 import { ContasDeIa } from "./telas/ContasDeIa";
@@ -356,9 +357,8 @@ export function App() {
     ...(pode("financeiro", "ver")
       ? [{ caminho: "/financeiro/a-pagar", nome: "Financeiro", icone: Wallet }]
       : []),
-    // Até a lista de chamados (M11-03), o item do atendimento leva às configurações.
     ...(pode("atendimento", "ver")
-      ? [{ caminho: "/atendimento/configuracoes", nome: "Atendimento", icone: LifeBuoy }]
+      ? [{ caminho: "/atendimento", nome: "Atendimento", icone: LifeBuoy }]
       : []),
     ...(pode("agenda", "ver") ? [{ caminho: "/agenda", nome: "Agenda", icone: CalendarDays }] : []),
     ...(pode("rotinas", "ver") ? [{ caminho: "/rotinas", nome: "Rotinas", icone: CalendarClock }] : []),
@@ -386,6 +386,7 @@ export function App() {
   const eventoAberto = /^\/agenda\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const contatoAberto = /^\/contatos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const negocioAberto = /^\/vendas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
+  const chamadoAberto = /^\/atendimento\/chamados\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   if ((naPlataforma || caminho === "/empresas") && !donoPronto) conteudo = null;
   else if (plataformaAberta)
     conteudo = caminho === "/plataforma/regras" ? <RegrasDaPlataforma /> : <Empresas />;
@@ -510,6 +511,28 @@ export function App() {
   else if (caminho === "/financeiro/reembolsos" && temEmpresaAtiva && pode("financeiro", "aprovar"))
     conteudo = <Reembolsos verSaldos={permissoes?.modulos.financeiro?.verSensiveis === true} />;
   else if (caminho === "/meu-financeiro" && temEmpresaAtiva) conteudo = <MeuFinanceiro />;
+  else if (
+    (caminho === "/atendimento" || caminho === "/atendimento/chamados") &&
+    temEmpresaAtiva &&
+    pode("atendimento", "ver")
+  )
+    conteudo = (
+      <Chamados
+        euId={sessao.pessoa.id}
+        podeCriar={pode("atendimento", "criar")}
+        podeConfigurar={pode("atendimento", "aprovar")}
+      />
+    );
+  else if (chamadoAberto && temEmpresaAtiva && pode("atendimento", "ver"))
+    conteudo = (
+      <PaginaDoChamado
+        id={chamadoAberto}
+        euId={sessao.pessoa.id}
+        podeCriar={pode("atendimento", "criar")}
+        podeEditar={pode("atendimento", "editar")}
+        podeCriarTarefa={pode("tarefas", "criar")}
+      />
+    );
   else if (caminho === "/atendimento/configuracoes" && temEmpresaAtiva && pode("atendimento", "ver"))
     conteudo = <ConfigDoAtendimento podeConfigurar={pode("atendimento", "aprovar")} />;
   else if (caminho === "/financeiro/configuracoes" && temEmpresaAtiva && pode("financeiro", "ver"))

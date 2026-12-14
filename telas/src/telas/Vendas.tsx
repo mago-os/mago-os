@@ -53,6 +53,7 @@ import { Aviso } from "./Acesso";
 import { CadenciaDoNegocio, RegrasDasCadencias, useCadencias } from "./Cadencias";
 import { SeletorDeCanais } from "./CanaisDaCobranca";
 import { centavosDoTexto } from "./Catalogo";
+import { ChamadosLigados } from "./Chamados";
 import { NOMES_DAS_FORMAS } from "./Cobrancas";
 import { LancamentosLigados } from "./Lancamentos";
 import {
@@ -832,6 +833,7 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
           ))}
         </ul>
       </Card>
+      <ChamadosLigados filtros={[{ negocioId: id }]} />
     </main>
   );
 }
