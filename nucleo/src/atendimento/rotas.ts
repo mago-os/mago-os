@@ -9,6 +9,7 @@ import {
   conferirPedidoDeChamado,
   conferirPedidoDeMudarChamado,
   FiltroDeChamados,
+  PedidoDeAnexoDoChamado,
   PedidoDeConversaNoChamado,
   PedidoDeEscreverNoChamado,
   type Problema,
@@ -16,18 +17,22 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
+import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { quemOlhaContatos } from "../contatos/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import {
   type AcaoNoAtendimento,
-  acontecimentosDoChamado,
   buscarChamado,
+  caminhoDoAnexoDoChamado,
+  chamadoCompleto,
   configuracaoDoAtendimento,
   conversaNoChamado,
   criarChamado,
   escreverNoChamado,
+  gravarAnexoDoChamado,
+  guardarAnexoDoChamado,
   listarChamados,
   mudarChamado,
   quemOlhaChamados,
@@ -52,6 +57,7 @@ export function registrarRotasDoAtendimento(
   app: FastifyInstance,
   verificador: Verificador,
   poolApp: pg.Pool,
+  arquivos: ServicosDosAnexos | null = null,
 ): void {
   const naEmpresa = <T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) => {
     const { sessao } = acessoDo(pedido);
@@ -116,13 +122,15 @@ export function registrarRotasDoAtendimento(
         return resposta
           .code(400)
           .send({ code: "RECUSADO", message: "Você só pode abrir chamados que fiquem com você." });
+      // Pela API pública (chave da empresa), a origem é "api".
+      const origem = origemDoPedido(pedido).canal === "api" ? "api" : "equipe";
       return comRecusa(resposta, async () => {
         const chamado = await naEmpresa(pedido, (c) =>
-          criarChamado(c, autor(pedido), r.valor, "equipe", {
+          criarChamado(c, autor(pedido), r.valor, origem, {
             olhamContatos: [quemOlhaContatos(permissoes, sessao.pessoa.id, "ver")],
           }),
         );
-        await registrar(pedido, "chamado.criou", chamado.id, { origem: "equipe" });
+        await registrar(pedido, "chamado.criou", chamado.id, { origem });
         return resposta.code(201).send({ chamado });
       });
     },
@@ -134,10 +142,7 @@ export function registrarRotasDoAtendimento(
     async (pedido, resposta) => {
       const { id } = pedido.params as { id: string };
       if (!UUID.test(id)) return naoEncontrado(resposta);
-      const feito = await naEmpresa(pedido, async (c) => {
-        const chamado = await buscarChamado(c, [olha(pedido, "ver")], id);
-        return chamado ? { chamado, acontecimentos: await acontecimentosDoChamado(c, id) } : null;
-      });
+      const feito = await naEmpresa(pedido, (c) => chamadoCompleto(c, [olha(pedido, "ver")], id));
       return feito ?? naoEncontrado(resposta);
     },
   );
@@ -207,6 +212,63 @@ export function registrarRotasDoAtendimento(
           });
         return { chamado: feito.chamado };
       });
+    },
+  );
+
+  // Anexos (imagens e PDF, até 25 MB, conferidos pelo antivírus): anexar pede "criar", como responder.
+  app.post(
+    "/atendimento/chamados/:id/anexos",
+    { preHandler: verificador.exigir("atendimento", "criar"), bodyLimit: 36 * 1024 * 1024 },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      if (!UUID.test(id)) return naoEncontrado(resposta);
+      const r = conferir(PedidoDeAnexoDoChamado, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const { sessao } = acessoDo(pedido);
+      return comRecusa(resposta, async () => {
+        const visto = await naEmpresa(pedido, (c) =>
+          buscarChamado(c, [olha(pedido, "criar"), olha(pedido, "ver")], id),
+        );
+        if (!visto) return naoEncontrado(resposta);
+        const guardado = await guardarAnexoDoChamado(
+          arquivos,
+          sessao.empresaId,
+          r.valor.tipo,
+          r.valor.arquivo,
+        );
+        try {
+          await naEmpresa(pedido, (c) =>
+            gravarAnexoDoChamado(c, autor(pedido), id, {
+              ...guardado,
+              nome: r.valor.nome,
+              tipo: r.valor.tipo,
+            }),
+          );
+        } catch (erro) {
+          await arquivos?.deposito.apagar(guardado.caminho).catch(() => {});
+          throw erro;
+        }
+        await registrar(pedido, "chamado.anexou", id, { anexoId: guardado.id, tipo: r.valor.tipo });
+        const completo = await naEmpresa(pedido, (c) => chamadoCompleto(c, [olha(pedido, "ver")], id));
+        return resposta.code(201).send(completo);
+      });
+    },
+  );
+
+  // O anexo: um link curto do depósito (abre na tela a imagem e o PDF).
+  app.get(
+    "/atendimento/chamados/:id/anexos/:anexo",
+    { preHandler: verificador.exigir("atendimento", "ver") },
+    async (pedido, resposta) => {
+      const { id, anexo } = pedido.params as { id: string; anexo: string };
+      if (!UUID.test(id) || !UUID.test(anexo)) return naoEncontrado(resposta);
+      if (!arquivos)
+        return resposta.code(503).send({ code: "SEM_ARQUIVOS", message: "Os arquivos não estão ligados." });
+      const a = await naEmpresa(pedido, async (c) =>
+        (await buscarChamado(c, [olha(pedido, "ver")], id)) ? caminhoDoAnexoDoChamado(c, id, anexo) : null,
+      );
+      if (!a) return naoEncontrado(resposta);
+      return resposta.redirect(arquivos.deposito.linkDeDownload(a.caminho, a.nome, a.tipo, 300).url, 302);
     },
   );
 

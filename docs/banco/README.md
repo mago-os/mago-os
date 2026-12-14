@@ -124,6 +124,19 @@ erDiagram
     text canal
     uuid descrito_por_pessoa_id
   }
+  anexos_de_chamado {
+    uuid id PK
+    uuid empresa_id FK
+    uuid chamado_id
+    text nome
+    text tipo
+    bigint tamanho
+    text caminho
+    uuid enviado_por_pessoa_id
+    uuid enviado_por_agente_id
+    uuid enviado_por_contato_id
+    timestamp_with_time_zone enviado_em
+  }
   aprovacoes {
     uuid id PK
     uuid empresa_id FK
@@ -2054,6 +2067,7 @@ erDiagram
   pessoas ||--o{ ajustes_de_permissao : "feito_por"
   empresas ||--o{ alertas_de_evento : "empresa_id"
   empresas ||--o{ anexos : "empresa_id"
+  empresas ||--o{ anexos_de_chamado : "empresa_id"
   empresas ||--o{ aprovacoes : "empresa_id"
   empresas ||--o{ aprovacoes_no_telegram : "empresa_id"
   empresas ||--o{ aprovacoes_no_whatsapp : "empresa_id"
@@ -2259,7 +2273,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
 | chamado_id | uuid | sim |  | sistema | Chamado. |
-| tipo | text | sim |  | sistema | criou, resposta, nota (interna), mensagem_do_cliente, mudou, ligou, desligou, reabriu ou fechou_sozinho. |
+| tipo | text | sim |  | sistema | criou, resposta, nota (interna), mensagem_do_cliente, mudou, ligou, desligou, reabriu, fechou_sozinho ou anexou. |
 | contato_id | uuid | não |  | sistema | O contato, quando foi ele quem escreveu. |
 | pessoa_id | uuid | não |  | sistema | Pessoa da equipe que fez, ou em nome de quem o agente agiu. |
 | agente_id | uuid | não |  | sistema | Agente que fez, se foi um agente. |
@@ -2408,6 +2422,26 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | descricao | text | não |  | empresa | O que é o arquivo, numa frase (opcional). |
 | canal | text | sim | `'app'::text` | sistema | Por onde o anexo entrou: app, telegram ou whatsapp. |
 | descrito_por_pessoa_id | uuid | não |  | sistema | Quem escreveu a descrição por último (vazio: quem enviou, ou o agente que anexou). Conta como texto de outros. |
+
+### anexos_de_chamado
+
+Anexos de cada chamado (M11-01): imagens e PDF. O arquivo fica no depósito, já conferido pelo antivírus.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do anexo. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| chamado_id | uuid | sim |  | sistema | Chamado. |
+| nome | text | sim |  | pessoal | Nome do arquivo. |
+| tipo | text | sim |  | sistema | Formato: image/jpeg, image/png, image/webp ou application/pdf. |
+| tamanho | bigint | sim |  | sistema | Tamanho em bytes (até 25 MB). |
+| caminho | text | sim |  | sistema | Onde o arquivo está no depósito. |
+| enviado_por_pessoa_id | uuid | não |  | sistema | Pessoa que anexou. |
+| enviado_por_agente_id | uuid | não |  | sistema | Agente que anexou. |
+| enviado_por_contato_id | uuid | não |  | sistema | Contato que anexou (pelo portal). |
+| enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi anexado. |
 
 ### aprovacoes
 

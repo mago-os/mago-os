@@ -205,6 +205,17 @@ function paraTela(rota: RotaDaApiPublica, id: string, q: Record<string, unknown>
       return { metodo: "GET", url: `/financeiro/lancamentos/${id}` };
     case "criarLancamento":
       return { metodo: "POST", url: "/financeiro/lancamentos", corpo, saida: (b) => b.lancamento };
+    // Chamados (M11-01, decisão 0102): as mesmas rotas da tela.
+    case "listarChamados":
+      return { metodo: "GET", url: `/atendimento/chamados${queryInterna(q, {})}` };
+    case "verChamado":
+      return { metodo: "GET", url: `/atendimento/chamados/${id}` };
+    case "criarChamado":
+      return { metodo: "POST", url: "/atendimento/chamados", corpo, saida: (b) => b.chamado };
+    case "mudarChamado":
+      return { metodo: "POST", url: `/atendimento/chamados/${id}`, corpo, saida: (b) => b.chamado };
+    case "escreverNoChamado":
+      return { metodo: "POST", url: `/atendimento/chamados/${id}/escrever`, corpo, saida: (b) => b.chamado };
     case "listarAgentes":
       return { metodo: "GET", url: "/agentes", saida: (b) => ({ agentes: b }) };
     // Conversas com contatos (M8-11, decisão 0060).
@@ -380,6 +391,34 @@ function paraMcp(
         ferramenta: tipo === "receita" ? "lancar_receita" : "lancar_despesa",
         args: resto,
         saida: (r) => r.lancamento,
+      };
+    }
+    // Chamados (M11-01): as ferramentas do MCP. A chave de agente só muda a situação e só escreve nota.
+    case "listarChamados": {
+      const filtro: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(q)) if (typeof v === "string" && v) filtro[k] = v;
+      return { ferramenta: "listar_chamados", args: filtro, saida: (r) => ({ chamados: r.chamados }) };
+    }
+    case "verChamado":
+      return { ferramenta: "ver_chamado", args: { chamadoId: id } };
+    case "criarChamado":
+      return { ferramenta: "abrir_chamado", args: corpo ?? {}, saida: (r) => r.chamado };
+    case "mudarChamado": {
+      const c = (corpo ?? {}) as Record<string, unknown>;
+      if (Object.keys(c).length !== 1 || typeof c.situacao !== "string") return null;
+      return {
+        ferramenta: "mudar_situacao_do_chamado",
+        args: { chamadoId: id, situacao: c.situacao },
+        saida: (r) => r.chamado,
+      };
+    }
+    case "escreverNoChamado": {
+      const c = (corpo ?? {}) as Record<string, unknown>;
+      if (c.tipo !== "nota") return null;
+      return {
+        ferramenta: "escrever_nota_no_chamado",
+        args: { chamadoId: id, texto: c.texto },
+        saida: (r) => r.chamado,
       };
     }
     // Conversas (M8-11): as mesmas ferramentas do MCP, com as mesmas regras (mandar mensagem pede aprovação).

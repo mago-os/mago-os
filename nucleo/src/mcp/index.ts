@@ -39,6 +39,8 @@ import { registrarPasso } from "../agentes-internos/passos.ts";
 import { entregarAoAgenteInterno } from "../agentes-internos/tarefa-atribuida.ts";
 import { buscarAnexo, listarAnexos, type ServicosDosAnexos, semCaminho } from "../anexos/servico.ts";
 import { identidadeDaPonte } from "../api-publica/ponte.ts";
+import { eFerramentaDoAtendimento, executarFerramentaDoAtendimento } from "../atendimento/ferramentas.ts";
+import { quemOlhaChamados, RecusaDoAtendimento } from "../atendimento/servico.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { avisarDepois } from "../avisos/eventos.ts";
 import { executarFerramentaDoCatalogo } from "../catalogo/ferramentas.ts";
@@ -679,6 +681,51 @@ export async function executar(
       );
       await ler(Math.max(1, midias.length));
       return { midias };
+    }
+    // Chamados (M11-01): com o alcance da pessoa responsável pelo agente.
+    case "listar_chamados":
+    case "ver_chamado":
+    case "abrir_chamado":
+    case "escrever_nota_no_chamado":
+    case "mudar_situacao_do_chamado": {
+      if (!eFerramentaDoAtendimento(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
+      const r = await naEmpresa((c) =>
+        c.query<{ responsavel_id: string }>(
+          "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
+          [agente.agenteId],
+        ),
+      );
+      const responsavelId = r.rows[0]?.responsavel_id;
+      const permissoes = responsavelId
+        ? await permissoesNaEmpresa(o.poolApp, responsavelId, agente.empresaId, catalogoDeModulos())
+        : null;
+      if (!responsavelId || !permissoes)
+        throw new RecusaDaFerramenta("A pessoa responsável por você não está mais ativa na empresa.");
+      try {
+        const feito = await executarFerramentaDoAtendimento(
+          {
+            poolApp: o.poolApp,
+            empresaId: agente.empresaId,
+            agenteId: agente.agenteId,
+            autorId: responsavelId,
+            olham: (acao) => [quemOlhaChamados(permissoes, responsavelId, acao)],
+            olhamContatos: [quemOlhaContatos(permissoes, responsavelId, "ver")],
+            origem: o.origem,
+            rastreio: o.rastreio ?? null,
+            detalhes: { pedidoPor: responsavelId },
+            log: o.log,
+          },
+          nome,
+          entrada as Record<string, unknown>,
+        );
+        if (nome === "listar_chamados")
+          await ler(Math.max(1, (feito.chamados as unknown[] | undefined)?.length ?? 0));
+        else if (nome === "ver_chamado") await ler(1);
+        return feito;
+      } catch (e) {
+        if (e instanceof RecusaDoAtendimento) throw new RecusaDaFerramenta(e.message);
+        throw e;
+      }
     }
     // Negócios (M9-04): com o alcance da pessoa responsável pelo agente; fechar pede aprovação (já conferida).
     case "listar_negocios":

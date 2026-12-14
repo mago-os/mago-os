@@ -586,7 +586,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosContatos(app, verificador, banco.pool);
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDoFinanceiro(app, verificador, banco.pool);
-    registrarRotasDoAtendimento(app, verificador, banco.pool);
+    registrarRotasDoAtendimento(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDosLancamentos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDosReembolsos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDoFluxo(app, verificador, banco.pool);

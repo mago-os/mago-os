@@ -54,6 +54,8 @@ const FORA: Record<string, string> = {
     "redireciona para o link do depósito (não JSON); a outra empresa não acha o pedido (financeiro-meu-financeiro.test.ts)",
   "GET /financeiro/lancamentos/:id/comprovantes/:comprovante":
     "redireciona para o link do depósito (não JSON); financeiro-lancamentos.test.ts confere que a outra empresa recebe 404",
+  "GET /atendimento/chamados/:id/anexos/:anexo":
+    "redireciona para o link do depósito (não JSON); atendimento-chamados.test.ts confere que a outra empresa recebe 404",
   "GET /vendas/midias/:id/arquivo":
     "redireciona para o link do depósito (não JSON); midias.test.ts confere que a outra empresa recebe 404",
   "GET /conhecimento/:id/arquivo":
@@ -1063,14 +1065,15 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     });
     // Chamados do atendimento (M11-01): abrir ligado ao contrato, listar, ver, mudar, escrever, ligar a conversa e
     // a configuração.
-    const chamado = (
+    ids.chamado = (
       await usar(x, admin, "POST", "/atendimento/chamados", {
         titulo: `Chamado ${M}`,
         descricao: `Pedido ${M}`,
         contatoId: ids.contato,
         contratoId: contrato.contrato.id,
       })
-    ).chamado;
+    ).chamado.id;
+    const chamado = { id: ids.chamado };
     await usar(x, admin, "GET", `/atendimento/chamados?texto=${M}`);
     await usar(x, admin, "GET", `/atendimento/chamados/${chamado.id}`);
     await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}`, { prioridade: "alta" });
@@ -1081,6 +1084,11 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}/conversas`, {
       conversaId: ids.conversaComContato,
       ligar: true,
+    });
+    await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}/anexos`, {
+      nome: `print-${M}.pdf`,
+      tipo: "application/pdf",
+      arquivo: Buffer.from(`%PDF-1.4\n% ${M}\n%%EOF`).toString("base64"),
     });
     await usar(x, admin, "GET", "/atendimento/configuracao");
     await usar(x, admin, "POST", "/atendimento/configuracao", { diasParaFechar: 4 });
@@ -1382,6 +1390,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
         conversas: "escrever",
         catalogo: "escrever",
         financeiro: "escrever",
+        atendimento: "escrever",
       },
       pessoaId: admin.id,
     });
@@ -1417,6 +1426,20 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, k, "GET", "/v1/financeiro/fluxo-de-caixa?agrupar=mes");
     await usar(x, k, "GET", `/v1/financeiro/lancamentos?texto=${M}&situacoes=atrasado,cancelado`);
     await usar(x, k, "GET", `/v1/financeiro/lancamentos/${ids.lancamento}`);
+    // Chamados pela API (M11-01).
+    await usar(x, k, "GET", `/v1/atendimento/chamados?texto=${M}`);
+    await usar(x, k, "GET", `/v1/atendimento/chamados/${ids.chamado}`);
+    ids.chamadoDaApi = (
+      await usar(x, k, "POST", "/v1/atendimento/chamados", {
+        titulo: `Chamado pela API ${M}`,
+        contatoId: ids.contato,
+      })
+    ).id;
+    await usar(x, k, "POST", `/v1/atendimento/chamados/${ids.chamadoDaApi}`, { prioridade: "urgente" });
+    await usar(x, k, "POST", `/v1/atendimento/chamados/${ids.chamadoDaApi}/escrever`, {
+      tipo: "nota",
+      texto: `Nota pela API ${M}`,
+    });
     await usar(x, k, "POST", "/v1/financeiro/lancamentos", {
       tipo: "receita",
       descricao: `Receita pela API ${M}`,
@@ -1723,6 +1746,11 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
         "lancar_receita",
         { descricao: `Receita do agente ${M}`, valorCentavos: 2500, vencimento: "2099-01-10" },
       ],
+      ["listar_chamados", { texto: M }],
+      ["ver_chamado", { chamadoId: ids.chamado }],
+      ["abrir_chamado", { titulo: `Chamado do agente ${M}`, contatoId: ids.contato }],
+      ["escrever_nota_no_chamado", { chamadoId: ids.chamado, texto: `Nota do agente ${M}` }],
+      ["mudar_situacao_do_chamado", { chamadoId: ids.chamado, situacao: "esperando_cliente" }],
       ["listar_contatos", { texto: M, organizacaoId: ids.organizacao }],
       ["ver_contato", { contatoId: ids.organizacao }],
       ["ver_historico_do_contato", { contatoId: ids.organizacao }],
@@ -1827,6 +1855,11 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await chamar("ver_fluxo_de_caixa", { agrupar: "mes" });
     await chamar("listar_lancamentos", { texto: M, situacoes: ["atrasado", "pago", "cancelado"] });
     await chamar("ver_lancamento", { id: ids.lancamento });
+    await chamar("listar_chamados", { texto: M });
+    await chamar("ver_chamado", { chamadoId: ids.chamado });
+    await chamar("abrir_chamado", { titulo: `Chamado pelo MCP ${M}`, contatoId: ids.contato });
+    await chamar("escrever_nota_no_chamado", { chamadoId: ids.chamado, texto: `Nota pelo MCP ${M}` });
+    await chamar("mudar_situacao_do_chamado", { chamadoId: ids.chamado, situacao: "aberto" });
     await chamar("lancar_despesa", {
       descricao: `Despesa pelo MCP ${M}`,
       valorCentavos: 1500,

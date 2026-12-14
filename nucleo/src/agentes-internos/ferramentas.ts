@@ -36,6 +36,8 @@ import { avaliarAcao, criarAprovacao } from "../agentes/regras.ts";
 import { agenteRecebeTarefas } from "../agentes/servico.ts";
 import { arquivoDeQuemMandou, bytesDoArquivo, soltarDoDeposito } from "../anexos/caixa.ts";
 import { criarAnexo, excluirAnexo, listarAnexos, marcarVerificando } from "../anexos/servico.ts";
+import { eFerramentaDoAtendimento, executarFerramentaDoAtendimento } from "../atendimento/ferramentas.ts";
+import { quemOlhaChamados, RecusaDoAtendimento } from "../atendimento/servico.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { avisarDepois } from "../avisos/eventos.ts";
 import { buscar as buscarNoMago } from "../busca/index.ts";
@@ -349,6 +351,13 @@ function fontesDaFerramenta(
     // mensagem) e na conversa aberta.
     case "listar_conversas":
     case "ver_conversa":
+      return { textoDeFora: true };
+    // Chamados (M11-01): o título, a descrição e as mensagens podem ter vindo do cliente (de fora da empresa).
+    case "listar_chamados":
+    case "ver_chamado":
+    case "abrir_chamado":
+    case "escrever_nota_no_chamado":
+    case "mudar_situacao_do_chamado":
       return { textoDeFora: true };
     // As ações (M8-11) só devolvem ids e a própria conversa (sem mensagens).
     case "mandar_mensagem_ao_contato":
@@ -702,6 +711,42 @@ async function executarSemMarca(
       if (!veem) throw new RecusaDaFerramenta("Quem você atende não pode ver as mídias comerciais.");
       const { todas: _todas, ...filtro } = entrada as FiltroDeMidias;
       return { conteudo: { midias: await naEmpresa((c) => listarMidias(c, filtro, 100)) } };
+    }
+    // Chamados (M11-01): com o alcance de quem pediu e o do responsável pelo agente (o menor dos dois).
+    case "listar_chamados":
+    case "ver_chamado":
+    case "abrir_chamado":
+    case "escrever_nota_no_chamado":
+    case "mudar_situacao_do_chamado": {
+      if (!eFerramentaDoAtendimento(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
+      try {
+        const conteudo = await executarFerramentaDoAtendimento(
+          {
+            poolApp: ctx.poolApp,
+            empresaId: ctx.empresaId,
+            agenteId: ctx.agente.id,
+            autorId: pessoaId,
+            olham: (acao) => [
+              quemOlhaChamados(ctx.permissoes, pessoaId, acao),
+              ...(responsavel ? [quemOlhaChamados(responsavel.permissoes, responsavel.pessoaId, acao)] : []),
+            ],
+            olhamContatos: [
+              quemOlhaContatos(ctx.permissoes, pessoaId, "ver"),
+              ...(responsavel ? [quemOlhaContatos(responsavel.permissoes, responsavel.pessoaId, "ver")] : []),
+            ],
+            origem: ctx.opcoesMcp.origem,
+            rastreio: null,
+            detalhes: { execucaoId, pedidoPor: pessoaId },
+            log: ctx.log,
+          },
+          nome,
+          entrada,
+        );
+        return { conteudo };
+      } catch (erro) {
+        if (erro instanceof RecusaDoAtendimento) throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
     }
     // Negócios (M9-04): com o alcance de quem pediu e o do responsável pelo agente (o menor dos dois).
     case "listar_negocios":
