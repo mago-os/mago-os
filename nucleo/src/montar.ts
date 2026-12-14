@@ -591,8 +591,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDoFinanceiro(app, verificador, banco.pool);
     // A resposta do chamado pela conversa (M11-03) sai pela mesma fila de envio das conversas.
-    registrarRotasDoAtendimento(app, verificador, banco.pool, servicosDosAnexos, (empresaId, mensagemId) =>
-      enfileirarEnvio(empresaId, mensagemId),
+    registrarRotasDoAtendimento(
+      app,
+      verificador,
+      banco.pool,
+      servicosDosAnexos,
+      (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+      config.acesso.urlPublica,
     );
     // A central de ajuda (M11-06): as rotas da equipe e as públicas (/publico/ajuda/*).
     registrarRotasDaCentral(app, {
@@ -610,6 +615,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       urlPublica: config.acesso.urlPublica,
       ambiente: config.ambiente,
       enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+      arquivos: servicosDosAnexos,
     });
     registrarRotasDosLancamentos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDosReembolsos(app, verificador, banco.pool, servicosDosAnexos);

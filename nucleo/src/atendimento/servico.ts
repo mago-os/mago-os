@@ -923,11 +923,13 @@ export async function mensagemDoCliente(
   texto: string,
   /** De onde veio a mensagem (M11-04: a conversa e a mensagem), na linha do tempo. */
   detalhes: Record<string, unknown> = {},
+  /** Quem escreveu, quando não é o contato do chamado (M11-08: outra pessoa da organização, pelo portal). */
+  autorContatoId?: string,
 ): Promise<{ chamadoId: string; reabriu: boolean; novo: boolean }> {
   const tudo = [{ pessoaId: "", alcance: "tudo" as const }];
   const antes = await buscarChamado(c, tudo, chamadoId, true);
   if (!antes) throw new RecusaDoAtendimento("Chamado não encontrado.");
-  const contato = { contatoId: antes.contato.id };
+  const contato = { contatoId: autorContatoId ?? antes.contato.id };
   if (antes.situacao === "fechado") {
     const responsavel = (await pessoaAtiva(c, antes.responsavel.id)) ? antes.responsavel.id : null;
     const novo = await criarChamado(
@@ -1156,7 +1158,8 @@ export async function guardarAnexoDoChamado(
  */
 export async function gravarAnexoDoChamado(
   c: pg.PoolClient,
-  autor: AutorDoChamado,
+  /** A equipe, ou o contato pelo portal (M11-08). */
+  autor: AutorDoChamado | { contatoId: string },
   chamadoId: string,
   dados: { id: string; nome: string; tipo: TipoDeAnexoDoChamado; tamanho: number; caminho: string },
 ): Promise<void> {
@@ -1175,8 +1178,8 @@ export async function gravarAnexoDoChamado(
     throw new RecusaDoAtendimento(`Cada chamado tem até ${MAXIMO_DE_ANEXOS_NO_CHAMADO} anexos.`);
   await c.query(
     `insert into anexos_de_chamado (id, empresa_id, chamado_id, nome, tipo, tamanho, caminho, enviado_por_pessoa_id,
-                                    enviado_por_agente_id)
-     values ($1, empresa_ativa(), $2, $3, $4, $5, $6, $7, $8)`,
+                                    enviado_por_agente_id, enviado_por_contato_id)
+     values ($1, empresa_ativa(), $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       dados.id,
       chamadoId,
@@ -1184,14 +1187,16 @@ export async function gravarAnexoDoChamado(
       dados.tipo,
       dados.tamanho,
       dados.caminho,
-      autor.agenteId ? null : autor.pessoaId,
-      autor.agenteId,
+      "contatoId" in autor || autor.agenteId ? null : autor.pessoaId,
+      "contatoId" in autor ? null : autor.agenteId,
+      "contatoId" in autor ? autor.contatoId : null,
     ],
   );
   await registrarNoChamado(c, chamadoId, "anexou", autor, {
     detalhes: { anexoId: dados.id, tipo: dados.tipo },
   });
-  await abrirSeNovo(c, chamadoId);
+  // O anexo do cliente não conta como a equipe agindo: o chamado novo continua novo.
+  if (!("contatoId" in autor)) await abrirSeNovo(c, chamadoId);
   await c.query("update chamados set atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()", [
     chamadoId,
   ]);

@@ -153,6 +153,20 @@ const FORA: Record<string, string> = {
     "sessão do cliente: trocar o e-mail com código (portal-do-cliente.test.ts)",
   "POST /publico/portal/:endereco/email/confirmar":
     "sessão do cliente: trocar o e-mail com código (portal-do-cliente.test.ts)",
+  "GET /publico/portal/:endereco/inicio": "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
+  "GET /publico/portal/:endereco/chamados": "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
+  "GET /publico/portal/:endereco/categorias": "sessão do cliente (portal-chamados.test.ts)",
+  "POST /publico/portal/:endereco/chamados": "sessão do cliente (portal-chamados.test.ts)",
+  "GET /publico/portal/:endereco/chamados/:id":
+    "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
+  "POST /publico/portal/:endereco/chamados/:id/responder":
+    "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
+  "POST /publico/portal/:endereco/chamados/:id/encerrar":
+    "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
+  "POST /publico/portal/:endereco/chamados/:id/anexos":
+    "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
+  "GET /publico/portal/:endereco/chamados/:id/anexos/:anexo":
+    "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
   "POST /balao/:chave/visitante":
     "pública, pela chave e a prova de trabalho; a empresa vem da chave, pelo banco (balao.test)",
   "POST /balao/:chave/mensagens":
