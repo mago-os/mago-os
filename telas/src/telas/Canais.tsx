@@ -679,6 +679,7 @@ function BalaoDoSite({
   const [boasVindas, setBoasVindas] = useState(canal.boasVindas ?? "");
   const [politica, setPolitica] = useState(canal.politicaUrl ?? "");
   const [whatsapp, setWhatsapp] = useState(canal.whatsappCanalId ?? "");
+  const [mostrarCentral, setMostrarCentral] = useState(canal.mostrarCentral ?? false);
   const nomes = canal.nomesNoBalao ?? NOMES_NO_BALAO_PADRAO;
   const [titulo, setTitulo] = useState(nomes.titulo ?? "");
   const [nomeDoAgente, setNomeDoAgente] = useState(nomes.agente ?? "");
@@ -697,6 +698,7 @@ function BalaoDoSite({
       ...(boasVindas.trim() ? { boasVindas: boasVindas.trim() } : {}),
       ...(politica.trim() ? { politicaUrl: politica.trim() } : {}),
       whatsappCanalId: whatsapp || null,
+      mostrarCentral,
       nomesNoBalao: {
         agente: nomeDoAgente.trim() || null,
         equipe,
@@ -818,6 +820,21 @@ function BalaoDoSite({
                 </option>
               ))}
             </select>
+          </label>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={mostrarCentral}
+              onChange={(e) => setMostrarCentral(e.target.checked)}
+            />
+            <span>
+              <span className="font-medium">Mostrar a busca da central de ajuda antes da conversa</span>
+              <span className="block text-xs text-texto-2">
+                Só aparece com a central no ar (Atendimento › Central de ajuda). Os artigos abrem numa aba
+                nova.
+              </span>
+            </span>
           </label>
           <fieldset className="grid gap-3 rounded-md border border-linha p-3">
             <legend className="px-1 font-medium">Nomes que o visitante vê</legend>

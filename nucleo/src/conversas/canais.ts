@@ -427,6 +427,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             v.politicaUrl,
             v.whatsappCanalId,
             v.nomesNoBalao,
+            v.mostrarCentral,
           ].some((x) => x !== undefined);
           if (doSite && antes.provedor !== "site")
             throw new RecusaDasConversas("Esses campos são só do balão do site.");
@@ -585,6 +586,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
                 whatsapp_canal_id = case when $22::boolean then $23 else whatsapp_canal_id end,
                 nomes_no_balao = coalesce($24::jsonb, nomes_no_balao),
                 assinatura_no_whatsapp = coalesce($25::jsonb, assinatura_no_whatsapp),
+                mostrar_central = coalesce($26, mostrar_central),
                 -- Mudar o modo recomeça a contagem da autonomia.
                 sugestoes_sem_edicao = case when $7 is not null and $7 <> modo then 0 else sugestoes_sem_edicao end,
                 autonomia_avisada_em = case when $7 is not null and $7 <> modo then null else autonomia_avisada_em end,
@@ -618,6 +620,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
               v.whatsappCanalId ?? null,
               v.nomesNoBalao ? JSON.stringify(nomesLimpos(v.nomesNoBalao)) : null,
               v.assinaturaNoWhatsapp ? JSON.stringify(assinaturaLimpa(v.assinaturaNoWhatsapp)) : null,
+              v.mostrarCentral ?? null,
             ],
           );
           return { antes, depois: (await buscarCanal(c, id)) as Canal };
@@ -645,6 +648,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             "politicaUrl",
             "whatsappCanalId",
             "nomesNoBalao",
+            "mostrarCentral",
             "assinaturaNoWhatsapp",
             "vendaSemHumano",
             "chamados",

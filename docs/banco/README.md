@@ -363,6 +363,7 @@ erDiagram
     boolean abre_chamado
     uuid categoria_do_chamado_id
     uuid fila_do_chamado_id
+    boolean mostrar_central
   }
   categorias_da_ajuda {
     uuid id PK
@@ -2947,6 +2948,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | abre_chamado | boolean | sim | `false` | empresa | Canal de suporte (M11-04): a conversa atendida por pessoas vira chamado na primeira mensagem do cliente; a atendida pelo agente, na passagem para uma pessoa. |
 | categoria_do_chamado_id | uuid | não |  | empresa | A categoria dos chamados que o canal abre (nula: sem categoria). |
 | fila_do_chamado_id | uuid | não |  | empresa | A fila dos chamados que o canal abre (nula: a da categoria, ou a padrão). |
+| mostrar_central | boolean | sim | `false` | empresa | M11-06: o balão do site mostra a busca da central de ajuda antes da conversa (só com a central no ar). |
 
 ### categorias_da_ajuda
 

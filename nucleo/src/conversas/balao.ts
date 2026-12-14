@@ -16,12 +16,14 @@ import {
   conferir,
   type MensagemDoBalao,
   type NomesNoBalao,
+  PedidoDeBuscaNaCentral,
   PedidoDeMensagemDoBalao,
   PedidoDeVisitante,
   type VisitanteDoBalao,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
+import { buscarNaCentral } from "../atendimento/central.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { comEmpresa } from "../empresa.ts";
 import { type OpcoesDoAtendimento, pedirAoAtendente } from "./atendimento.ts";
@@ -115,15 +117,21 @@ interface CanalDoBalao {
   boas_vindas: string;
   politica_url: string | null;
   whatsapp: string | null;
+  /** M11-06: a central de ajuda no ar, quando o canal mostra a busca dela. */
+  central_endereco: string | null;
+  central_titulo: string | null;
 }
 
 async function lerCanal(c: pg.PoolClient, canalId: string): Promise<CanalDoBalao | null> {
   const r = await c.query<CanalDoBalao>(
     `select cn.id, coalesce(nullif(trim(cn.nomes_no_balao->>'titulo'), ''), cn.nome) as nome, cn.dominios, cn.cor,
-            cn.posicao, cn.boas_vindas, cn.politica_url, w.identificador as whatsapp
+            cn.posicao, cn.boas_vindas, cn.politica_url, w.identificador as whatsapp,
+            ca.endereco as central_endereco, ca.titulo as central_titulo
        from canais_de_contato cn
        left join canais_de_contato w on w.id = cn.whatsapp_canal_id and w.empresa_id = cn.empresa_id
                                      and w.provedor = 'evolution' and w.identificador is not null
+       left join centrais_de_ajuda ca on cn.mostrar_central and ca.empresa_id = cn.empresa_id and ca.ligada
+                                     and ca.endereco is not null
       where cn.id = $1 and cn.empresa_id = empresa_ativa() and cn.provedor = 'site' and cn.situacao <> 'pausado'`,
     [canalId],
   );
@@ -414,8 +422,28 @@ export function registrarRotasDoBalao(app: FastifyInstance, o: OpcoesDoBalao): v
       boasVindas: canal.boas_vindas,
       politicaUrl: canal.politica_url as string,
       whatsapp: !!canal.whatsapp,
+      central:
+        canal.central_endereco && canal.central_titulo
+          ? { endereco: canal.central_endereco, titulo: canal.central_titulo }
+          : null,
     };
     return resposta.header("cache-control", "no-store").send(config);
+  });
+
+  // M11-06: a busca da central de ajuda antes da conversa (só com a opção do canal e a central no ar; só o publicado).
+  app.get("/balao/:chave/central", async (pedido, resposta) => {
+    const { chave } = pedido.params as { chave: string };
+    if (deFora(pedido)) return naoAchou(resposta);
+    const r = conferir(PedidoDeBuscaNaCentral, pedido.query ?? {});
+    if (!r.ok) return resposta.code(400).send({ code: "INVALIDO", message: "Escreva o que procura." });
+    const achado = await canalDaChave(o.poolApp, chave);
+    if (!achado) return naoAchou(resposta);
+    const artigos = await comEmpresa(o.poolApp, achado.empresaId, async (c) => {
+      const canal = await lerCanal(c, achado.canalId);
+      return canal?.central_endereco ? buscarNaCentral(c, r.valor.q, 5) : null;
+    });
+    if (!artigos) return naoAchou(resposta);
+    return resposta.header("cache-control", "no-store").send({ artigos });
   });
 
   // O desafio da prova de trabalho (pedido quando o balão abre).

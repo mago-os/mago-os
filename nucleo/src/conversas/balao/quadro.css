@@ -148,3 +148,34 @@ footer p {
   padding: 8px 12px;
   background: #16a34a;
 }
+/* M11-06: a busca da central de ajuda antes da conversa. */
+.central {
+  display: grid;
+  gap: 6px;
+  margin: 10px 14px 0;
+  font-size: 14px;
+}
+.central input {
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.achados {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.achados:empty {
+  display: none;
+}
+.achados a,
+.central > a {
+  color: var(--cor);
+}
+.achados .nada {
+  color: #6b7280;
+  font-size: 13px;
+}

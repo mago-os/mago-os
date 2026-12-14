@@ -2,7 +2,8 @@
  * O quadro do balão do Mago OS (M8-07): a conversa do visitante, dentro do iframe aberto pelo balao.js. O código do
  * visitante fica no armazenamento do navegador por 30 dias (o Mago OS guarda só o resumo). Antes de entrar, o
  * navegador resolve uma prova de trabalho leve (sem a pessoa ver nada). O endereço e o título da página vêm do site,
- * por mensagem entre janelas, só da janela que abriu o quadro.
+ * por mensagem entre janelas, só da janela que abriu o quadro. Com a opção do canal (M11-06), a busca da central de
+ * ajuda aparece antes da conversa; o artigo abre na página pública, numa aba nova.
  */
 (() => {
   const chave = location.pathname.split("/")[2] ?? "";
@@ -148,7 +149,61 @@
     aviso.textContent = texto ?? "";
   }
 
+  /** M11-06: a busca da central de ajuda, que some quando a conversa começa. */
+  let busca = null;
+  function montarBusca(central) {
+    const resultados = el("ul", { class: "achados", "aria-label": "Artigos encontrados" });
+    const procurar = el("input", {
+      type: "search",
+      maxlength: "200",
+      "aria-label": `Procurar em ${central.titulo}`,
+      placeholder: "Procure sua dúvida",
+    });
+    const linkDa = (caminho) => new URL(caminho, location.origin).toString();
+    const ver = el("a", {
+      href: linkDa(`/ajuda/${central.endereco}`),
+      target: "_blank",
+      rel: "noopener",
+      texto: `Ver ${central.titulo}`,
+    });
+    let espera = null;
+    procurar.addEventListener("input", () => {
+      clearTimeout(espera);
+      const q = procurar.value.trim();
+      if (q.length < 2) {
+        resultados.replaceChildren();
+        return;
+      }
+      espera = setTimeout(async () => {
+        const r = await pedir("GET", `/central?q=${encodeURIComponent(q)}`).catch(() => null);
+        if (!r?.ok || procurar.value.trim() !== q) return;
+        const artigos = r.dados.artigos ?? [];
+        resultados.replaceChildren(
+          ...(artigos.length === 0
+            ? [el("li", { class: "nada", texto: "Nada encontrado. Escreva para a equipe abaixo." })]
+            : artigos.map((a) =>
+                el("li", {}, [
+                  el("a", {
+                    href: linkDa(`/ajuda/${central.endereco}/${a.id}`),
+                    target: "_blank",
+                    rel: "noopener",
+                    texto: a.titulo,
+                  }),
+                ]),
+              )),
+        );
+      }, 300);
+    });
+    busca = el("section", { class: "central", "aria-label": central.titulo }, [procurar, resultados, ver]);
+    return busca;
+  }
+
   function desenhar(mensagens) {
+    // Com a conversa começada, a busca da central sai do caminho.
+    if (busca && (mensagens.length > 0 || vistas.size > 0)) {
+      busca.remove();
+      busca = null;
+    }
     for (const m of mensagens) {
       if (vistas.has(m.id)) continue;
       vistas.add(m.id);
@@ -257,6 +312,7 @@
     raiz.append(
       el("header", {}, [el("h1", { texto: config.nome }), fechar]),
       el("p", { class: "boas-vindas", texto: config.boasVindas }),
+      ...(config.central ? [montarBusca(config.central)] : []),
       lista,
       aviso,
       form,

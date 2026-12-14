@@ -4,6 +4,7 @@
  * vê a própria conversa: o que a equipe escreveu e as notas internas nunca se misturam (nota interna não sai).
  */
 import { type Static, Type } from "typebox";
+import { EnderecoDaCentral } from "../atendimento/central.ts";
 import { DataHora, Id, OuNulo, Texto } from "../comum.ts";
 import { CorDoBalao, PaginaDoSite, PosicaoDoBalao } from "./conversas.ts";
 
@@ -20,6 +21,16 @@ export const ConfiguracaoDoBalao = Type.Object(
     politicaUrl: Type.String({ maxLength: 500 }),
     /** Mostra "continuar no WhatsApp". */
     whatsapp: Type.Boolean(),
+    /**
+     * M11-06: a busca da central de ajuda antes da conversa (nula: sem busca). Os artigos abrem na página pública,
+     * em /ajuda/<endereco>/<artigo>, numa aba nova.
+     */
+    central: OuNulo(
+      Type.Object(
+        { endereco: EnderecoDaCentral, titulo: Type.String({ maxLength: 80 }) },
+        { additionalProperties: false },
+      ),
+    ),
   },
   { additionalProperties: false },
 );

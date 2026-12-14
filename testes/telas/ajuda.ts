@@ -111,6 +111,12 @@ export async function criarPessoaDeTeste(
         await c.query("delete from transferencias_financeiras where feita_por = $1 or estornada_por = $1", [
           pessoaId,
         ]);
+        // A central de ajuda (M11-06): os artigos e a configuração prendem quem escreveu, publicou e configurou.
+        await c.query("delete from artigos_de_ajuda where escrito_por = $1 or publicado_por = $1", [
+          pessoaId,
+        ]);
+        await c.query("delete from imagens_de_artigo where enviada_por = $1", [pessoaId]);
+        await c.query("delete from centrais_de_ajuda where atualizada_por = $1", [pessoaId]);
         // As filas do atendimento (M11-02) prendem o gestor e as pessoas delas.
         await c.query("delete from membros_da_fila where pessoa_id = $1", [pessoaId]);
         await c.query("delete from filas_de_atendimento where gestor_pessoa_id = $1", [pessoaId]);

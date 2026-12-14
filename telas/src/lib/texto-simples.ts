@@ -1,6 +1,7 @@
 /**
  * Leitor de um markdown pequeno, para as páginas públicas (M6-05c): títulos (# e ##), parágrafos, listas com "- ",
- * tabelas simples, **negrito** e [links](https://...). Comentários <!-- --> somem. Sem biblioteca nova e sem HTML
+ * tabelas simples, **negrito** e [links](https://...). Comentários <!-- --> somem. Na central de ajuda (M11-06), a
+ * linha que é só `![nome](imagem:<id>)` vira a imagem do artigo (nunca um endereço de fora). Sem biblioteca nova e sem HTML
  * vindo do texto: tudo vira elementos do React, então nada do arquivo é interpretado como código.
  */
 
@@ -13,7 +14,10 @@ export type Bloco =
   | { tipo: "titulo"; nivel: 1 | 2; texto: string }
   | { tipo: "paragrafo"; trechos: Trecho[] }
   | { tipo: "lista"; itens: Trecho[][] }
-  | { tipo: "tabela"; cabecalho: Trecho[][]; linhas: Trecho[][][] };
+  | { tipo: "tabela"; cabecalho: Trecho[][]; linhas: Trecho[][][] }
+  | { tipo: "imagem"; texto: string; id: string };
+
+const IMAGEM = /^!\[([^\]]*)\]\(imagem:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)$/;
 
 const LINK_OU_NEGRITO = /\*\*(.+?)\*\*|\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
 
@@ -54,6 +58,12 @@ export function lerTexto(fonte: string): Bloco[] {
       i++;
       continue;
     }
+    const imagem = IMAGEM.exec(linha.trim());
+    if (imagem) {
+      blocos.push({ tipo: "imagem", texto: imagem[1] ?? "", id: imagem[2] ?? "" });
+      i++;
+      continue;
+    }
     const titulo = /^(#{1,2})\s+(.+)$/.exec(linha);
     if (titulo) {
       blocos.push({ tipo: "titulo", nivel: titulo[1] === "#" ? 1 : 2, texto: titulo[2] ?? "" });
@@ -87,7 +97,14 @@ export function lerTexto(fonte: string): Bloco[] {
     const partes: string[] = [];
     while (i < linhas.length) {
       const atual = (linhas[i] ?? "").trim();
-      if (atual === "" || /^#{1,2}\s/.test(atual) || atual.startsWith("- ") || atual.startsWith("|")) break;
+      if (
+        atual === "" ||
+        /^#{1,2}\s/.test(atual) ||
+        atual.startsWith("- ") ||
+        atual.startsWith("|") ||
+        IMAGEM.test(atual)
+      )
+        break;
       partes.push(atual);
       i++;
     }

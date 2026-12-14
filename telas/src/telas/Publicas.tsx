@@ -6,9 +6,10 @@
 import { Bot, ClipboardList, MessageCircle, ShieldCheck } from "lucide-react";
 import { useEffect } from "react";
 import { Mago } from "@/componentes/Mago";
+import { BlocoDoTexto } from "@/componentes/TextoSimples";
 import { Button } from "@/componentes/ui/button";
 import { Card } from "@/componentes/ui/card";
-import { type Bloco, lerTexto, type Trecho } from "@/lib/texto-simples";
+import { lerTexto } from "@/lib/texto-simples";
 import politica from "@/textos/politica-de-privacidade.md?raw";
 import termos from "@/textos/termos-de-uso.md?raw";
 
@@ -119,80 +120,6 @@ export function Sobre() {
       <RodapePublico />
     </>
   );
-}
-
-function Trechos({ trechos }: { trechos: Trecho[] }) {
-  return trechos.map((t, i) => {
-    const chave = `${i}-${t.texto}`;
-    if (t.tipo === "negrito") return <strong key={chave}>{t.texto}</strong>;
-    if (t.tipo === "link")
-      return (
-        <a
-          key={chave}
-          className="text-tinta underline"
-          href={t.endereco}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {t.texto}
-        </a>
-      );
-    return <span key={chave}>{t.texto}</span>;
-  });
-}
-
-function BlocoDoTexto({ bloco }: { bloco: Bloco }) {
-  switch (bloco.tipo) {
-    case "titulo":
-      return bloco.nivel === 1 ? (
-        <h1 className="text-2xl font-semibold tracking-tight">{bloco.texto}</h1>
-      ) : (
-        <h2 className="mt-4 text-lg font-semibold tracking-tight">{bloco.texto}</h2>
-      );
-    case "paragrafo":
-      return (
-        <p className="text-sm leading-relaxed text-texto-2">
-          <Trechos trechos={bloco.trechos} />
-        </p>
-      );
-    case "lista":
-      return (
-        <ul className="grid list-disc gap-1 pl-5 text-sm leading-relaxed text-texto-2">
-          {bloco.itens.map((item, i) => (
-            <li key={i}>
-              <Trechos trechos={item} />
-            </li>
-          ))}
-        </ul>
-      );
-    case "tabela":
-      return (
-        <div className="overflow-x-auto rounded-cartao border border-linha">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-suave">
-              <tr>
-                {bloco.cabecalho.map((c, i) => (
-                  <th key={i} className="px-3 py-2 font-medium">
-                    <Trechos trechos={c} />
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {bloco.linhas.map((linha, i) => (
-                <tr key={i} className="border-t border-linha align-top">
-                  {linha.map((c, j) => (
-                    <td key={j} className="px-3 py-2 text-texto-2">
-                      <Trechos trechos={c} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-  }
 }
 
 const BLOCOS_DA_POLITICA = lerTexto(politica);

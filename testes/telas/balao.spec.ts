@@ -8,7 +8,8 @@ import { criarPessoaDeTeste, type PessoaDeTeste } from "./ajuda.ts";
  * O balão do site (M8-07, decisão 0057), num site de fora de verdade (simulado pelo Playwright num endereço https):
  * no site da lista, o botão aparece, o quadro abre, o visitante entra (com a prova de trabalho) e conversa, a página
  * é guardada sem o "?" e a resposta da equipe chega ao balão. Num site fora da lista, o botão não aparece e o
- * navegador recusa abrir o quadro (frame-ancestors).
+ * navegador recusa abrir o quadro (frame-ancestors). Com a opção do canal (M11-06), a busca da central de ajuda aparece
+ * antes da conversa e some quando ela começa.
  */
 const LOJA = "https://www.loja-do-teste.com.br";
 const OUTRO = "https://outro-site.com.br";
@@ -26,6 +27,8 @@ test.describe("balão do site", () => {
   let pessoa: PessoaDeTeste;
   let chave: string;
   let canalId: string;
+  let artigoId: string;
+  const endereco = `ajuda-${randomBytes(4).toString("hex")}`;
 
   test.beforeAll(async () => {
     pessoa = await criarPessoaDeTeste(`balao-${test.info().project.name}`, {
@@ -47,11 +50,29 @@ test.describe("balão do site", () => {
     canalId = (
       await c.query<{ id: string }>(
         `insert into canais_de_contato (empresa_id, nome, provedor, situacao, criado_por, chave_publica, dominios,
-                                        politica_url, boas_vindas)
-         values ($1, 'Chat da loja', 'site', 'conectado', $2, $3, $4, $5, 'Oi! Em que podemos ajudar?') returning id`,
+                                        politica_url, boas_vindas, mostrar_central)
+         values ($1, 'Chat da loja', 'site', 'conectado', $2, $3, $4, $5, 'Oi! Em que podemos ajudar?', true) returning id`,
         [pessoa.empresaId, quem, chave, [LOJA], `${LOJA}/privacidade`],
       )
     ).rows[0]?.id as string;
+    // A central de ajuda no ar, com um artigo publicado (M11-06).
+    await c.query(
+      "insert into centrais_de_ajuda (empresa_id, endereco, ligada, titulo) values ($1, $2, true, 'Ajuda da Loja')",
+      [pessoa.empresaId, endereco],
+    );
+    artigoId = (
+      await c.query<{ id: string }>(
+        `insert into artigos_de_ajuda (empresa_id, tipo, titulo, texto, situacao, publicado_em)
+         values ($1, 'artigo', 'Qual o prazo de entrega?', 'Entregamos em até 3 dias úteis.', 'publicado', now())
+         returning id`,
+        [pessoa.empresaId],
+      )
+    ).rows[0]?.id as string;
+    await c.query(
+      `insert into trechos_de_artigo (empresa_id, artigo_id, ordem, secao, texto)
+       values ($1, $2, 1, 'Qual o prazo de entrega?', 'Entregamos em até 3 dias úteis.')`,
+      [pessoa.empresaId, artigoId],
+    );
     await c.end();
   });
 
@@ -62,6 +83,8 @@ test.describe("balão do site", () => {
     await c.query("delete from conversas_com_contatos where empresa_id = $1", [pessoa.empresaId]);
     await c.query("delete from contatos where empresa_id = $1", [pessoa.empresaId]);
     await c.query("delete from canais_de_contato where empresa_id = $1", [pessoa.empresaId]);
+    await c.query("delete from artigos_de_ajuda where empresa_id = $1", [pessoa.empresaId]);
+    await c.query("delete from centrais_de_ajuda where empresa_id = $1", [pessoa.empresaId]);
     await c.query("delete from agentes where empresa_id = $1", [pessoa.empresaId]);
     await c.end();
     await pessoa.limpar();
@@ -88,9 +111,18 @@ test.describe("balão do site", () => {
       "href",
       `${LOJA}/privacidade`,
     );
+    // A busca da central antes da conversa: o artigo abre na página pública, numa aba nova.
+    await quadro.getByLabel("Procurar em Ajuda da Loja").fill("prazo de entrega");
+    await expect(quadro.getByRole("link", { name: "Qual o prazo de entrega?" })).toHaveAttribute(
+      "href",
+      `http://localhost:4173/ajuda/${endereco}/${artigoId}`,
+    );
+    await expect(quadro.getByRole("link", { name: "Ver Ajuda da Loja" })).toHaveAttribute("target", "_blank");
     await quadro.getByLabel("Sua mensagem").fill("Vocês têm a peça 42 a pronta entrega?");
     await quadro.getByRole("button", { name: "Enviar" }).click();
     await expect(quadro.getByText("Vocês têm a peça 42 a pronta entrega?")).toBeVisible({ timeout: 15_000 });
+    // Com a conversa começada, a busca sai do caminho.
+    await expect(quadro.getByLabel("Procurar em Ajuda da Loja")).toHaveCount(0);
 
     const c = new pg.Client({ connectionString: BANCO_DONO });
     await c.connect();

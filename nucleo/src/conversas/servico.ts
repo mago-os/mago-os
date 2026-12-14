@@ -387,6 +387,7 @@ interface LinhaDoCanal {
   politica_url: string | null;
   whatsapp_canal_id: string | null;
   nomes_no_balao: NonNullable<Canal["nomesNoBalao"]>;
+  mostrar_central: boolean;
   assinatura_no_whatsapp: NonNullable<Canal["assinaturaNoWhatsapp"]>;
   venda_sem_humano: boolean;
   valor_maximo_sem_humano_centavos: string | null;
@@ -402,7 +403,7 @@ const COLUNAS_DO_CANAL = `id, empresa_id, nome, provedor, situacao, identificado
   assuntos_para_pessoas, prazo_para_assumir, mensagem_de_passagem, sugerir_com_pessoa, finalidade, chave_publica, dominios, cor,
   posicao, boas_vindas, politica_url, whatsapp_canal_id, nomes_no_balao, assinatura_no_whatsapp, venda_sem_humano,
   valor_maximo_sem_humano_centavos, condicoes_sem_humano, resumo_sem_humano_para, abre_chamado, categoria_do_chamado_id,
-  fila_do_chamado_id`;
+  fila_do_chamado_id, mostrar_central`;
 
 const paraCanal = (l: LinhaDoCanal): Canal => ({
   id: l.id,
@@ -443,6 +444,7 @@ const paraCanal = (l: LinhaDoCanal): Canal => ({
         politicaUrl: l.politica_url,
         whatsappCanalId: l.whatsapp_canal_id,
         nomesNoBalao: l.nomes_no_balao,
+        mostrarCentral: l.mostrar_central,
       }
     : {}),
   criadoEm: l.criado_em.toISOString(),
