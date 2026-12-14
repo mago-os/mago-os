@@ -1067,6 +1067,131 @@ function AssinaturaDoWhatsapp({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: 
  * Venda sem humano (M9-11, decisão 0083): com ela ligada, o agente do canal envia a proposta, dá desconto até o limite
  * dele e marca o negócio como perdido, sem uma pessoa a cada passo, até o valor máximo por negócio.
  */
+/**
+ * O canal de suporte (M11-04): toda conversa do canal vira chamado, com a categoria e a fila escolhidas. A conversa
+ * atendida pelo agente só vira chamado quando o agente passa para uma pessoa, já com o resumo dele.
+ */
+function SuporteDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensagem) => void }) {
+  const atual = canal.chamados ?? null;
+  const [aberto, setAberto] = useState(false);
+  const [ligado, setLigado] = useState(atual !== null);
+  const [categoriaId, setCategoriaId] = useState(atual?.categoriaId ?? "");
+  const [filaId, setFilaId] = useState(atual?.filaId ?? "");
+  const [categorias, setCategorias] = useState<{ id: string; nome: string; paiId: string | null }[]>([]);
+  const [filas, setFilas] = useState<{ id: string; nome: string }[]>([]);
+
+  useEffect(() => {
+    if (!aberto) return;
+    void pedir<{ categorias: { id: string; nome: string; paiId: string | null }[] }>(
+      "GET",
+      "/atendimento/categorias?ativas=true",
+    ).then((r) => setCategorias(r.dados?.categorias ?? []));
+    void pedir<{ filas: { id: string; nome: string }[] }>("GET", "/atendimento/filas").then((r) =>
+      setFilas(r.dados?.filas ?? []),
+    );
+  }, [aberto]);
+  const nomeDaCategoria = (c: { nome: string; paiId: string | null }) => {
+    const pai = c.paiId ? categorias.find((x) => x.id === c.paiId) : null;
+    return pai ? `${pai.nome} > ${c.nome}` : c.nome;
+  };
+
+  async function salvar() {
+    const r = await pedir("POST", `/canais/${canal.id}`, {
+      chamados: ligado ? { categoriaId: categoriaId || null, filaId: filaId || null } : null,
+    });
+    aoMudar(
+      r.ok
+        ? { tipo: "ok", texto: ligado ? "Canal de suporte salvo." : "O canal deixou de abrir chamados." }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+  }
+
+  return (
+    <div className="grid gap-3 border-t border-linha pt-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <span className="font-medium">Canal de suporte</span>
+          <span className="text-texto-2">{atual ? " · toda conversa vira chamado" : " · desligado"}</span>
+        </span>
+        <Button size="pequeno" variant="fantasma" onClick={() => setAberto(!aberto)}>
+          {aberto ? "Fechar" : "Configurar o suporte"}
+        </Button>
+      </div>
+      {aberto && (
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void salvar();
+          }}
+        >
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={ligado}
+              onChange={(e) => setLigado(e.target.checked)}
+            />
+            <span>
+              Toda conversa nova vira chamado
+              <span className="block text-xs text-texto-2">
+                A conversa atendida por pessoas vira chamado na primeira mensagem do cliente. Com o agente
+                atendendo, o chamado nasce quando ele passa a conversa para uma pessoa, com o resumo dele. O
+                que o cliente e a equipe escrevem na conversa entra no chamado.
+              </span>
+            </span>
+          </label>
+          {ligado && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1">
+                <label htmlFor={`suporte-categoria-${canal.id}`} className="font-medium">
+                  Categoria dos chamados
+                </label>
+                <select
+                  id={`suporte-categoria-${canal.id}`}
+                  className="h-9 rounded-md border border-linha bg-fundo px-2"
+                  value={categoriaId}
+                  onChange={(e) => setCategoriaId(e.target.value)}
+                >
+                  <option value="">Sem categoria</option>
+                  {categorias.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {nomeDaCategoria(c)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid gap-1">
+                <label htmlFor={`suporte-fila-${canal.id}`} className="font-medium">
+                  Fila dos chamados
+                </label>
+                <select
+                  id={`suporte-fila-${canal.id}`}
+                  className="h-9 rounded-md border border-linha bg-fundo px-2"
+                  value={filaId}
+                  onChange={(e) => setFilaId(e.target.value)}
+                >
+                  <option value="">A da categoria (ou a padrão)</option>
+                  {filas.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+          <div>
+            <Button type="submit" size="pequeno">
+              Salvar
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function VendaSemHumanoDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensagem) => void }) {
   const atual = canal.vendaSemHumano ?? null;
   const pessoas = usePessoas();
@@ -1356,6 +1481,9 @@ function CartaoDoCanal({
       {canal.provedor === "site" && <BalaoDoSite canal={canal} whatsapps={whatsapps} aoMudar={aoMudar} />}
       {canal.provedor === "evolution" && <AssinaturaDoWhatsapp canal={canal} aoMudar={aoMudar} />}
       <AgenteDoCanal canal={canal} aoMudar={aoMudar} />
+      {canal.finalidade !== "equipe" && (
+        <SuporteDoCanal key={JSON.stringify(canal.chamados ?? null)} canal={canal} aoMudar={aoMudar} />
+      )}
       {canal.agenteId && canal.finalidade !== "equipe" && (
         <VendaSemHumanoDoCanal
           key={JSON.stringify(canal.vendaSemHumano ?? null)}

@@ -618,6 +618,7 @@ export function App() {
       <CaixaDeConversas
         euId={sessao.pessoa.id}
         conversaInicial={/^\/conversas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1] ?? null}
+        chamados={{ ver: pode("atendimento", "ver"), criar: pode("atendimento", "criar") }}
       />
     );
   else if (caminho === "/canais" && menuExtra.some((m) => m.caminho === "/canais"))

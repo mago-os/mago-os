@@ -110,10 +110,11 @@ export function textoDoAcontecimento(
   const d = a.detalhes;
   switch (a.tipo) {
     case "criou":
-      return typeof d.chamadoAnteriorId === "string"
-        ? "abriu o chamado (o anterior estava fechado)"
-        : "abriu o chamado";
+      if (typeof d.chamadoAnteriorId === "string") return "abriu o chamado (o anterior estava fechado)";
+      return d.origem === "conversa" ? "abriu o chamado a partir da conversa" : "abriu o chamado";
     case "resposta": {
+      // A resposta dada pela caixa de conversas (M11-04) entra no chamado sozinha.
+      if (d.pelaCaixa === true) return "respondeu ao cliente pela caixa de conversas";
       const canal = typeof d.canal === "string" ? CANAIS[d.canal] : null;
       return canal ? `respondeu ao cliente ${canal}` : "respondeu ao cliente";
     }

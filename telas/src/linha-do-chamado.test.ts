@@ -18,6 +18,12 @@ describe("linha do tempo do chamado", () => {
   it("diz o canal da resposta e como saiu", () => {
     expect(textoDoAcontecimento(ac("resposta", { canal: "email" }))).toBe("respondeu ao cliente por e-mail");
     expect(textoDoAcontecimento(ac("resposta"))).toBe("respondeu ao cliente");
+    expect(textoDoAcontecimento(ac("resposta", { canal: "conversa", pelaCaixa: true }))).toBe(
+      "respondeu ao cliente pela caixa de conversas",
+    );
+    expect(textoDoAcontecimento(ac("criou", { origem: "conversa" }))).toBe(
+      "abriu o chamado a partir da conversa",
+    );
     expect(entregaDaResposta({ entrega: "falhou", motivo: "O provedor recusou." })).toEqual({
       texto: "Não saiu: O provedor recusou.",
       falhou: true,

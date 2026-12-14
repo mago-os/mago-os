@@ -25,6 +25,7 @@ import {
   CircleCheck,
   Globe,
   Hand,
+  LifeBuoy,
   ListPlus,
   MessageCircle,
   MessagesSquare,
@@ -1382,6 +1383,71 @@ function fichaAbertaNoComeco(): boolean {
 /** Perto do fim da conversa (em pixels): quem está aqui acompanha as mensagens novas sem precisar rolar. */
 const PERTO_DO_FIM = 120;
 
+/**
+ * O chamado da conversa (M11-04): com um chamado em andamento, o link para ele; sem, o botão "Abrir chamado" (para quem
+ * pode abrir chamados), que leva as últimas mensagens. Uma conversa tem um chamado em andamento por vez.
+ */
+function ChamadoDaConversa({
+  conversaId,
+  versao,
+  podeAbrir,
+  aoAvisar,
+}: {
+  conversaId: string;
+  versao: number;
+  podeAbrir: boolean;
+  aoAvisar: (m: Mensagem) => void;
+}) {
+  const [ativo, setAtivo] = useState<{ id: string; numero: number } | null | undefined>(undefined);
+  const [abrindo, setAbrindo] = useState(false);
+  const carregar = useCallback(async () => {
+    const r = await pedir<{ chamados: { id: string; numero: number; situacao: string }[] }>(
+      "GET",
+      `/atendimento/chamados?conversaId=${conversaId}&situacao=em_andamento`,
+    );
+    const ch = r.ok ? r.dados?.chamados[0] : undefined;
+    setAtivo(ch ? { id: ch.id, numero: ch.numero } : null);
+  }, [conversaId]);
+  useEffect(() => {
+    void carregar();
+  }, [carregar, versao]);
+
+  async function abrir() {
+    setAbrindo(true);
+    const r = await pedir<{ chamado: { id: string; numero: number }; novo: boolean }>(
+      "POST",
+      `/atendimento/conversas/${conversaId}/chamado`,
+      {},
+    );
+    setAbrindo(false);
+    if (!r.ok || !r.dados) return aoAvisar({ tipo: "erro", texto: r.mensagem ?? "" });
+    setAtivo({ id: r.dados.chamado.id, numero: r.dados.chamado.numero });
+    aoAvisar({
+      tipo: "ok",
+      texto: r.dados.novo
+        ? `Chamado #${r.dados.chamado.numero} aberto com as últimas mensagens.`
+        : `Esta conversa já tem o chamado #${r.dados.chamado.numero}.`,
+    });
+  }
+
+  if (ativo === undefined) return null;
+  if (ativo)
+    return (
+      <a
+        href={`/atendimento/chamados/${ativo.id}`}
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-linha px-2.5 text-[13px] font-medium hover:bg-suave"
+      >
+        <LifeBuoy className="size-4" /> Chamado #{ativo.numero}
+      </a>
+    );
+  if (!podeAbrir) return null;
+  return (
+    <Button size="pequeno" variant="contorno" disabled={abrindo} onClick={() => void abrir()}>
+      <LifeBuoy /> Abrir chamado
+    </Button>
+  );
+}
+
 function ConversaAberta({
   id,
   euId,
@@ -1389,6 +1455,7 @@ function ConversaAberta({
   digitando,
   respostas,
   aoVoltar,
+  chamados,
 }: {
   id: string;
   euId: string;
@@ -1396,6 +1463,8 @@ function ConversaAberta({
   digitando: Record<string, number>;
   respostas: RespostaPronta[];
   aoVoltar: () => void;
+  /** O que a pessoa pode no atendimento (M11-04): ver o chamado da conversa e abrir um. */
+  chamados: { ver: boolean; criar: boolean };
 }) {
   const [dados, setDados] = useState<ConversaCompleta | null | undefined>(undefined);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
@@ -1523,9 +1592,17 @@ function ConversaAberta({
               {verFicha ? <PanelRightClose /> : <PanelRightOpen />}
               <span className="hidden md:inline">Ficha</span>
             </Button>
-            {dados.pode.editar && (
+            {(dados.pode.editar || chamados.ver) && (
               <div className="order-3 -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 overflow-x-auto px-3 pb-0.5 max-md:[&_button]:h-11 max-md:[&_select]:h-11 md:mx-0 md:w-full md:flex-wrap md:overflow-visible md:p-0 lg:order-2 lg:w-auto [&>*]:shrink-0">
-                {!resolvida && c.donoId !== euId && (
+                {chamados.ver && (
+                  <ChamadoDaConversa
+                    conversaId={id}
+                    versao={versao}
+                    podeAbrir={chamados.criar}
+                    aoAvisar={setMensagem}
+                  />
+                )}
+                {dados.pode.editar && !resolvida && c.donoId !== euId && (
                   <Button
                     size="pequeno"
                     onClick={() => void agir("assumir", undefined, "Conversa com você.")}
@@ -1533,7 +1610,7 @@ function ConversaAberta({
                     <Hand /> Assumir
                   </Button>
                 )}
-                {!resolvida && (
+                {dados.pode.editar && !resolvida && (
                   <span className="inline-flex items-center gap-1">
                     <select
                       aria-label="Passar para"
@@ -1565,7 +1642,7 @@ function ConversaAberta({
                     )}
                   </span>
                 )}
-                {!resolvida && dados.canalTemAgente && !c.comAgente && (
+                {dados.pode.editar && !resolvida && dados.canalTemAgente && !c.comAgente && (
                   <Button
                     size="pequeno"
                     variant="contorno"
@@ -1574,7 +1651,7 @@ function ConversaAberta({
                     <Sparkles /> Devolver ao agente
                   </Button>
                 )}
-                {resolvida ? (
+                {!dados.pode.editar ? null : resolvida ? (
                   <Button
                     size="pequeno"
                     variant="contorno"
@@ -1591,14 +1668,16 @@ function ConversaAberta({
                     <CircleCheck /> Resolver
                   </Button>
                 )}
-                <Button
-                  size="pequeno"
-                  variant="fantasma"
-                  aria-expanded={tarefa !== null}
-                  onClick={() => setTarefa(tarefa === null ? "" : null)}
-                >
-                  <ListPlus /> Criar tarefa
-                </Button>
+                {dados.pode.editar && (
+                  <Button
+                    size="pequeno"
+                    variant="fantasma"
+                    aria-expanded={tarefa !== null}
+                    onClick={() => setTarefa(tarefa === null ? "" : null)}
+                  >
+                    <ListPlus /> Criar tarefa
+                  </Button>
+                )}
               </div>
             )}
           </div>
@@ -1830,9 +1909,12 @@ function CuidarDasRespostas({ respostas, aoMudar }: { respostas: RespostaPronta[
 export function CaixaDeConversas({
   euId,
   conversaInicial,
+  chamados = { ver: false, criar: false },
 }: {
   euId: string;
   conversaInicial: string | null;
+  /** O que a pessoa pode no atendimento (M11-04): ver o chamado da conversa e abrir um. */
+  chamados?: { ver: boolean; criar: boolean };
 }) {
   const [aberta, setAberta] = useState<string | null>(conversaInicial);
   const [versao, setVersao] = useState(0);
@@ -1896,6 +1978,7 @@ export function CaixaDeConversas({
             digitando={digitando}
             respostas={respostas}
             aoVoltar={() => abrir(null)}
+            chamados={chamados}
           />
         ) : (
           <div className="grid h-full place-items-center p-6 text-center text-sm text-texto-2">
