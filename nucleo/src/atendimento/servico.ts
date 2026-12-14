@@ -39,6 +39,13 @@ import { condicaoDosContatos, type QuemOlhaContatos } from "../contatos/servico.
 import { comEmpresa } from "../empresa.ts";
 import { comprovanteConfere } from "../financeiro/lancamentos.ts";
 import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
+import {
+  acertarRelogio,
+  avisarChamadoNaFila,
+  categoriaParaChamado,
+  distribuir,
+  garantirFilaPadrao,
+} from "./filas.ts";
 
 /** Recusa que a rota devolve como 400, com a mensagem para a pessoa. */
 export class RecusaDoAtendimento extends Error {}
@@ -62,7 +69,7 @@ export const naoAlcanca = (olham: QuemOlhaChamados[]) => olham.some((q) => q.alc
 
 /**
  * A condição SQL (sobre o apelido "ch") dos chamados que todos os que olham alcançam. "Equipe" vale como "tudo": todo
- * chamado é da área atendimento (as filas do M11-02 vão separar a equipe por fila).
+ * chamado é da área atendimento. "Meus": sou o responsável, abri ou estou na fila do chamado (M11-02).
  */
 export function condicaoDosChamados(olham: QuemOlhaChamados[], valores: unknown[], ch = "ch"): string {
   const partes = olham.map((q) => {
@@ -70,7 +77,9 @@ export function condicaoDosChamados(olham: QuemOlhaChamados[], valores: unknown[
     if (q.alcance === "tudo" || q.alcance === "equipe") return "true";
     valores.push(q.pessoaId);
     const eu = `$${valores.length}`;
-    return `(${ch}.responsavel_pessoa_id = ${eu} or ${ch}.criado_por = ${eu})`;
+    return `(${ch}.responsavel_pessoa_id = ${eu} or ${ch}.criado_por = ${eu}
+      or exists (select 1 from membros_da_fila mf where mf.fila_id = ${ch}.fila_id and mf.empresa_id = ${ch}.empresa_id
+                   and mf.pessoa_id = ${eu}))`;
   });
   return partes.length === 0 ? "false" : `(${partes.join(" and ")})`;
 }
@@ -108,20 +117,39 @@ interface LinhaDoChamado {
   primeira_resposta_em: Date | null;
   resolvido_em: Date | null;
   fechado_em: Date | null;
+  categoria_id: string | null;
+  categoria_nome: string | null;
+  fila_id: string | null;
+  fila_nome: string | null;
+  na_fila: boolean;
+  tem_prazo: boolean;
+  contando_desde: Date | null;
+  responder_ate: Date | null;
+  resolver_ate: Date | null;
+  estourou_resposta: boolean;
+  estourou_solucao: boolean;
 }
 
 const COLUNAS = `ch.id, ch.numero, ch.titulo, ch.descricao, ch.contato_id, k.nome as contato_nome, ch.organizacao_id,
   o.nome as organizacao_nome, ch.prioridade, ch.situacao, ch.responsavel_pessoa_id, p.nome as responsavel_nome,
   ch.agente_id, a.nome as agente_nome, ch.origem, ch.negocio_id, ch.projeto_id, ch.contrato_id, ch.lancamento_id,
   ch.chamado_anterior_id as anterior_id, ant.numero as anterior_numero, ch.criado_em, ch.atualizado_em,
-  ch.primeira_resposta_em, ch.resolvido_em, ch.fechado_em`;
+  ch.primeira_resposta_em, ch.resolvido_em, ch.fechado_em, ch.categoria_id,
+  case when cg.pai_id is null then cg.nome else cgp.nome || ' > ' || cg.nome end as categoria_nome, ch.fila_id,
+  fl.nome as fila_nome, ch.na_fila,
+  (ch.minutos_para_responder is not null or ch.minutos_para_resolver is not null) as tem_prazo, ch.contando_desde,
+  ch.responder_ate, ch.resolver_ate, (ch.estourou_resposta or coalesce(ch.responder_ate <= now(), false)) as estourou_resposta,
+  (ch.estourou_solucao or coalesce(ch.resolver_ate <= now(), false)) as estourou_solucao`;
 
 const DE = `from chamados ch
   join contatos k on k.id = ch.contato_id and k.empresa_id = ch.empresa_id
   left join contatos o on o.id = ch.organizacao_id and o.empresa_id = ch.empresa_id
   join pessoas p on p.id = ch.responsavel_pessoa_id
   left join agentes a on a.id = ch.agente_id and a.empresa_id = ch.empresa_id
-  left join chamados ant on ant.id = ch.chamado_anterior_id and ant.empresa_id = ch.empresa_id`;
+  left join chamados ant on ant.id = ch.chamado_anterior_id and ant.empresa_id = ch.empresa_id
+  left join categorias_de_chamado cg on cg.id = ch.categoria_id and cg.empresa_id = ch.empresa_id
+  left join categorias_de_chamado cgp on cgp.id = cg.pai_id and cgp.empresa_id = ch.empresa_id
+  left join filas_de_atendimento fl on fl.id = ch.fila_id and fl.empresa_id = ch.empresa_id`;
 
 function paraResumo(l: LinhaDoChamado): ResumoDoChamado {
   return {
@@ -135,6 +163,18 @@ function paraResumo(l: LinhaDoChamado): ResumoDoChamado {
     responsavel: { id: l.responsavel_pessoa_id, nome: l.responsavel_nome },
     agente: l.agente_id ? { id: l.agente_id, nome: l.agente_nome ?? "" } : null,
     origem: l.origem,
+    categoria: l.categoria_id ? { id: l.categoria_id, nome: l.categoria_nome ?? "" } : null,
+    fila: l.fila_id ? { id: l.fila_id, nome: l.fila_nome ?? "" } : null,
+    naFila: l.na_fila,
+    prazo: l.tem_prazo
+      ? {
+          responderAte: l.responder_ate ? l.responder_ate.toISOString() : null,
+          resolverAte: l.resolver_ate ? l.resolver_ate.toISOString() : null,
+          parado: l.contando_desde === null,
+          estourouResposta: l.estourou_resposta,
+          estourouSolucao: l.estourou_solucao,
+        }
+      : null,
     criadoEm: l.criado_em.toISOString(),
     atualizadoEm: l.atualizado_em.toISOString(),
   };
@@ -181,6 +221,18 @@ export async function listarChamados(
   if (f.situacao === "em_andamento") partes.push(`ch.situacao = any(${v(SITUACOES_EM_ANDAMENTO)}::text[])`);
   else if (f.situacao) partes.push(`ch.situacao = ${v(f.situacao)}`);
   if (f.prioridade) partes.push(`ch.prioridade = ${v(f.prioridade)}`);
+  if (f.categoriaId) {
+    const g = v(f.categoriaId);
+    partes.push(`(ch.categoria_id = ${g} or cg.pai_id = ${g})`);
+  }
+  if (f.filaId) partes.push(`ch.fila_id = ${v(f.filaId)}`);
+  if (f.naFila !== undefined) partes.push(`ch.na_fila = ${v(f.naFila)}`);
+  if (f.prazo === "estourado")
+    partes.push(`(ch.responder_ate <= now() or ch.resolver_ate <= now()
+                  or (ch.situacao in ('novo', 'aberto') and (ch.estourou_resposta or ch.estourou_solucao)))`);
+  else if (f.prazo === "perto")
+    partes.push(`((ch.avisar_resposta_em <= now() and ch.responder_ate > now())
+                  or (ch.avisar_solucao_em <= now() and ch.resolver_ate > now()))`);
   if (f.responsavelPessoaId) partes.push(`ch.responsavel_pessoa_id = ${v(f.responsavelPessoaId)}`);
   if (f.agenteId) partes.push(`ch.agente_id = ${v(f.agenteId)}`);
   if (f.contatoId) partes.push(`ch.contato_id = ${v(f.contatoId)}`);
@@ -382,6 +434,14 @@ async function conferirVinculos(
   }
 }
 
+async function conferirFila(c: pg.PoolClient, filaId: string) {
+  const r = await c.query(
+    "select 1 from filas_de_atendimento where id = $1 and empresa_id = empresa_ativa()",
+    [filaId],
+  );
+  if (!r.rowCount) throw new RecusaDoAtendimento("Fila não encontrada.");
+}
+
 async function conferirConversa(c: pg.PoolClient, conversaId: string) {
   const r = await c.query(
     "select 1 from conversas_com_contatos where id = $1 and empresa_id = empresa_ativa()",
@@ -422,16 +482,31 @@ export async function criarChamado(
   await conferirVinculos(c, p);
   if (p.conversaId) await conferirConversa(c, p.conversaId);
 
+  // A categoria traz a fila e a prioridade padrão (M11-02).
+  const categoria = p.categoriaId ? await categoriaParaChamado(c, p.categoriaId) : null;
+  if (p.filaId) await conferirFila(c, p.filaId);
+  const filaEscolhida = p.filaId ?? categoria?.filaId ?? null;
+  const prioridade = p.prioridade ?? categoria?.prioridade ?? "normal";
+
   const responsavelDoAgente = p.agenteId ? await agenteDaEmpresa(c, p.agenteId) : null;
   let responsavel = p.responsavelPessoaId ?? null;
   if (responsavel && !(await pessoaAtiva(c, responsavel)))
     throw new RecusaDoAtendimento("O responsável não está ativo nesta empresa.");
+  let filaId: string | null = filaEscolhida;
+  let naFila = false;
   if (!responsavel) {
     if (responsavelDoAgente && (await pessoaAtiva(c, responsavelDoAgente))) responsavel = responsavelDoAgente;
-    else if (autor.pessoaId && !autor.agenteId && (await pessoaAtiva(c, autor.pessoaId)))
+    else if (!filaEscolhida && autor.pessoaId && !autor.agenteId && (await pessoaAtiva(c, autor.pessoaId)))
       responsavel = autor.pessoaId;
-    else responsavel = await pessoaQueCuidaDoAtendimento(c, p.contatoId);
+    else {
+      // A fila distribui (sem fila escolhida, a padrão): rodízio ou "na fila" com quem cuida dela.
+      const d = await distribuir(c, filaEscolhida, p.contatoId);
+      responsavel = d.responsavel;
+      filaId = d.filaId;
+      naFila = d.naFila;
+    }
   }
+  if (!filaId) filaId = await garantirFilaPadrao(c);
 
   await c.query(
     "select pg_advisory_xact_lock(hashtextextended(empresa_ativa()::text || ':numero-do-chamado', 0))",
@@ -451,7 +526,7 @@ export async function criarChamado(
       p.descricao ?? "",
       p.contatoId,
       p.organizacaoId ?? null,
-      p.prioridade ?? "normal",
+      prioridade,
       responsavel,
       p.agenteId ?? null,
       origem,
@@ -465,6 +540,11 @@ export async function criarChamado(
     ],
   );
   const id = r.rows[0]?.id as string;
+  await c.query(
+    "update chamados set categoria_id = $2, fila_id = $3, na_fila = $4 where id = $1 and empresa_id = empresa_ativa()",
+    [id, p.categoriaId ?? null, filaId, naFila],
+  );
+  await acertarRelogio(c, id, { recalcularPrazo: true });
   if (p.conversaId)
     await c.query(
       "insert into conversas_de_chamado (empresa_id, chamado_id, conversa_id) values (empresa_ativa(), $1, $2)",
@@ -474,7 +554,8 @@ export async function criarChamado(
     detalhes: { origem, ...(extra.chamadoAnteriorId ? { chamadoAnteriorId: extra.chamadoAnteriorId } : {}) },
   });
   const chamado = (await buscarChamado(c, [{ pessoaId: responsavel, alcance: "tudo" }], id)) as Chamado;
-  await avisarResponsavel(c, chamado, autor, "aberto para você");
+  if (naFila) await avisarChamadoNaFila(c, chamado, filaId);
+  else await avisarResponsavel(c, chamado, autor, "aberto para você");
   return chamado;
 }
 
@@ -491,6 +572,7 @@ const CAMPOS_SIMPLES = {
   descricao: "descricao",
   organizacaoId: "organizacao_id",
   prioridade: "prioridade",
+  categoriaId: "categoria_id",
   negocioId: "negocio_id",
   projetoId: "projeto_id",
   contratoId: "contrato_id",
@@ -499,7 +581,10 @@ const CAMPOS_SIMPLES = {
 
 /** Campos cujo antes e depois vão à linha do tempo (o título e a descrição são texto livre: só o nome do campo). */
 const CAMPOS_COM_VALOR = new Set([
+  "naFila",
   "prioridade",
+  "categoriaId",
+  "filaId",
   "situacao",
   "responsavelPessoaId",
   "agenteId",
@@ -533,6 +618,7 @@ export async function mudarChamado(
   if (antes.situacao === "fechado") throw new RecusaDoAtendimento("O chamado fechado não muda mais.");
   if (p.organizacaoId) await conferirOrganizacao(c, p.organizacaoId);
   await conferirVinculos(c, p);
+  if (p.categoriaId) await categoriaParaChamado(c, p.categoriaId);
 
   const sets: string[] = [];
   const valores: unknown[] = [id];
@@ -547,6 +633,7 @@ export async function mudarChamado(
     descricao: antes.descricao,
     organizacaoId: antes.organizacao?.id ?? null,
     prioridade: antes.prioridade,
+    categoriaId: antes.categoria?.id ?? null,
     ...antes.vinculos,
   };
   for (const [campo, coluna] of Object.entries(CAMPOS_SIMPLES) as [keyof typeof CAMPOS_SIMPLES, string][]) {
@@ -573,6 +660,26 @@ export async function mudarChamado(
       responsavelDoAgente !== antes.responsavel.id
     )
       p = { ...p, responsavelPessoaId: responsavelDoAgente };
+  }
+  // Outra fila (M11-02): sem responsável escolhido junto, a fila nova distribui.
+  let naFila: boolean | null = null;
+  if (p.filaId !== undefined && p.filaId !== (antes.fila?.id ?? null)) {
+    await conferirFila(c, p.filaId);
+    sets.push(`fila_id = ${v(p.filaId)}`);
+    campos.push("filaId");
+    mudancas.filaId = { de: antes.fila?.id ?? null, para: p.filaId };
+    if (p.responsavelPessoaId === undefined) {
+      const d = await distribuir(c, p.filaId, antes.contato.id);
+      p = { ...p, responsavelPessoaId: d.responsavel };
+      naFila = d.naFila;
+    }
+  }
+  // Escolher o responsável (ou pegar o chamado da fila) tira o chamado da fila, mesmo sendo a mesma pessoa.
+  if (naFila === null && p.responsavelPessoaId !== undefined) naFila = false;
+  if (naFila !== null && naFila !== antes.naFila) {
+    sets.push(`na_fila = ${v(naFila)}`);
+    campos.push("naFila");
+    mudancas.naFila = { de: antes.naFila, para: naFila };
   }
   const passouPara =
     p.responsavelPessoaId !== undefined && p.responsavelPessoaId !== antes.responsavel.id
@@ -610,12 +717,16 @@ export async function mudarChamado(
   );
   if (campos.length > 0)
     await registrarNoChamado(c, id, reabriu ? "reabriu" : "mudou", autor, { detalhes: { campos, mudancas } });
+  await acertarRelogio(c, id, {
+    recalcularPrazo: campos.some((x) => x === "prioridade" || x === "categoriaId" || x === "contratoId"),
+  });
   const chamado = (await buscarChamado(
     c,
     [{ pessoaId: autor.pessoaId ?? "", alcance: "tudo" }],
     id,
   )) as Chamado;
-  if (passouPara) await avisarResponsavel(c, chamado, autor, "passado para você");
+  if (passouPara && naFila && chamado.fila) await avisarChamadoNaFila(c, chamado, chamado.fila.id);
+  else if (passouPara) await avisarResponsavel(c, chamado, autor, "passado para você");
   return { chamado, campos, situacaoAntes: antes.situacao };
 }
 
@@ -645,6 +756,7 @@ export async function escreverNoChamado(
       where id = $1 and empresa_id = empresa_ativa()`,
     [id],
   );
+  if (p.tipo === "resposta") await acertarRelogio(c, id);
   return buscarChamado(c, olham, id);
 }
 
@@ -738,6 +850,7 @@ export async function mensagemDoCliente(
       where id = $1 and empresa_id = empresa_ativa()`,
     [chamadoId, situacao],
   );
+  if (situacao !== antes.situacao) await acertarRelogio(c, chamadoId);
   if (reabriu) {
     await registrarNoChamado(
       c,

@@ -36,6 +36,7 @@ import {
 import { registrarDepositoLocal, registrarRotasDosAnexos } from "./anexos/index.ts";
 import { cuidarDosAnexos, espacoTotal, type ServicosDosAnexos } from "./anexos/servico.ts";
 import { avisarChavesVencendo, registrarApiPublica } from "./api-publica/index.ts";
+import { avisarPrazosDosChamados } from "./atendimento/filas.ts";
 import { registrarRotasDoAtendimento } from "./atendimento/rotas.ts";
 import { fecharChamadosResolvidos } from "./atendimento/servico.ts";
 import { registrarRotasDosAvisos } from "./avisos/index.ts";
@@ -998,6 +999,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           await gerarRepeticoes(banco.pool);
           // M11-01: o chamado resolvido sem resposta do cliente fecha sozinho depois dos dias da empresa.
           await fecharChamadosResolvidos(banco.pool);
+          // M11-02: o aviso de prazo perto de estourar e do prazo estourado, uma vez cada.
+          await avisarPrazosDosChamados(banco.pool);
           await gerarContratos(banco.pool, new Date(), {
             pagamentos: cofre
               ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade }

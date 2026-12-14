@@ -76,6 +76,9 @@ const NOMES: Record<TipoDeAviso, string> = {
   regua_parada: "Régua de cobrança parada",
   email_ao_cliente_falhou: "E-mail ao cliente que não saiu",
   chamado_para_voce: "Chamado que ficou comigo",
+  chamado_na_fila: "Chamado novo na minha fila",
+  prazo_do_chamado_perto: "Chamado perto do prazo",
+  prazo_do_chamado_estourado: "Chamado que passou do prazo",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

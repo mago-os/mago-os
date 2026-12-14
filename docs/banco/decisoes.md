@@ -939,3 +939,17 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `acontecimentos_de_chamado.tipo` aceita `anexou` (os detalhes levam só o id do anexo e o formato).
 - Compatível com a versão anterior da API (decisão 0044): tabela nova e CHECK só mais largo. O caminho de volta apaga
   os acontecimentos `anexou` antes de voltar o CHECK. Ver decisão 0102.
+
+## 106. Filas, categorias e prazos do atendimento (14/12/2026)
+
+- `filas_de_atendimento` (uma padrão por empresa, por índice único parcial) e `membros_da_fila` (pessoa ou agente, com
+  a disponibilidade e a vez do rodízio). A FK das pessoas aponta para `vinculos (empresa_id, pessoa_id)`: ninguém de
+  outra empresa entra numa fila.
+- `categorias_de_chamado` em dois níveis (o gatilho `categoria_de_dois_niveis` confere), sem DELETE.
+- `regras_de_prazo`, única por prioridade, categoria e contrato (`NULLS NOT DISTINCT`), e `feriados_do_atendimento`.
+- `configuracoes_do_atendimento` ganha o horário (jsonb, nulo é o padrão) e o percentual do aviso.
+- `chamados` ganha a categoria, a fila, `na_fila` e o relógio do prazo: os minutos copiados da regra, os minutos já
+  contados, desde quando conta, os prazos, os momentos dos avisos, as marcas de aviso dado e de estouro.
+- `chamados_com_prazo_para_avisar(agora)` é SECURITY DEFINER e devolve só ids, como `chamados_para_fechar`.
+- Avisos novos: `chamado_na_fila`, `prazo_do_chamado_perto` e `prazo_do_chamado_estourado`.
+- Compatível com a versão anterior da API (decisão 0044): tabelas novas e colunas com padrão. Ver decisão 0103.

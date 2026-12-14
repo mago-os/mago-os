@@ -687,7 +687,8 @@ export async function executar(
     case "ver_chamado":
     case "abrir_chamado":
     case "escrever_nota_no_chamado":
-    case "mudar_situacao_do_chamado": {
+    case "mudar_situacao_do_chamado":
+    case "ver_filas_do_atendimento": {
       if (!eFerramentaDoAtendimento(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
       const r = await naEmpresa((c) =>
         c.query<{ responsavel_id: string }>(

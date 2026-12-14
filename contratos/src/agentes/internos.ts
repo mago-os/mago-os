@@ -15,6 +15,7 @@ import {
   FiltroDeChamados,
   PedidoDeChamado,
 } from "../atendimento/chamados.ts";
+import { EntradaDeVerFilasDoAtendimento } from "../atendimento/filas.ts";
 import {
   FiltroDoCatalogo,
   PedidoDeItemDoCatalogo,
@@ -901,6 +902,13 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Muda a situação de um chamado: aberto, esperando_cliente, esperando_terceiros, resolvido ou fechado. Só marque resolvido quando o problema foi mesmo resolvido; o fechado não muda mais.",
     entrada: EntradaDeMudarSituacaoDoChamado,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "ver_filas_do_atendimento",
+    descricao:
+      "Lista as filas do atendimento (com o gestor, a distribuição e quem está em cada uma) e as categorias de chamado ativas (com a fila e a prioridade padrão). Use para escolher a categoria ou a fila certa antes de abrir um chamado.",
+    entrada: EntradaDeVerFilasDoAtendimento,
     papeis: ["coordenador", "especialista"],
   },
   {
