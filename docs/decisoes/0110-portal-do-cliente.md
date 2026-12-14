@@ -59,6 +59,18 @@ entra sem 2FA, porque o acesso é limitado.
 11. **Agentes.** Dar ou tirar o acesso ao portal entra nas ações de alto risco (`ACOES_DE_ALTO_RISCO`): nenhuma
     ferramenta de agente mexe nisso, e o agente aponta a ficha do contato.
 
+## Telas
+
+- **Ficha do contato (pessoa):** o cartão "Portal do cliente" com o acesso (desde quando e de onde veio), o último
+  convite e o último acesso; para quem edita o contato, convidar ou mandar o convite de novo, o "vê tudo da
+  organização" e tirar o acesso (com confirmação). Com o portal desligado, o cartão aponta onde ligar.
+- **Atendimento › Configurações:** o cartão "Portal do cliente" com o endereço (o da central de ajuda; sem ele, o link
+  para definir) e as três opções: no ar, entrada pelo WhatsApp e acesso automático.
+- **Página do cliente** (`/portal/<endereço>`, sem a casca do sistema, com o logo e a cor da empresa): entrar pelo link
+  do e-mail ou pelo código do WhatsApp; o link `/portal/<endereço>/entrar#<código>` entra uma vez e tira o código do
+  endereço na hora; o início mostra os dados do cliente, a troca de e-mail com código, "sair" e "sair de todos os
+  aparelhos". As áreas do cliente (chamados, projetos e financeiro) entram nas próximas tarefas.
+
 ## Contratos
 
 `contratos/src/portal/acesso.ts`: `ConfiguracaoDoPortal`, `PedidoDeConfiguracaoDoPortal`, `AcessoAoPortal`,
@@ -79,8 +91,6 @@ entra sem 2FA, porque o acesso é limitado.
 
 ## Consequências
 
-- As telas (segundo PR): a seção "Portal do cliente" na ficha do contato, a configuração em Atendimento >
-  Configurações e a página de entrada `/portal/<endereço>`, com a marca da empresa.
 - M11-08 a M11-10 usam `clienteDaSessao` e `alcanceDoCliente` em todas as rotas do portal e o código de ação sensível
   para aprovar entrega e aceitar proposta.
 - O DNS de `portal.osmago.com` continua esperando a aprovação escrita do Sandro.

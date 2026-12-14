@@ -76,6 +76,7 @@ import { NovaConta } from "./telas/NovaConta";
 import { Paineis } from "./telas/Paineis";
 import { AvisoDaParada } from "./telas/Parada";
 import { MeuPerfil } from "./telas/Perfil";
+import { PortalPublico } from "./telas/PortalPublico";
 import { CentralDePrioridades, Prioridades } from "./telas/Prioridades";
 import { PaginaDoProjeto, Projetos } from "./telas/Projetos";
 import { PropostaPublica } from "./telas/PropostaPublica";
@@ -294,6 +295,11 @@ export function App() {
   // A central de ajuda pública (M11-06): pelo endereço da empresa, sem login e sem a casca.
   if (/^\/ajuda\/[a-z0-9-]{3,40}(\/[0-9a-f-]{36})?\/?$/.test(caminho)) {
     return <AjudaPublica caminho={caminho.replace(/\/$/, "")} />;
+  }
+
+  // O portal do cliente (M11-07): pelo endereço da empresa, com a sessão própria do cliente e sem a casca.
+  if (/^\/portal\/[a-z0-9-]{3,40}(\/entrar)?\/?$/.test(caminho)) {
+    return <PortalPublico caminho={caminho.replace(/\/$/, "")} />;
   }
 
   // Telas de acesso: abertas sem login, sem a casca.

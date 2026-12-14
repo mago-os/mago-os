@@ -32,6 +32,7 @@ import { ConversasDoContato } from "./ConversasDoContato";
 import { ConfirmarSegundoFator } from "./DoisFatores";
 import { HistoricoDoContato } from "./HistoricoDoContato";
 import { LancamentosLigados } from "./Lancamentos";
+import { PortalDoContato } from "./PortalDoContato";
 import { Etiqueta as EtiquetaDeStatus, Filtro, usePessoas } from "./Tarefas";
 import { NegociosDoContato } from "./Vendas";
 
@@ -1035,6 +1036,8 @@ export function PaginaDoContato({ id }: { id: string }) {
           </ul>
         </section>
       )}
+
+      {contato.tipo === "pessoa" && <PortalDoContato contatoId={contato.id} podeEditar={ficha.pode.editar} />}
 
       <HistoricoDoContato contatoId={contato.id} />
 
