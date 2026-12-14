@@ -192,7 +192,7 @@ COMMENT ON COLUMN public.pedidos_da_central.id IS '[sistema] Identificador.';
 COMMENT ON COLUMN public.pedidos_da_central.empresa_id IS '[sistema] Empresa.';
 COMMENT ON COLUMN public.pedidos_da_central.tipo IS '[sistema] voto ("isto ajudou?") ou nao_achei (abriu chamado).';
 COMMENT ON COLUMN public.pedidos_da_central.artigo_id IS '[sistema] O artigo votado.';
-COMMENT ON COLUMN public.pedidos_da_central.ip_hash IS '[sistema] Resumo (SHA-256 com sal) do endereço de internet; o endereço não é guardado.';
+COMMENT ON COLUMN public.pedidos_da_central.ip_hash IS '[sensivel] Resumo (SHA-256 com sal) do endereço de internet; o endereço não é guardado.';
 COMMENT ON COLUMN public.pedidos_da_central.criado_em IS '[sistema] Quando.';
 
 ALTER TABLE public.centrais_de_ajuda ENABLE ROW LEVEL SECURITY;

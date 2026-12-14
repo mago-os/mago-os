@@ -4796,7 +4796,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
 | tipo | text | sim |  | sistema | voto ("isto ajudou?") ou nao_achei (abriu chamado). |
 | artigo_id | uuid | não |  | sistema | O artigo votado. |
-| ip_hash | text | sim |  | sistema | Resumo (SHA-256 com sal) do endereço de internet; o endereço não é guardado. |
+| ip_hash | text | sim |  | sensivel | Resumo (SHA-256 com sal) do endereço de internet; o endereço não é guardado. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando. |
 
 ### pedidos_de_codigo_no_telegram
