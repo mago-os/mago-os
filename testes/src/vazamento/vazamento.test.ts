@@ -1144,6 +1144,37 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       disponivel: true,
       ausenteAte: null,
     });
+    // A ficha do chamado (M11-03): a resposta pelo canal, as respostas prontas, dividir, juntar e a tarefa.
+    await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}/escrever`, {
+      tipo: "resposta",
+      texto: `Resposta ${M}`,
+      canal: "portal",
+    });
+    const pronta = (
+      await usar(x, admin, "POST", "/atendimento/respostas-prontas", {
+        nome: `pronta-${m}`,
+        texto: `Olá, {primeiro_nome}! ${M}`,
+        categoriaId: categoria,
+      })
+    ).resposta.id;
+    await usar(x, admin, "POST", `/atendimento/respostas-prontas/${pronta}`, {
+      nome: `pronta-${m}`,
+      texto: `Olá de novo, {primeiro_nome}! ${M}`,
+      categoriaId: null,
+    });
+    await usar(x, admin, "GET", "/atendimento/respostas-prontas");
+    await usar(x, admin, "GET", `/atendimento/chamados/${chamado.id}/respostas-prontas`);
+    const dividido = (
+      await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}/dividir`, {
+        titulo: `Dividido ${M}`,
+        responsavelPessoaId: admin.id,
+      })
+    ).novo.id;
+    await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}/juntar`, { chamadoIds: [dividido] });
+    await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}/tarefas`, {
+      titulo: `Tarefa do chamado ${M}`,
+    });
+    await usar(x, admin, "DELETE", `/atendimento/respostas-prontas/${pronta}`);
     await usar(x, admin, "DELETE", `/atendimento/filas/${fila}`);
     // A régua de cobrança (M10-08).
     const regua = await usar(x, admin, "POST", "/financeiro/reguas", {

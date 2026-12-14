@@ -587,7 +587,10 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosContatos(app, verificador, banco.pool);
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDoFinanceiro(app, verificador, banco.pool);
-    registrarRotasDoAtendimento(app, verificador, banco.pool, servicosDosAnexos);
+    // A resposta do chamado pela conversa (M11-03) sai pela mesma fila de envio das conversas.
+    registrarRotasDoAtendimento(app, verificador, banco.pool, servicosDosAnexos, (empresaId, mensagemId) =>
+      enfileirarEnvio(empresaId, mensagemId),
+    );
     registrarRotasDosLancamentos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDosReembolsos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDoFluxo(app, verificador, banco.pool);

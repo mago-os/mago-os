@@ -21,6 +21,7 @@ import {
   MAXIMO_DE_ANEXOS_NO_CHAMADO,
   MAXIMO_DE_CONVERSAS_NO_CHAMADO,
   NOMES_DAS_SITUACOES_DO_CHAMADO,
+  type OndeResponder,
   type OrigemDoChamado,
   type PedidoDeChamado,
   type PedidoDeMudarChamado,
@@ -29,6 +30,7 @@ import {
   SITUACOES_EM_ANDAMENTO,
   type SituacaoDoChamado,
   TAMANHO_MAXIMO_DO_COMPROVANTE,
+  type TarefaDoChamado,
   type TipoDeAcontecimentoDoChamado,
   type TipoDeAnexoDoChamado,
 } from "@mago-os/contratos";
@@ -37,6 +39,7 @@ import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { condicaoDosContatos, type QuemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
+import { emailDoContato } from "../financeiro/emails.ts";
 import { comprovanteConfere } from "../financeiro/lancamentos.ts";
 import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import {
@@ -112,6 +115,10 @@ interface LinhaDoChamado {
   lancamento_id: string | null;
   anterior_id: string | null;
   anterior_numero: number | null;
+  juntado_em_id: string | null;
+  juntado_em_numero: number | null;
+  dividido_de_id: string | null;
+  dividido_de_numero: number | null;
   criado_em: Date;
   atualizado_em: Date;
   primeira_resposta_em: Date | null;
@@ -133,7 +140,8 @@ interface LinhaDoChamado {
 const COLUNAS = `ch.id, ch.numero, ch.titulo, ch.descricao, ch.contato_id, k.nome as contato_nome, ch.organizacao_id,
   o.nome as organizacao_nome, ch.prioridade, ch.situacao, ch.responsavel_pessoa_id, p.nome as responsavel_nome,
   ch.agente_id, a.nome as agente_nome, ch.origem, ch.negocio_id, ch.projeto_id, ch.contrato_id, ch.lancamento_id,
-  ch.chamado_anterior_id as anterior_id, ant.numero as anterior_numero, ch.criado_em, ch.atualizado_em,
+  ch.chamado_anterior_id as anterior_id, ant.numero as anterior_numero, ch.juntado_em_id, jun.numero as juntado_em_numero,
+  ch.dividido_de_id, dvd.numero as dividido_de_numero, ch.criado_em, ch.atualizado_em,
   ch.primeira_resposta_em, ch.resolvido_em, ch.fechado_em, ch.categoria_id,
   case when cg.pai_id is null then cg.nome else cgp.nome || ' > ' || cg.nome end as categoria_nome, ch.fila_id,
   fl.nome as fila_nome, ch.na_fila,
@@ -147,6 +155,8 @@ const DE = `from chamados ch
   join pessoas p on p.id = ch.responsavel_pessoa_id
   left join agentes a on a.id = ch.agente_id and a.empresa_id = ch.empresa_id
   left join chamados ant on ant.id = ch.chamado_anterior_id and ant.empresa_id = ch.empresa_id
+  left join chamados jun on jun.id = ch.juntado_em_id and jun.empresa_id = ch.empresa_id
+  left join chamados dvd on dvd.id = ch.dividido_de_id and dvd.empresa_id = ch.empresa_id
   left join categorias_de_chamado cg on cg.id = ch.categoria_id and cg.empresa_id = ch.empresa_id
   left join categorias_de_chamado cgp on cgp.id = cg.pai_id and cgp.empresa_id = ch.empresa_id
   left join filas_de_atendimento fl on fl.id = ch.fila_id and fl.empresa_id = ch.empresa_id`;
@@ -198,6 +208,14 @@ async function paraChamado(c: pg.PoolClient, l: LinhaDoChamado): Promise<Chamado
     conversaIds: conversas.rows.map((x) => x.conversa_id),
     chamadoAnterior:
       l.anterior_id && l.anterior_numero !== null ? { id: l.anterior_id, numero: l.anterior_numero } : null,
+    juntadoEm:
+      l.juntado_em_id && l.juntado_em_numero !== null
+        ? { id: l.juntado_em_id, numero: l.juntado_em_numero }
+        : null,
+    divididoDe:
+      l.dividido_de_id && l.dividido_de_numero !== null
+        ? { id: l.dividido_de_id, numero: l.dividido_de_numero }
+        : null,
     primeiraRespostaEm: l.primeira_resposta_em ? l.primeira_resposta_em.toISOString() : null,
     resolvidoEm: l.resolvido_em ? l.resolvido_em.toISOString() : null,
     fechadoEm: l.fechado_em ? l.fechado_em.toISOString() : null,
@@ -233,6 +251,24 @@ export async function listarChamados(
   else if (f.prazo === "perto")
     partes.push(`((ch.avisar_resposta_em <= now() and ch.responder_ate > now())
                   or (ch.avisar_solucao_em <= now() and ch.resolver_ate > now()))`);
+  else if (f.prazo === "hoje")
+    // Vence hoje no fuso da empresa (e ainda não venceu).
+    partes.push(`exists (select 1 from empresas e where e.id = ch.empresa_id
+                   and ((ch.responder_ate > now() and (ch.responder_ate at time zone e.fuso_horario)::date
+                          = (now() at time zone e.fuso_horario)::date)
+                     or (ch.resolver_ate > now() and (ch.resolver_ate at time zone e.fuso_horario)::date
+                          = (now() at time zone e.fuso_horario)::date)))`);
+  if (f.minhasFilas) {
+    const eu = olham[0]?.pessoaId ?? "";
+    partes.push(`exists (select 1 from membros_da_fila mf where mf.empresa_id = ch.empresa_id and mf.fila_id = ch.fila_id
+                   and mf.pessoa_id = ${v(/^[0-9a-f-]{36}$/i.test(eu) ? eu : null)})`);
+  }
+  if (f.criadoDe)
+    partes.push(`(ch.criado_em at time zone (select fuso_horario from empresas where id = ch.empresa_id))::date
+                   >= ${v(f.criadoDe)}::date`);
+  if (f.criadoAte)
+    partes.push(`(ch.criado_em at time zone (select fuso_horario from empresas where id = ch.empresa_id))::date
+                   <= ${v(f.criadoAte)}::date`);
   if (f.responsavelPessoaId) partes.push(`ch.responsavel_pessoa_id = ${v(f.responsavelPessoaId)}`);
   if (f.agenteId) partes.push(`ch.agente_id = ${v(f.agenteId)}`);
   if (f.contatoId) partes.push(`ch.contato_id = ${v(f.contatoId)}`);
@@ -322,7 +358,30 @@ export async function acontecimentosDoChamado(
       order by e.criado_em, e.id`,
     [chamadoId],
   );
+  // Como a resposta saiu (M11-03): a entrega da mensagem pela conversa ou a situação do e-mail.
+  const mensagemIds = r.rows
+    .map((l) => l.detalhes.mensagemId)
+    .filter((x): x is string => typeof x === "string");
+  const emailIds = r.rows.map((l) => l.detalhes.emailId).filter((x): x is string => typeof x === "string");
+  const entregas = new Map<string, { entrega: string; motivo: string | null }>();
+  if (mensagemIds.length) {
+    const m = await c.query<{ id: string; entrega: string | null; motivo: string | null }>(
+      `select id, entrega, motivo_da_falha as motivo from mensagens_com_contatos
+        where empresa_id = empresa_ativa() and id = any($1::uuid[])`,
+      [mensagemIds],
+    );
+    for (const x of m.rows) entregas.set(x.id, { entrega: x.entrega ?? "pendente", motivo: x.motivo });
+  }
+  if (emailIds.length) {
+    const m = await c.query<{ id: string; situacao: string; motivo: string | null }>(
+      "select id, situacao, motivo from emails_aos_contatos where empresa_id = empresa_ativa() and id = any($1::uuid[])",
+      [emailIds],
+    );
+    for (const x of m.rows) entregas.set(x.id, { entrega: x.situacao, motivo: x.motivo });
+  }
   return r.rows.map((l) => {
+    const saiu = entregas.get(String(l.detalhes.mensagemId ?? l.detalhes.emailId ?? ""));
+    if (saiu) l.detalhes = { ...l.detalhes, ...saiu };
     const autor: AutorNoChamado = l.contato_id
       ? { tipo: "contato", id: l.contato_id, nome: l.contato_nome ?? "" }
       : l.agente_id
@@ -341,7 +400,7 @@ export async function acontecimentosDoChamado(
   });
 }
 
-const pessoaAtiva = async (c: pg.PoolClient, pessoaId: string) =>
+export const pessoaAtiva = async (c: pg.PoolClient, pessoaId: string) =>
   (
     await c.query(
       "select 1 from vinculos where empresa_id = empresa_ativa() and pessoa_id = $1 and situacao = 'ativo'",
@@ -732,7 +791,7 @@ export async function mudarChamado(
 
 /**
  * Escreve no chamado: a resposta ao cliente (a primeira guarda o tempo da primeira resposta) ou a nota interna. A
- * resposta não sai para o cliente daqui: o envio pelo canal certo entra com a tela (M11-03) e o portal (M11-08). O
+ * resposta sai pelo canal escolhido em `mandar` (M11-03, em acoes.ts); sem ele, fica no chamado (o portal, M11-08). O
  * chamado fechado só aceita nota.
  */
 export async function escreverNoChamado(
@@ -741,6 +800,11 @@ export async function escreverNoChamado(
   autor: AutorDoChamado,
   id: string,
   p: { tipo: "resposta" | "nota"; texto: string },
+  /**
+   * A resposta pelo canal (M11-03): roda depois das conferências e antes de registrar, e devolve os detalhes que ficam
+   * na linha do tempo (o canal e a mensagem ou o e-mail que sai).
+   */
+  mandar?: (chamado: Chamado) => Promise<Record<string, unknown>>,
 ): Promise<Chamado | null> {
   if (naoAlcanca(olham)) return null;
   const antes = await buscarChamado(c, olham, id, true);
@@ -749,7 +813,8 @@ export async function escreverNoChamado(
     throw new RecusaDoAtendimento(
       "O chamado fechado não recebe resposta. Escreva uma nota ou abra outro chamado.",
     );
-  await registrarNoChamado(c, id, p.tipo, autor, { texto: p.texto.trim() });
+  const detalhes = p.tipo === "resposta" && mandar ? await mandar(antes) : {};
+  await registrarNoChamado(c, id, p.tipo, autor, { texto: p.texto.trim(), detalhes });
   await abrirSeNovo(c, id);
   await c.query(
     `update chamados set atualizado_em = now()${p.tipo === "resposta" ? ", primeira_resposta_em = coalesce(primeira_resposta_em, now())" : ""}
@@ -947,7 +1012,55 @@ export async function chamadoCompleto(
     chamado,
     acontecimentos: await acontecimentosDoChamado(c, id),
     anexos: await anexosDoChamado(c, id),
+    ondeResponder: await ondeResponder(c, chamado),
+    tarefas: await tarefasDoChamado(c, id),
   };
+}
+
+/** O e-mail mascarado (jo***@dominio.com): quem atende sabe para onde vai sem ver o endereço inteiro. */
+export function mascararEmail(email: string): string {
+  const [nome = "", dominio = ""] = email.split("@");
+  return `${nome.slice(0, 2)}***@${dominio}`;
+}
+
+/** Por onde a resposta pode sair: as conversas ligadas (a aberta primeiro) e o e-mail do contato. */
+export async function ondeResponder(c: pg.PoolClient, chamado: Chamado): Promise<OndeResponder> {
+  const conversas = await c.query<{ id: string; canal: string; provedor: string; aberta: boolean }>(
+    `select cv.id, cn.nome as canal, cn.provedor, cv.situacao <> 'resolvida' as aberta
+       from conversas_de_chamado cc
+       join conversas_com_contatos cv on cv.id = cc.conversa_id and cv.empresa_id = cc.empresa_id
+       join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
+      where cc.empresa_id = empresa_ativa() and cc.chamado_id = $1
+      order by (cv.situacao <> 'resolvida') desc, cv.ultima_mensagem_em desc nulls last`,
+    [chamado.id],
+  );
+  const email = await emailDoContato(c, chamado.contato.id);
+  return { conversas: conversas.rows, email: email ? mascararEmail(email) : null };
+}
+
+/** As tarefas criadas a partir do chamado, da mais nova para a mais antiga. */
+export async function tarefasDoChamado(c: pg.PoolClient, chamadoId: string): Promise<TarefaDoChamado[]> {
+  const r = await c.query<{
+    id: string;
+    titulo: string;
+    status: string;
+    pessoa_id: string | null;
+    nome: string | null;
+  }>(
+    `select t.id, t.titulo, t.status, t.responsavel_pessoa_id as pessoa_id, p.nome
+       from tarefas_de_chamado tc
+       join tarefas t on t.id = tc.tarefa_id and t.empresa_id = tc.empresa_id
+       left join pessoas p on p.id = t.responsavel_pessoa_id
+      where tc.empresa_id = empresa_ativa() and tc.chamado_id = $1
+      order by tc.criada_em desc`,
+    [chamadoId],
+  );
+  return r.rows.map((x) => ({
+    id: x.id,
+    titulo: x.titulo,
+    status: x.status,
+    responsavel: x.pessoa_id ? { id: x.pessoa_id, nome: x.nome ?? "" } : null,
+  }));
 }
 
 /** Confere o formato e o antivírus e grava o anexo no depósito. Devolve o id, o caminho e o tamanho. */
