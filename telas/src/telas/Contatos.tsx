@@ -26,6 +26,7 @@ import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
 import { listarEtiquetas, pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { ChamadosLigados } from "./Chamados";
 import { ContratosDoContato } from "./Contratos";
 import { ConversasDoContato } from "./ConversasDoContato";
 import { ConfirmarSegundoFator } from "./DoisFatores";
@@ -1056,6 +1057,13 @@ export function PaginaDoContato({ id }: { id: string }) {
       <Card className="gap-2">
         <NegociosDoContato contato={{ id: contato.id, nome: contato.nome }} />
       </Card>
+      <ChamadosLigados
+        filtros={
+          contato.tipo === "organizacao"
+            ? [{ contatoId: contato.id }, { organizacaoId: contato.id }]
+            : [{ contatoId: contato.id }]
+        }
+      />
       <LancamentosLigados contatoId={contato.id} />
       <ContratosDoContato contatoId={contato.id} />
 

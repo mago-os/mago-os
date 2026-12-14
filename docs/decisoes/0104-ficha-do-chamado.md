@@ -49,6 +49,13 @@ criar tarefa a partir do chamado e as visões prontas da lista. No M11-01 a resp
    as conversas no M8-04); a ficha e a lista buscam de novo pela rota.
 8. **Ferramentas dos agentes:** `listar_chamados` aceita os filtros novos e `ver_chamado` devolve por onde responder e
    as tarefas. Responder ao cliente pelos agentes fica no M11-05 (agente de suporte), como a spec pede.
+9. **A tela (segundo PR):** o item Atendimento do menu leva à lista (`/atendimento/chamados`), que abre na visão
+   "Meus"; a visão fica no endereço (`?visao=`). A ficha tem a caixa de escrever no alto e a linha do tempo do mais novo
+   para o mais antigo, para quem chega ver logo o que aconteceu por último. O canal da resposta já vem escolhido na ordem
+   conversa aberta, e-mail e portal; o e-mail aparece mascarado. A nota interna é amarela e tracejada, como na caixa de
+   conversas. As respostas prontas são cuidadas em Atendimento > Configurações. Os chamados aparecem nas fichas do
+   contato (na organização, os dela e os das pessoas dela), do negócio e do projeto; para quem não vê o atendimento, a
+   seção não aparece. Os anexos do chamado ganham a lista e o botão de anexar na ficha.
 
 ## Consequências
 

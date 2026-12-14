@@ -1,9 +1,10 @@
 /**
  * Atendimento › Configurações (M11-02, decisão 0103): a disponibilidade de cada pessoa, as filas, as categorias, os
- * prazos e o horário de atendimento com os feriados. Quem vê chamados vê tudo; mudar é de quem configura o atendimento
+ * prazos e o horário de atendimento com os feriados; e as respostas prontas por categoria (M11-03). Quem vê chamados vê tudo; mudar é de quem configura o atendimento
  * (o administrador e o gestor da área atendimento). A API confere de novo.
  */
 import {
+  CAMPOS_DA_RESPOSTA_PRONTA,
   type CategoriaDeChamado,
   type DistribuicaoDaFila,
   type Feriado,
@@ -11,10 +12,12 @@ import {
   type HorarioDeAtendimento,
   type HorarioDoAtendimento,
   NOMES_DAS_PRIORIDADES_DO_CHAMADO,
+  NOMES_DOS_CAMPOS_DA_RESPOSTA_PRONTA,
   PRAZOS_PADRAO,
   PRIORIDADES_DO_CHAMADO,
   type PrioridadeDoChamado,
   type RegraDePrazo,
+  type RespostaProntaDoChamado,
 } from "@mago-os/contratos";
 import { ArrowLeft, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -52,8 +55,11 @@ export function ConfigDoAtendimento({ podeConfigurar }: { podeConfigurar: boolea
   const categorias = useCarregar<{ categorias: CategoriaDeChamado[] }>("/atendimento/categorias");
   return (
     <main className="mx-auto grid max-w-3xl gap-4 px-4 py-5 md:py-8">
-      <a href="/" className="flex items-center gap-1 text-sm text-texto-2 hover:underline">
-        <ArrowLeft className="size-4" /> Início
+      <a
+        href="/atendimento/chamados"
+        className="flex items-center gap-1 text-sm text-texto-2 hover:underline"
+      >
+        <ArrowLeft className="size-4" /> Chamados
       </a>
       <h1 className="text-2xl font-bold tracking-tight">Configurar o atendimento</h1>
       <MinhaDisponibilidade />
@@ -71,6 +77,7 @@ export function ConfigDoAtendimento({ podeConfigurar }: { podeConfigurar: boolea
         podeConfigurar={podeConfigurar}
         aoMudar={() => void categorias.carregar()}
       />
+      <RespostasProntas categorias={categorias.dados?.categorias ?? []} />
       <Prazos categorias={categorias.dados?.categorias ?? []} podeConfigurar={podeConfigurar} />
       <Horario podeConfigurar={podeConfigurar} />
     </main>
@@ -851,6 +858,157 @@ function Horario({ podeConfigurar }: { podeConfigurar: boolean }) {
           </div>
         </>
       )}
+    </Card>
+  );
+}
+
+/**
+ * As respostas prontas (M11-03): as mesmas da caixa de conversas, agora com a categoria do chamado (sem categoria,
+ * valem para todas). Os campos entre chaves trocam pelos dados do chamado na hora de escrever. Cuidar delas é de quem
+ * configura o atendimento; a API confere.
+ */
+function RespostasProntas({ categorias }: { categorias: CategoriaDeChamado[] }) {
+  const lista = useCarregar<{ respostas: RespostaProntaDoChamado[]; podeCuidar: boolean }>(
+    "/atendimento/respostas-prontas",
+  );
+  const [editando, setEditando] = useState<RespostaProntaDoChamado | "nova" | null>(null);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  const podeCuidar = lista.dados?.podeCuidar ?? false;
+  const atual = editando && editando !== "nova" ? editando : null;
+
+  async function salvar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const categoriaId = String(f.get("categoria"));
+    const r = await pedir(
+      "POST",
+      atual ? `/atendimento/respostas-prontas/${atual.id}` : "/atendimento/respostas-prontas",
+      {
+        nome: String(f.get("nome")).trim().toLowerCase(),
+        texto: String(f.get("texto")).trim(),
+        categoriaId: categoriaId || null,
+      },
+    );
+    if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    setEditando(null);
+    setMensagem({ tipo: "ok", texto: atual ? "Resposta pronta salva." : "Resposta pronta criada." });
+    void lista.carregar();
+  }
+
+  async function apagar(resposta: RespostaProntaDoChamado) {
+    const r = await pedir("DELETE", `/atendimento/respostas-prontas/${resposta.id}`);
+    setMensagem(
+      r.ok ? { tipo: "ok", texto: `/${resposta.nome} apagada.` } : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    setEditando(null);
+    void lista.carregar();
+  }
+
+  return (
+    <Card className="gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <CardTitulo>Respostas prontas</CardTitulo>
+        {podeCuidar && (
+          <Button size="pequeno" variant="contorno" onClick={() => setEditando("nova")}>
+            <Plus />
+            Nova resposta pronta
+          </Button>
+        )}
+      </div>
+      <CardDescricao>
+        As mesmas da caixa de conversas. No chamado, aparecem primeiro as da categoria dele. Campos que trocam
+        sozinhos:{" "}
+        {CAMPOS_DA_RESPOSTA_PRONTA.map(
+          (c) => `{${c}} (${NOMES_DOS_CAMPOS_DA_RESPOSTA_PRONTA[c].toLowerCase()})`,
+        ).join(", ")}
+        .
+      </CardDescricao>
+      {mensagem && <Aviso {...mensagem} />}
+      {editando && (
+        <form
+          key={atual?.id ?? "nova"}
+          className="grid gap-3 rounded-md border border-linha p-3"
+          onSubmit={(e) => void salvar(e)}
+        >
+          <Campo
+            id="pronta-nome"
+            name="nome"
+            rotulo="Atalho (letras, números, - e _)"
+            required
+            maxLength={40}
+            pattern="[a-z0-9][a-z0-9_\-]{0,39}"
+            defaultValue={atual?.nome ?? ""}
+          />
+          <div className="grid gap-1.5">
+            <label htmlFor="pronta-texto" className="text-sm font-medium">
+              Texto
+            </label>
+            <textarea
+              id="pronta-texto"
+              name="texto"
+              rows={4}
+              required
+              maxLength={4096}
+              defaultValue={atual?.texto ?? ""}
+              className="rounded-md border border-linha bg-cartao px-3 py-2 text-base"
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <label htmlFor="pronta-categoria" className="text-sm font-medium">
+              Categoria
+            </label>
+            <select
+              id="pronta-categoria"
+              name="categoria"
+              className={seletor}
+              defaultValue={atual?.categoria?.id ?? ""}
+            >
+              <option value="">Todas as categorias</option>
+              {categorias
+                .filter((c) => c.ativa)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.caminho}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit">Salvar</Button>
+            <Button type="button" variant="contorno" onClick={() => setEditando(null)}>
+              Cancelar
+            </Button>
+            {atual && (
+              <Button type="button" variant="perigo" className="ml-auto" onClick={() => void apagar(atual)}>
+                Apagar
+              </Button>
+            )}
+          </div>
+        </form>
+      )}
+      {lista.dados && lista.dados.respostas.length === 0 && (
+        <p className="text-sm text-texto-2">Nenhuma resposta pronta ainda.</p>
+      )}
+      <ul className="grid gap-1">
+        {(lista.dados?.respostas ?? []).map((p) => (
+          <li key={p.id} className="flex min-w-0 items-center justify-between gap-2 text-sm">
+            <span className="min-w-0 truncate">
+              <span className="font-medium">/{p.nome}</span>
+              <span className="text-texto-2"> · {p.categoria ? p.categoria.nome : "todas"}</span>
+            </span>
+            {podeCuidar && (
+              <Button
+                size="pequeno"
+                variant="fantasma"
+                onClick={() => setEditando(p)}
+                aria-label={`Editar /${p.nome}`}
+              >
+                Editar
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }
