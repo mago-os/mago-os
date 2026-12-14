@@ -144,7 +144,7 @@ async function linhaDoAcesso(
 }
 
 /** O e-mail principal do contato (o primeiro, sem principal marcado). */
-async function emailPrincipal(c: pg.PoolClient, contatoId: string): Promise<string | null> {
+export async function emailPrincipal(c: pg.PoolClient, contatoId: string): Promise<string | null> {
   const r = await c.query<{ valor: string }>(
     `select valor from identificadores_de_contato
       where empresa_id = empresa_ativa() and contato_id = $1 and tipo = 'email'
@@ -194,7 +194,7 @@ async function codigosRecentes(c: pg.PoolClient, acessoId: string): Promise<numb
   return r.rows[0]?.n ?? 0;
 }
 
-async function montarEmail(
+export async function montarEmail(
   c: pg.PoolClient,
   d: {
     contatoId: string;
@@ -795,4 +795,85 @@ export async function confirmarTrocaDeEmail(
     [cliente.acessoId, cliente.sessaoId],
   );
   return { email: l.dado };
+}
+
+// --- Código de ação sensível (M11-09: aprovar a entrega; M11-10: aceitar a proposta) --------------------------------
+
+/**
+ * Manda o código de uma ação sensível ao e-mail principal do cliente, preso à sessão e ao que ele vai confirmar (a
+ * entrega). Devolve o e-mail pronto (sai depois da transação, pela rota).
+ */
+export async function pedirCodigoDeAcao(
+  c: pg.PoolClient,
+  cliente: ClienteDaSessao,
+  d: {
+    finalidade: "aprovar_entrega";
+    dado: string;
+    assunto: string;
+    paragrafos: string[];
+    origem: OrigemNoPortal;
+  },
+): Promise<EmailDoPortal> {
+  const email = await emailPrincipal(c, cliente.contatoId);
+  if (!email) throw new RecusaDoPortal("Você não tem e-mail no cadastro. Fale com a equipe.");
+  if ((await codigosRecentes(c, cliente.acessoId)) >= CODIGOS_DO_PORTAL_A_CADA_15_MINUTOS)
+    throw new RecusaDoPortal("Já mandamos códigos demais. Espere alguns minutos e peça de novo.");
+  const id = randomUUID();
+  const codigo = novoCodigo();
+  await c.query(
+    `insert into codigos_do_portal (id, empresa_id, acesso_id, finalidade, meio, destino, segredo_hash, dado, sessao_id,
+                                    vale_ate, ip, aparelho)
+     values ($1, empresa_ativa(), $2, $3, 'email', $4, $5, $6, $7, now() + make_interval(mins => $8), $9, $10)`,
+    [
+      id,
+      cliente.acessoId,
+      d.finalidade,
+      email,
+      resumoDoCodigo(id, codigo),
+      d.dado,
+      cliente.sessaoId,
+      MINUTOS_DO_CODIGO_DO_PORTAL,
+      corta(d.origem.ip, 100),
+      corta(d.origem.aparelho, 500),
+    ],
+  );
+  const montado = await montarEmail(c, {
+    contatoId: cliente.contatoId,
+    assunto: d.assunto,
+    titulo: `Seu código: ${codigo}`,
+    paragrafos: [
+      ...d.paragrafos,
+      `O código vale por ${MINUTOS_DO_CODIGO_DO_PORTAL} minutos. Se não foi você que pediu, ignore este e-mail: nada muda sem o código.`,
+    ],
+  });
+  return { para: email, ...montado };
+}
+
+/** Confere o código da ação (na mesma sessão e para o mesmo dado); certo, ele passa a valer como usado. */
+export async function confirmarCodigoDeAcao(
+  c: pg.PoolClient,
+  cliente: ClienteDaSessao,
+  d: { finalidade: "aprovar_entrega"; dado: string; codigo: string },
+): Promise<boolean> {
+  const r = await c.query<{ id: string; segredo_hash: string }>(
+    `select id, segredo_hash from codigos_do_portal
+      where empresa_id = empresa_ativa() and sessao_id = $1 and finalidade = $2 and dado = $3 and usado_em is null
+        and vale_ate > now() and tentativas < $4
+      order by criado_em desc limit 1 for update`,
+    [cliente.sessaoId, d.finalidade, d.dado, TENTATIVAS_DO_CODIGO_DO_PORTAL],
+  );
+  const l = r.rows[0];
+  if (!l) return false;
+  if (!iguais(l.segredo_hash, resumoDoCodigo(l.id, d.codigo))) {
+    await c.query(
+      "update codigos_do_portal set tentativas = tentativas + 1 where id = $1 and empresa_id = empresa_ativa()",
+      [l.id],
+    );
+    return false;
+  }
+  await c.query(
+    "update codigos_do_portal set usado_em = now() where id = $1 and empresa_id = empresa_ativa()",
+    [l.id],
+  );
+  return true;
 }

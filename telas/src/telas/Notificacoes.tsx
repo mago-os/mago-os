@@ -82,6 +82,10 @@ const NOMES: Record<TipoDeAviso, string> = {
   mensagem_no_chamado: "Mensagem nova num chamado meu",
   sugestao_no_chamado: "Resposta do agente para eu conferir",
   artigo_sugerido: "Artigo sugerido para a central de ajuda",
+  entrega_aprovada: "Entrega aprovada pelo cliente",
+  ajuste_pedido: "Ajuste pedido pelo cliente",
+  entrega_sem_resposta: "Entrega sem resposta do cliente",
+  comentario_do_cliente: "Comentário do cliente no portal",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

@@ -30,6 +30,7 @@ import {
 } from "../atendimento/index.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { alcanceDoCliente, type ClienteDaSessao, RecusaDoPortal } from "./acesso.ts";
+import { entregasEsperando } from "./projetos.ts";
 
 interface LinhaDoChamadoNoPortal {
   id: string;
@@ -89,9 +90,12 @@ async function chamadosDoCliente(
 
 export async function inicioDoPortal(c: pg.PoolClient, cliente: ClienteDaSessao): Promise<InicioDoPortal> {
   const abertos = (await chamadosDoCliente(c, cliente, { emAndamento: true })).map(paraChamado);
+  const entregas = await entregasEsperando(c, cliente);
   return {
     esperandoVoce: abertos.filter((x) => x.precisaDeVoce),
     emAndamento: abertos.filter((x) => x.situacao !== "resolvido").length,
+    entregasParaAprovar: entregas.entregas,
+    temProjetos: entregas.temProjetos,
   };
 }
 

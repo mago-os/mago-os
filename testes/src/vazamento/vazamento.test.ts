@@ -167,6 +167,20 @@ const FORA: Record<string, string> = {
     "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
   "GET /publico/portal/:endereco/chamados/:id/anexos/:anexo":
     "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
+  "GET /publico/portal/:endereco/projetos": "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
+  "GET /publico/portal/:endereco/projetos/:id":
+    "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
+  "GET /publico/portal/:endereco/tarefas/:id": "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
+  "POST /publico/portal/:endereco/tarefas/:id/comentarios":
+    "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
+  "POST /publico/portal/:endereco/entregas/:id/codigo":
+    "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
+  "POST /publico/portal/:endereco/entregas/:id/aprovar":
+    "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
+  "POST /publico/portal/:endereco/entregas/:id/ajuste":
+    "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
+  "GET /publico/portal/:endereco/tarefas/:id/anexos/:anexo":
+    "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
   "POST /balao/:chave/visitante":
     "pública, pela chave e a prova de trabalho; a empresa vem da chave, pelo banco (balao.test)",
   "POST /balao/:chave/mensagens":
@@ -1259,6 +1273,24 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "GET", `/contatos/${ids.contato}/portal`);
     await usar(x, admin, "POST", `/contatos/${ids.contato}/portal`, { veTudoDaOrganizacao: true });
     await usar(x, admin, "POST", `/contatos/${ids.contato}/portal/tirar`);
+    // Os projetos no portal (M11-09): marcar o que o cliente vê, pedir a aprovação, a conversa com o cliente e
+    // cancelar a entrega. O contato volta a ter acesso (pela organização, contato do projeto).
+    await usar(x, admin, "POST", `/contatos/${ids.contato}/portal/convidar`, { veTudoDaOrganizacao: true });
+    await usar(x, admin, "POST", `/projetos/${ids.projeto}/portal`, {
+      projeto: true,
+      listas: [{ id: ids.lista, visivel: true }],
+      tarefas: [{ id: ids.tarefa, visivel: true }],
+    });
+    await usar(x, admin, "GET", `/projetos/${ids.projeto}/portal`);
+    const entrega = (
+      await usar(x, admin, "POST", `/tarefas/${ids.tarefa}/entregas`, {
+        anexoIds: [],
+        mensagem: `Entrega ${M}`,
+      })
+    ).entrega.id;
+    await usar(x, admin, "POST", `/tarefas/${ids.tarefa}/portal/comentarios`, { texto: `Recado ${M}` });
+    await usar(x, admin, "GET", `/tarefas/${ids.tarefa}/portal`);
+    await usar(x, admin, "POST", `/tarefas/${ids.tarefa}/entregas/${entrega}/cancelar`);
     const assunto = (await usar(x, admin, "POST", "/atendimento/central/categorias", { nome: `Conta ${M}` }))
       .categoria.id;
     await usar(x, admin, "POST", `/atendimento/central/categorias/${assunto}`, {

@@ -19,6 +19,7 @@ import {
   TipoDeAnexoDoChamado,
 } from "../atendimento/chamados.ts";
 import { DataHora, Id, OuNulo, Texto } from "../comum.ts";
+import { EntregaEsperandoNoPortal } from "./projetos.ts";
 
 /** A situação com as palavras do cliente. */
 export const NOMES_DAS_SITUACOES_NO_PORTAL: Record<Static<typeof SituacaoDoChamado>, string> = {
@@ -101,11 +102,15 @@ export const CategoriaNoPortal = Type.Object(
 );
 export type CategoriaNoPortal = Static<typeof CategoriaNoPortal>;
 
-/** O início do portal: o que pede a atenção do cliente (as entregas e as faturas entram no M11-09 e no M11-10). */
+/** O início do portal: o que pede a atenção do cliente (as faturas entram no M11-10). */
 export const InicioDoPortal = Type.Object(
   {
     esperandoVoce: Type.Array(ChamadoNoPortal),
     emAndamento: Type.Integer(),
+    /** As entregas que esperam a aprovação do cliente (M11-09). */
+    entregasParaAprovar: Type.Array(EntregaEsperandoNoPortal),
+    /** Se o cliente tem algum projeto no portal (M11-09). */
+    temProjetos: Type.Boolean(),
   },
   { additionalProperties: false },
 );

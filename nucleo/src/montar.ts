@@ -98,6 +98,7 @@ import {
   registrarRotasDoAdministrador,
 } from "./permissoes/rotas.ts";
 import { criarVerificador } from "./permissoes/verificar.ts";
+import { avisarEntregasSemResposta } from "./portal/projetos.ts";
 import { registrarRotasDoPortal } from "./portal/rotas.ts";
 import { registrarRotasDosProjetos } from "./projetos/rotas.ts";
 import { continuarRastreio, levarRastreio, type RastreioLevado } from "./rastreio-dos-trabalhos.ts";
@@ -1030,6 +1031,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           await fecharChamadosResolvidos(banco.pool);
           // M11-02: o aviso de prazo perto de estourar e do prazo estourado, uma vez cada.
           await avisarPrazosDosChamados(banco.pool);
+          // M11-09: a entrega sem resposta do cliente no prazo avisa quem cuida da tarefa, uma vez.
+          await avisarEntregasSemResposta(banco.pool);
           // M11-05: a triagem do chamado novo pelo agente de suporte (uma falha não para o resto).
           await triarChamados({
             poolApp: banco.pool,

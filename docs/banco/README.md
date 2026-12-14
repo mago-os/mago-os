@@ -600,6 +600,15 @@ erDiagram
     timestamp_with_time_zone vence_em
     timestamp_with_time_zone usado_em
   }
+  comentarios_com_o_cliente {
+    uuid id PK
+    uuid empresa_id FK
+    uuid tarefa_id
+    uuid autor_pessoa_id
+    uuid autor_contato_id
+    text texto
+    timestamp_with_time_zone criado_em
+  }
   comentarios_de_tarefa {
     uuid id PK
     uuid empresa_id FK
@@ -959,6 +968,23 @@ erDiagram
     timestamp_with_time_zone proxima_em
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone entregue_em
+  }
+  entregas_para_aprovar {
+    uuid id PK
+    uuid empresa_id FK
+    uuid tarefa_id
+    text mensagem
+    uuid[] anexo_ids
+    text situacao
+    smallint dias_para_responder
+    timestamp_with_time_zone responder_ate
+    timestamp_with_time_zone avisou_sem_resposta_em
+    uuid pedida_por_pessoa_id
+    timestamp_with_time_zone pedida_em
+    uuid decidida_por_contato_id
+    uuid decidida_por_pessoa_id
+    timestamp_with_time_zone decidida_em
+    text comentario
   }
   envios_de_cadencia {
     uuid id PK
@@ -1372,6 +1398,7 @@ erDiagram
     integer ordem
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
+    boolean visivel_ao_cliente
   }
   logos_de_empresa {
     uuid empresa_id PK
@@ -1685,6 +1712,7 @@ erDiagram
     date fim
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
+    boolean visivel_ao_cliente
   }
   propostas {
     uuid id PK
@@ -1958,6 +1986,7 @@ erDiagram
     uuid recorrente_de_id
     timestamp_with_time_zone avisou_prazo_hoje_em
     timestamp_with_time_zone avisou_prazo_vencido_em
+    boolean visivel_ao_cliente
   }
   tarefas_de_chamado {
     uuid empresa_id FK
@@ -2315,6 +2344,7 @@ erDiagram
   empresas ||--o{ codigos_do_whatsapp : "empresa_id"
   pessoas ||--o{ codigos_do_whatsapp : "pessoa_id"
   empresas ||--o{ codigos_para_o_whatsapp : "empresa_id"
+  empresas ||--o{ comentarios_com_o_cliente : "empresa_id"
   empresas ||--o{ comentarios_de_tarefa : "empresa_id"
   empresas ||--o{ comprovantes_financeiros : "empresa_id"
   empresas ||--o{ configuracoes_do_atendimento : "empresa_id"
@@ -2338,6 +2368,7 @@ erDiagram
   empresas ||--o{ documentos_de_conhecimento : "empresa_id"
   empresas ||--o{ emails_aos_contatos : "empresa_id"
   empresas ||--o{ entregas_de_webhook : "empresa_id"
+  empresas ||--o{ entregas_para_aprovar : "empresa_id"
   empresas ||--o{ envios_de_cadencia : "empresa_id"
   empresas ||--o{ envios_de_regua : "empresa_id"
   empresas ||--o{ espacos : "empresa_id"
@@ -3289,11 +3320,11 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
 | acesso_id | uuid | sim |  | sistema | O acesso do cliente. |
-| finalidade | text | sim |  | sistema | convite, entrar ou trocar_email. |
+| finalidade | text | sim |  | sistema | convite, entrar, trocar_email ou aprovar_entrega. |
 | meio | text | sim |  | sistema | Por onde foi: email ou whatsapp. |
 | destino | text | sim |  | pessoal | O e-mail ou o WhatsApp que recebeu. |
 | segredo_hash | text | sim |  | sensivel | Resumo SHA-256 do link ou do código (ele não fica guardado). |
-| dado | text | não |  | pessoal | Na troca de e-mail: o e-mail novo. |
+| dado | text | não |  | pessoal | Na troca de e-mail: o e-mail novo. Na aprovação: a entrega. |
 | sessao_id | uuid | não |  | sistema | Na ação sensível: a sessão que pediu o código. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi mandado. |
 | vale_ate | timestamp with time zone | sim |  | sistema | Até quando vale. |
@@ -3351,6 +3382,22 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando. |
 | vence_em | timestamp with time zone | sim | `(now() + '00:30:00'::interval)` | sistema | Até quando vale. |
 | usado_em | timestamp with time zone | não |  | sistema | Quando chegou pelo WhatsApp. |
+
+### comentarios_com_o_cliente
+
+A conversa pública de cada tarefa com o cliente, no portal (M11-09). Separada dos comentários da equipe.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma da tarefa). Aponta para empresas.id. |
+| tarefa_id | uuid | sim |  | sistema | A tarefa. |
+| autor_pessoa_id | uuid | não |  | sistema | A pessoa da equipe que escreveu. |
+| autor_contato_id | uuid | não |  | sistema | O contato que escreveu pelo portal. Os dois vazios: mensagem do sistema (aprovou, pediu ajuste). |
+| texto | text | sim |  | empresa | O texto, em texto simples. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi escrito. |
 
 ### comentarios_de_tarefa
 
@@ -3879,6 +3926,30 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | proxima_em | timestamp with time zone | não |  | sistema | Quando tenta de novo (nulo: terminou). |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando o evento aconteceu. |
 | entregue_em | timestamp with time zone | não |  | sistema | Quando foi entregue. |
+
+### entregas_para_aprovar
+
+As entregas que pedem a aprovação do cliente no portal (M11-09): aprovar com código ou pedir ajuste.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma da tarefa). Aponta para empresas.id. |
+| tarefa_id | uuid | sim |  | sistema | A tarefa da entrega. |
+| mensagem | text | não |  | empresa | O recado da equipe ao cliente. |
+| anexo_ids | uuid[] | sim | `'{}'::uuid[]` | sistema | Os anexos da tarefa que fazem parte da entrega. |
+| situacao | text | sim | `'pendente'::text` | sistema | pendente, aprovada, ajuste ou cancelada. |
+| dias_para_responder | smallint | sim |  | empresa | O prazo do cliente, em dias. |
+| responder_ate | timestamp with time zone | sim |  | sistema | Até quando o cliente responde. |
+| avisou_sem_resposta_em | timestamp with time zone | não |  | sistema | Quando a equipe foi avisada de que o prazo passou sem resposta (uma vez). |
+| pedida_por_pessoa_id | uuid | sim |  | sistema | Quem pediu a aprovação. |
+| pedida_em | timestamp with time zone | sim | `now()` | sistema | Quando foi pedida. |
+| decidida_por_contato_id | uuid | não |  | sistema | O contato que aprovou ou pediu ajuste. |
+| decidida_por_pessoa_id | uuid | não |  | sistema | A pessoa da equipe que cancelou. |
+| decidida_em | timestamp with time zone | não |  | sistema | Quando foi aprovada, recusada ou cancelada. |
+| comentario | text | não |  | empresa | O que o cliente pediu de ajuste (ou o recado da aprovação). |
 
 ### envios_de_cadencia
 
@@ -4537,6 +4608,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | ordem | integer | sim | `0` | empresa | Posição na tela, do menor para o maior. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a lista foi criada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança na lista. |
+| visivel_ao_cliente | boolean | sim | `false` | empresa | Se a lista (etapa) aparece no portal do cliente, com o projeto visível (M11-09). Padrão: não. |
 
 ### logos_de_empresa
 
@@ -5039,6 +5111,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | fim | date | não |  | empresa | Dia de fim previsto, se houver. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o projeto foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança no projeto (inclui membros). |
+| visivel_ao_cliente | boolean | sim | `false` | empresa | Se os contatos do projeto veem o projeto no portal do cliente (M11-09). Padrão: não. |
 
 ### propostas
 
@@ -5452,6 +5525,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | recorrente_de_id | uuid | não |  | sistema | A tarefa anterior da recorrência, que ao ser concluída criou esta. |
 | avisou_prazo_hoje_em | timestamp with time zone | não |  | sistema | Quando o aviso de "vence hoje" foi mandado (mudar o prazo apaga). |
 | avisou_prazo_vencido_em | timestamp with time zone | não |  | sistema | Quando o aviso de "venceu" foi mandado (mudar o prazo apaga). |
+| visivel_ao_cliente | boolean | sim | `false` | empresa | Se a tarefa aparece no portal do cliente, com o projeto e a lista visíveis (M11-09). Padrão: não. |
 
 ### tarefas_de_chamado
 
