@@ -1152,6 +1152,21 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       texto: `Resposta ${M}`,
       canal: "portal",
     });
+    // M11-05: a resposta sugerida pelo agente (enviar e descartar).
+    for (const acao of ["enviar", "descartar"]) {
+      const s = await dono.query<{ id: string }>(
+        `insert into sugestoes_do_chamado (empresa_id, chamado_id, canal, texto)
+         values ($1, $2, 'portal', $3) returning id`,
+        [x.id, chamado.id, `Sugestão ${M}`],
+      );
+      await usar(
+        x,
+        admin,
+        "POST",
+        `/atendimento/chamados/${chamado.id}/sugestoes/${s.rows[0]?.id}/${acao}`,
+        {},
+      );
+    }
     const pronta = (
       await usar(x, admin, "POST", "/atendimento/respostas-prontas", {
         nome: `pronta-${m}`,
@@ -1836,6 +1851,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       ["ver_chamado", { chamadoId: ids.chamado }],
       ["abrir_chamado", { titulo: `Chamado do agente ${M}`, contatoId: ids.contato }],
       ["escrever_nota_no_chamado", { chamadoId: ids.chamado, texto: `Nota do agente ${M}` }],
+      ["responder_chamado", { chamadoId: ids.chamado, texto: `Resposta do agente ${M}`, canal: "portal" }],
       ["mudar_situacao_do_chamado", { chamadoId: ids.chamado, situacao: "esperando_cliente" }],
       ["ver_filas_do_atendimento", {}],
       ["listar_contatos", { texto: M, organizacaoId: ids.organizacao }],

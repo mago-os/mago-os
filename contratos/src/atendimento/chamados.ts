@@ -460,6 +460,30 @@ export const PedidoDeTarefaDoChamado = Type.Object(
 export type PedidoDeTarefaDoChamado = Static<typeof PedidoDeTarefaDoChamado>;
 
 /** O chamado com a linha do tempo e os anexos (a tela, a API e as ferramentas dos agentes). */
+/**
+ * A resposta do agente que espera uma pessoa (M11-05, decisão 0106): o canal da conversa em "sugere", o e-mail e o
+ * portal. A pessoa envia (com ou sem mudança) ou descarta; uma pendente por chamado.
+ */
+export const SugestaoDoChamado = Type.Object(
+  {
+    id: Id,
+    agente: OuNulo(Type.Object({ id: Id, nome: Type.String() }, { additionalProperties: false })),
+    canal: CanalDaResposta,
+    conversaId: OuNulo(Id),
+    texto: Type.String(),
+    criadaEm: DataHora,
+  },
+  { additionalProperties: false },
+);
+export type SugestaoDoChamado = Static<typeof SugestaoDoChamado>;
+
+/** Enviar a sugestão do agente: com o texto mudado pela pessoa, ou como veio. */
+export const PedidoDeEnviarSugestaoDoChamado = Type.Object(
+  { texto: Type.Optional(TextoEscrito) },
+  { additionalProperties: false },
+);
+export type PedidoDeEnviarSugestaoDoChamado = Static<typeof PedidoDeEnviarSugestaoDoChamado>;
+
 export const ChamadoCompleto = Type.Object(
   {
     chamado: Chamado,
@@ -469,17 +493,30 @@ export const ChamadoCompleto = Type.Object(
     ondeResponder: OndeResponder,
     /** As tarefas criadas a partir do chamado (M11-03). */
     tarefas: Type.Array(TarefaDoChamado),
+    /** A resposta do agente que espera uma pessoa (M11-05). */
+    sugestao: Type.Optional(OuNulo(SugestaoDoChamado)),
   },
   { additionalProperties: false },
 );
 export type ChamadoCompleto = Static<typeof ChamadoCompleto>;
 
-/** Entradas das ferramentas dos agentes (regra 12). Responder ao cliente fica para o M11-05 (segue o modo do canal). */
+/** Entradas das ferramentas dos agentes (regra 12). Responder ao cliente (M11-05) segue o modo do canal. */
 export const EntradaDeVerChamado = Type.Object({ chamadoId: Id }, { additionalProperties: false });
 export const EntradaDeNotaNoChamado = Type.Object(
   { chamadoId: Id, texto: Texto(TAMANHO_DO_TEXTO_DO_CHAMADO, "A nota interna (o cliente não vê).") },
   { additionalProperties: false },
 );
+export const EntradaDeResponderChamado = Type.Object(
+  {
+    chamadoId: Id,
+    texto: Texto(4096, "A resposta ao cliente, no tom da empresa."),
+    canal: Type.Optional(CanalDaResposta),
+    /** Na conversa: qual das conversas ligadas (sem ela, a mais recente aberta). */
+    conversaId: Type.Optional(Id),
+  },
+  { additionalProperties: false },
+);
+export type EntradaDeResponderChamado = Static<typeof EntradaDeResponderChamado>;
 export const EntradaDeMudarSituacaoDoChamado = Type.Object(
   { chamadoId: Id, situacao: SituacaoEscolhida },
   { additionalProperties: false },

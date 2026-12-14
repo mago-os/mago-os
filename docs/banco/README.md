@@ -1798,6 +1798,19 @@ erDiagram
     boolean com_pessoa
     uuid midia_id
   }
+  sugestoes_do_chamado {
+    uuid id PK
+    uuid empresa_id FK
+    uuid chamado_id
+    uuid agente_id
+    text canal
+    uuid conversa_id
+    text texto
+    text situacao
+    timestamp_with_time_zone criada_em
+    uuid decidida_por
+    timestamp_with_time_zone decidida_em
+  }
   tarefas {
     uuid id PK
     uuid empresa_id FK
@@ -2278,6 +2291,7 @@ erDiagram
   empresas ||--o{ skills_do_agente : "empresa_id"
   empresas ||--o{ status_de_projeto : "empresa_id"
   empresas ||--o{ sugestoes_de_resposta : "empresa_id"
+  empresas ||--o{ sugestoes_do_chamado : "empresa_id"
   empresas ||--o{ tarefas : "empresa_id"
   empresas ||--o{ tarefas_de_chamado : "empresa_id"
   empresas ||--o{ tetos_de_gasto : "empresa_id"
@@ -5068,6 +5082,26 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | mensagem_id | uuid | não |  | sistema | A mensagem que saiu da sugestão. |
 | com_pessoa | boolean | sim | `false` | sistema | Feita com uma pessoa na conversa: sai pela pessoa e não conta para a autonomia (M8-06). |
 | midia_id | uuid | não |  | empresa | A mídia comercial sugerida junto (M9-05); o texto vira a legenda. |
+
+### sugestoes_do_chamado
+
+Respostas do agente ao cliente que esperam uma pessoa (M11-05): o canal em "sugere", o e-mail e o portal.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| chamado_id | uuid | sim |  | sistema | Chamado. |
+| agente_id | uuid | não |  | sistema | O agente que sugeriu. |
+| canal | text | sim |  | sistema | Por onde a resposta sai: conversa, email ou portal. |
+| conversa_id | uuid | não |  | sistema | A conversa, quando o canal é a conversa. |
+| texto | text | sim |  | pessoal | O texto sugerido ao cliente. |
+| situacao | text | sim | `'pendente'::text` | sistema | pendente, enviada (sem mudança), editada (enviada com mudança) ou descartada. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando o agente sugeriu. |
+| decidida_por | uuid | não |  | sistema | A pessoa que enviou ou descartou. |
+| decidida_em | timestamp with time zone | não |  | sistema | Quando foi enviada ou descartada. |
 
 ### tarefas
 

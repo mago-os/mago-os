@@ -116,7 +116,9 @@ export function textoDoAcontecimento(
       // A resposta dada pela caixa de conversas (M11-04) entra no chamado sozinha.
       if (d.pelaCaixa === true) return "respondeu ao cliente pela caixa de conversas";
       const canal = typeof d.canal === "string" ? CANAIS[d.canal] : null;
-      return canal ? `respondeu ao cliente ${canal}` : "respondeu ao cliente";
+      const texto = canal ? `respondeu ao cliente ${canal}` : "respondeu ao cliente";
+      // A resposta sugerida pelo agente e enviada por uma pessoa (M11-05).
+      return typeof d.sugestaoId === "string" ? `${texto}, com a sugestão do agente` : texto;
     }
     case "nota":
       return "escreveu uma nota interna";

@@ -754,6 +754,7 @@ Devolve:
 - `anexos` (lista de objeto, obrigatório)
 - `ondeResponder` (objeto, obrigatório)
 - `tarefas` (lista de objeto, obrigatório)
+- `sugestao` (objeto ou null)
 
 ### `abrir_chamado`
 
@@ -793,9 +794,26 @@ Devolve:
 
 - `chamado` (objeto, obrigatório): Um chamado com os detalhes.
 
+### `responder_chamado`
+
+Responde ao cliente num chamado. A sua resposta nunca sai sozinha: fica esperando o responsável pelo chamado enviar ou descartar. Canal: conversa (a ligada ao chamado), email ou portal; sem canal, a conversa aberta, senão o portal. Num canal em "só pessoas" a resposta é recusada (deixe a sugestão numa nota). Responda só com o que sabe; nunca invente.
+
+Recebe:
+
+- `chamadoId` (id, obrigatório): Identificador (UUID).
+- `texto` (string, obrigatório): A resposta ao cliente, no tom da empresa.
+- `canal` ("conversa" | "email" | "portal"): conversa (a conversa ligada ao chamado), email ou portal (fica só no chamado).
+- `conversaId` (id): Identificador (UUID).
+
+Devolve:
+
+- `chamado` (objeto, obrigatório): Um chamado com os detalhes.
+- `resposta` ("enviada" | "sugerida", obrigatório)
+- `mensagem` (string, obrigatório)
+
 ### `mudar_situacao_do_chamado`
 
-Muda a situação de um chamado: aberto, esperando_cliente, esperando_terceiros, resolvido ou fechado. Só marque resolvido quando o problema foi mesmo resolvido; o fechado não muda mais.
+Muda a situação de um chamado: aberto, esperando_cliente, esperando_terceiros, resolvido ou fechado. Só marque resolvido ou fechado depois que o cliente confirmar que resolveu (pergunte "isso resolveu?" e espere a resposta dele): sem a confirmação, a mudança é recusada e o chamado fica com uma pessoa. O fechado não muda mais.
 
 Recebe:
 

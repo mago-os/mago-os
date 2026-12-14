@@ -1,17 +1,20 @@
 /**
  * Ferramentas dos chamados para os agentes (M11-01, regra 12, decisão 0102): listar, ver, abrir, escrever nota interna
  * e mudar a situação. As mesmas para os internos (com o alcance de quem pediu e o do responsável pelo agente, o menor) e
- * para o MCP (com o do responsável). Nada daqui fala com o cliente: responder segue o modo do canal e chega no M11-05.
+ * para o MCP (com o do responsável). M11-05 (decisão 0106): responder ao cliente segue o modo do canal (o agente de fora
+ * só sugere), e o agente só resolve ou fecha o chamado depois que o cliente responde.
  */
 import {
   conferir,
   conferirPedidoDeChamado,
   EntradaDeMudarSituacaoDoChamado,
   EntradaDeNotaNoChamado,
+  EntradaDeResponderChamado,
   EntradaDeVerChamado,
   FiltroDeChamados,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import type { QuemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
@@ -19,6 +22,7 @@ import { garantirFilaPadrao, listarCategorias, listarFilas } from "./filas.ts";
 import {
   type AcaoNoAtendimento,
   type AutorDoChamado,
+  buscarChamado,
   chamadoCompleto,
   criarChamado,
   escreverNoChamado,
@@ -28,12 +32,14 @@ import {
   type QuemOlhaChamados,
   RecusaDoAtendimento,
 } from "./servico.ts";
+import { clienteRespondeuPorUltimo, RECUSA_DO_RESOLVIDO, responderComoAgente } from "./sugestoes.ts";
 
 export const FERRAMENTAS_DO_ATENDIMENTO = [
   "listar_chamados",
   "ver_chamado",
   "abrir_chamado",
   "escrever_nota_no_chamado",
+  "responder_chamado",
   "mudar_situacao_do_chamado",
   "ver_filas_do_atendimento",
 ] as const;
@@ -55,6 +61,11 @@ export interface ContextoDoAtendimento {
   rastreio: string | null;
   detalhes: Record<string, unknown>;
   log: { error(obj: unknown, msg?: string): void; warn(obj: unknown, msg?: string): void };
+  /** O agente de fora (MCP): a resposta ao cliente sempre espera uma pessoa (M11-05). */
+  externo: boolean;
+  /** Os anexos e a fila de envio, para a resposta que sai pela conversa (sem eles, a resposta espera uma pessoa). */
+  arquivos?: ServicosDosAnexos | null;
+  enviar?: (empresaId: string, mensagemId: string) => Promise<void>;
 }
 
 const problema = (r: { problemas: { caminho: string; mensagem: string }[] }) =>
@@ -150,13 +161,49 @@ export async function executarFerramentaDoAtendimento(
       await registrar("chamado.anotou", chamado.id);
       return { chamado };
     }
+    case "responder_chamado": {
+      const olham = com("criar", "Quem você atende não pode responder nos chamados.");
+      const r = conferir(EntradaDeResponderChamado, entrada);
+      if (!r.ok) throw problema(r);
+      const feito = await naEmpresa((c) =>
+        responderComoAgente(
+          { poolApp: ctx.poolApp, arquivos: ctx.arquivos ?? null },
+          c,
+          ctx.empresaId,
+          olham,
+          { pessoaId: ctx.autorId, agenteId: ctx.agenteId },
+          // Sem a fila de envio, a resposta não sai sozinha: espera uma pessoa.
+          { ...r.valor, externo: ctx.externo || !ctx.enviar },
+        ),
+      );
+      if (!feito) throw new RecusaDoAtendimento("Chamado não encontrado entre os que você alcança.");
+      if (feito.mensagemId && ctx.enviar) await ctx.enviar(ctx.empresaId, feito.mensagemId);
+      await registrar(feito.como === "enviada" ? "chamado.respondeu" : "chamado.sugeriu", feito.chamado.id, {
+        canal: r.valor.canal ?? null,
+      });
+      return {
+        chamado: feito.chamado,
+        resposta: feito.como,
+        mensagem:
+          feito.como === "enviada"
+            ? "Resposta enviada ao cliente."
+            : "A resposta ficou esperando o responsável pelo chamado enviar ou descartar.",
+      };
+    }
     case "mudar_situacao_do_chamado": {
       const olham = com("editar", "Quem você atende não pode mudar chamados.");
       const r = conferir(EntradaDeMudarSituacaoDoChamado, entrada);
       if (!r.ok) throw problema(r);
-      const feito = await naEmpresa((c) =>
-        mudarChamado(c, olham, autor, r.valor.chamadoId, { situacao: r.valor.situacao }),
-      );
+      const feito = await naEmpresa(async (c) => {
+        // A trava do "resolvido" (M11-05): o agente só resolve ou fecha depois da resposta do cliente.
+        if (!(await buscarChamado(c, olham, r.valor.chamadoId))) return null;
+        if (
+          (r.valor.situacao === "resolvido" || r.valor.situacao === "fechado") &&
+          !(await clienteRespondeuPorUltimo(c, r.valor.chamadoId))
+        )
+          throw new RecusaDoAtendimento(RECUSA_DO_RESOLVIDO);
+        return mudarChamado(c, olham, autor, r.valor.chamadoId, { situacao: r.valor.situacao });
+      });
       if (!feito) throw new RecusaDoAtendimento("Chamado não encontrado entre os que você alcança.");
       if (feito.campos.length > 0)
         await registrar("chamado.mudou", feito.chamado.id, {

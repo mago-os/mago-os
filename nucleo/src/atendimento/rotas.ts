@@ -12,6 +12,7 @@ import {
   PedidoDeAnexoDoChamado,
   PedidoDeChamadoDaConversa,
   PedidoDeConversaNoChamado,
+  PedidoDeEnviarSugestaoDoChamado,
   PedidoDeEscreverNoChamado,
   type Problema,
 } from "@mago-os/contratos";
@@ -45,6 +46,7 @@ import {
   RecusaDoAtendimento,
   salvarConfiguracaoDoAtendimento,
 } from "./servico.ts";
+import { descartarSugestao, enviarSugestao } from "./sugestoes.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,8 +58,8 @@ function invalido(resposta: FastifyReply, problemas: Problema[]) {
   });
 }
 
-const naoEncontrado = (resposta: FastifyReply) =>
-  resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Chamado não encontrado." });
+const naoEncontrado = (resposta: FastifyReply, o = "Chamado") =>
+  resposta.code(404).send({ code: "NAO_ENCONTRADO", message: `${o} não encontrado.` });
 
 export function registrarRotasDoAtendimento(
   app: FastifyInstance,
@@ -268,6 +270,56 @@ export function registrarRotasDoAtendimento(
         );
         return { chamado };
       });
+    },
+  );
+
+  // A resposta do agente que espera uma pessoa (M11-05, decisão 0106): quem responde no chamado envia ou descarta.
+  app.post(
+    "/atendimento/chamados/:id/sugestoes/:sugestaoId/enviar",
+    { preHandler: verificador.exigir("atendimento", "criar") },
+    async (pedido, resposta) => {
+      const { id, sugestaoId } = pedido.params as { id: string; sugestaoId: string };
+      if (!UUID.test(id) || !UUID.test(sugestaoId)) return naoEncontrado(resposta);
+      const r = conferir(PedidoDeEnviarSugestaoDoChamado, pedido.body ?? {});
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const { sessao } = acessoDo(pedido);
+      return comRecusa(resposta, async () => {
+        const feito = await naEmpresa(pedido, (c) =>
+          enviarSugestao(
+            { poolApp, arquivos },
+            c,
+            sessao.empresaId,
+            [olha(pedido, "criar"), olha(pedido, "ver")],
+            sessao.pessoa.id,
+            id,
+            sugestaoId,
+            r.valor.texto,
+          ),
+        );
+        if (!feito) return naoEncontrado(resposta);
+        if (feito.mensagemId && enviar) await enviar(sessao.empresaId, feito.mensagemId);
+        await registrar(pedido, "chamado.respondeu", id, { sugestao: feito.editada ? "editada" : "enviada" });
+        return { chamado: feito.chamado };
+      });
+    },
+  );
+
+  app.post(
+    "/atendimento/chamados/:id/sugestoes/:sugestaoId/descartar",
+    { preHandler: verificador.exigir("atendimento", "criar") },
+    async (pedido, resposta) => {
+      const { id, sugestaoId } = pedido.params as { id: string; sugestaoId: string };
+      if (!UUID.test(id) || !UUID.test(sugestaoId)) return naoEncontrado(resposta);
+      const { sessao } = acessoDo(pedido);
+      const feito = await naEmpresa(pedido, (c) =>
+        descartarSugestao(c, [olha(pedido, "criar"), olha(pedido, "ver")], sessao.pessoa.id, id, sugestaoId),
+      );
+      if (!feito)
+        return resposta
+          .code(404)
+          .send({ code: "NAO_ENCONTRADO", message: "Sugestão não encontrada ou já decidida." });
+      await registrar(pedido, "chamado.descartou_sugestao", id);
+      return resposta.code(204).send();
     },
   );
 

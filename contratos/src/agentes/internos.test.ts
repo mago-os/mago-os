@@ -99,7 +99,9 @@ const ASSINATURAS: Record<string, string> = {
   ver_chamado: "df93856eeb5a4bc3",
   abrir_chamado: "c3ccf77d6885aa9e",
   escrever_nota_no_chamado: "67f413978ece791d",
-  mudar_situacao_do_chamado: "d36cf60ac7122202",
+  // M11-05 (decisão 0106): responder ao cliente e a trava do "resolvido" na descrição.
+  responder_chamado: "3dc5c033d9bdf791",
+  mudar_situacao_do_chamado: "8e669802631e1ad9",
   ver_filas_do_atendimento: "b1d6df844d8f221d",
   listar_contratos: "449c67d4bde0b5cb",
   listar_reembolsos: "fed6d5d0f048a1d9",
