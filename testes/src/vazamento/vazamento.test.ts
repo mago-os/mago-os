@@ -1092,6 +1092,59 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     });
     await usar(x, admin, "GET", "/atendimento/configuracao");
     await usar(x, admin, "POST", "/atendimento/configuracao", { diasParaFechar: 4 });
+    // Filas, categorias, prazos, horário e feriados (M11-02).
+    const filaPadrao = (await usar(x, admin, "GET", "/atendimento/filas")).filas[0].id;
+    const fila = (
+      await usar(x, admin, "POST", "/atendimento/filas", {
+        nome: `Fila ${M}`,
+        gestorPessoaId: admin.id,
+        distribuicao: "rodizio",
+        pessoaIds: [admin.id],
+      })
+    ).fila.id;
+    await usar(x, admin, "POST", `/atendimento/filas/${fila}`, {
+      nome: `Fila ${M} 2`,
+      distribuicao: "manual",
+      pessoaIds: [admin.id],
+    });
+    const categoria = (
+      await usar(x, admin, "POST", "/atendimento/categorias", { nome: `Categoria ${M}`, filaId: fila })
+    ).categoria.id;
+    await usar(x, admin, "POST", `/atendimento/categorias/${categoria}`, {
+      nome: `Categoria ${M} 2`,
+      filaId: filaPadrao,
+    });
+    await usar(x, admin, "GET", "/atendimento/categorias");
+    await usar(x, admin, "POST", `/atendimento/chamados/${chamado.id}`, {
+      categoriaId: categoria,
+      filaId: fila,
+    });
+    const regra = (
+      await usar(x, admin, "POST", "/atendimento/prazos", {
+        prioridade: "baixa",
+        categoriaId: categoria,
+        minutosParaResponder: 30,
+        minutosParaResolver: 600,
+      })
+    ).regra.id;
+    await usar(x, admin, "GET", "/atendimento/prazos");
+    await usar(x, admin, "DELETE", `/atendimento/prazos/${regra}`);
+    await usar(x, admin, "POST", "/atendimento/horario", {
+      horario: { "1": [["09:00", "17:00"]] },
+      percentualDoAviso: 75,
+    });
+    await usar(x, admin, "GET", "/atendimento/horario");
+    const feriado = (
+      await usar(x, admin, "POST", "/atendimento/feriados", { dia: "2031-07-09", nome: `Feriado ${M}` })
+    ).feriado.id;
+    await usar(x, admin, "POST", "/atendimento/feriados/nacionais", { ano: 2031 });
+    await usar(x, admin, "DELETE", `/atendimento/feriados/${feriado}`);
+    await usar(x, admin, "POST", "/atendimento/disponibilidade", { disponivel: true });
+    await usar(x, admin, "POST", `/atendimento/disponibilidade/${admin.id}`, {
+      disponivel: true,
+      ausenteAte: null,
+    });
+    await usar(x, admin, "DELETE", `/atendimento/filas/${fila}`);
     // A régua de cobrança (M10-08).
     const regua = await usar(x, admin, "POST", "/financeiro/reguas", {
       nome: `Régua ${M}`,
@@ -1751,6 +1804,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       ["abrir_chamado", { titulo: `Chamado do agente ${M}`, contatoId: ids.contato }],
       ["escrever_nota_no_chamado", { chamadoId: ids.chamado, texto: `Nota do agente ${M}` }],
       ["mudar_situacao_do_chamado", { chamadoId: ids.chamado, situacao: "esperando_cliente" }],
+      ["ver_filas_do_atendimento", {}],
       ["listar_contatos", { texto: M, organizacaoId: ids.organizacao }],
       ["ver_contato", { contatoId: ids.organizacao }],
       ["ver_historico_do_contato", { contatoId: ids.organizacao }],
@@ -1856,6 +1910,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await chamar("listar_lancamentos", { texto: M, situacoes: ["atrasado", "pago", "cancelado"] });
     await chamar("ver_lancamento", { id: ids.lancamento });
     await chamar("listar_chamados", { texto: M });
+    await chamar("ver_filas_do_atendimento", {});
     await chamar("ver_chamado", { chamadoId: ids.chamado });
     await chamar("abrir_chamado", { titulo: `Chamado pelo MCP ${M}`, contatoId: ids.contato });
     await chamar("escrever_nota_no_chamado", { chamadoId: ids.chamado, texto: `Nota pelo MCP ${M}` });

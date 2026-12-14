@@ -358,6 +358,7 @@ function fontesDaFerramenta(
     case "abrir_chamado":
     case "escrever_nota_no_chamado":
     case "mudar_situacao_do_chamado":
+    case "ver_filas_do_atendimento":
       return { textoDeFora: true };
     // As ações (M8-11) só devolvem ids e a própria conversa (sem mensagens).
     case "mandar_mensagem_ao_contato":
@@ -717,7 +718,8 @@ async function executarSemMarca(
     case "ver_chamado":
     case "abrir_chamado":
     case "escrever_nota_no_chamado":
-    case "mudar_situacao_do_chamado": {
+    case "mudar_situacao_do_chamado":
+    case "ver_filas_do_atendimento": {
       if (!eFerramentaDoAtendimento(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
       try {
         const conteudo = await executarFerramentaDoAtendimento(

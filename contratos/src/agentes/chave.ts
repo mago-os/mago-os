@@ -207,6 +207,11 @@ export const TIPOS_DE_AVISO = [
   // M11-01: um chamado ficou com esta pessoa sem ser ela quem escolheu (aberto por outra pessoa, por um agente, pela
   // API ou passado para ela), para nunca ficar sem dono.
   "chamado_para_voce",
+  // M11-02: chamado novo na fila (às pessoas dela), perto do prazo (ao responsável) e prazo estourado (ao responsável
+  // e aos gestores da fila e da área atendimento).
+  "chamado_na_fila",
+  "prazo_do_chamado_perto",
+  "prazo_do_chamado_estourado",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

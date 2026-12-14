@@ -341,6 +341,16 @@ erDiagram
     text condicoes_sem_humano
     uuid[] resumo_sem_humano_para
   }
+  categorias_de_chamado {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    uuid pai_id
+    uuid fila_id
+    text prioridade_padrao
+    boolean ativa
+    timestamp_with_time_zone criada_em
+  }
   categorias_financeiras {
     uuid id PK
     uuid empresa_id FK
@@ -392,6 +402,23 @@ erDiagram
     timestamp_with_time_zone primeira_resposta_em
     timestamp_with_time_zone resolvido_em
     timestamp_with_time_zone fechado_em
+    uuid categoria_id
+    uuid fila_id
+    boolean na_fila
+    integer minutos_para_responder
+    integer minutos_para_resolver
+    integer minutos_contados
+    timestamp_with_time_zone contando_desde
+    timestamp_with_time_zone responder_ate
+    timestamp_with_time_zone avisar_resposta_em
+    timestamp_with_time_zone resolver_ate
+    timestamp_with_time_zone avisar_solucao_em
+    boolean avisou_resposta_perto
+    boolean avisou_solucao_perto
+    boolean estourou_resposta
+    boolean estourou_solucao
+    boolean avisou_resposta_estourada
+    boolean avisou_solucao_estourada
   }
   chaves_de_agente {
     uuid id PK
@@ -523,6 +550,8 @@ erDiagram
     uuid empresa_id PK
     smallint dias_para_fechar
     timestamp_with_time_zone atualizado_em
+    jsonb horario
+    smallint percentual_do_aviso
   }
   confirmacoes_de_identidade {
     uuid id PK
@@ -1042,6 +1071,21 @@ erDiagram
     uuid tarefa_do_evento_id
     uuid evento_id
   }
+  feriados_do_atendimento {
+    uuid id PK
+    uuid empresa_id FK
+    date dia
+    text nome
+  }
+  filas_de_atendimento {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    uuid gestor_pessoa_id
+    text distribuicao
+    boolean padrao
+    timestamp_with_time_zone criada_em
+  }
   funis {
     uuid id PK
     uuid empresa_id FK
@@ -1255,6 +1299,16 @@ erDiagram
     uuid pessoa_id
     uuid agente_id
     timestamp_with_time_zone marcada_em
+  }
+  membros_da_fila {
+    uuid id PK
+    uuid empresa_id FK
+    uuid fila_id
+    uuid pessoa_id
+    uuid agente_id
+    boolean disponivel
+    date ausente_ate
+    timestamp_with_time_zone ultimo_chamado_em
   }
   membros_de_projeto {
     uuid id PK
@@ -1607,6 +1661,16 @@ erDiagram
     time_without_time_zone silencio_fim
     smallint limite_por_semana
     timestamp_with_time_zone atualizado_em
+  }
+  regras_de_prazo {
+    uuid id PK
+    uuid empresa_id FK
+    text prioridade
+    uuid categoria_id
+    uuid contrato_id
+    integer minutos_para_responder
+    integer minutos_para_resolver
+    timestamp_with_time_zone criada_em
   }
   regras_financeiras_dos_agentes {
     uuid empresa_id PK
@@ -2084,6 +2148,7 @@ erDiagram
   empresas ||--o{ baixas_financeiras : "empresa_id"
   empresas ||--o{ cadencias : "empresa_id"
   empresas ||--o{ canais_de_contato : "empresa_id"
+  empresas ||--o{ categorias_de_chamado : "empresa_id"
   empresas ||--o{ categorias_financeiras : "empresa_id"
   empresas ||--o{ centros_de_custo : "empresa_id"
   empresas ||--o{ chamados : "empresa_id"
@@ -2138,6 +2203,8 @@ erDiagram
   empresas ||--o{ eventos_para_rotinas : "empresa_id"
   empresas ||--o{ execucoes_de_agente : "empresa_id"
   empresas ||--o{ execucoes_de_rotina : "empresa_id"
+  empresas ||--o{ feriados_do_atendimento : "empresa_id"
+  empresas ||--o{ filas_de_atendimento : "empresa_id"
   empresas ||--o{ funis : "empresa_id"
   empresas ||--o{ identificadores_de_contato : "empresa_id"
   empresas ||--o{ inscricoes_em_cadencia : "empresa_id"
@@ -2155,6 +2222,7 @@ erDiagram
   empresas ||--o{ logos_de_empresa : "empresa_id"
   pessoas ||--o{ logos_de_empresa : "enviado_por_pessoa_id"
   empresas ||--o{ marcas_de_criterio : "empresa_id"
+  empresas ||--o{ membros_da_fila : "empresa_id"
   empresas ||--o{ membros_de_projeto : "empresa_id"
   empresas ||--o{ mencoes_de_comentario : "empresa_id"
   comentarios_de_tarefa ||--o{ mencoes_de_comentario : "comentario_id"
@@ -2185,6 +2253,7 @@ erDiagram
   empresas ||--o{ regras_da_cobranca : "empresa_id"
   empresas ||--o{ regras_de_agente : "empresa_id"
   empresas ||--o{ regras_de_cadencia : "empresa_id"
+  empresas ||--o{ regras_de_prazo : "empresa_id"
   empresas ||--o{ regras_financeiras_dos_agentes : "empresa_id"
   empresas ||--o{ reguas_de_cobranca : "empresa_id"
   empresas ||--o{ repeticoes_financeiras : "empresa_id"
@@ -2745,6 +2814,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | condicoes_sem_humano | text | sim | `''::text` | empresa | Na venda sem humano, as condições que vão em toda proposta do agente (vazio: sem condições). |
 | resumo_sem_humano_para | uuid[] | sim | `'{}'::uuid[]` | empresa | Na venda sem humano, as pessoas que recebem o resumo diário (até 5; sem ninguém ativo, os administradores). |
 
+### categorias_de_chamado
+
+Categorias dos chamados (M11-02), em dois níveis no máximo, com a fila e a prioridade padrão.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | Nome (ex.: Segunda via). |
+| pai_id | uuid | não |  | empresa | A categoria de cima (ex.: Financeiro). |
+| fila_id | uuid | não |  | empresa | Fila que atende esta categoria. |
+| prioridade_padrao | text | não |  | empresa | Prioridade do chamado novo. |
+| ativa | boolean | sim | `true` | empresa | Aparece para escolher (falso: arquivada). |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
+
 ### categorias_financeiras
 
 Plano de contas da empresa (M10-01): categorias de receita e despesa em até 3 níveis. Nunca apagadas: arquivadas.
@@ -2817,6 +2903,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | primeira_resposta_em | timestamp with time zone | não |  | sistema | Primeira resposta da equipe ou do agente ao cliente. |
 | resolvido_em | timestamp with time zone | não |  | sistema | Quando foi resolvido (vazio se foi reaberto). |
 | fechado_em | timestamp with time zone | não |  | sistema | Quando foi fechado. |
+| categoria_id | uuid | não |  | empresa | Categoria do chamado. |
+| fila_id | uuid | não |  | empresa | Fila que atende o chamado. |
+| na_fila | boolean | sim | `false` | sistema | Ninguém da fila pegou ainda (o responsável é provisório: quem cuida da fila). |
+| minutos_para_responder | integer | não |  | sistema | Prazo da primeira resposta, em minutos de horário de atendimento (copiado da regra; nulo: sem prazo). |
+| minutos_para_resolver | integer | não |  | sistema | Prazo da solução, em minutos de horário de atendimento (copiado da regra; nulo: sem prazo). |
+| minutos_contados | integer | sim | `0` | sistema | Minutos de horário de atendimento já contados antes da última parada do relógio. |
+| contando_desde | timestamp with time zone | não |  | sistema | Desde quando o relógio conta (nulo: parado). |
+| responder_ate | timestamp with time zone | não |  | sistema | Até quando responder (nulo: respondido, sem prazo ou parado). |
+| avisar_resposta_em | timestamp with time zone | não |  | sistema | Quando avisar que a resposta está perto do prazo. |
+| resolver_ate | timestamp with time zone | não |  | sistema | Até quando resolver (nulo: sem prazo ou parado). |
+| avisar_solucao_em | timestamp with time zone | não |  | sistema | Quando avisar que a solução está perto do prazo. |
+| avisou_resposta_perto | boolean | sim | `false` | sistema | Já avisou que a resposta está perto do prazo. |
+| avisou_solucao_perto | boolean | sim | `false` | sistema | Já avisou que a solução está perto do prazo. |
+| estourou_resposta | boolean | sim | `false` | sistema | A primeira resposta passou do prazo. |
+| estourou_solucao | boolean | sim | `false` | sistema | A solução passou do prazo. |
+| avisou_resposta_estourada | boolean | sim | `false` | sistema | Já avisou que a resposta estourou o prazo. |
+| avisou_solucao_estourada | boolean | sim | `false` | sistema | Já avisou que a solução estourou o prazo. |
 
 ### chaves_de_agente
 
@@ -3025,6 +3128,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | empresa_id | uuid | sim |  | sistema | Empresa. Chave primária. |
 | dias_para_fechar | smallint | sim | `3` | empresa | Dias que o chamado resolvido espera a resposta do cliente antes de fechar sozinho. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+| horario | jsonb | não |  | empresa | Horário de atendimento por dia da semana ("0" domingo a "6" sábado), com os intervalos HH:MM (nulo: o padrão, segunda a sexta das 8h às 18h). |
+| percentual_do_aviso | smallint | sim | `80` | empresa | Com quanto do prazo gasto sai o aviso de perto de estourar. |
 
 ### confirmacoes_de_identidade
 
@@ -3817,6 +3922,35 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tarefa_do_evento_id | uuid | não |  | sistema | A tarefa que disparou (ou a escolhida para o Rodar agora de uma rotina por evento). |
 | evento_id | uuid | não |  | sistema | O evento da fila (para não rodar duas vezes). |
 
+### feriados_do_atendimento
+
+Feriados em que o prazo do atendimento não conta (M11-02).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| dia | date | sim |  | empresa | O dia. |
+| nome | text | sim |  | empresa | Nome do feriado. |
+
+### filas_de_atendimento
+
+Filas do atendimento (M11-02): quem atende cada tipo de chamado, com o gestor e a distribuição.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da fila. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | Nome (ex.: Suporte, Financeiro). |
+| gestor_pessoa_id | uuid | não |  | empresa | Gestor da fila: com quem o chamado fica enquanto ninguém pega. |
+| distribuicao | text | sim | `'manual'::text` | empresa | manual (quem pegar primeiro) ou rodizio. |
+| padrao | boolean | sim | `false` | empresa | A fila padrão da empresa (uma só). |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
+
 ### funis
 
 Os funis de vendas da empresa (M9-04). Um é o padrão.
@@ -4142,6 +4276,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | pessoa_id | uuid | não |  | sistema | A pessoa que marcou (ou nulo). |
 | agente_id | uuid | não |  | sistema | O agente que marcou (ou nulo). |
 | marcada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi marcada. |
+
+### membros_da_fila
+
+As pessoas e os agentes de cada fila (M11-02). Só as pessoas entram no rodízio.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| fila_id | uuid | sim |  | sistema | Fila. |
+| pessoa_id | uuid | não |  | empresa | Pessoa da fila. |
+| agente_id | uuid | não |  | empresa | Agente da fila. |
+| disponivel | boolean | sim | `true` | empresa | A pessoa está disponível (falso: marcou fora, não recebe pelo rodízio). |
+| ausente_ate | date | não |  | empresa | De férias até este dia (inclusive). |
+| ultimo_chamado_em | timestamp with time zone | não |  | sistema | Último chamado recebido pelo rodízio. |
 
 ### membros_de_projeto
 
@@ -4683,6 +4834,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | silencio_fim | time without time zone | sim | `'08:00:00'::time without time zone` | empresa | Fim do horário de silêncio. |
 | limite_por_semana | smallint | sim | `3` | empresa | Mensagens automáticas por contato em 7 dias. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### regras_de_prazo
+
+Prazos do atendimento (M11-02), em minutos de horário de atendimento: o mais específico vale.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| prioridade | text | sim |  | empresa | Prioridade a que a regra vale. |
+| categoria_id | uuid | não |  | empresa | Só para esta categoria (e as de baixo). |
+| contrato_id | uuid | não |  | empresa | Só para os chamados deste contrato. |
+| minutos_para_responder | integer | não |  | empresa | Prazo da primeira resposta (nulo: sem). |
+| minutos_para_resolver | integer | não |  | empresa | Prazo da solução (nulo: sem). |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
 
 ### regras_financeiras_dos_agentes
 

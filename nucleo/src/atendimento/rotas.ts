@@ -22,6 +22,7 @@ import { auditar } from "../auditoria/registrar.ts";
 import { quemOlhaContatos } from "../contatos/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import { registrarRotasDasFilas } from "./rotas-das-filas.ts";
 import {
   type AcaoNoAtendimento,
   buscarChamado,
@@ -98,8 +99,9 @@ export function registrarRotasDoAtendimento(
     "/atendimento/chamados",
     { preHandler: verificador.exigir("atendimento", "ver") },
     async (pedido, resposta) => {
-      const q = { ...(pedido.query as Record<string, string>) };
+      const q: Record<string, unknown> = { ...(pedido.query as Record<string, string>) };
       for (const k of Object.keys(q)) if (q[k] === "") delete q[k];
+      if (q.naFila === "true" || q.naFila === "false") q.naFila = q.naFila === "true";
       const r = conferir(FiltroDeChamados, q);
       if (!r.ok) return invalido(resposta, r.problemas);
       return { chamados: await naEmpresa(pedido, (c) => listarChamados(c, [olha(pedido, "ver")], r.valor)) };
@@ -303,4 +305,5 @@ export function registrarRotasDoAtendimento(
       return { configuracao };
     },
   );
+  registrarRotasDasFilas(app, verificador, poolApp);
 }

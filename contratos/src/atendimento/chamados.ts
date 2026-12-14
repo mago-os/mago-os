@@ -88,6 +88,22 @@ const TextoDoChamado = Type.String({ maxLength: TAMANHO_DO_TEXTO_DO_CHAMADO });
 const TextoEscrito = Texto(TAMANHO_DO_TEXTO_DO_CHAMADO, "O texto.");
 const Referencia = Type.Object({ id: Id, nome: Type.String() }, { additionalProperties: false });
 
+/** O prazo de um chamado (nulo quando a prioridade não tem prazo nenhum). */
+export const PrazoDoChamado = Type.Object(
+  {
+    /** Até quando responder pela primeira vez (nulo: já respondeu, sem prazo ou relógio parado). */
+    responderAte: OuNulo(DataHora),
+    /** Até quando resolver (nulo: sem prazo, resolvido ou relógio parado). */
+    resolverAte: OuNulo(DataHora),
+    /** O relógio está parado (esperando o cliente, terceiros ou resolvido). */
+    parado: Type.Boolean(),
+    estourouResposta: Type.Boolean(),
+    estourouSolucao: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type PrazoDoChamado = Static<typeof PrazoDoChamado>;
+
 /** Os itens a que o chamado pode estar ligado, além das conversas. */
 export const VinculosDoChamado = Type.Object(
   {
@@ -112,6 +128,12 @@ export const ResumoDoChamado = Type.Object(
     responsavel: Referencia,
     agente: OuNulo(Referencia),
     origem: OrigemDoChamado,
+    /** A categoria e a fila (M11-02). */
+    categoria: OuNulo(Referencia),
+    fila: OuNulo(Referencia),
+    /** Ninguém pegou ainda: está com quem cuida da fila até alguém da fila pegar (M11-02). */
+    naFila: Type.Boolean(),
+    prazo: OuNulo(PrazoDoChamado),
     criadoEm: DataHora,
     atualizadoEm: DataHora,
   },
@@ -177,7 +199,10 @@ export const AcontecimentoDoChamado = Type.Object(
 );
 export type AcontecimentoDoChamado = Static<typeof AcontecimentoDoChamado>;
 
-/** Abrir um chamado. Sem responsável, fica com quem abriu (pessoa) ou com quem cuida do atendimento. */
+/**
+ * Abrir um chamado. Sem responsável: com a fila (ou a categoria, que tem fila) escolhida, a fila distribui; senão fica
+ * com quem abriu (pessoa); aberto por agente, pela API de agente ou pelo sistema, a fila padrão distribui.
+ */
 export const PedidoDeChamado = Type.Object(
   {
     titulo: Titulo,
@@ -185,6 +210,8 @@ export const PedidoDeChamado = Type.Object(
     contatoId: Id,
     organizacaoId: Type.Optional(OuNulo(Id)),
     prioridade: Type.Optional(PrioridadeDoChamado),
+    categoriaId: Type.Optional(OuNulo(Id)),
+    filaId: Type.Optional(OuNulo(Id)),
     responsavelPessoaId: Type.Optional(OuNulo(Id)),
     agenteId: Type.Optional(OuNulo(Id)),
     negocioId: Type.Optional(OuNulo(Id)),
@@ -210,6 +237,9 @@ export const PedidoDeMudarChamado = Type.Partial(
       organizacaoId: OuNulo(Id),
       prioridade: PrioridadeDoChamado,
       situacao: SituacaoEscolhida,
+      categoriaId: OuNulo(Id),
+      /** Mudar de fila sem escolher o responsável: a fila nova distribui. */
+      filaId: Id,
       responsavelPessoaId: Id,
       agenteId: OuNulo(Id),
       negocioId: OuNulo(Id),
@@ -251,6 +281,12 @@ export const FiltroDeChamados = Type.Object(
   {
     situacao: Type.Optional(Type.Union([SituacaoDoChamado, Type.Literal("em_andamento")])),
     prioridade: Type.Optional(PrioridadeDoChamado),
+    categoriaId: Type.Optional(Id),
+    filaId: Type.Optional(Id),
+    /** Só os que ninguém pegou ainda. */
+    naFila: Type.Optional(Type.Boolean()),
+    /** perto: passou do aviso e ainda não estourou; estourado: passou do prazo. */
+    prazo: Type.Optional(Type.Enum(["perto", "estourado"] as const)),
     responsavelPessoaId: Type.Optional(Id),
     agenteId: Type.Optional(Id),
     contatoId: Type.Optional(Id),

@@ -78,6 +78,9 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   regua_parada: "A régua de cobrança de uma conta parou (o cliente respondeu ou não há como mandar)",
   email_ao_cliente_falhou: "Um e-mail ao cliente (venda fechada ou fatura) não saiu",
   chamado_para_voce: "Um chamado ficou com você",
+  chamado_na_fila: "Um chamado novo chegou a uma fila sua",
+  prazo_do_chamado_perto: "Um chamado está perto do prazo",
+  prazo_do_chamado_estourado: "Um chamado passou do prazo",
 };
 
 /**

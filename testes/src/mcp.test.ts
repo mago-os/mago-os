@@ -97,7 +97,7 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
     await banco?.apagar();
   });
 
-  it("lista as cinquenta ferramentas, com descrição e esquema de entrada", async () => {
+  it("lista as cinquenta e uma ferramentas, com descrição e esquema de entrada", async () => {
     const cliente = await conectar(chaves.Um?.chave ?? "");
     const { tools } = await cliente.listTools();
     expect(tools.map((t) => t.name)).toEqual([
@@ -143,6 +143,7 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
       "abrir_chamado",
       "escrever_nota_no_chamado",
       "mudar_situacao_do_chamado",
+      "ver_filas_do_atendimento",
       "listar_contatos",
       "ver_contato",
       "ver_historico_do_contato",

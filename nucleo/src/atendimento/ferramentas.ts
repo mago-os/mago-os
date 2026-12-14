@@ -15,6 +15,7 @@ import type pg from "pg";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import type { QuemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
+import { garantirFilaPadrao, listarCategorias, listarFilas } from "./filas.ts";
 import {
   type AcaoNoAtendimento,
   type AutorDoChamado,
@@ -34,6 +35,7 @@ export const FERRAMENTAS_DO_ATENDIMENTO = [
   "abrir_chamado",
   "escrever_nota_no_chamado",
   "mudar_situacao_do_chamado",
+  "ver_filas_do_atendimento",
 ] as const;
 export type FerramentaDoAtendimento = (typeof FERRAMENTAS_DO_ATENDIMENTO)[number];
 
@@ -89,6 +91,11 @@ export async function executarFerramentaDoAtendimento(
   };
 
   switch (nome) {
+    case "ver_filas_do_atendimento":
+      return naEmpresa(async (c) => {
+        await garantirFilaPadrao(c);
+        return { filas: await listarFilas(c), categorias: await listarCategorias(c, true) };
+      });
     case "listar_chamados": {
       const r = conferir(FiltroDeChamados, entrada);
       if (!r.ok) throw problema(r);
@@ -118,7 +125,12 @@ export async function executarFerramentaDoAtendimento(
         criarChamado(
           c,
           autor,
-          { ...r.valor, responsavelPessoaId: r.valor.responsavelPessoaId ?? ctx.autorId },
+          {
+            ...r.valor,
+            // Com a fila ou a categoria escolhida, a fila distribui; senão, fica com quem pediu.
+            responsavelPessoaId:
+              r.valor.responsavelPessoaId ?? (r.valor.filaId || r.valor.categoriaId ? null : ctx.autorId),
+          },
           "agente",
           { olhamContatos: ctx.olhamContatos },
         ),

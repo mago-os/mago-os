@@ -717,6 +717,10 @@ Recebe:
 
 - `situacao` ("novo" | "aberto" | "esperando_cliente" | "esperando_terceiros" | "resolvido" | "fechado" ou "em_andamento")
 - `prioridade` ("baixa" | "normal" | "alta" | "urgente"): baixa, normal, alta ou urgente.
+- `categoriaId` (id): Identificador (UUID).
+- `filaId` (id): Identificador (UUID).
+- `naFila` (boolean)
+- `prazo` ("perto" | "estourado")
 - `responsavelPessoaId` (id): Identificador (UUID).
 - `agenteId` (id): Identificador (UUID).
 - `contatoId` (id): Identificador (UUID).
@@ -757,6 +761,8 @@ Recebe:
 - `contatoId` (id, obrigatório): Identificador (UUID).
 - `organizacaoId` (id ou null)
 - `prioridade` ("baixa" | "normal" | "alta" | "urgente"): baixa, normal, alta ou urgente.
+- `categoriaId` (id ou null)
+- `filaId` (id ou null)
 - `responsavelPessoaId` (id ou null)
 - `agenteId` (id ou null)
 - `negocioId` (id ou null)
@@ -794,6 +800,19 @@ Recebe:
 Devolve:
 
 - `chamado` (objeto, obrigatório): Um chamado com os detalhes.
+
+### `ver_filas_do_atendimento`
+
+Lista as filas do atendimento (com o gestor, a distribuição e quem está em cada uma) e as categorias de chamado ativas (com a fila e a prioridade padrão). Use para escolher a categoria ou a fila certa antes de abrir um chamado.
+
+Recebe:
+
+- (nada)
+
+Devolve:
+
+- `filas` (lista de objeto, obrigatório)
+- `categorias` (lista de objeto, obrigatório)
 
 ### `listar_contatos`
 
