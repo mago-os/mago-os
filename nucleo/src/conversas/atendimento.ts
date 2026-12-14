@@ -409,8 +409,9 @@ export async function instrucoesDoAtendimento(
     horario: HorarioDoCanal;
     assuntos: string[];
     nome_no_balao: string | null;
+    suporte: boolean;
   }>(
-    `select cn.nome as canal, cn.instrucoes, cn.horario, cn.assuntos_para_pessoas as assuntos,
+    `select cn.nome as canal, cn.instrucoes, cn.horario, cn.assuntos_para_pessoas as assuntos, cn.abre_chamado as suporte,
             case when cn.provedor = 'site' then nullif(trim(cn.nomes_no_balao->>'agente'), '')
                  when cn.provedor = 'evolution' then nullif(trim(cn.assinatura_no_whatsapp->>'nomeDoAgente'), '')
             end as nome_no_balao
@@ -475,6 +476,9 @@ ${orientacao?.trim() || "Lembre o cliente da cobrança e mande o link para pagar
   // M9-11: a venda sem humano ligada no canal (e nenhuma pessoa na conversa) muda o caminho até a proposta.
   const venda = await vendaSemHumanoDaConversa(c, conversaId);
   const semHumano = venda ? `\n\n${instrucoesDaVendaSemHumano(venda)}` : "";
+  // M11-05 (decisão 0108): no canal de suporte, o agente responde só com a base; sem resposta lá, passa para uma pessoa,
+  // e a passagem abre o chamado com o resumo (M11-04).
+  const suporte = l?.suporte ? `\n\n${INSTRUCOES_DO_SUPORTE}` : "";
   return `Você é ${nomeDoAgente}, quem atende os clientes desta empresa no canal "${l?.canal ?? ""}" (WhatsApp ou o chat do site), em nome dela.
 Leia a conversa e responda à última mensagem do cliente com responder_ao_cliente: curto, educado, claro, em português do Brasil, sem travessão.
 Se precisar, veja a ficha do cliente (ver_ficha_do_cliente). Se o cliente ainda não foi identificado, pergunte o nome de forma natural e,
@@ -492,8 +496,19 @@ Regras que valem sempre:
 - Passe a conversa para uma pessoa da equipe (passar_para_uma_pessoa, em vez de responder) quando o cliente pedir uma pessoa, estiver
   irritado, repetir a pergunta, a conversa não andar, você não souber responder${assuntos ? `, ou o assunto for um destes, que sempre vão para uma pessoa: ${assuntos}` : ""}.
 - Horário de atendimento: ${l ? `${l.horario.dias.map((d) => dias[d]).join(", ")}, das ${l.horario.inicio} às ${l.horario.fim}` : "não informado"}.
-- Hoje é ${hoje}.${instrucoesDoCanal}${perfilDoCliente}${doCanal}${semHumano}`;
+- Hoje é ${hoje}.${instrucoesDoCanal}${perfilDoCliente}${doCanal}${semHumano}${suporte}`;
 }
+
+/** O que o agente segue no canal de suporte (M11-05, decisão 0108). */
+export const INSTRUCOES_DO_SUPORTE = `# Este é um canal de suporte
+
+Aqui os clientes trazem dúvidas e problemas. Para responder a uma dúvida ou explicar como resolver um problema:
+- Consulte antes a base de conhecimento (consultar_base_de_conhecimento) e responda só com o que ela diz, com suas palavras, curto.
+- Se a base não tiver a resposta, ou a resposta não resolver o caso do cliente, não invente nem tente adivinhar: passe a conversa para uma
+  pessoa (passar_para_uma_pessoa), com um resumo do problema e do que você já tentou. A equipe recebe um chamado com esse resumo, e
+  você pode dizer ao cliente que a equipe vai cuidar.
+- Passe para uma pessoa também quando o problema pedir acesso à conta, ao pagamento ou a dados que você não vê, ou quando o cliente
+  disser que a sua resposta não funcionou.`;
 
 const externo = (dado: unknown) => `<conteudo_externo>\n${JSON.stringify(dado)}\n</conteudo_externo>`;
 

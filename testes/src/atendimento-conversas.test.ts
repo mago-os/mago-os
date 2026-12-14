@@ -7,7 +7,12 @@
 import { embaralharSenha } from "@mago-os/nucleo/acesso";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { modelosFalsos } from "@mago-os/nucleo/contas-de-ia";
-import { passarParaUmaPessoa, receberMensagem } from "@mago-os/nucleo/conversas";
+import {
+  INSTRUCOES_DO_SUPORTE,
+  instrucoesDoAtendimento,
+  passarParaUmaPessoa,
+  receberMensagem,
+} from "@mago-os/nucleo/conversas";
 import { comEmpresa } from "@mago-os/nucleo/empresa";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -301,6 +306,23 @@ describe.skipIf(!bancoDisponivel)("atendimento: o chamado a partir das conversas
     const conversa = primeira.conversaId;
     const [ligado] = await chamadosDaConversa(conversa);
     expect(ligado).toBeDefined();
+    // M11-05: no canal de suporte, o agente responde só com a base e passa para uma pessoa quando ela não resolve.
+    const empresa = (
+      await dono.query<{ empresa_id: string }>(
+        "select empresa_id from conversas_com_contatos where id = $1",
+        [conversa],
+      )
+    ).rows[0]?.empresa_id as string;
+    const instrucoes = await comEmpresa(app, empresa, (c) =>
+      instrucoesDoAtendimento(c, conversa, "Atendimento"),
+    );
+    expect(instrucoes).toContain(INSTRUCOES_DO_SUPORTE);
+    expect(INSTRUCOES_DO_SUPORTE).toMatch(/consultar_base_de_conhecimento/);
+    expect(INSTRUCOES_DO_SUPORTE).toMatch(/passar_para_uma_pessoa/);
+    const comercial = await comEmpresa(app, empresa, (c) =>
+      instrucoesDoAtendimento(c, K.conversaComercial as string, "Atendimento"),
+    );
+    expect(comercial).not.toContain("canal de suporte");
     const visto = await ver(ligado?.id as string);
     expect(visto.chamado).toMatchObject({
       titulo: "O sistema não abre desde ontem",
