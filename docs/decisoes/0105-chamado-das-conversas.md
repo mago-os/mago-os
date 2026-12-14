@@ -49,6 +49,11 @@ agente. Até a M11-03, a conversa só se ligava ao chamado à mão, e o que se f
 7. **Auditoria:** `chamado.criou` com a origem `conversa` quando uma pessoa abre pelo botão, e `canal.mudou_chamados`
    quando o canal de suporte liga, desliga ou muda de categoria ou fila.
 
+8. **As telas (segundo PR):** na conversa aberta da caixa, quem vê chamados tem o link "Chamado #N" quando a conversa
+   tem um em andamento e, se pode abrir chamados, o botão "Abrir chamado" quando não tem. Em Canais, cada canal de
+   clientes ganha "Canal de suporte", com a categoria e a fila. Na ficha do chamado, a linha do tempo diz "abriu o
+   chamado a partir da conversa" e "respondeu ao cliente pela caixa de conversas".
+
 ## Consequências
 
 - O que se fala na conversa chega ao chamado sem ninguém copiar, e o prazo de primeira resposta vale também para a
