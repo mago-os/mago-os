@@ -98,6 +98,8 @@ export async function mandarResposta(
       conversa,
       autor.agenteId ? { agenteId: autor.agenteId } : { pessoaId: autor.pessoaId as string },
       { texto: p.texto.trim() },
+      null,
+      { semChamado: true },
     );
     return { detalhes: { canal: "conversa", conversaId: conversa.id, mensagemId }, mensagemId };
   } catch (erro) {

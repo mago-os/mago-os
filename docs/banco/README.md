@@ -340,6 +340,9 @@ erDiagram
     bigint valor_maximo_sem_humano_centavos
     text condicoes_sem_humano
     uuid[] resumo_sem_humano_para
+    boolean abre_chamado
+    uuid categoria_do_chamado_id
+    uuid fila_do_chamado_id
   }
   categorias_de_chamado {
     uuid id PK
@@ -2824,6 +2827,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | valor_maximo_sem_humano_centavos | bigint | não |  | empresa | Na venda sem humano, o valor máximo por negócio, em centavos (acima dele, a venda volta para uma pessoa). |
 | condicoes_sem_humano | text | sim | `''::text` | empresa | Na venda sem humano, as condições que vão em toda proposta do agente (vazio: sem condições). |
 | resumo_sem_humano_para | uuid[] | sim | `'{}'::uuid[]` | empresa | Na venda sem humano, as pessoas que recebem o resumo diário (até 5; sem ninguém ativo, os administradores). |
+| abre_chamado | boolean | sim | `false` | empresa | Canal de suporte (M11-04): a conversa atendida por pessoas vira chamado na primeira mensagem do cliente; a atendida pelo agente, na passagem para uma pessoa. |
+| categoria_do_chamado_id | uuid | não |  | empresa | A categoria dos chamados que o canal abre (nula: sem categoria). |
+| fila_do_chamado_id | uuid | não |  | empresa | A fila dos chamados que o canal abre (nula: a da categoria, ou a padrão). |
 
 ### categorias_de_chamado
 

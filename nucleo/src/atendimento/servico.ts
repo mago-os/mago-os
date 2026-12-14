@@ -513,6 +513,29 @@ async function conferirConversa(c: pg.PoolClient, conversaId: string) {
   if (!r.rowCount) throw new RecusaDoAtendimento("Conversa não encontrada.");
 }
 
+/** Uma conversa por vez vira chamado (o botão, a mensagem que chega e a passagem para uma pessoa). */
+export async function travarConversa(c: pg.PoolClient, conversaId: string): Promise<void> {
+  await c.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [
+    `chamado-da-conversa:${conversaId}`,
+  ]);
+}
+
+/** O chamado ainda não fechado ligado à conversa (o mais recente), se houver. */
+export async function chamadoEmAndamentoDaConversa(
+  c: pg.PoolClient,
+  conversaId: string,
+): Promise<{ id: string; numero: number; responsavelId: string } | null> {
+  const r = await c.query<{ id: string; numero: number; responsavel_pessoa_id: string }>(
+    `select ch.id, ch.numero, ch.responsavel_pessoa_id from conversas_de_chamado cc
+       join chamados ch on ch.id = cc.chamado_id and ch.empresa_id = cc.empresa_id
+      where cc.empresa_id = empresa_ativa() and cc.conversa_id = $1 and ch.situacao <> 'fechado'
+      order by ch.criado_em desc, ch.id desc limit 1`,
+    [conversaId],
+  );
+  const l = r.rows[0];
+  return l ? { id: l.id, numero: l.numero, responsavelId: l.responsavel_pessoa_id } : null;
+}
+
 async function avisarResponsavel(
   c: pg.PoolClient,
   chamado: { id: string; numero: number; titulo: string; responsavel: { id: string } },
@@ -543,7 +566,13 @@ export async function criarChamado(
   await conferirContato(c, p.contatoId, extra.olhamContatos ?? null);
   if (p.organizacaoId) await conferirOrganizacao(c, p.organizacaoId);
   await conferirVinculos(c, p);
-  if (p.conversaId) await conferirConversa(c, p.conversaId);
+  if (p.conversaId) {
+    await conferirConversa(c, p.conversaId);
+    // A conversa vira chamado uma vez só (M11-04): com um em andamento, a mensagem nova vai para ele.
+    await travarConversa(c, p.conversaId);
+    const ja = await chamadoEmAndamentoDaConversa(c, p.conversaId);
+    if (ja) throw new RecusaDoAtendimento(`Essa conversa já tem o chamado #${ja.numero} em andamento.`);
+  }
 
   // A categoria traz a fila e a prioridade padrão (M11-02).
   const categoria = p.categoriaId ? await categoriaParaChamado(c, p.categoriaId) : null;
@@ -885,6 +914,8 @@ export async function mensagemDoCliente(
   c: pg.PoolClient,
   chamadoId: string,
   texto: string,
+  /** De onde veio a mensagem (M11-04: a conversa e a mensagem), na linha do tempo. */
+  detalhes: Record<string, unknown> = {},
 ): Promise<{ chamadoId: string; reabriu: boolean; novo: boolean }> {
   const tudo = [{ pessoaId: "", alcance: "tudo" as const }];
   const antes = await buscarChamado(c, tudo, chamadoId, true);
@@ -907,10 +938,10 @@ export async function mensagemDoCliente(
       antes.origem === "portal" ? "portal" : "conversa",
       { chamadoAnteriorId: antes.id },
     );
-    await registrarNoChamado(c, novo.id, "mensagem_do_cliente", contato, { texto });
+    await registrarNoChamado(c, novo.id, "mensagem_do_cliente", contato, { texto, detalhes });
     return { chamadoId: novo.id, reabriu: false, novo: true };
   }
-  await registrarNoChamado(c, chamadoId, "mensagem_do_cliente", contato, { texto });
+  await registrarNoChamado(c, chamadoId, "mensagem_do_cliente", contato, { texto, detalhes });
   const reabriu = antes.situacao === "resolvido";
   const situacao: SituacaoDoChamado =
     antes.situacao === "resolvido" || antes.situacao === "esperando_cliente" ? "aberto" : antes.situacao;

@@ -81,6 +81,7 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   chamado_na_fila: "Um chamado novo chegou a uma fila sua",
   prazo_do_chamado_perto: "Um chamado está perto do prazo",
   prazo_do_chamado_estourado: "Um chamado passou do prazo",
+  mensagem_no_chamado: "O cliente escreveu num chamado seu",
 };
 
 /**

@@ -8,6 +8,7 @@
  */
 import type { HorarioDoCanal, MotivoDaPassagem } from "@mago-os/contratos";
 import type pg from "pg";
+import { chamadoNaPassagem, resumoDaPassagemNoChamado } from "../atendimento/conversas.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa } from "../empresa.ts";
 import { fusoDaEmpresa } from "../tarefas/planejamento.ts";
@@ -181,6 +182,15 @@ export async function passarParaUmaPessoa(
   );
   if (p.sugestao?.trim())
     await guardarSugestaoComPessoa(c, conversaId, p.sugestao, p.agenteId ?? null, p.execucaoId ?? null);
+  // Canal de suporte (M11-04): a passagem abre o chamado com o resumo, e o prazo começa a contar. Os avisos do chamado
+  // (o responsável ou a fila) substituem os da passagem, e o prazo do chamado substitui o de alguém assumir.
+  if (await chamadoNaPassagem(c, conversaId, { motivo: p.motivo, resumo: p.resumo ?? null })) {
+    await c.query(
+      "update conversas_com_contatos set escalada_em = now() where id = $1 and empresa_id = empresa_ativa()",
+      [conversaId],
+    );
+    return { mensagemId: m.rows[0]?.id ?? null };
+  }
   // Lead qualificado (M9-06): o vendedor (a pessoa responsável pelo negócio aberto do cliente, ou o vendedor padrão),
   // se ele vê o canal. Senão, como nos outros motivos: o responsável pelo contato, se ele vê o canal; senão, a equipe.
   let quem: string[] = [];
@@ -242,6 +252,7 @@ export async function completarPassagem(
   );
   if ((r.rowCount ?? 0) > 0 && p.sugestao?.trim())
     await guardarSugestaoComPessoa(c, conversaId, p.sugestao, p.agenteId, p.execucaoId);
+  if ((r.rowCount ?? 0) > 0) await resumoDaPassagemNoChamado(c, conversaId, p.resumo);
 }
 
 /** Devolver ao agente: a passagem e o prazo acabam, a sugestão pendente sai, e a contagem das respostas recomeça. */

@@ -22,6 +22,7 @@ import {
   type SituacaoDaTranscricao,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { mensagemDoClienteNaConversa } from "../atendimento/conversas.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { negocioParaContatoNovo } from "../vendas/servico.ts";
@@ -391,13 +392,17 @@ interface LinhaDoCanal {
   valor_maximo_sem_humano_centavos: string | null;
   condicoes_sem_humano: string;
   resumo_sem_humano_para: string[];
+  abre_chamado: boolean;
+  categoria_do_chamado_id: string | null;
+  fila_do_chamado_id: string | null;
 }
 
 const COLUNAS_DO_CANAL = `id, empresa_id, nome, provedor, situacao, identificador, area, agente_id, criado_por, criado_em,
   modo, instrucoes, horario, mensagem_fora_do_horario, limite_de_autonomia, sugestoes_sem_edicao,
   assuntos_para_pessoas, prazo_para_assumir, mensagem_de_passagem, sugerir_com_pessoa, finalidade, chave_publica, dominios, cor,
   posicao, boas_vindas, politica_url, whatsapp_canal_id, nomes_no_balao, assinatura_no_whatsapp, venda_sem_humano,
-  valor_maximo_sem_humano_centavos, condicoes_sem_humano, resumo_sem_humano_para`;
+  valor_maximo_sem_humano_centavos, condicoes_sem_humano, resumo_sem_humano_para, abre_chamado, categoria_do_chamado_id,
+  fila_do_chamado_id`;
 
 const paraCanal = (l: LinhaDoCanal): Canal => ({
   id: l.id,
@@ -426,6 +431,7 @@ const paraCanal = (l: LinhaDoCanal): Canal => ({
         quemRecebeOResumo: l.resumo_sem_humano_para,
       }
     : null,
+  chamados: l.abre_chamado ? { categoriaId: l.categoria_do_chamado_id, filaId: l.fila_do_chamado_id } : null,
   ...(l.provedor === "evolution" ? { assinaturaNoWhatsapp: l.assinatura_no_whatsapp } : {}),
   ...(l.provedor === "site"
     ? {
@@ -727,6 +733,8 @@ export async function receberMensagem(c: pg.PoolClient, m: MensagemQueChegou): P
         where id = $1 and empresa_id = empresa_ativa()`,
       [conversaId, enviadaEm],
     );
+    // O chamado da conversa (M11-04): a mensagem entra no chamado em andamento, ou o canal de suporte abre um.
+    await mensagemDoClienteNaConversa(c, conversaId, { mensagemId, tipo: m.tipo, texto: m.texto ?? null });
     await avisarDaMensagemNova(c, conversaId, conversaNova);
   }
   return { conversaId, contatoId, mensagemId, contatoNovo, conversaNova, naFolga };

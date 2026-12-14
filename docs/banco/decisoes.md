@@ -965,3 +965,14 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - Tempo real: `chamados`, `acontecimentos_de_chamado` e `conversas_de_chamado` avisam a tela pelo canal
   `mago_mudancas` com o tipo `chamado` e só o id (a tela busca pela rota, que confere a permissão).
 - Compatível com a versão anterior da API (decisão 0044): colunas novas com nulo e tipos a mais. Ver decisão 0104.
+
+## 108. O chamado a partir das conversas (14/12/2026)
+
+- `canais_de_contato` ganha `abre_chamado` (o canal de suporte), `categoria_do_chamado_id` e `fila_do_chamado_id`, com
+  FK composta com a empresa e `ON DELETE SET NULL` só da coluna. O número da equipe nunca abre chamado (CHECK).
+- `acontecimentos_de_chamado` ganha um índice único parcial pela mensagem da conversa (`detalhes ->> 'mensagemId'`),
+  nos tipos `resposta` e `mensagem_do_cliente`: a mesma mensagem entra uma vez só no mesmo chamado, mesmo quando o
+  provedor manda o aviso de novo.
+- Nenhuma tabela nova; a RLS das duas tabelas segue a mesma.
+- Compatível com a versão anterior da API (decisão 0044): colunas novas com padrão e um índice que a versão anterior
+  não viola. Ver decisão 0105.

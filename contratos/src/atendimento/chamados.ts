@@ -240,6 +240,24 @@ export function conferirPedidoDeChamado(valor: unknown) {
   return conferir(PedidoDeChamado, valor);
 }
 
+/**
+ * Abrir o chamado de uma conversa (M11-04), pelo botão "Abrir chamado" da caixa: o título (sem ele, a primeira mensagem
+ * do cliente), a categoria e a prioridade. As últimas mensagens vão para a descrição e a conversa fica ligada. A conversa
+ * que já tem um chamado em andamento não abre outro: a resposta traz o que já existia, com `novo` falso.
+ */
+export const PedidoDeChamadoDaConversa = Type.Object(
+  {
+    titulo: Type.Optional(Titulo),
+    categoriaId: Type.Optional(OuNulo(Id)),
+    prioridade: Type.Optional(PrioridadeDoChamado),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeChamadoDaConversa = Static<typeof PedidoDeChamadoDaConversa>;
+
+/** Quantas mensagens da conversa o botão "Abrir chamado" leva para a descrição. */
+export const MENSAGENS_LEVADAS_AO_CHAMADO = 10;
+
 /** Mudar um chamado: só o que vier muda. */
 export const PedidoDeMudarChamado = Type.Partial(
   Type.Object(
