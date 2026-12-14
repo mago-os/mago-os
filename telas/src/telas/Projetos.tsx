@@ -27,6 +27,7 @@ import { useAoVoltar } from "./Administrador";
 import { ChamadosLigados } from "./Chamados";
 import { ListasDoProjeto, StatusDoProjetoEditor } from "./ConfigDoProjeto";
 import { ContatosLigados } from "./Contatos";
+import { PortalDoProjeto } from "./PortalNaEquipe";
 import {
   Filtro,
   MarcaDeAgente,
@@ -649,6 +650,7 @@ export function PaginaDoProjeto({
           </div>
         </details>
       )}
+      {podeEditar && !editando && <PortalDoProjeto key={listas.length} projetoId={projeto.id} />}
 
       <section className="grid gap-3" aria-label="Tarefas do projeto">
         <div className="flex items-center justify-between gap-3">

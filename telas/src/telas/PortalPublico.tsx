@@ -3,8 +3,8 @@
  * por e-mail ou, se a empresa ligar, o código pelo WhatsApp), o link do e-mail em /portal/<endereço>/entrar#<código>
  * (o código fica depois do #: não vai para o servidor no endereço) e o início do cliente, com os dados dele, a troca
  * de e-mail com código e a saída deste aparelho ou de todos. Os chamados (M11-08) moram em /portal/<endereço>/chamados,
- * /chamados/novo e /chamados/<id>; sem sessão, a página pede a entrada e depois mostra o que foi pedido. Os projetos e
- * o financeiro do cliente entram nas próximas tarefas (M11-09 e M11-10).
+ * /chamados/novo e /chamados/<id>; os projetos (M11-09), em /projetos, /projetos/<id> e /tarefas/<id>. Sem sessão, a
+ * página pede a entrada e depois mostra o que foi pedido. O financeiro do cliente entra na M11-10.
  */
 import {
   type ClienteNoPortal,
@@ -21,6 +21,7 @@ import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { textoSobre, whatsappInternacional } from "./AjudaPublica";
 import { ChamadoDoCliente, ListaDeChamados, NovoChamado, ResumoDosChamados } from "./PortalChamados";
+import { ListaDeProjetos, ProjetoDoCliente, ResumoDosProjetos, TarefaDoCliente } from "./PortalProjetos";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 
@@ -111,6 +112,12 @@ export function PortalPublico({ caminho }: { caminho: string }) {
           <ChamadoDoCliente base={base} endereco={endereco} id={sub} />
         ) : cliente && passo === "chamados" ? (
           <ListaDeChamados base={base} endereco={endereco} />
+        ) : cliente && passo === "projetos" && sub ? (
+          <ProjetoDoCliente base={base} endereco={endereco} id={sub} />
+        ) : cliente && passo === "projetos" ? (
+          <ListaDeProjetos base={base} endereco={endereco} />
+        ) : cliente && passo === "tarefas" && sub ? (
+          <TarefaDoCliente base={base} endereco={endereco} id={sub} />
         ) : cliente ? (
           <Inicio
             base={base}
@@ -314,6 +321,7 @@ function Inicio({
         <p className="text-texto-2">Este é o seu espaço com {cliente.empresa}.</p>
       </div>
       {mensagem && <Aviso {...mensagem} />}
+      <ResumoDosProjetos base={base} endereco={endereco} />
       <ResumoDosChamados base={base} endereco={endereco} />
       <Card className="gap-3">
         <CardTitulo>Meus dados</CardTitulo>
