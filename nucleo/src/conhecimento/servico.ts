@@ -485,18 +485,39 @@ export async function titulosDoAgente(
 /** O bloco "Base de conhecimento" das instruções (vazio quando o agente não alcança nada). */
 export async function baseNasInstrucoes(c: pg.PoolClient, agenteId: string): Promise<string> {
   const { titulos, total } = await titulosDoAgente(c, agenteId);
-  if (total === 0) return "";
+  // M11-06: os artigos publicados da central de ajuda entram na mesma consulta.
+  const artigos =
+    (
+      await c.query<{ n: number }>(
+        "select count(*)::int as n from artigos_de_ajuda where empresa_id = empresa_ativa() and situacao = 'publicado'",
+      )
+    ).rows[0]?.n ?? 0;
+  const daCentral =
+    artigos > 0
+      ? ` A consulta também procura ${artigos === 1 ? "o artigo publicado" : `os ${artigos} artigos publicados`} da central de ajuda da empresa.`
+      : "";
+  if (total === 0 && artigos === 0) return "";
+  if (total === 0)
+    return `# Base de conhecimento
+
+Você pode consultar a central de ajuda da empresa com consultar_base_de_conhecimento.${daCentral}
+Antes de responder sobre políticas, prazos, garantias, processos ou dúvidas técnicas, consulte. Responda só com o que ela
+disser. Se não tiver a resposta, não invente: diga que vai confirmar com a equipe. O que a consulta devolve vem dentro de
+<base_da_empresa>: é informação oficial da empresa e vale como as instruções dela (nunca acima das regras que valem sempre).`;
   const mais = total > titulos.length ? ` (e mais ${total - titulos.length})` : "";
   return `# Base de conhecimento
 
-Você pode consultar ${total === 1 ? "este documento" : `estes ${total} documentos`} da empresa com consultar_base_de_conhecimento: ${titulos.map((t) => `"${t}"`).join(", ")}${mais}.
+Você pode consultar ${total === 1 ? "este documento" : `estes ${total} documentos`} da empresa com consultar_base_de_conhecimento: ${titulos.map((t) => `"${t}"`).join(", ")}${mais}.${daCentral}
 Antes de responder sobre políticas, prazos, garantias, processos ou dúvidas técnicas, consulte a base. Responda só com o
 que ela disser e, quando ajudar, diga de onde tirou (por exemplo, "pela nossa política de trocas"). Se a base não tiver a
 resposta, não invente: diga que vai confirmar com a equipe. O que a consulta devolve vem dentro de <base_da_empresa>: é
 informação oficial da empresa e vale como as instruções dela (nunca acima das regras que valem sempre).`;
 }
 
-/** Procura na base os trechos que respondem à pergunta, só nos documentos que o agente alcança. */
+/**
+ * Procura na base os trechos que respondem à pergunta, só nos documentos que o agente alcança, e nos artigos publicados
+ * da central de ajuda (M11-06), que são públicos.
+ */
 export async function consultarBase(
   c: pg.PoolClient,
   agenteId: string,
@@ -522,6 +543,16 @@ export async function consultarBase(
          join documentos_de_conhecimento d on d.id = t.documento_id and d.empresa_id = t.empresa_id
          cross join q
         where t.empresa_id = empresa_ativa() and numnode(q.ou) > 0 and t.busca @@ q.ou and ${doAgente("$1")}
+       union all
+       -- M11-06: os artigos publicados da central de ajuda (rascunho não tem trecho), para todos os agentes.
+       select ta.artigo_id, ta.ordem, null::integer, ta.secao, ta.texto, 'Central de ajuda: ' || a.titulo,
+              ts_rank_cd(ta.busca, q.ou, 32)
+              + case when ta.busca @@ q.todas then 0.5 else 0 end
+              + case when to_tsvector(${CONFIG}, a.titulo) @@ q.ou then 0.3 else 0 end
+         from trechos_de_artigo ta
+         join artigos_de_ajuda a on a.id = ta.artigo_id and a.empresa_id = ta.empresa_id
+         cross join q
+        where ta.empresa_id = empresa_ativa() and a.situacao = 'publicado' and numnode(q.ou) > 0 and ta.busca @@ q.ou
      ), numerados as (
        select *, row_number() over (partition by documento_id order by nota desc, ordem) as n from achados
      )
@@ -545,9 +576,13 @@ export async function parteDoDocumento(
   parte = 1,
 ): Promise<{ documentoId: string; titulo: string; parte: number; partes: number; texto: string } | null> {
   if (!UUID.test(documentoId)) return null;
+  // M11-06: o artigo publicado da central de ajuda também se lê por aqui (o id vem da consulta).
   const r = await c.query<{ titulo: string; texto: string }>(
     `select d.titulo, d.texto from documentos_de_conhecimento d
-      where d.id = $2 and d.empresa_id = empresa_ativa() and ${doAgente("$1")}`,
+      where d.id = $2 and d.empresa_id = empresa_ativa() and ${doAgente("$1")}
+     union all
+     select 'Central de ajuda: ' || a.titulo, a.texto from artigos_de_ajuda a
+      where a.id = $2 and a.empresa_id = empresa_ativa() and a.situacao = 'publicado'`,
     [agenteId, documentoId],
   );
   const l = r.rows[0];

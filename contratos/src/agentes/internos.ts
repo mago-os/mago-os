@@ -8,6 +8,7 @@
  */
 import { type Static, type TSchema, Type } from "typebox";
 import { PedidoDeEvento } from "../agenda/eventos.ts";
+import { EntradaDeProcurarNaCentral, EntradaDeSugerirArtigo } from "../atendimento/central.ts";
 import {
   EntradaDeMudarSituacaoDoChamado,
   EntradaDeNotaNoChamado,
@@ -917,6 +918,21 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Lista as filas do atendimento (com o gestor, a distribuição e quem está em cada uma) e as categorias de chamado ativas (com a fila e a prioridade padrão). Use para escolher a categoria ou a fila certa antes de abrir um chamado.",
     entrada: EntradaDeVerFilasDoAtendimento,
+    papeis: ["coordenador", "especialista"],
+  },
+  // Central de ajuda (M11-06, decisão 0109): procurar no publicado e sugerir artigo (fica em rascunho).
+  {
+    nome: "procurar_na_central",
+    descricao:
+      "Procura nos artigos publicados da central de ajuda da empresa (a página pública com as respostas para os clientes) os que respondem à pergunta, com um trecho de cada e o link público (quando a central está no ar). Use para mandar ao cliente o link do artigo certo. Rascunho nunca aparece.",
+    entrada: EntradaDeProcurarNaCentral,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "sugerir_artigo",
+    descricao:
+      "Sugere um artigo para a central de ajuda a partir de um chamado resolvido ou fechado que você alcança: o título (ou a pergunta frequente, com tipo pergunta) e o texto em Markdown simples. O artigo fica em rascunho e quem cuida do chamado recebe o aviso para revisar e publicar. Escreva a resposta geral, sem nome, e-mail, telefone ou outro dado do cliente.",
+    entrada: EntradaDeSugerirArtigo,
     papeis: ["coordenador", "especialista"],
   },
   {

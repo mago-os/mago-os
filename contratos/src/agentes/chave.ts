@@ -216,6 +216,8 @@ export const TIPOS_DE_AVISO = [
   "mensagem_no_chamado",
   // M11-05: o agente deixou uma resposta ao cliente esperando o responsável pelo chamado enviar ou descartar.
   "sugestao_no_chamado",
+  // M11-06: um agente sugeriu um artigo da central de ajuda a partir de um chamado (rascunho para uma pessoa publicar).
+  "artigo_sugerido",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

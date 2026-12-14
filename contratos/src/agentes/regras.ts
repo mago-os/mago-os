@@ -662,6 +662,23 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: "executa",
   },
+  // Central de ajuda (M11-06): procurar lê só o publicado; sugerir cria rascunho, que uma pessoa publica.
+  {
+    acao: "procurar_na_central",
+    area: "conversas",
+    nome: "Procurar na central de ajuda",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "sugerir_artigo",
+    area: "conversas",
+    nome: "Sugerir um artigo para a central de ajuda",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   // Contatos (M7-01, decisão 0045): ler executa; criar, atualizar e ligar executam com a permissão de quem pediu.
   // Juntar e apagar são de alto risco (só no app). Também pelo MCP, com a permissão do responsável pelo agente.
   {

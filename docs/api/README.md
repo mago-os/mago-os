@@ -837,6 +837,36 @@ Devolve:
 - `filas` (lista de objeto, obrigatório)
 - `categorias` (lista de objeto, obrigatório)
 
+### `procurar_na_central`
+
+Procura nos artigos publicados da central de ajuda da empresa (a página pública com as respostas para os clientes) os que respondem à pergunta, com um trecho de cada e o link público (quando a central está no ar). Use para mandar ao cliente o link do artigo certo. Rascunho nunca aparece.
+
+Recebe:
+
+- `pergunta` (string, obrigatório): O que procurar, em palavras do cliente.
+
+Devolve:
+
+- `artigos` (lista de objeto, obrigatório)
+- `mensagem` (string)
+
+### `sugerir_artigo`
+
+Sugere um artigo para a central de ajuda a partir de um chamado resolvido ou fechado que você alcança: o título (ou a pergunta frequente, com tipo pergunta) e o texto em Markdown simples. O artigo fica em rascunho e quem cuida do chamado recebe o aviso para revisar e publicar. Escreva a resposta geral, sem nome, e-mail, telefone ou outro dado do cliente.
+
+Recebe:
+
+- `chamadoId` (id, obrigatório): Identificador (UUID).
+- `titulo` (string, obrigatório): O título do artigo (ou a pergunta frequente).
+- `texto` (string, obrigatório): O texto do artigo, em Markdown simples, sem dados do cliente.
+- `tipo` ("artigo" | "pergunta"): artigo (página própria) ou pergunta (pergunta frequente, abre na lista).
+- `categoriaId` (id ou null)
+
+Devolve:
+
+- `artigo` (objeto, obrigatório)
+- `mensagem` (string, obrigatório)
+
 ### `listar_contatos`
 
 Lista os contatos da empresa (pessoas e organizações de fora: clientes, leads, fornecedores, parceiros) que o seu responsável pode ver, com o nome, os papéis, o e-mail e o telefone principais (até 100). Filtre por texto (nome, e-mail, telefone ou rede), tipo, papel, etiqueta, responsável ou organização.

@@ -38,6 +38,7 @@ import { cuidarDosAnexos, espacoTotal, type ServicosDosAnexos } from "./anexos/s
 import { avisarChavesVencendo, registrarApiPublica } from "./api-publica/index.ts";
 import { avisarPrazosDosChamados } from "./atendimento/filas.ts";
 import { registrarRotasDoAtendimento } from "./atendimento/rotas.ts";
+import { registrarRotasDaCentral } from "./atendimento/rotas-da-central.ts";
 import { fecharChamadosResolvidos } from "./atendimento/servico.ts";
 import { triarChamados } from "./atendimento/triagem.ts";
 import { registrarRotasDosAvisos } from "./avisos/index.ts";
@@ -592,6 +593,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDoAtendimento(app, verificador, banco.pool, servicosDosAnexos, (empresaId, mensagemId) =>
       enfileirarEnvio(empresaId, mensagemId),
     );
+    // A central de ajuda (M11-06): as rotas da equipe e as públicas (/publico/ajuda/*).
+    registrarRotasDaCentral(app, {
+      verificador,
+      poolApp: banco.pool,
+      arquivos: servicosDosAnexos,
+      segredo: config.acesso.segredo,
+    });
     registrarRotasDosLancamentos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDosReembolsos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDoFluxo(app, verificador, banco.pool);

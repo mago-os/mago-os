@@ -2,14 +2,17 @@
  * Ferramentas dos chamados para os agentes (M11-01, regra 12, decisão 0102): listar, ver, abrir, escrever nota interna
  * e mudar a situação. As mesmas para os internos (com o alcance de quem pediu e o do responsável pelo agente, o menor) e
  * para o MCP (com o do responsável). M11-05 (decisão 0106): responder ao cliente segue o modo do canal (o agente de fora
- * só sugere), e o agente só resolve ou fecha o chamado depois que o cliente responde.
+ * só sugere), e o agente só resolve ou fecha o chamado depois que o cliente responde. M11-06 (decisão 0109): procurar na
+ * central de ajuda (só o publicado) e sugerir um artigo a partir de um chamado resolvido (fica em rascunho).
  */
 import {
   conferir,
   conferirPedidoDeChamado,
   EntradaDeMudarSituacaoDoChamado,
   EntradaDeNotaNoChamado,
+  EntradaDeProcurarNaCentral,
   EntradaDeResponderChamado,
+  EntradaDeSugerirArtigo,
   EntradaDeVerChamado,
   FiltroDeChamados,
 } from "@mago-os/contratos";
@@ -18,6 +21,7 @@ import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import type { QuemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
+import { buscarNaCentral, linkDoArtigo, sugerirArtigo } from "./central.ts";
 import { garantirFilaPadrao, listarCategorias, listarFilas } from "./filas.ts";
 import {
   type AcaoNoAtendimento,
@@ -42,6 +46,8 @@ export const FERRAMENTAS_DO_ATENDIMENTO = [
   "responder_chamado",
   "mudar_situacao_do_chamado",
   "ver_filas_do_atendimento",
+  "procurar_na_central",
+  "sugerir_artigo",
 ] as const;
 export type FerramentaDoAtendimento = (typeof FERRAMENTAS_DO_ATENDIMENTO)[number];
 
@@ -66,6 +72,8 @@ export interface ContextoDoAtendimento {
   /** Os anexos e a fila de envio, para a resposta que sai pela conversa (sem eles, a resposta espera uma pessoa). */
   arquivos?: ServicosDosAnexos | null;
   enviar?: (empresaId: string, mensagemId: string) => Promise<void>;
+  /** O endereço público do Mago OS, para o link dos artigos da central (M11-06). */
+  urlPublica?: string | null;
 }
 
 const problema = (r: { problemas: { caminho: string; mensagem: string }[] }) =>
@@ -107,6 +115,43 @@ export async function executarFerramentaDoAtendimento(
         await garantirFilaPadrao(c);
         return { filas: await listarFilas(c), categorias: await listarCategorias(c, true) };
       });
+    case "procurar_na_central": {
+      const r = conferir(EntradaDeProcurarNaCentral, entrada);
+      if (!r.ok) throw problema(r);
+      return naEmpresa(async (c) => {
+        const achados = await buscarNaCentral(c, r.valor.pergunta, 5);
+        const artigos = [];
+        for (const a of achados)
+          artigos.push({ ...a, link: await linkDoArtigo(c, ctx.urlPublica ?? null, a.id) });
+        return achados.length > 0
+          ? { artigos }
+          : { artigos, mensagem: "Nenhum artigo publicado da central de ajuda fala disso." };
+      });
+    }
+    case "sugerir_artigo": {
+      const olham = com("criar", "Quem você atende não pode escrever artigos da central.");
+      const r = conferir(EntradaDeSugerirArtigo, entrada);
+      if (!r.ok) throw problema(r);
+      const artigo = await naEmpresa((c) => sugerirArtigo(c, olham, ctx.agenteId, r.valor));
+      await auditar(
+        ctx.poolApp,
+        {
+          empresaId: ctx.empresaId,
+          ator: { tipo: "agente", agenteId: ctx.agenteId },
+          acao: "central.sugeriu_artigo",
+          alvo: { tipo: "artigo_de_ajuda", id: artigo.id },
+          origem: ctx.origem,
+          rastreio: ctx.rastreio,
+          detalhes: { ...ctx.detalhes, chamadoId: r.valor.chamadoId },
+        },
+        ctx.log,
+      );
+      return {
+        artigo,
+        mensagem:
+          "O artigo ficou em rascunho. Quem cuida do chamado recebeu o aviso para revisar e publicar.",
+      };
+    }
     case "listar_chamados": {
       const r = conferir(FiltroDeChamados, entrada);
       if (!r.ok) throw problema(r);
