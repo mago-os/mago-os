@@ -81,6 +81,22 @@ const FORA: Record<string, string> = {
   "POST /publico/propostas/:codigo/aceitar":
     "pública, pelo código do link e o código da conversa, com a trava de 5 erros (propostas.test.ts)",
   "POST /publico/propostas/:codigo/recusar": "pública, pelo código do link (propostas.test.ts)",
+  "GET /atendimento/central/imagens/:id":
+    "redireciona para o link do depósito (não JSON); central-de-ajuda.test.ts confere que a outra empresa recebe 404",
+  "GET /publico/ajuda/:endereco":
+    "pública, pelo endereço da central no ar: só o publicado da empresa dela (central-de-ajuda.test.ts)",
+  "GET /publico/ajuda/:endereco/busca":
+    "pública, pelo endereço: só os trechos publicados da empresa dela (central-de-ajuda.test.ts)",
+  "GET /publico/ajuda/:endereco/artigos/:id":
+    "pública, pelo endereço: o artigo de outra empresa ou em rascunho dá 404 (central-de-ajuda.test.ts)",
+  "POST /publico/ajuda/:endereco/artigos/:id/voto":
+    "pública, pelo endereço: um voto por endereço de internet, com limite (central-de-ajuda.test.ts)",
+  "POST /publico/ajuda/:endereco/nao-achei":
+    "pública, pelo endereço: abre o chamado na empresa da central, com limites (central-de-ajuda.test.ts)",
+  "GET /publico/ajuda/:endereco/logo":
+    "pública, pelo endereço: só o logo da empresa dela, não JSON (central-de-ajuda.test.ts)",
+  "GET /publico/ajuda/:endereco/imagens/:id":
+    "pública, redireciona para o depósito: só imagem de artigo publicado da empresa dela (central-de-ajuda.test.ts)",
   "GET /conta/empresas/:id/logo":
     "devolve a imagem, não JSON; marca-da-empresa.test.ts confere que quem não tem vínculo recebe 404",
   "GET /saude": "pública, sem dado de empresa (a saúde da API e do banco)",
@@ -1193,6 +1209,60 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     });
     await usar(x, admin, "DELETE", `/atendimento/respostas-prontas/${pronta}`);
     await usar(x, admin, "DELETE", `/atendimento/filas/${fila}`);
+    // A central de ajuda (M11-06): a configuração, as categorias, os artigos (publicar e voltar para rascunho), a
+    // imagem e um chamado resolvido para o agente sugerir artigo.
+    await usar(x, admin, "POST", "/atendimento/central", {
+      endereco: `ajuda-${m}-vazamento`,
+      ligada: true,
+      titulo: `Ajuda ${M}`,
+      boasVindas: `Boas-vindas ${M}`,
+    });
+    await usar(x, admin, "GET", "/atendimento/central");
+    const assunto = (await usar(x, admin, "POST", "/atendimento/central/categorias", { nome: `Conta ${M}` }))
+      .categoria.id;
+    await usar(x, admin, "POST", `/atendimento/central/categorias/${assunto}`, {
+      descricao: `Sobre a conta ${M}`,
+    });
+    ids.artigo = (
+      await usar(x, admin, "POST", "/atendimento/central/artigos", {
+        titulo: `Trocar a senha ${M}`,
+        texto: `Abra o perfil e troque a senha ${M}.`,
+        categoriaId: assunto,
+      })
+    ).artigo.id;
+    await usar(x, admin, "GET", `/atendimento/central/artigos?texto=${M}`);
+    await usar(x, admin, "GET", `/atendimento/central/artigos/${ids.artigo}`);
+    await usar(x, admin, "POST", `/atendimento/central/artigos/${ids.artigo}`, {
+      texto: `Abra o perfil, clique em senha e troque ${M}.`,
+    });
+    await usar(x, admin, "POST", `/atendimento/central/artigos/${ids.artigo}/imagens`, {
+      nome: `tela-${m}.png`,
+      arquivo:
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    });
+    await usar(x, admin, "POST", `/atendimento/central/artigos/${ids.artigo}/publicar`);
+    await usar(x, admin, "POST", `/atendimento/central/artigos/${ids.artigo}/despublicar`);
+    await usar(x, admin, "POST", `/atendimento/central/artigos/${ids.artigo}/publicar`);
+    const rascunho = (
+      await usar(x, admin, "POST", "/atendimento/central/artigos", {
+        titulo: `Rascunho ${M}`,
+        texto: `Apagar ${M}`,
+        tipo: "pergunta",
+      })
+    ).artigo.id;
+    await usar(x, admin, "DELETE", `/atendimento/central/artigos/${rascunho}`);
+    const outraCategoria = (
+      await usar(x, admin, "POST", "/atendimento/central/categorias", { nome: `Apagar ${M}` })
+    ).categoria.id;
+    await usar(x, admin, "DELETE", `/atendimento/central/categorias/${outraCategoria}`);
+    ids.chamadoResolvido = (
+      await usar(x, admin, "POST", "/atendimento/chamados", {
+        titulo: `Chamado resolvido ${M}`,
+        contatoId: ids.contato,
+        responsavelPessoaId: admin.id,
+      })
+    ).chamado.id;
+    await usar(x, admin, "POST", `/atendimento/chamados/${ids.chamadoResolvido}`, { situacao: "resolvido" });
     // A régua de cobrança (M10-08).
     const regua = await usar(x, admin, "POST", "/financeiro/reguas", {
       nome: `Régua ${M}`,
@@ -1854,6 +1924,11 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       ["responder_chamado", { chamadoId: ids.chamado, texto: `Resposta do agente ${M}`, canal: "portal" }],
       ["mudar_situacao_do_chamado", { chamadoId: ids.chamado, situacao: "esperando_cliente" }],
       ["ver_filas_do_atendimento", {}],
+      ["procurar_na_central", { pergunta: `trocar senha ${M}` }],
+      [
+        "sugerir_artigo",
+        { chamadoId: ids.chamadoResolvido, titulo: `Sugestão do agente ${M}`, texto: `Passo a passo ${M}` },
+      ],
       ["listar_contatos", { texto: M, organizacaoId: ids.organizacao }],
       ["ver_contato", { contatoId: ids.organizacao }],
       ["ver_historico_do_contato", { contatoId: ids.organizacao }],
@@ -1964,6 +2039,12 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await chamar("abrir_chamado", { titulo: `Chamado pelo MCP ${M}`, contatoId: ids.contato });
     await chamar("escrever_nota_no_chamado", { chamadoId: ids.chamado, texto: `Nota pelo MCP ${M}` });
     await chamar("mudar_situacao_do_chamado", { chamadoId: ids.chamado, situacao: "aberto" });
+    await chamar("procurar_na_central", { pergunta: `trocar senha ${M}` });
+    await chamar("sugerir_artigo", {
+      chamadoId: ids.chamadoResolvido,
+      titulo: `Sugestão pelo MCP ${M}`,
+      texto: `Passo a passo pelo MCP ${M}`,
+    });
     await chamar("lancar_despesa", {
       descricao: `Despesa pelo MCP ${M}`,
       valorCentavos: 1500,

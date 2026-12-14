@@ -22,6 +22,7 @@ export * from "./agentes/passos.ts";
 export * from "./agentes/regras.ts";
 export * from "./api/publica.ts";
 export * from "./api/webhooks.ts";
+export * from "./atendimento/central.ts";
 export * from "./atendimento/chamados.ts";
 export * from "./atendimento/filas.ts";
 export * from "./atendimento/respostas-prontas.ts";

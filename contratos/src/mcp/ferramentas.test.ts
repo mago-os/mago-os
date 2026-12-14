@@ -72,6 +72,8 @@ const ASSINATURAS: Record<string, string> = {
   responder_chamado: "be3b6f038fdb43ab",
   mudar_situacao_do_chamado: "2675a7e388b3ec05",
   ver_filas_do_atendimento: "2fcef6124044c38f",
+  procurar_na_central: "7411d48f9151dd8c",
+  sugerir_artigo: "14e1c44eddc89664",
   listar_contratos: "3341c8c89d559d0c",
   // M10-03: o fluxo de caixa (decisão 0086).
   ver_fluxo_de_caixa: "7ebf96c0590be963",
@@ -129,6 +131,8 @@ describe("ferramentas do MCP", () => {
       "responder_chamado",
       "mudar_situacao_do_chamado",
       "ver_filas_do_atendimento",
+      "procurar_na_central",
+      "sugerir_artigo",
       "listar_contatos",
       "ver_contato",
       "ver_historico_do_contato",

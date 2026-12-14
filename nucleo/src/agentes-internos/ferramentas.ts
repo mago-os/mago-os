@@ -361,6 +361,10 @@ function fontesDaFerramenta(
     case "mudar_situacao_do_chamado":
     case "ver_filas_do_atendimento":
       return { textoDeFora: true };
+    // Central de ajuda (M11-06): o artigo publicado é texto da própria empresa (uma pessoa publicou).
+    case "procurar_na_central":
+    case "sugerir_artigo":
+      return null;
     // As ações (M8-11) só devolvem ids e a própria conversa (sem mensagens).
     case "mandar_mensagem_ao_contato":
     case "escrever_nota_na_conversa":
@@ -721,7 +725,9 @@ async function executarSemMarca(
     case "escrever_nota_no_chamado":
     case "responder_chamado":
     case "mudar_situacao_do_chamado":
-    case "ver_filas_do_atendimento": {
+    case "ver_filas_do_atendimento":
+    case "procurar_na_central":
+    case "sugerir_artigo": {
       if (!eFerramentaDoAtendimento(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
       try {
         const conteudo = await executarFerramentaDoAtendimento(
@@ -744,6 +750,7 @@ async function executarSemMarca(
             log: ctx.log,
             externo: false,
             arquivos: ctx.opcoesMcp.anexos ?? null,
+            urlPublica: ctx.opcoesMcp.urlPublica,
             ...(ctx.opcoesMcp.enviarAoContato ? { enviar: ctx.opcoesMcp.enviarAoContato } : {}),
           },
           nome,

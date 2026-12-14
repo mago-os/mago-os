@@ -221,6 +221,26 @@ erDiagram
     text canal
     text caminho
   }
+  artigos_de_ajuda {
+    uuid id PK
+    uuid empresa_id FK
+    uuid categoria_id
+    text tipo
+    text titulo
+    text texto
+    text situacao
+    integer ordem
+    uuid escrito_por
+    uuid escrito_por_agente_id
+    uuid sugerido_do_chamado_id
+    uuid publicado_por
+    timestamp_with_time_zone publicado_em
+    integer leituras
+    integer ajudou
+    integer nao_ajudou
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+  }
   assinaturas_de_push {
     uuid id PK
     uuid empresa_id FK
@@ -344,6 +364,14 @@ erDiagram
     uuid categoria_do_chamado_id
     uuid fila_do_chamado_id
   }
+  categorias_da_ajuda {
+    uuid id PK
+    uuid empresa_id FK
+    text nome
+    text descricao
+    integer ordem
+    timestamp_with_time_zone criada_em
+  }
   categorias_de_chamado {
     uuid id PK
     uuid empresa_id FK
@@ -367,6 +395,18 @@ erDiagram
     uuid criado_por
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
+  }
+  centrais_de_ajuda {
+    uuid empresa_id PK
+    text endereco
+    boolean ligada
+    text titulo
+    text boas_vindas
+    text cor
+    uuid categoria_do_chamado_id
+    uuid fila_do_chamado_id
+    uuid atualizada_por
+    timestamp_with_time_zone atualizada_em
   }
   centros_de_custo {
     uuid id PK
@@ -1125,6 +1165,17 @@ erDiagram
     text rotulo
     integer ordem
   }
+  imagens_de_artigo {
+    uuid id PK
+    uuid empresa_id FK
+    uuid artigo_id
+    text nome
+    text tipo
+    bigint tamanho
+    text caminho
+    uuid enviada_por
+    timestamp_with_time_zone enviada_em
+  }
   inscricoes_em_cadencia {
     uuid id PK
     uuid empresa_id FK
@@ -1512,6 +1563,14 @@ erDiagram
     text texto
     text[] canais
   }
+  pedidos_da_central {
+    uuid id PK
+    uuid empresa_id FK
+    text tipo
+    uuid artigo_id
+    text ip_hash
+    timestamp_with_time_zone criado_em
+  }
   pedidos_de_codigo_no_telegram {
     uuid empresa_id FK
     uuid pessoa_id PK
@@ -1884,6 +1943,15 @@ erDiagram
     uuid estornada_por
     text motivo_do_estorno
   }
+  trechos_de_artigo {
+    uuid id PK
+    uuid empresa_id FK
+    uuid artigo_id
+    integer ordem
+    text secao
+    text texto
+    tsvector busca
+  }
   trechos_de_conhecimento {
     uuid id PK
     uuid empresa_id FK
@@ -2168,6 +2236,7 @@ erDiagram
   empresas ||--o{ arquivos_de_conversa : "empresa_id"
   empresas ||--o{ arquivos_para_apagar : "empresa_id"
   empresas ||--o{ arquivos_recebidos : "empresa_id"
+  empresas ||--o{ artigos_de_ajuda : "empresa_id"
   empresas ||--o{ assinaturas_de_push : "empresa_id"
   acesso_aparelhos ||--o{ assinaturas_de_push : "aparelho_id"
   empresas ||--o{ avisos : "empresa_id"
@@ -2176,8 +2245,10 @@ erDiagram
   empresas ||--o{ baixas_financeiras : "empresa_id"
   empresas ||--o{ cadencias : "empresa_id"
   empresas ||--o{ canais_de_contato : "empresa_id"
+  empresas ||--o{ categorias_da_ajuda : "empresa_id"
   empresas ||--o{ categorias_de_chamado : "empresa_id"
   empresas ||--o{ categorias_financeiras : "empresa_id"
+  empresas ||--o{ centrais_de_ajuda : "empresa_id"
   empresas ||--o{ centros_de_custo : "empresa_id"
   empresas ||--o{ chamados : "empresa_id"
   empresas ||--o{ chaves_de_agente : "empresa_id"
@@ -2235,6 +2306,7 @@ erDiagram
   empresas ||--o{ filas_de_atendimento : "empresa_id"
   empresas ||--o{ funis : "empresa_id"
   empresas ||--o{ identificadores_de_contato : "empresa_id"
+  empresas ||--o{ imagens_de_artigo : "empresa_id"
   empresas ||--o{ inscricoes_em_cadencia : "empresa_id"
   empresas ||--o{ itens_da_midia : "empresa_id"
   empresas ||--o{ itens_da_proposta : "empresa_id"
@@ -2269,6 +2341,7 @@ erDiagram
   empresas ||--o{ passos_de_execucao : "empresa_id"
   consumo_de_ia ||--o{ passos_de_execucao : "consumo_id"
   empresas ||--o{ passos_de_regua : "empresa_id"
+  empresas ||--o{ pedidos_da_central : "empresa_id"
   empresas ||--o{ pedidos_de_codigo_no_telegram : "empresa_id"
   empresas ||--o{ pedidos_de_codigo_no_whatsapp : "empresa_id"
   empresas ||--o{ pedidos_do_balao : "empresa_id"
@@ -2299,6 +2372,7 @@ erDiagram
   empresas ||--o{ tetos_de_gasto : "empresa_id"
   empresas ||--o{ times_de_vendas : "empresa_id"
   empresas ||--o{ transferencias_financeiras : "empresa_id"
+  empresas ||--o{ trechos_de_artigo : "empresa_id"
   empresas ||--o{ trechos_de_conhecimento : "empresa_id"
   empresas ||--o{ versoes_de_instrucoes : "empresa_id"
   empresas ||--o{ versoes_de_skills : "empresa_id"
@@ -2675,6 +2749,33 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | canal | text | sim | `'telegram'::text` | sistema | Por onde chegou: telegram, whatsapp ou app. |
 | caminho | text | não |  | sistema | Onde o arquivo guardado está no depósito (WhatsApp e app), até vencer ou ser usado. |
 
+### artigos_de_ajuda
+
+Os artigos e as perguntas frequentes da central de ajuda (M11-06). Só o publicado aparece na página pública.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do artigo. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| categoria_id | uuid | não |  | empresa | Categoria (nula: sem categoria). |
+| tipo | text | sim |  | empresa | artigo (página própria) ou pergunta (pergunta frequente, abre na lista). |
+| titulo | text | sim |  | empresa | Título (ou a pergunta). |
+| texto | text | sim |  | empresa | O texto (Markdown simples, com imagens da própria central). |
+| situacao | text | sim | `'rascunho'::text` | empresa | rascunho (só a equipe vê) ou publicado. |
+| ordem | integer | sim | `0` | empresa | A posição dentro da categoria (menor primeiro). |
+| escrito_por | uuid | não |  | sistema | A pessoa que escreveu. |
+| escrito_por_agente_id | uuid | não |  | sistema | O agente que sugeriu (sugerir_artigo). |
+| sugerido_do_chamado_id | uuid | não |  | sistema | O chamado resolvido de onde veio a sugestão. |
+| publicado_por | uuid | não |  | sistema | A pessoa que publicou. |
+| publicado_em | timestamp with time zone | não |  | sistema | Quando foi publicado (nulo no rascunho). |
+| leituras | integer | sim | `0` | sistema | Quantas vezes a página pública do artigo foi aberta. |
+| ajudou | integer | sim | `0` | sistema | Quantos responderam "isto ajudou? sim". |
+| nao_ajudou | integer | sim | `0` | sistema | Quantos responderam "isto ajudou? não". |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança no texto. |
+
 ### assinaturas_de_push
 
 Push ligado em cada aparelho (Web Push). Desconectar ou apagar o aparelho apaga a assinatura.
@@ -2847,6 +2948,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | categoria_do_chamado_id | uuid | não |  | empresa | A categoria dos chamados que o canal abre (nula: sem categoria). |
 | fila_do_chamado_id | uuid | não |  | empresa | A fila dos chamados que o canal abre (nula: a da categoria, ou a padrão). |
 
+### categorias_da_ajuda
+
+As categorias da central de ajuda (M11-06), na ordem escolhida.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da categoria. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| nome | text | sim |  | empresa | Nome da categoria. |
+| descricao | text | não |  | empresa | Uma frase sobre o que a categoria cobre. |
+| ordem | integer | sim | `0` | empresa | A posição na página (menor primeiro). |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
+
 ### categorias_de_chamado
 
 Categorias dos chamados (M11-02), em dois níveis no máximo, com a fila e a prioridade padrão.
@@ -2884,6 +3000,25 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_por | uuid | não |  | sistema | Pessoa que criou (vazio quando veio de um modelo pelo sistema). |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
+### centrais_de_ajuda
+
+A central de ajuda pública de cada empresa (M11-06): o endereço, se está no ar, o título, a cor e o destino do "não achei".
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa (uma central por empresa). Chave primária. |
+| endereco | text | sim |  | empresa | O endereço público (letras minúsculas, números e hífen; único entre todas as empresas). |
+| ligada | boolean | sim | `false` | empresa | Se a página pública está no ar. |
+| titulo | text | sim | `'Central de ajuda'::text` | empresa | O título da página pública. |
+| boas_vindas | text | não |  | empresa | O texto de boas-vindas da página pública. |
+| cor | text | sim | `'#4f46e5'::text` | empresa | A cor da marca na página pública (#rrggbb). |
+| categoria_do_chamado_id | uuid | não |  | empresa | A categoria dos chamados do "não achei" (nula: sem categoria). |
+| fila_do_chamado_id | uuid | não |  | empresa | A fila dos chamados do "não achei" (nula: a da categoria, ou a padrão). |
+| atualizada_por | uuid | não |  | sistema | A pessoa da última mudança (cadastra o contato novo que chega pelo "não achei"). |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### centros_de_custo
 
@@ -4034,6 +4169,24 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | rotulo | text | não |  | empresa | No telefone: de onde é (celular, recepção). |
 | ordem | integer | sim | `0` | sistema | Posição na ficha. |
 
+### imagens_de_artigo
+
+As imagens dos artigos da central (M11-06): PNG, JPG ou WebP até 5 MB, no depósito, conferidas pelo antivírus.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da imagem (vai no texto do artigo). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| artigo_id | uuid | sim |  | sistema | Artigo. |
+| nome | text | sim |  | empresa | Nome do arquivo. |
+| tipo | text | sim |  | sistema | Formato: image/jpeg, image/png ou image/webp. |
+| tamanho | bigint | sim |  | sistema | Tamanho em bytes (até 5 MB). |
+| caminho | text | sim |  | sistema | Onde a imagem está no depósito. |
+| enviada_por | uuid | não |  | sistema | A pessoa que enviou. |
+| enviada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi enviada. |
+
 ### inscricoes_em_cadencia
 
 Os negócios nas cadências: o próximo passo, quando sai e como terminou.
@@ -4631,6 +4784,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | texto | text | sim |  | empresa | O texto da mensagem, ou a orientação para o agente. |
 | canais | text[] | não |  | empresa | Os canais deste passo (nulo: os da cobrança). |
 
+### pedidos_da_central
+
+Os votos e os "não achei" da página pública da central (M11-06), para os limites; saem depois de um dia.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| tipo | text | sim |  | sistema | voto ("isto ajudou?") ou nao_achei (abriu chamado). |
+| artigo_id | uuid | não |  | sistema | O artigo votado. |
+| ip_hash | text | sim |  | sensivel | Resumo (SHA-256 com sal) do endereço de internet; o endereço não é guardado. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando. |
+
 ### pedidos_de_codigo_no_telegram
 
 O toque em Aprovar ou Recusar no Telegram (M5-04): por 5 minutos, a próxima mensagem é o código ou o motivo. Um por pessoa.
@@ -5212,6 +5380,22 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | estornada_em | timestamp with time zone | não |  | sistema | Quando foi estornada. |
 | estornada_por | uuid | não |  | sistema | Pessoa que estornou. |
 | motivo_do_estorno | text | não |  | empresa | Por que foi estornada. |
+
+### trechos_de_artigo
+
+Os trechos dos artigos publicados da central (M11-06), que a busca pública e a dos agentes procuram. Rascunho não tem trecho.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do trecho. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma do artigo). Aponta para empresas.id. |
+| artigo_id | uuid | sim |  | sistema | Artigo de onde veio. |
+| ordem | integer | sim |  | sistema | Posição do trecho no artigo. |
+| secao | text | não |  | empresa | O título do artigo ou da seção em que o trecho está. |
+| texto | text | sim |  | empresa | O texto do trecho. |
+| busca | tsvector | sim | `(setweight(to_tsvector('portugues_sem_acento'::regconfig, COALESCE(secao, ''::text)), 'A'::"char") \|\| setweight(to_tsvector('portugues_sem_acento'::regconfig, texto), 'B'::"char"))` | sistema | As palavras do trecho para a busca (gerada pelo banco). |
 
 ### trechos_de_conhecimento
 

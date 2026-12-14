@@ -996,3 +996,17 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   sistema acha os pendentes de todas as empresas e trabalha cada um dentro da empresa dele (`comEmpresa`).
 - Nenhuma tabela nova; a RLS segue a mesma. Compatível com a versão anterior da API (decisão 0044): colunas novas
   nulas. Ver decisão 0107.
+
+## 111. A central de ajuda pública (14/12/2026)
+
+- Tabelas novas, todas com `empresa_id`, `ENABLE` e `FORCE ROW LEVEL SECURITY` e a política com `empresa_ativa()`:
+  `centrais_de_ajuda` (uma por empresa, com o endereço único entre todas), `categorias_da_ajuda`, `artigos_de_ajuda`,
+  `imagens_de_artigo`, `trechos_de_artigo` (só dos publicados, com a mesma busca gerada da base de conhecimento) e
+  `pedidos_da_central` (os votos e os "não achei", com o resumo do endereço de internet, nunca o endereço).
+- As ligações são FKs compostas com a empresa. Apagar a categoria deixa o artigo sem categoria (`SET NULL` só da
+  coluna); apagar o agente tira a marca de quem escreveu. Um artigo publicado sempre tem a data (`CHECK`).
+- Funções `central_do_endereco(endereco)` (a empresa da central ligada, só o id) e `endereco_da_central_livre(endereco)`
+  (sim ou não), as duas `SECURITY DEFINER`: a página pública ainda não tem empresa ativa, e o endereço é único entre
+  todas as empresas.
+- `avisos.tipo` ganha `artigo_sugerido`. Compatível com a versão anterior da API (decisão 0044): só tabelas novas e um
+  tipo de aviso a mais. Ver decisão 0109.

@@ -689,7 +689,9 @@ export async function executar(
     case "escrever_nota_no_chamado":
     case "responder_chamado":
     case "mudar_situacao_do_chamado":
-    case "ver_filas_do_atendimento": {
+    case "ver_filas_do_atendimento":
+    case "procurar_na_central":
+    case "sugerir_artigo": {
       if (!eFerramentaDoAtendimento(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
       const r = await naEmpresa((c) =>
         c.query<{ responsavel_id: string }>(
@@ -717,6 +719,7 @@ export async function executar(
             detalhes: { pedidoPor: responsavelId },
             log: o.log,
             externo: true,
+            urlPublica: o.urlPublica,
           },
           nome,
           entrada as Record<string, unknown>,

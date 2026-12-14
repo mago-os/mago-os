@@ -145,6 +145,8 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
       "responder_chamado",
       "mudar_situacao_do_chamado",
       "ver_filas_do_atendimento",
+      "procurar_na_central",
+      "sugerir_artigo",
       "listar_contatos",
       "ver_contato",
       "ver_historico_do_contato",
