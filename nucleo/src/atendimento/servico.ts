@@ -24,6 +24,7 @@ import {
   type OndeResponder,
   type OrigemDoChamado,
   type PedidoDeChamado,
+  type PedidoDeConfiguracaoDoAtendimento,
   type PedidoDeMudarChamado,
   type PrioridadeDoChamado,
   type ResumoDoChamado,
@@ -633,8 +634,13 @@ export async function criarChamado(
     ],
   );
   const id = r.rows[0]?.id as string;
+  // Sem categoria e com o agente de suporte escolhido, o chamado espera a triagem (M11-05, decisão 0107).
   await c.query(
-    "update chamados set categoria_id = $2, fila_id = $3, na_fila = $4 where id = $1 and empresa_id = empresa_ativa()",
+    `update chamados set categoria_id = $2, fila_id = $3, na_fila = $4,
+            triagem = case when $2::uuid is null and exists (
+              select 1 from configuracoes_do_atendimento ca
+               where ca.empresa_id = empresa_ativa() and ca.agente_de_suporte_id is not null) then 'pendente' end
+      where id = $1 and empresa_id = empresa_ativa()`,
     [id, p.categoriaId ?? null, filaId, naFila],
   );
   await acertarRelogio(c, id, { recalcularPrazo: true });
@@ -968,20 +974,38 @@ export async function mensagemDoCliente(
 }
 
 export async function configuracaoDoAtendimento(c: pg.PoolClient): Promise<ConfiguracaoDoAtendimento> {
-  const r = await c.query<{ dias_para_fechar: number }>(
-    "select dias_para_fechar from configuracoes_do_atendimento where empresa_id = empresa_ativa()",
+  const r = await c.query<{ dias_para_fechar: number; agente_de_suporte_id: string | null }>(
+    "select dias_para_fechar, agente_de_suporte_id from configuracoes_do_atendimento where empresa_id = empresa_ativa()",
   );
-  return { diasParaFechar: r.rows[0]?.dias_para_fechar ?? DIAS_PARA_FECHAR_PADRAO };
+  return {
+    diasParaFechar: r.rows[0]?.dias_para_fechar ?? DIAS_PARA_FECHAR_PADRAO,
+    agenteDeSuporteId: r.rows[0]?.agente_de_suporte_id ?? null,
+  };
 }
 
 export async function salvarConfiguracaoDoAtendimento(
   c: pg.PoolClient,
-  p: ConfiguracaoDoAtendimento,
+  p: PedidoDeConfiguracaoDoAtendimento,
 ): Promise<ConfiguracaoDoAtendimento> {
+  // O agente de suporte é um agente de atendimento ativo da empresa (M11-05).
+  if (p.agenteDeSuporteId) {
+    const a = await c.query(
+      `select 1 from agentes where id = $1 and empresa_id = empresa_ativa() and papel = 'atendimento'
+          and situacao = 'ativo'`,
+      [p.agenteDeSuporteId],
+    );
+    if (!a.rowCount) throw new RecusaDoAtendimento("Escolha um agente de atendimento ativo para o suporte.");
+  }
+  const atual = await configuracaoDoAtendimento(c);
   await c.query(
-    `insert into configuracoes_do_atendimento (empresa_id, dias_para_fechar) values (empresa_ativa(), $1)
-     on conflict (empresa_id) do update set dias_para_fechar = excluded.dias_para_fechar, atualizado_em = now()`,
-    [p.diasParaFechar],
+    `insert into configuracoes_do_atendimento (empresa_id, dias_para_fechar, agente_de_suporte_id)
+     values (empresa_ativa(), $1, $2)
+     on conflict (empresa_id) do update set dias_para_fechar = excluded.dias_para_fechar,
+       agente_de_suporte_id = excluded.agente_de_suporte_id, atualizado_em = now()`,
+    [
+      p.diasParaFechar ?? atual.diasParaFechar,
+      p.agenteDeSuporteId === undefined ? (atual.agenteDeSuporteId ?? null) : p.agenteDeSuporteId,
+    ],
   );
   return configuracaoDoAtendimento(c);
 }

@@ -360,10 +360,18 @@ export const ConfiguracaoDoAtendimento = Type.Object(
       maximum: MAXIMO_DE_DIAS_PARA_FECHAR,
       description: "Dias que o chamado resolvido espera a resposta do cliente antes de fechar sozinho.",
     }),
+    /** O agente de suporte (M11-05, decisão 0107): faz a triagem do chamado novo sem categoria. Nulo: sem triagem. */
+    agenteDeSuporteId: Type.Optional(OuNulo(Id)),
   },
   { additionalProperties: false },
 );
 export type ConfiguracaoDoAtendimento = Static<typeof ConfiguracaoDoAtendimento>;
+
+/** Mudar a configuração: só o que vier muda. */
+export const PedidoDeConfiguracaoDoAtendimento = Type.Partial(ConfiguracaoDoAtendimento, {
+  additionalProperties: false,
+});
+export type PedidoDeConfiguracaoDoAtendimento = Static<typeof PedidoDeConfiguracaoDoAtendimento>;
 
 /** Os anexos do chamado (M11-01): imagens e PDF, até 25 MB cada, conferidos pelo antivírus. */
 export const MAXIMO_DE_ANEXOS_NO_CHAMADO = 20;

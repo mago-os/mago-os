@@ -424,6 +424,7 @@ erDiagram
     boolean avisou_solucao_estourada
     uuid juntado_em_id
     uuid dividido_de_id
+    text triagem
   }
   chaves_de_agente {
     uuid id PK
@@ -557,6 +558,7 @@ erDiagram
     timestamp_with_time_zone atualizado_em
     jsonb horario
     smallint percentual_do_aviso
+    uuid agente_de_suporte_id
   }
   confirmacoes_de_identidade {
     uuid id PK
@@ -2953,6 +2955,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | avisou_solucao_estourada | boolean | sim | `false` | sistema | Já avisou que a solução estourou o prazo. |
 | juntado_em_id | uuid | não |  | empresa | O chamado em que este foi juntado (repetido do mesmo contato): este fica fechado. |
 | dividido_de_id | uuid | não |  | empresa | O chamado de que este nasceu, na divisão. |
+| triagem | text | não |  | sistema | A triagem do agente de suporte (M11-05): pendente, feita ou falhou. Nula: sem triagem. |
 
 ### chaves_de_agente
 
@@ -3163,6 +3166,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 | horario | jsonb | não |  | empresa | Horário de atendimento por dia da semana ("0" domingo a "6" sábado), com os intervalos HH:MM (nulo: o padrão, segunda a sexta das 8h às 18h). |
 | percentual_do_aviso | smallint | sim | `80` | empresa | Com quanto do prazo gasto sai o aviso de perto de estourar. |
+| agente_de_suporte_id | uuid | não |  | empresa | O agente de suporte (M11-05): faz a triagem do chamado novo sem categoria. Nulo: sem triagem. |
 
 ### confirmacoes_de_identidade
 

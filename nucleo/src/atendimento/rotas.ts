@@ -4,13 +4,14 @@
  * vira o filtro. Cada mudança vira evento de auditoria, sem o texto do chamado.
  */
 import {
-  ConfiguracaoDoAtendimento,
+  type ConfiguracaoDoAtendimento,
   conferir,
   conferirPedidoDeChamado,
   conferirPedidoDeMudarChamado,
   FiltroDeChamados,
   PedidoDeAnexoDoChamado,
   PedidoDeChamadoDaConversa,
+  PedidoDeConfiguracaoDoAtendimento,
   PedidoDeConversaNoChamado,
   PedidoDeEnviarSugestaoDoChamado,
   PedidoDeEscreverNoChamado,
@@ -413,9 +414,16 @@ export function registrarRotasDoAtendimento(
     { preHandler: verificador.exigir("atendimento", "aprovar") },
     async (pedido, resposta) => {
       // "aprovar" é do administrador e do gestor da área atendimento (o membro não configura).
-      const r = conferir(ConfiguracaoDoAtendimento, pedido.body);
+      const r = conferir(PedidoDeConfiguracaoDoAtendimento, pedido.body);
       if (!r.ok) return invalido(resposta, r.problemas);
-      const configuracao = await naEmpresa(pedido, (c) => salvarConfiguracaoDoAtendimento(c, r.valor));
+      let configuracao: ConfiguracaoDoAtendimento;
+      try {
+        configuracao = await naEmpresa(pedido, (c) => salvarConfiguracaoDoAtendimento(c, r.valor));
+      } catch (erro) {
+        if (erro instanceof RecusaDoAtendimento)
+          return resposta.code(400).send({ code: "RECUSADO", message: erro.message });
+        throw erro;
+      }
       const { sessao } = acessoDo(pedido);
       await auditar(
         poolApp,
@@ -426,7 +434,10 @@ export function registrarRotasDoAtendimento(
           alvo: { tipo: "empresa", id: sessao.empresaId },
           origem: origemDoPedido(pedido),
           rastreio: pedido.id,
-          detalhes: { diasParaFechar: configuracao.diasParaFechar },
+          detalhes: {
+            diasParaFechar: configuracao.diasParaFechar,
+            agenteDeSuporteId: configuracao.agenteDeSuporteId ?? null,
+          },
         },
         pedido.log,
       );

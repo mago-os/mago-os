@@ -986,3 +986,13 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   política pela `empresa_ativa()`.
 - Aviso novo `sugestao_no_chamado`: o responsável pelo chamado tem uma resposta do agente para conferir (regra 13).
 - Compatível com a versão anterior da API (decisão 0044): tabela nova e um tipo de aviso a mais. Ver decisão 0106.
+
+## 110. O agente de suporte e a triagem do chamado novo (14/12/2026)
+
+- `configuracoes_do_atendimento` ganha `agente_de_suporte_id`, com FK composta com a empresa e `ON DELETE SET NULL` só
+  da coluna: apagar o agente desliga a triagem, sem apagar a configuração.
+- `chamados` ganha `triagem` (pendente, feita ou falhou; nula sem triagem) e um índice parcial dos pendentes.
+- Função `chamados_para_triar(limite)`, `SECURITY DEFINER` e só com ids, como a `chamados_para_fechar`: a rotina do
+  sistema acha os pendentes de todas as empresas e trabalha cada um dentro da empresa dele (`comEmpresa`).
+- Nenhuma tabela nova; a RLS segue a mesma. Compatível com a versão anterior da API (decisão 0044): colunas novas
+  nulas. Ver decisão 0107.

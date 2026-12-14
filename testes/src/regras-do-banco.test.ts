@@ -131,6 +131,7 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.tem_segundo_fator":
     "se quem comanda o agente, com vínculo ativo na empresa ativa, tem o segundo fator ligado (só sim ou não)",
   "public.chamados_para_fechar": "chamados resolvidos que passaram dos dias para fechar sozinhos (só ids)",
+  "public.chamados_para_triar": "chamados novos que esperam a triagem do agente de suporte (só ids)",
   "public.chamados_com_prazo_para_avisar":
     "chamados com o relógio contando que chegaram ao aviso ou ao prazo (só ids)",
   "public.contratos_para_gerar": "contratos ativos com período a lançar dentro da antecedência (só ids)",
