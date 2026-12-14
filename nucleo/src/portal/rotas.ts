@@ -1,0 +1,542 @@
+/**
+ * Rotas do acesso ao portal do cliente (M11-07, decisão 0110).
+ *
+ * A equipe:
+ * - Atendimento > Configurações > Portal do cliente: ver (atendimento.ver) e mudar (atendimento.aprovar).
+ * - Na ficha do contato: ver o acesso (contatos.ver) e convidar, mudar o "vê tudo da organização" e tirar o acesso
+ *   (contatos.editar), sempre no alcance de quem pede. Cada mudança vira evento de auditoria (sem e-mail nem link).
+ *
+ * O cliente (sem login da equipe, página em /portal/<endereço> e API em /publico/portal/<endereço>): pedir o link por e-mail ou o código pelo WhatsApp (resposta
+ * sempre igual), entrar, ver quem está, sair, sair de todos os aparelhos e trocar o e-mail com código. A sessão vive no
+ * cookie mago_portal (HttpOnly, SameSite=Strict, só no caminho /api/publico/portal/<endereço>). Os POST só aceitam a origem do
+ * próprio Mago OS. Limites por endereço de internet, além do limite por cliente do serviço.
+ */
+import {
+  conferir,
+  PedidoDeCodigoDoPortal,
+  PedidoDeConfiguracaoDoPortal,
+  PedidoDeConfirmarCodigoDoPortal,
+  PedidoDeConviteAoPortal,
+  PedidoDeEntrarNoPortal,
+  PedidoDeLinkDoPortal,
+  PedidoDeMudarAcessoAoPortal,
+  PedidoDeTrocarEmailNoPortal,
+  type Problema,
+} from "@mago-os/contratos";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type pg from "pg";
+import { limitarPedidos } from "../acesso/limite-de-pedidos.ts";
+import type { Carteiro } from "../acesso/login.ts";
+import { origemDoPedido } from "../acesso/rotas.ts";
+import { auditar } from "../auditoria/registrar.ts";
+import { buscarContato, quemOlhaContatos } from "../contatos/servico.ts";
+import { comEmpresa, comPessoa } from "../empresa.ts";
+import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import {
+  acessoDoContato,
+  type ClienteDaSessao,
+  clienteDaSessao,
+  clienteNoPortal,
+  configuracaoDoPortal,
+  confirmarTrocaDeEmail,
+  convidarAoPortal,
+  type EmailDoPortal,
+  entrarNoPortal,
+  mudarAcessoAoPortal,
+  type OrigemNoPortal,
+  pedirCodigoDoPortal,
+  pedirLinkDoPortal,
+  pedirTrocaDeEmail,
+  portalPublico,
+  RecusaDoPortal,
+  sairDoPortal,
+  salvarConfiguracaoDoPortal,
+  tirarAcessoAoPortal,
+} from "./acesso.ts";
+
+export const COOKIE_DO_PORTAL = "mago_portal";
+const ENDERECO = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+const SEGUNDOS_DO_COOKIE = 30 * 24 * 60 * 60;
+
+export interface OpcoesDoPortal {
+  verificador: Verificador;
+  poolApp: pg.Pool;
+  /** O banco do login (os limites por endereço de internet ficam em acesso.limites). */
+  poolAcesso: pg.Pool;
+  carteiro: Pick<Carteiro, "enviarAoContato">;
+  urlPublica: string;
+  ambiente: "local" | "teste" | "producao";
+  /** Leva a mensagem do código pelo WhatsApp à fila de envio. */
+  enviar: (empresaId: string, mensagemId: string) => Promise<void>;
+}
+
+function invalido(resposta: FastifyReply, problemas: Problema[]) {
+  const p = problemas[0];
+  return resposta.code(400).send({
+    code: "PEDIDO_INVALIDO",
+    message: p ? `Confira ${p.caminho || "o pedido"}: ${p.mensagem}.` : "Confira os campos e tente de novo.",
+  });
+}
+
+const naoEncontrado = (resposta: FastifyReply, o = "Portal") =>
+  resposta.code(404).send({ code: "NAO_ENCONTRADO", message: `${o} não encontrado.` });
+
+const recusado = (resposta: FastifyReply, mensagem: string) =>
+  resposta.code(400).send({ code: "RECUSADO", message: mensagem });
+
+/** O cookie do portal (o primeiro com o nome; o navegador manda primeiro o do caminho mais exato). */
+function cookieDoPortal(pedido: FastifyRequest): string | null {
+  const bruto = pedido.headers.cookie;
+  if (!bruto) return null;
+  for (const parte of bruto.split(";")) {
+    const [nome, ...resto] = parte.trim().split("=");
+    if (nome === COOKIE_DO_PORTAL) return resto.join("=") || null;
+  }
+  return null;
+}
+
+export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal): void {
+  const { verificador, poolApp } = o;
+  const nossaOrigem = new URL(o.urlPublica).origin;
+
+  // --- A equipe ---------------------------------------------------------------------------------------------------
+
+  const naEmpresa = <T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) => {
+    const { sessao } = acessoDo(pedido);
+    return comPessoa(poolApp, sessao.pessoa.id, sessao.empresaId, trabalho);
+  };
+  const pessoa = (pedido: FastifyRequest) => acessoDo(pedido).sessao.pessoa.id;
+  const daOrigem = (pedido: FastifyRequest): OrigemNoPortal => ({
+    ip: origemDoPedido(pedido).ip,
+    aparelho: (pedido.headers["user-agent"] ?? "").slice(0, 500) || null,
+  });
+  const registrar = (
+    pedido: FastifyRequest,
+    acao: string,
+    alvo: { tipo: string; id: string },
+    detalhes = {},
+  ) => {
+    const { sessao } = acessoDo(pedido);
+    return auditar(
+      poolApp,
+      {
+        empresaId: sessao.empresaId,
+        ator: { tipo: "pessoa", pessoaId: sessao.pessoa.id },
+        acao,
+        alvo,
+        origem: origemDoPedido(pedido),
+        rastreio: pedido.id,
+        detalhes,
+      },
+      pedido.log,
+    );
+  };
+  const comRecusa = async (resposta: FastifyReply, trabalho: () => Promise<unknown>) => {
+    try {
+      return await trabalho();
+    } catch (erro) {
+      if (erro instanceof RecusaDoPortal) return recusado(resposta, erro.message);
+      throw erro;
+    }
+  };
+  /** O contato que quem pede alcança (ver ou editar), ou nulo. */
+  const contatoNoAlcance = async (
+    pedido: FastifyRequest,
+    c: pg.PoolClient,
+    id: string,
+    acao: "ver" | "editar",
+  ) => {
+    const { sessao, permissoes } = acessoDo(pedido);
+    const k = await buscarContato(
+      c,
+      [quemOlhaContatos(permissoes, sessao.pessoa.id, acao)],
+      id,
+      acao === "editar",
+    );
+    return k && k.situacao !== "juntado" ? k : null;
+  };
+  const mandar = async (pedido: FastifyRequest, email: EmailDoPortal): Promise<boolean> => {
+    if (!o.carteiro.enviarAoContato) {
+      pedido.log.warn("Portal: sem o carteiro dos e-mails aos contatos, o e-mail não saiu");
+      return false;
+    }
+    try {
+      await o.carteiro.enviarAoContato(email);
+      return true;
+    } catch (erro) {
+      pedido.log.error({ erro }, "Portal: o e-mail não saiu");
+      return false;
+    }
+  };
+
+  app.get("/atendimento/portal", { preHandler: verificador.exigir("atendimento", "ver") }, async (pedido) =>
+    naEmpresa(pedido, async (c) => ({ portal: await configuracaoDoPortal(c) })),
+  );
+
+  app.post(
+    "/atendimento/portal",
+    { preHandler: verificador.exigir("atendimento", "aprovar") },
+    async (pedido, resposta) => {
+      const r = conferir(PedidoDeConfiguracaoDoPortal, pedido.body ?? {});
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return comRecusa(resposta, async () => {
+        const portal = await naEmpresa(pedido, (c) => salvarConfiguracaoDoPortal(c, pessoa(pedido), r.valor));
+        await registrar(
+          pedido,
+          "portal.configurou",
+          { tipo: "portal", id: acessoDo(pedido).sessao.empresaId },
+          {
+            campos: Object.keys(r.valor),
+            ligado: portal.ligado,
+          },
+        );
+        return { portal };
+      });
+    },
+  );
+
+  app.get(
+    "/contatos/:id/portal",
+    { preHandler: verificador.exigir("contatos", "ver") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const feito = await naEmpresa(pedido, async (c) =>
+        (await contatoNoAlcance(pedido, c, id, "ver")) ? acessoDoContato(c, id) : null,
+      );
+      return feito ?? naoEncontrado(resposta, "Contato");
+    },
+  );
+
+  app.post(
+    "/contatos/:id/portal/convidar",
+    { preHandler: verificador.exigir("contatos", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeConviteAoPortal, pedido.body ?? {});
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return comRecusa(resposta, async () => {
+        const feito = await naEmpresa(pedido, async (c) => {
+          if (!(await contatoNoAlcance(pedido, c, id, "editar"))) return null;
+          const convite = await convidarAoPortal(c, {
+            pessoaId: pessoa(pedido),
+            contatoId: id,
+            veTudoDaOrganizacao: r.valor.veTudoDaOrganizacao,
+            urlPublica: o.urlPublica,
+            origem: daOrigem(pedido),
+          });
+          return convite ? { convite, acesso: await acessoDoContato(c, id) } : null;
+        });
+        if (!feito) return naoEncontrado(resposta, "Contato");
+        const enviado = await mandar(pedido, feito.convite.email);
+        await registrar(
+          pedido,
+          "portal.convidou",
+          { tipo: "contato", id },
+          {
+            novo: feito.convite.novo,
+            reativado: feito.convite.reativado,
+            enviado,
+            ...(r.valor.veTudoDaOrganizacao !== undefined
+              ? { veTudoDaOrganizacao: r.valor.veTudoDaOrganizacao }
+              : {}),
+          },
+        );
+        if (!enviado)
+          return resposta.code(502).send({
+            code: "EMAIL_NAO_SAIU",
+            message:
+              "O acesso foi dado, mas o e-mail do convite não saiu. Tente mandar de novo daqui a pouco.",
+          });
+        return feito.acesso;
+      });
+    },
+  );
+
+  app.post(
+    "/contatos/:id/portal",
+    { preHandler: verificador.exigir("contatos", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeMudarAcessoAoPortal, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const feito = await naEmpresa(pedido, async (c) => {
+        if (!(await contatoNoAlcance(pedido, c, id, "editar"))) return null;
+        return (await mudarAcessoAoPortal(c, id, r.valor.veTudoDaOrganizacao))
+          ? acessoDoContato(c, id)
+          : null;
+      });
+      if (!feito) return naoEncontrado(resposta, "Acesso ao portal");
+      await registrar(
+        pedido,
+        "portal.mudou_acesso",
+        { tipo: "contato", id },
+        {
+          veTudoDaOrganizacao: r.valor.veTudoDaOrganizacao,
+        },
+      );
+      return feito;
+    },
+  );
+
+  app.post(
+    "/contatos/:id/portal/tirar",
+    { preHandler: verificador.exigir("contatos", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const feito = await naEmpresa(pedido, async (c) => {
+        if (!(await contatoNoAlcance(pedido, c, id, "editar"))) return null;
+        return (await tirarAcessoAoPortal(c, pessoa(pedido), id)) ? acessoDoContato(c, id) : null;
+      });
+      if (!feito) return naoEncontrado(resposta, "Acesso ao portal");
+      await registrar(pedido, "portal.tirou_acesso", { tipo: "contato", id });
+      return feito;
+    },
+  );
+
+  // --- O cliente --------------------------------------------------------------------------------------------------
+
+  /** Os POST do portal só aceitam a origem do próprio Mago OS (o navegador manda a origem nos POST). */
+  const deFora = (pedido: FastifyRequest) => {
+    const origem = pedido.headers.origin;
+    return typeof origem === "string" && origem !== nossaOrigem;
+  };
+  const empresaDoPortal = async (endereco: string): Promise<string | null> => {
+    if (!ENDERECO.test(endereco)) return null;
+    const r = await poolApp.query<{ id: string | null }>("select portal_do_endereco($1) as id", [endereco]);
+    return r.rows[0]?.id ?? null;
+  };
+  const caminhoDoCookie = (endereco: string) => `/api/publico/portal/${endereco}`;
+  const cookie = (endereco: string, valor: string, segundos: number) =>
+    [
+      `${COOKIE_DO_PORTAL}=${valor}`,
+      `Path=${caminhoDoCookie(endereco)}`,
+      `Max-Age=${segundos}`,
+      "HttpOnly",
+      "SameSite=Strict",
+      ...(o.ambiente === "local" ? [] : ["Secure"]),
+    ].join("; ");
+  const registrarDoCliente = (
+    empresaId: string,
+    pedido: FastifyRequest,
+    acao: string,
+    contatoId: string,
+    detalhes: Record<string, unknown> = {},
+  ) =>
+    auditar(
+      poolApp,
+      {
+        empresaId,
+        ator: { tipo: "sistema", servico: "portal" },
+        acao,
+        alvo: { tipo: "contato", id: contatoId },
+        origem: {
+          canal: "sistema",
+          ip: origemDoPedido(pedido).ip,
+          aparelho: origemDoPedido(pedido).aparelho,
+        },
+        rastreio: pedido.id,
+        detalhes,
+      },
+      pedido.log,
+    );
+
+  /** O portal do endereço (no ar), ou 404; e, nos POST, só da nossa origem. */
+  const noPortal = async (
+    pedido: FastifyRequest,
+    resposta: FastifyReply,
+    trabalho: (empresaId: string, endereco: string) => Promise<unknown>,
+  ) => {
+    const { endereco } = pedido.params as { endereco: string };
+    if (pedido.method !== "GET" && deFora(pedido)) return naoEncontrado(resposta);
+    const empresaId = await empresaDoPortal(endereco);
+    if (!empresaId) return naoEncontrado(resposta);
+    try {
+      return await trabalho(empresaId, endereco);
+    } catch (erro) {
+      if (erro instanceof RecusaDoPortal) return recusado(resposta, erro.message);
+      throw erro;
+    }
+  };
+  /** Como noPortal, e com o cliente da sessão (401 sem ela: a página volta para a entrada). */
+  const comCliente = (
+    pedido: FastifyRequest,
+    resposta: FastifyReply,
+    trabalho: (
+      c: pg.PoolClient,
+      cliente: ClienteDaSessao,
+      empresaId: string,
+      endereco: string,
+    ) => Promise<unknown>,
+  ) =>
+    noPortal(pedido, resposta, async (empresaId, endereco) => {
+      const token = cookieDoPortal(pedido);
+      const semSessao = () =>
+        resposta
+          .code(401)
+          .header("set-cookie", cookie(endereco, "", 0))
+          .send({ code: "SEM_SESSAO", message: "Entre de novo no portal." });
+      if (!token) return semSessao();
+      const feito = await comEmpresa(poolApp, empresaId, async (c) => {
+        const cliente = await clienteDaSessao(c, token);
+        if (!cliente) return { semSessao: true as const };
+        return { resultado: await trabalho(c, cliente, empresaId, endereco) };
+      });
+      return "semSessao" in feito ? semSessao() : feito.resultado;
+    });
+
+  const ACEITO = {
+    ok: true,
+    message: "Se este contato tiver acesso ao portal, a mensagem chega em instantes.",
+  };
+  const limiteDosPedidos = limitarPedidos(o.poolAcesso, {
+    nome: "portal_pedir",
+    janelaEmSegundos: 60 * 60,
+    maximo: 20,
+  });
+  const limiteDaEntrada = limitarPedidos(o.poolAcesso, {
+    nome: "portal_entrar",
+    janelaEmSegundos: 15 * 60,
+    maximo: 30,
+  });
+
+  app.get("/publico/portal/:endereco", async (pedido, resposta) =>
+    noPortal(pedido, resposta, async (empresaId) => ({
+      portal: await comEmpresa(poolApp, empresaId, (c) => portalPublico(c)),
+    })),
+  );
+
+  app.get("/publico/portal/:endereco/logo", async (pedido, resposta) =>
+    noPortal(pedido, resposta, async (empresaId) => {
+      const l = await comEmpresa(poolApp, empresaId, async (c) => {
+        const r = await c.query<{ imagem: Buffer; tipo: string }>(
+          "select imagem, tipo from logos_de_empresa where empresa_id = empresa_ativa()",
+        );
+        return r.rows[0] ?? null;
+      });
+      return l
+        ? resposta
+            .header("content-type", l.tipo)
+            .header("cache-control", "public, max-age=300")
+            .send(l.imagem)
+        : naoEncontrado(resposta, "Logo");
+    }),
+  );
+
+  app.post(
+    "/publico/portal/:endereco/link",
+    { bodyLimit: 1024, preHandler: limiteDosPedidos },
+    async (pedido, resposta) => {
+      // O e-mail chega como a pessoa digitou: em minúsculas antes de conferir.
+      const corpo = pedido.body as { email?: unknown } | null;
+      if (corpo && typeof corpo.email === "string") corpo.email = corpo.email.trim().toLowerCase();
+      const r = conferir(PedidoDeLinkDoPortal, corpo);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return noPortal(pedido, resposta, async (empresaId, endereco) => {
+        const email = await comEmpresa(poolApp, empresaId, (c) =>
+          pedirLinkDoPortal(c, {
+            email: r.valor.email,
+            endereco,
+            urlPublica: o.urlPublica,
+            origem: daOrigem(pedido),
+          }),
+        );
+        // Sem esperar o e-mail: a resposta leva o mesmo tempo com acesso ou sem (ninguém descobre quem é cliente).
+        if (email) void mandar(pedido, email);
+        return ACEITO;
+      });
+    },
+  );
+
+  app.post(
+    "/publico/portal/:endereco/codigo",
+    { bodyLimit: 1024, preHandler: limiteDosPedidos },
+    async (pedido, resposta) => {
+      const r = conferir(PedidoDeCodigoDoPortal, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return noPortal(pedido, resposta, async (empresaId) => {
+        const feito = await comEmpresa(poolApp, empresaId, async (c) => {
+          const portal = await configuracaoDoPortal(c);
+          if (!portal.entradaPorWhatsapp) return { desligado: true as const };
+          return {
+            mensagem: await pedirCodigoDoPortal(c, { telefone: r.valor.telefone, origem: daOrigem(pedido) }),
+          };
+        });
+        if ("desligado" in feito)
+          return recusado(resposta, "Este portal não aceita a entrada pelo WhatsApp. Use o seu e-mail.");
+        if (feito.mensagem) await o.enviar(empresaId, feito.mensagem.mensagemId);
+        return ACEITO;
+      });
+    },
+  );
+
+  app.post(
+    "/publico/portal/:endereco/entrar",
+    { bodyLimit: 1024, preHandler: limiteDaEntrada },
+    async (pedido, resposta) => {
+      const r = conferir(PedidoDeEntrarNoPortal, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return noPortal(pedido, resposta, async (empresaId, endereco) => {
+        const feito = await comEmpresa(poolApp, empresaId, async (c) => {
+          const e = await entrarNoPortal(c, r.valor, daOrigem(pedido));
+          if ("erro" in e) return e;
+          const cliente = await clienteDaSessao(c, e.token);
+          return cliente
+            ? { ...e, cliente: await clienteNoPortal(c, cliente) }
+            : { erro: "Entre de novo no portal." };
+        });
+        if ("erro" in feito) return recusado(resposta, feito.erro);
+        await registrarDoCliente(empresaId, pedido, "portal.entrou", feito.contatoId, {
+          meio: "token" in r.valor ? "email" : "whatsapp",
+        });
+        return resposta
+          .header("set-cookie", cookie(endereco, feito.token, SEGUNDOS_DO_COOKIE))
+          .send({ cliente: feito.cliente });
+      });
+    },
+  );
+
+  app.get("/publico/portal/:endereco/eu", async (pedido, resposta) =>
+    comCliente(pedido, resposta, async (c, cliente) => ({ cliente: await clienteNoPortal(c, cliente) })),
+  );
+
+  for (const [rota, todas] of [
+    ["sair", false],
+    ["sair-de-todos", true],
+  ] as const)
+    app.post(`/publico/portal/:endereco/${rota}`, { bodyLimit: 1024 }, async (pedido, resposta) =>
+      comCliente(pedido, resposta, async (c, cliente, empresaId, endereco) => {
+        const n = await sairDoPortal(c, cliente, todas);
+        await registrarDoCliente(empresaId, pedido, "portal.saiu", cliente.contatoId, { todas, sessoes: n });
+        return resposta.header("set-cookie", cookie(endereco, "", 0)).send({ ok: true });
+      }),
+    );
+
+  app.post("/publico/portal/:endereco/email", { bodyLimit: 1024 }, async (pedido, resposta) => {
+    const corpo = pedido.body as { email?: unknown } | null;
+    if (corpo && typeof corpo.email === "string") corpo.email = corpo.email.trim().toLowerCase();
+    const r = conferir(PedidoDeTrocarEmailNoPortal, corpo);
+    if (!r.ok) return invalido(resposta, r.problemas);
+    const saida: { email: EmailDoPortal | null } = { email: null };
+    const feito = await comCliente(pedido, resposta, async (c, cliente) => {
+      saida.email = await pedirTrocaDeEmail(c, cliente, r.valor.email, daOrigem(pedido));
+      return { ok: true, message: "Mandamos um código para o e-mail novo. Ele vale por 10 minutos." };
+    });
+    if (saida.email && !(await mandar(pedido, saida.email)))
+      return resposta.code(502).send({
+        code: "EMAIL_NAO_SAIU",
+        message: "O código não saiu agora. Tente de novo daqui a pouco.",
+      });
+    return feito;
+  });
+
+  app.post("/publico/portal/:endereco/email/confirmar", { bodyLimit: 1024 }, async (pedido, resposta) => {
+    const r = conferir(PedidoDeConfirmarCodigoDoPortal, pedido.body);
+    if (!r.ok) return invalido(resposta, r.problemas);
+    return comCliente(pedido, resposta, async (c, cliente, empresaId) => {
+      const feito = await confirmarTrocaDeEmail(c, cliente, r.valor.codigo);
+      if ("erro" in feito) return recusado(resposta, feito.erro);
+      await registrarDoCliente(empresaId, pedido, "portal.trocou_email", cliente.contatoId);
+      return { cliente: await clienteNoPortal(c, cliente) };
+    });
+  });
+}

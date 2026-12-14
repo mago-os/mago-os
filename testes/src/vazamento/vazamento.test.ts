@@ -135,6 +135,24 @@ const FORA: Record<string, string> = {
   "GET /balao/:chave/desafio": "pública, pela chave: só o desafio da prova de trabalho (balao.test)",
   "GET /balao/:chave/central":
     "pública, pela chave: só os artigos publicados da central da empresa do canal, com a opção ligada (central-de-ajuda.test)",
+  "GET /publico/portal/:endereco":
+    "página pública do portal, sem login: a empresa pelo endereço (portal-do-cliente.test.ts)",
+  "GET /publico/portal/:endereco/logo":
+    "o logo da página pública do portal, sem login (portal-do-cliente.test.ts)",
+  "POST /publico/portal/:endereco/link":
+    "pedir o link por e-mail, sem login: resposta sempre igual e o link só da empresa do endereço (portal-do-cliente.test.ts)",
+  "POST /publico/portal/:endereco/codigo":
+    "pedir o código pelo WhatsApp, sem login: resposta sempre igual (portal-do-cliente.test.ts)",
+  "POST /publico/portal/:endereco/entrar":
+    "entrar com o link ou o código: o de uma empresa não entra na outra (portal-do-cliente.test.ts)",
+  "GET /publico/portal/:endereco/eu":
+    "sessão do cliente, não da equipe: a de uma empresa não vale na outra (portal-do-cliente.test.ts)",
+  "POST /publico/portal/:endereco/sair": "sessão do cliente (portal-do-cliente.test.ts)",
+  "POST /publico/portal/:endereco/sair-de-todos": "sessão do cliente (portal-do-cliente.test.ts)",
+  "POST /publico/portal/:endereco/email":
+    "sessão do cliente: trocar o e-mail com código (portal-do-cliente.test.ts)",
+  "POST /publico/portal/:endereco/email/confirmar":
+    "sessão do cliente: trocar o e-mail com código (portal-do-cliente.test.ts)",
   "POST /balao/:chave/visitante":
     "pública, pela chave e a prova de trabalho; a empresa vem da chave, pelo banco (balao.test)",
   "POST /balao/:chave/mensagens":
@@ -1220,6 +1238,13 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       boasVindas: `Boas-vindas ${M}`,
     });
     await usar(x, admin, "GET", "/atendimento/central");
+    // O portal do cliente (M11-07): a configuração e o acesso do contato pela ficha (convidar, mudar e tirar).
+    await usar(x, admin, "POST", "/atendimento/portal", { ligado: true, entradaPorWhatsapp: true });
+    await usar(x, admin, "GET", "/atendimento/portal");
+    await usar(x, admin, "POST", `/contatos/${ids.contato}/portal/convidar`, {});
+    await usar(x, admin, "GET", `/contatos/${ids.contato}/portal`);
+    await usar(x, admin, "POST", `/contatos/${ids.contato}/portal`, { veTudoDaOrganizacao: true });
+    await usar(x, admin, "POST", `/contatos/${ids.contato}/portal/tirar`);
     const assunto = (await usar(x, admin, "POST", "/atendimento/central/categorias", { nome: `Conta ${M}` }))
       .categoria.id;
     await usar(x, admin, "POST", `/atendimento/central/categorias/${assunto}`, {

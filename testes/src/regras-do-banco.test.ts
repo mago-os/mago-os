@@ -136,6 +136,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
     "a empresa da central de ajuda no ar pelo endereço público (só o id; a página pública ainda não tem empresa ativa)",
   "public.endereco_da_central_livre":
     "se o endereço da central de ajuda está livre entre as empresas (só sim ou não)",
+  "public.portal_do_endereco":
+    "a empresa do portal do cliente no ar pelo endereço da central (só o id; a rota pública ainda não tem empresa ativa)",
   "public.chamados_com_prazo_para_avisar":
     "chamados com o relógio contando que chegaram ao aviso ou ao prazo (só ids)",
   "public.contratos_para_gerar": "contratos ativos com período a lançar dentro da antecedência (só ids)",

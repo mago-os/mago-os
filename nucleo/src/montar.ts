@@ -98,6 +98,7 @@ import {
   registrarRotasDoAdministrador,
 } from "./permissoes/rotas.ts";
 import { criarVerificador } from "./permissoes/verificar.ts";
+import { registrarRotasDoPortal } from "./portal/rotas.ts";
 import { registrarRotasDosProjetos } from "./projetos/rotas.ts";
 import { continuarRastreio, levarRastreio, type RastreioLevado } from "./rastreio-dos-trabalhos.ts";
 import {
@@ -599,6 +600,16 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       poolApp: banco.pool,
       arquivos: servicosDosAnexos,
       segredo: config.acesso.segredo,
+    });
+    // O acesso do cliente ao portal (M11-07): o convite e o link por e-mail, e o código pelo WhatsApp na fila de envio.
+    registrarRotasDoPortal(app, {
+      verificador,
+      poolApp: banco.pool,
+      poolAcesso: poolDoLogin,
+      carteiro,
+      urlPublica: config.acesso.urlPublica,
+      ambiente: config.ambiente,
+      enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
     });
     registrarRotasDosLancamentos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDosReembolsos(app, verificador, banco.pool, servicosDosAnexos);

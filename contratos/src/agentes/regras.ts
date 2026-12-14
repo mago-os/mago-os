@@ -1091,6 +1091,7 @@ export const ACOES_DE_ALTO_RISCO: readonly { assunto: string; ondeNoApp: string 
   { assunto: "excluir tarefas", ondeNoApp: "na página da tarefa" },
   { assunto: "excluir projetos e espaços", ondeNoApp: "em Projetos" },
   { assunto: "juntar ou apagar contatos", ondeNoApp: "em Contatos" },
+  { assunto: "dar ou tirar o acesso do cliente ao portal", ondeNoApp: "na ficha do contato" },
   { assunto: "convidar, mudar ou desligar pessoas", ondeNoApp: "em Pessoas" },
   { assunto: "mudar permissões", ondeNoApp: "em Pessoas" },
   { assunto: "segurança e login (2FA, aparelhos, sessões)", ondeNoApp: "em Segurança e em Meu perfil" },
