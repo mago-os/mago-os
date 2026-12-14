@@ -17,6 +17,7 @@ import { avisarSobreTarefa } from "../avisos/eventos.ts";
 import { criarMensagemQueSai } from "../conversas/envio.ts";
 import { buscarConversa, RecusaDasConversas } from "../conversas/servico.ts";
 import { agendarRespostaDoChamado } from "../financeiro/emails.ts";
+import { avisarRespostaNoPortal } from "../portal/aviso.ts";
 import { diaNoFuso } from "../rotinas/horarios.ts";
 import { fusoDaEmpresa, planejar } from "../tarefas/planejamento.ts";
 import { autorDe, criarTarefa, type Quem } from "../tarefas/servico.ts";
@@ -44,17 +45,35 @@ export interface RespostaMandada {
 /**
  * Manda a resposta pelo canal escolhido. Conversa: uma das conversas ligadas ao chamado (sem escolher, a aberta mais
  * recente), que precisa estar aberta; quem atende o chamado responde por ela mesmo sem a permissão das conversas.
- * E-mail: pela fila dos e-mails ao cliente, para o e-mail principal do contato. Portal: fica só no chamado.
+ * E-mail: pela fila dos e-mails ao cliente, para o e-mail principal do contato. Portal: fica no chamado, e o cliente com
+ * acesso ao portal recebe o aviso por e-mail e pelo WhatsApp (M11-08, decisão 0111).
  */
 export async function mandarResposta(
-  o: { poolApp: pg.Pool; arquivos: ServicosDosAnexos | null },
+  o: { poolApp: pg.Pool; arquivos: ServicosDosAnexos | null; urlPublica?: string | null },
   c: pg.PoolClient,
   empresaId: string,
   autor: AutorDoChamado,
   chamado: Chamado,
   p: { canal: CanalDaResposta; conversaId?: string; texto: string },
 ): Promise<RespostaMandada> {
-  if (p.canal === "portal") return { detalhes: { canal: "portal" }, mensagemId: null };
+  if (p.canal === "portal") {
+    const aviso = await avisarRespostaNoPortal(c, {
+      chamadoId: chamado.id,
+      numero: chamado.numero,
+      titulo: chamado.titulo,
+      contatoId: chamado.contato.id,
+      texto: p.texto.trim(),
+      urlPublica: o.urlPublica ?? null,
+    });
+    return {
+      detalhes: {
+        canal: "portal",
+        ...(aviso.emailId ? { emailId: aviso.emailId } : {}),
+        ...(aviso.mensagemId ? { avisoMensagemId: aviso.mensagemId } : {}),
+      },
+      mensagemId: aviso.mensagemId,
+    };
+  }
   if (p.canal === "email") {
     const emailId = await agendarRespostaDoChamado(c, {
       contatoId: chamado.contato.id,

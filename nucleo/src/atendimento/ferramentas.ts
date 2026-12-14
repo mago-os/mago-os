@@ -212,7 +212,7 @@ export async function executarFerramentaDoAtendimento(
       if (!r.ok) throw problema(r);
       const feito = await naEmpresa((c) =>
         responderComoAgente(
-          { poolApp: ctx.poolApp, arquivos: ctx.arquivos ?? null },
+          { poolApp: ctx.poolApp, arquivos: ctx.arquivos ?? null, urlPublica: ctx.urlPublica ?? null },
           c,
           ctx.empresaId,
           olham,

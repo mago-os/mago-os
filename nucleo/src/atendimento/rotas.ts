@@ -69,6 +69,8 @@ export function registrarRotasDoAtendimento(
   arquivos: ServicosDosAnexos | null = null,
   /** Põe na fila de envio a mensagem da resposta pela conversa (M11-03). */
   enviar: ((empresaId: string, mensagemId: string) => Promise<void>) | null = null,
+  /** O endereço do Mago OS, para o link do chamado no aviso ao cliente do portal (M11-08). */
+  urlPublica: string | null = null,
 ): void {
   const naEmpresa = <T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) => {
     const { sessao } = acessoDo(pedido);
@@ -232,7 +234,8 @@ export function registrarRotasDoAtendimento(
         ]);
       const { sessao } = acessoDo(pedido);
       return comRecusa(resposta, async () => {
-        // A resposta sai pelo canal escolhido (M11-03); sem canal, fica no chamado (o cliente vê no portal, M11-08).
+        // A resposta sai pelo canal escolhido (M11-03); sem canal, fica no chamado e o cliente do portal recebe o
+        // aviso (M11-08).
         let mandada: RespostaMandada | null = null;
         const chamado = await naEmpresa(pedido, (c) =>
           escreverNoChamado(
@@ -241,16 +244,16 @@ export function registrarRotasDoAtendimento(
             autor(pedido),
             id,
             r.valor,
-            canal
+            r.valor.tipo === "resposta"
               ? async (ch) => {
                   mandada = await mandarResposta(
-                    { poolApp, arquivos },
+                    { poolApp, arquivos, urlPublica },
                     c,
                     sessao.empresaId,
                     autor(pedido),
                     ch,
                     {
-                      canal,
+                      canal: canal ?? "portal",
                       ...(r.valor.conversaId ? { conversaId: r.valor.conversaId } : {}),
                       texto: r.valor.texto,
                     },
@@ -287,7 +290,7 @@ export function registrarRotasDoAtendimento(
       return comRecusa(resposta, async () => {
         const feito = await naEmpresa(pedido, (c) =>
           enviarSugestao(
-            { poolApp, arquivos },
+            { poolApp, arquivos, urlPublica },
             c,
             sessao.empresaId,
             [olha(pedido, "criar"), olha(pedido, "ver")],

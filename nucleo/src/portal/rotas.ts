@@ -13,6 +13,8 @@
  */
 import {
   conferir,
+  PedidoDeAnexoDoChamado,
+  PedidoDeChamadoNoPortal,
   PedidoDeCodigoDoPortal,
   PedidoDeConfiguracaoDoPortal,
   PedidoDeConfirmarCodigoDoPortal,
@@ -20,6 +22,7 @@ import {
   PedidoDeEntrarNoPortal,
   PedidoDeLinkDoPortal,
   PedidoDeMudarAcessoAoPortal,
+  PedidoDeRespostaNoPortal,
   PedidoDeTrocarEmailNoPortal,
   type Problema,
 } from "@mago-os/contratos";
@@ -28,6 +31,8 @@ import type pg from "pg";
 import { limitarPedidos } from "../acesso/limite-de-pedidos.ts";
 import type { Carteiro } from "../acesso/login.ts";
 import { origemDoPedido } from "../acesso/rotas.ts";
+import type { ServicosDosAnexos } from "../anexos/servico.ts";
+import { guardarAnexoDoChamado, RecusaDoAtendimento } from "../atendimento/servico.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { buscarContato, quemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
@@ -53,6 +58,18 @@ import {
   salvarConfiguracaoDoPortal,
   tirarAcessoAoPortal,
 } from "./acesso.ts";
+import {
+  abrirChamadoNoPortal,
+  anexarNoPortal,
+  anexoNoPortal,
+  categoriasNoPortal,
+  chamadoNoPortal,
+  chamadosNoPortal,
+  encerrarNoPortal,
+  inicioDoPortal,
+  podeAnexarNoPortal,
+  responderNoPortal,
+} from "./chamados.ts";
 
 export const COOKIE_DO_PORTAL = "mago_portal";
 const ENDERECO = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -68,7 +85,11 @@ export interface OpcoesDoPortal {
   ambiente: "local" | "teste" | "producao";
   /** Leva a mensagem do código pelo WhatsApp à fila de envio. */
   enviar: (empresaId: string, mensagemId: string) => Promise<void>;
+  /** O depósito e o antivírus, para os anexos do cliente nos chamados (M11-08). */
+  arquivos?: ServicosDosAnexos | null;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function invalido(resposta: FastifyReply, problemas: Problema[]) {
   const p = problemas[0];
@@ -353,7 +374,8 @@ export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal):
     try {
       return await trabalho(empresaId, endereco);
     } catch (erro) {
-      if (erro instanceof RecusaDoPortal) return recusado(resposta, erro.message);
+      if (erro instanceof RecusaDoPortal || erro instanceof RecusaDoAtendimento)
+        return recusado(resposta, erro.message);
       throw erro;
     }
   };
@@ -537,6 +559,131 @@ export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal):
       if ("erro" in feito) return recusado(resposta, feito.erro);
       await registrarDoCliente(empresaId, pedido, "portal.trocou_email", cliente.contatoId);
       return { cliente: await clienteNoPortal(c, cliente) };
+    });
+  });
+
+  // --- Os chamados do cliente (M11-08) ---------------------------------------------------------------------------
+
+  const limiteDosAnexos = limitarPedidos(o.poolAcesso, {
+    nome: "portal_anexo",
+    janelaEmSegundos: 60 * 60,
+    maximo: 40,
+  });
+  const chamadoDoPedido = (pedido: FastifyRequest) => (pedido.params as { id: string }).id;
+
+  app.get("/publico/portal/:endereco/inicio", async (pedido, resposta) =>
+    comCliente(pedido, resposta, async (c, cliente) => ({ inicio: await inicioDoPortal(c, cliente) })),
+  );
+
+  app.get("/publico/portal/:endereco/chamados", async (pedido, resposta) =>
+    comCliente(pedido, resposta, async (c, cliente) => ({ chamados: await chamadosNoPortal(c, cliente) })),
+  );
+
+  app.get("/publico/portal/:endereco/categorias", async (pedido, resposta) =>
+    comCliente(pedido, resposta, async (c) => ({ categorias: await categoriasNoPortal(c) })),
+  );
+
+  app.post("/publico/portal/:endereco/chamados", { bodyLimit: 64 * 1024 }, async (pedido, resposta) => {
+    const r = conferir(PedidoDeChamadoNoPortal, pedido.body);
+    if (!r.ok) return invalido(resposta, r.problemas);
+    return comCliente(pedido, resposta, async (c, cliente, empresaId) => {
+      const id = await abrirChamadoNoPortal(c, cliente, r.valor);
+      await registrarDoCliente(empresaId, pedido, "portal.abriu_chamado", cliente.contatoId, {
+        chamadoId: id,
+      });
+      return resposta.code(201).send(await chamadoNoPortal(c, cliente, id));
+    });
+  });
+
+  app.get("/publico/portal/:endereco/chamados/:id", async (pedido, resposta) => {
+    const id = chamadoDoPedido(pedido);
+    if (!UUID.test(id)) return naoEncontrado(resposta, "Chamado");
+    return comCliente(pedido, resposta, async (c, cliente) => {
+      const feito = await chamadoNoPortal(c, cliente, id);
+      return feito ?? naoEncontrado(resposta, "Chamado");
+    });
+  });
+
+  app.post(
+    "/publico/portal/:endereco/chamados/:id/responder",
+    { bodyLimit: 64 * 1024 },
+    async (pedido, resposta) => {
+      const id = chamadoDoPedido(pedido);
+      if (!UUID.test(id)) return naoEncontrado(resposta, "Chamado");
+      const r = conferir(PedidoDeRespostaNoPortal, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return comCliente(pedido, resposta, async (c, cliente) => {
+        const ficou = await responderNoPortal(c, cliente, id, r.valor.texto);
+        if (!ficou) return naoEncontrado(resposta, "Chamado");
+        // Respondido num chamado fechado, a mensagem abre outro (ligado ao anterior): a página vai para ele.
+        return chamadoNoPortal(c, cliente, ficou);
+      });
+    },
+  );
+
+  app.post(
+    "/publico/portal/:endereco/chamados/:id/encerrar",
+    { bodyLimit: 1024 },
+    async (pedido, resposta) => {
+      const id = chamadoDoPedido(pedido);
+      if (!UUID.test(id)) return naoEncontrado(resposta, "Chamado");
+      return comCliente(pedido, resposta, async (c, cliente, empresaId) => {
+        if (!(await encerrarNoPortal(c, cliente, id))) return naoEncontrado(resposta, "Chamado");
+        await registrarDoCliente(empresaId, pedido, "portal.encerrou_chamado", cliente.contatoId, {
+          chamadoId: id,
+        });
+        return chamadoNoPortal(c, cliente, id);
+      });
+    },
+  );
+
+  app.post(
+    "/publico/portal/:endereco/chamados/:id/anexos",
+    { bodyLimit: 36 * 1024 * 1024, preHandler: limiteDosAnexos },
+    async (pedido, resposta) => {
+      const id = chamadoDoPedido(pedido);
+      if (!UUID.test(id)) return naoEncontrado(resposta, "Chamado");
+      const r = conferir(PedidoDeAnexoDoChamado, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      // Primeiro o alcance e o limite; o arquivo vai ao antivírus e ao depósito fora da transação.
+      const pode = await comCliente(pedido, resposta, async (c, cliente, empresaId) =>
+        (await podeAnexarNoPortal(c, cliente, id)) ? { empresaId } : naoEncontrado(resposta, "Chamado"),
+      );
+      if (resposta.sent) return pode;
+      const { empresaId } = pode as { empresaId: string };
+      let guardado: { id: string; caminho: string; tamanho: number };
+      try {
+        guardado = await guardarAnexoDoChamado(o.arquivos ?? null, empresaId, r.valor.tipo, r.valor.arquivo);
+      } catch (erro) {
+        if (erro instanceof RecusaDoAtendimento) return recusado(resposta, erro.message);
+        throw erro;
+      }
+      try {
+        return await comCliente(pedido, resposta, async (c, cliente) => {
+          await anexarNoPortal(c, cliente, id, { ...guardado, nome: r.valor.nome, tipo: r.valor.tipo });
+          await registrarDoCliente(empresaId, pedido, "portal.anexou", cliente.contatoId, {
+            chamadoId: id,
+            anexoId: guardado.id,
+          });
+          return resposta.code(201).send(await chamadoNoPortal(c, cliente, id));
+        });
+      } finally {
+        if (resposta.statusCode !== 201) await o.arquivos?.deposito.apagar(guardado.caminho).catch(() => {});
+      }
+    },
+  );
+
+  // O anexo: um link curto do depósito, só do chamado no alcance do cliente.
+  app.get("/publico/portal/:endereco/chamados/:id/anexos/:anexo", async (pedido, resposta) => {
+    const { id, anexo } = pedido.params as { id: string; anexo: string };
+    if (!UUID.test(id) || !UUID.test(anexo)) return naoEncontrado(resposta, "Anexo");
+    const arquivos = o.arquivos;
+    if (!arquivos)
+      return resposta.code(503).send({ code: "SEM_ARQUIVOS", message: "Os arquivos não estão ligados." });
+    return comCliente(pedido, resposta, async (c, cliente) => {
+      const a = await anexoNoPortal(c, cliente, id, anexo);
+      if (!a) return naoEncontrado(resposta, "Anexo");
+      return resposta.redirect(arquivos.deposito.linkDeDownload(a.caminho, a.nome, a.tipo, 300).url, 302);
     });
   });
 }

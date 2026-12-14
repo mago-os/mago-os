@@ -79,7 +79,7 @@ export interface RespostaDoAgente {
  * o agente de fora (MCP), que nunca manda sozinho.
  */
 export async function responderComoAgente(
-  o: { poolApp: pg.Pool; arquivos: ServicosDosAnexos | null },
+  o: { poolApp: pg.Pool; arquivos: ServicosDosAnexos | null; urlPublica?: string | null },
   c: pg.PoolClient,
   empresaId: string,
   olham: QuemOlhaChamados[],
@@ -180,7 +180,7 @@ export async function guardarSugestao(
  * sugestão já foi decidida.
  */
 export async function enviarSugestao(
-  o: { poolApp: pg.Pool; arquivos: ServicosDosAnexos | null },
+  o: { poolApp: pg.Pool; arquivos: ServicosDosAnexos | null; urlPublica?: string | null },
   c: pg.PoolClient,
   empresaId: string,
   olham: QuemOlhaChamados[],
