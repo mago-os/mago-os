@@ -7,6 +7,7 @@ import {
   Webhook as IconeDeWebhook,
   KeyRound,
   Landmark,
+  LifeBuoy,
   MessageCircle,
   MessagesSquare,
   Package,
@@ -51,6 +52,7 @@ import { CaixaDeConversas, ContarConversas } from "./telas/CaixaDeConversas";
 import { Canais } from "./telas/Canais";
 import { Catalogo } from "./telas/Catalogo";
 import { ChavesDeApi } from "./telas/ChavesDeApi";
+import { ConfigDoAtendimento } from "./telas/ConfigDoAtendimento";
 import { ContasDeIa } from "./telas/ContasDeIa";
 import { ListaDeContatos, PaginaDoContato } from "./telas/Contatos";
 import { Contratos } from "./telas/Contratos";
@@ -354,6 +356,10 @@ export function App() {
     ...(pode("financeiro", "ver")
       ? [{ caminho: "/financeiro/a-pagar", nome: "Financeiro", icone: Wallet }]
       : []),
+    // Até a lista de chamados (M11-03), o item do atendimento leva às configurações.
+    ...(pode("atendimento", "ver")
+      ? [{ caminho: "/atendimento/configuracoes", nome: "Atendimento", icone: LifeBuoy }]
+      : []),
     ...(pode("agenda", "ver") ? [{ caminho: "/agenda", nome: "Agenda", icone: CalendarDays }] : []),
     ...(pode("rotinas", "ver") ? [{ caminho: "/rotinas", nome: "Rotinas", icone: CalendarClock }] : []),
     ...(pode("empresa", "ver")
@@ -504,6 +510,8 @@ export function App() {
   else if (caminho === "/financeiro/reembolsos" && temEmpresaAtiva && pode("financeiro", "aprovar"))
     conteudo = <Reembolsos verSaldos={permissoes?.modulos.financeiro?.verSensiveis === true} />;
   else if (caminho === "/meu-financeiro" && temEmpresaAtiva) conteudo = <MeuFinanceiro />;
+  else if (caminho === "/atendimento/configuracoes" && temEmpresaAtiva && pode("atendimento", "ver"))
+    conteudo = <ConfigDoAtendimento podeConfigurar={pode("atendimento", "aprovar")} />;
   else if (caminho === "/financeiro/configuracoes" && temEmpresaAtiva && pode("financeiro", "ver"))
     conteudo = (
       <ConfigDoFinanceiro
