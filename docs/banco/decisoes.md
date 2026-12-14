@@ -1016,3 +1016,24 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `canais_de_contato.mostrar_central` (`boolean`, padrão `false`): o balão do site mostra a busca da central de ajuda
   antes da conversa. Um `CHECK` deixa a opção só no balão (`provedor = 'site'`).
 - Compatível com a versão anterior da API (decisão 0044): uma coluna com padrão. Ver decisão 0109, item 10.
+
+## 113. O acesso do cliente ao portal (14/12/2026)
+
+- `portais_do_cliente` (uma linha por empresa): no ar ou não, a entrada pelo WhatsApp e o acesso automático. O
+  endereço e a cor vêm da central de ajuda (`centrais_de_ajuda`): um endereço público por empresa, e ligar o portal
+  pede esse endereço.
+- `acessos_ao_portal` (um por contato, `UNIQUE (empresa_id, contato_id)`): ativo ou tirado, o "vê tudo da organização"
+  (padrão `false`), a origem (convite, chamado ou projeto) e o último acesso. Cliente do portal não ganha linha em
+  `pessoas` nem em `vinculos`: não é usuário do plano.
+- `sessoes_do_portal`: a sessão do cliente, separada de `acesso.sessoes` (a da equipe). O banco guarda só o resumo
+  SHA-256 do cookie (`token_hash`, único). A sessão vale 7 dias sem uso e 30 no máximo; tirar o acesso encerra todas.
+- `codigos_do_portal`: os links (convite, 72 horas; entrar, 15 minutos) e os códigos (WhatsApp e ação sensível, 10
+  minutos, 5 tentativas), só com o resumo SHA-256 (`segredo_hash`, único). O código de ação sensível pertence a uma
+  sessão (`CHECK`).
+- `portal_do_endereco(text)` (`SECURITY DEFINER`, só o id): a rota pública acha a empresa pelo endereço da central, com
+  o portal no ar e a empresa ativa. Todo o resto roda dentro da empresa, com a RLS.
+- Gatilhos `chamados_acesso_ao_portal` e `contatos_de_projeto_acesso_ao_portal` (função
+  `acesso_automatico_ao_portal`, sem `SECURITY DEFINER`, com a RLS de quem insere): com o portal no ar e o acesso
+  automático ligado, o contato ativo do tipo pessoa ganha o acesso. `ON CONFLICT DO NOTHING`: um acesso tirado continua
+  tirado.
+- Compatível com a versão anterior da API (decisão 0044): só tabelas, funções e gatilhos novos. Ver decisão 0110.

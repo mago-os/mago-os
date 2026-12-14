@@ -13,6 +13,7 @@
     "./plataforma": "./src/plataforma.ts",
     "./acesso": "./src/acesso/index.ts",
     "./permissoes": "./src/permissoes/index.ts",
+    "./portal": "./src/portal/index.ts",
     "./auditoria": "./src/auditoria/index.ts",
     "./conta": "./src/conta/index.ts",
     "./convites": "./src/convites/index.ts",

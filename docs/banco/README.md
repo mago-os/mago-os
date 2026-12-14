@@ -19,6 +19,20 @@ erDiagram
     text comprovante_caminho
     text comprovante_sha256
   }
+  acessos_ao_portal {
+    uuid id PK
+    uuid empresa_id FK
+    uuid contato_id
+    text situacao
+    boolean ve_tudo_da_organizacao
+    text origem
+    uuid criado_por
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone convidado_em
+    timestamp_with_time_zone ultimo_acesso_em
+    uuid tirado_por
+    timestamp_with_time_zone tirado_em
+  }
   acontecimentos_de_chamado {
     uuid id PK
     uuid empresa_id FK
@@ -539,6 +553,23 @@ erDiagram
     uuid link_de_pagamento_id
     timestamp_with_time_zone enviada_em
     uuid enviada_por
+  }
+  codigos_do_portal {
+    uuid id PK
+    uuid empresa_id FK
+    uuid acesso_id
+    text finalidade
+    text meio
+    text destino
+    text segredo_hash
+    text dado
+    uuid sessao_id
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone vale_ate
+    timestamp_with_time_zone usado_em
+    smallint tentativas
+    text ip
+    text aparelho
   }
   codigos_do_telegram {
     uuid id PK
@@ -1624,6 +1655,14 @@ erDiagram
     boolean dois_fatores_ativo
     uuid ultima_empresa_id FK
   }
+  portais_do_cliente {
+    uuid empresa_id PK
+    boolean ligado
+    boolean entrada_por_whatsapp
+    boolean acesso_automatico
+    uuid atualizado_por
+    timestamp_with_time_zone atualizado_em
+  }
   preferencias_de_notificacao {
     uuid empresa_id PK
     uuid pessoa_id PK
@@ -1820,6 +1859,18 @@ erDiagram
     uuid tarefa_id PK
     uuid pessoa_id PK
     timestamp_with_time_zone desde
+  }
+  sessoes_do_portal {
+    uuid id PK
+    uuid empresa_id FK
+    uuid acesso_id
+    text token_hash
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone ultimo_uso_em
+    timestamp_with_time_zone expira_em
+    text ip
+    text aparelho
+    timestamp_with_time_zone encerrada_em
   }
   skills {
     uuid id PK
@@ -2218,6 +2269,7 @@ erDiagram
     timestamp_with_time_zone atualizada_em
   }
   empresas ||--o{ aceites_de_proposta : "empresa_id"
+  empresas ||--o{ acessos_ao_portal : "empresa_id"
   empresas ||--o{ acontecimentos_de_chamado : "empresa_id"
   empresas ||--o{ acontecimentos_de_negocio : "empresa_id"
   empresas ||--o{ acontecimentos_de_tarefa : "empresa_id"
@@ -2257,6 +2309,7 @@ erDiagram
   empresas ||--o{ chaves_de_dados : "empresa_id"
   empresas ||--o{ clientes_no_gateway : "empresa_id"
   empresas ||--o{ cobrancas : "empresa_id"
+  empresas ||--o{ codigos_do_portal : "empresa_id"
   empresas ||--o{ codigos_do_telegram : "empresa_id"
   pessoas ||--o{ codigos_do_telegram : "pessoa_id"
   empresas ||--o{ codigos_do_whatsapp : "empresa_id"
@@ -2348,6 +2401,7 @@ erDiagram
   empresas ||--o{ pedidos_do_balao : "empresa_id"
   empresas ||--o{ perfis_de_cliente_ideal : "empresa_id"
   empresas ||--o{ pessoas : "ultima_empresa_id"
+  empresas ||--o{ portais_do_cliente : "empresa_id"
   empresas ||--o{ preferencias_de_notificacao : "empresa_id"
   empresas ||--o{ projetos : "empresa_id"
   empresas ||--o{ propostas : "empresa_id"
@@ -2363,6 +2417,7 @@ erDiagram
   empresas ||--o{ resumos_da_venda_sem_humano : "empresa_id"
   empresas ||--o{ rotinas : "empresa_id"
   empresas ||--o{ seguidores_de_tarefa : "empresa_id"
+  empresas ||--o{ sessoes_do_portal : "empresa_id"
   empresas ||--o{ skills : "empresa_id"
   empresas ||--o{ skills_do_agente : "empresa_id"
   empresas ||--o{ status_de_projeto : "empresa_id"
@@ -2435,6 +2490,27 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | pdf_sha256 | text | sim |  | sistema | A impressão digital do PDF aceito. |
 | comprovante_caminho | text | não |  | sistema | Onde o comprovante (PDF) está no depósito. |
 | comprovante_sha256 | text | não |  | sistema | Impressão digital do comprovante. |
+
+### acessos_ao_portal
+
+Quem entra no portal do cliente (M11-07): um contato do tipo pessoa por linha. Cliente do portal não é usuário do plano.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| contato_id | uuid | sim |  | sistema | O contato (pessoa) que entra. |
+| situacao | text | sim | `'ativo'::text` | sistema | ativo ou tirado (pela equipe). |
+| ve_tudo_da_organizacao | boolean | sim | `false` | empresa | Se vê os chamados, projetos e faturas das organizações dele, e não só os dele. |
+| origem | text | sim |  | sistema | convite (pela ficha), chamado ou projeto (automático). |
+| criado_por | uuid | não |  | sistema | Quem deu o acesso (pessoa); nulo: automático. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o acesso foi dado. |
+| convidado_em | timestamp with time zone | não |  | sistema | O último convite mandado por e-mail. |
+| ultimo_acesso_em | timestamp with time zone | não |  | sistema | A última entrada no portal. |
+| tirado_por | uuid | não |  | sistema | Quem tirou o acesso (pessoa). |
+| tirado_em | timestamp with time zone | não |  | sistema | Quando o acesso foi tirado. |
 
 ### acontecimentos_de_chamado
 
@@ -3201,6 +3277,30 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | link_de_pagamento_id | uuid | não |  | sistema | O link avulso que gerou a cobrança (o cliente pagou por ele). |
 | enviada_em | timestamp with time zone | não |  | sistema | A última vez que a cobrança foi mandada ao contato pela conversa. |
 | enviada_por | uuid | não |  | sistema | Pessoa que mandou a cobrança ao contato (nula com enviada_em: mandada pelo sistema). |
+
+### codigos_do_portal
+
+Os links e os códigos de uso único do portal (M11-07): convite, entrar e confirmar uma ação sensível.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| acesso_id | uuid | sim |  | sistema | O acesso do cliente. |
+| finalidade | text | sim |  | sistema | convite, entrar ou trocar_email. |
+| meio | text | sim |  | sistema | Por onde foi: email ou whatsapp. |
+| destino | text | sim |  | pessoal | O e-mail ou o WhatsApp que recebeu. |
+| segredo_hash | text | sim |  | sensivel | Resumo SHA-256 do link ou do código (ele não fica guardado). |
+| dado | text | não |  | pessoal | Na troca de e-mail: o e-mail novo. |
+| sessao_id | uuid | não |  | sistema | Na ação sensível: a sessão que pediu o código. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi mandado. |
+| vale_ate | timestamp with time zone | sim |  | sistema | Até quando vale. |
+| usado_em | timestamp with time zone | não |  | sistema | Quando foi usado (uma vez só). |
+| tentativas | smallint | sim | `0` | sistema | Tentativas erradas (5 matam o código). |
+| ip | text | não |  | pessoal | O IP de quem pediu. |
+| aparelho | text | não |  | pessoal | O navegador de quem pediu. |
 
 ### codigos_do_telegram
 
@@ -4888,6 +4988,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | dois_fatores_ativo | boolean | sim | `false` | sistema | Se a pessoa ativou o app autenticador (o código é pedido a cada login, fora dos aparelhos confiáveis). |
 | ultima_empresa_id | uuid | não |  | pessoal | Última empresa que a pessoa abriu; o login abre nela enquanto o vínculo valer. Aponta para empresas.id. |
 
+### portais_do_cliente
+
+O portal do cliente de cada empresa (M11-07): no ar ou não, a entrada pelo WhatsApp e o acesso automático.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Chave primária. |
+| ligado | boolean | sim | `false` | empresa | Se o portal está no ar (pede o endereço da central). |
+| entrada_por_whatsapp | boolean | sim | `false` | empresa | Se o cliente pode entrar com um código pelo WhatsApp, além do link por e-mail. |
+| acesso_automatico | boolean | sim | `false` | empresa | Se o contato que abre um chamado ou entra num projeto ganha o acesso sozinho. |
+| atualizado_por | uuid | não |  | sistema | Quem mudou por último (pessoa). |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
+
 ### preferencias_de_notificacao
 
 O que chega por onde (sino, push) e o horário de silêncio de cada pessoa na empresa.
@@ -5189,6 +5304,25 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tarefa_id | uuid | sim |  | sistema | Tarefa seguida. Chave primária. |
 | pessoa_id | uuid | sim |  | sistema | Pessoa que segue. Chave primária. |
 | desde | timestamp with time zone | sim | `now()` | sistema | Desde quando segue. |
+
+### sessoes_do_portal
+
+As sessões do cliente no portal (M11-07), separadas das sessões da equipe: 7 dias sem uso ou 30 no máximo.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| acesso_id | uuid | sim |  | sistema | O acesso do cliente. |
+| token_hash | text | sim |  | sensivel | Resumo SHA-256 do cookie da sessão (o cookie não fica guardado). |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando o cliente entrou. |
+| ultimo_uso_em | timestamp with time zone | sim | `now()` | sistema | O último uso (gravado no máximo a cada 5 minutos). |
+| expira_em | timestamp with time zone | sim |  | sistema | O máximo da sessão, mesmo em uso. |
+| ip | text | não |  | pessoal | O IP de quem entrou. |
+| aparelho | text | não |  | pessoal | O navegador de quem entrou. |
+| encerrada_em | timestamp with time zone | não |  | sistema | Quando saiu, saiu de todos ou teve o acesso tirado. |
 
 ### skills
 

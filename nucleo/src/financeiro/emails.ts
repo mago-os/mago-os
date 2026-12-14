@@ -209,6 +209,8 @@ export interface ConteudoDoEmail {
   parcelas: ParcelaDoEmail[];
   /** O link da página da proposta (venda fechada). */
   linkDaProposta: string | null;
+  /** Um botão depois dos parágrafos (o portal do cliente, M11-07), com o endereço escrito embaixo. */
+  botao?: { texto: string; link: string } | null;
   rodape: string;
 }
 
@@ -249,6 +251,12 @@ ${e.itens
 ${cabecalho}<p style="margin:0 0 4px;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#6b6b74">${escapar(e.empresa)}</p>
 <h1 style="margin:0 0 16px;font-size:20px">${escapar(e.titulo)}</h1>
 ${e.paragrafos.map((p) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.5">${escapar(p)}</p>`).join("\n")}
+${
+  e.botao
+    ? `<p style="margin:8px 0 16px"><a href="${escapar(e.botao.link)}" style="display:inline-block;background:#0a0a0b;color:#fff;text-decoration:none;padding:11px 18px;border-radius:8px;font-weight:600;font-size:15px">${escapar(e.botao.texto)}</a></p>
+<p style="margin:0 0 12px;font-size:13px;color:#6b6b74;line-height:1.5">Se o botão não funcionar, copie o endereço no navegador:<br>${escapar(e.botao.link)}</p>`
+    : ""
+}
 ${itens}
 ${parcelas ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 16px">${parcelas}</table>` : ""}
 ${e.linkDaProposta ? `<p style="margin:0 0 12px;font-size:14px"><a href="${escapar(e.linkDaProposta)}" style="color:#0a0a0b">Ver a proposta aceita</a></p>` : ""}
@@ -268,6 +276,7 @@ ${
     e.titulo,
     "",
     ...e.paragrafos.flatMap((p) => [p, ""]),
+    ...(e.botao ? [`${e.botao.texto}: ${e.botao.link}`, ""] : []),
     ...(e.itens.length
       ? [
           ...e.itens.map(
@@ -287,6 +296,24 @@ ${
     "",
   ].join("\n");
   return { html, text };
+}
+
+/** O logo da empresa como anexo do corpo (cid), quando é PNG, JPG ou WebP; sem logo, nenhum anexo. */
+export async function anexosDoLogoDaEmpresa(c: pg.PoolClient): Promise<EmailDaEmpresaAoContato["anexos"]> {
+  const logo = (
+    await c.query<{ imagem: Buffer; tipo: string }>(
+      "select imagem, tipo from logos_de_empresa where empresa_id = empresa_ativa()",
+    )
+  ).rows[0];
+  if (!logo || !(logo.tipo === "image/png" || logo.tipo === "image/jpeg" || logo.tipo === "image/webp"))
+    return [];
+  return [
+    {
+      nome: `logo.${logo.tipo === "image/png" ? "png" : logo.tipo === "image/webp" ? "webp" : "jpg"}`,
+      conteudo: logo.imagem,
+      idDoConteudo: ID_DO_LOGO,
+    },
+  ];
 }
 
 // --- Mandar ----------------------------------------------------------------------------------------------------
