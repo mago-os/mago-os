@@ -357,6 +357,7 @@ function fontesDaFerramenta(
     case "ver_chamado":
     case "abrir_chamado":
     case "escrever_nota_no_chamado":
+    case "responder_chamado":
     case "mudar_situacao_do_chamado":
     case "ver_filas_do_atendimento":
       return { textoDeFora: true };
@@ -718,6 +719,7 @@ async function executarSemMarca(
     case "ver_chamado":
     case "abrir_chamado":
     case "escrever_nota_no_chamado":
+    case "responder_chamado":
     case "mudar_situacao_do_chamado":
     case "ver_filas_do_atendimento": {
       if (!eFerramentaDoAtendimento(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
@@ -740,6 +742,9 @@ async function executarSemMarca(
             rastreio: null,
             detalhes: { execucaoId, pedidoPor: pessoaId },
             log: ctx.log,
+            externo: false,
+            arquivos: ctx.opcoesMcp.anexos ?? null,
+            ...(ctx.opcoesMcp.enviarAoContato ? { enviar: ctx.opcoesMcp.enviarAoContato } : {}),
           },
           nome,
           entrada,

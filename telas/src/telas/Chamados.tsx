@@ -706,6 +706,18 @@ export function PaginaDoChamado({
         />
 
         <div className="order-1 grid min-w-0 gap-4 empty:hidden lg:order-none lg:col-start-2 lg:row-start-1">
+          {!fechado && podeCriar && ficha.sugestao && (
+            <SugestaoDoAgente
+              key={ficha.sugestao.id}
+              chamadoId={ch.id}
+              sugestao={ficha.sugestao}
+              email={ficha.ondeResponder.email}
+              aoMudar={(m) => {
+                setMensagem(m);
+                void carregar();
+              }}
+            />
+          )}
           {!fechado && podeCriar && (
             <CaixaDeEscrever
               ficha={ficha}
@@ -947,6 +959,79 @@ function canaisPossiveis(ficha: ChamadoCompleto): CanalDaResposta[] {
       : c === "email"
         ? ficha.ondeResponder.email !== null
         : true,
+  );
+}
+
+/** Quanto tempo a sugestão recém-chegada espera antes de aceitar o clique (ela chega em tempo real e empurra a tela). */
+const SUGESTAO_PRONTA_EM_MS = 1500;
+
+/**
+ * A resposta do agente que espera uma pessoa (M11-05, decisão 0106): enviar como veio, mudar e enviar, ou descartar.
+ * Mostra por onde ela vai sair.
+ */
+function SugestaoDoAgente({
+  chamadoId,
+  sugestao: s,
+  email,
+  aoMudar,
+}: {
+  chamadoId: string;
+  sugestao: NonNullable<ChamadoCompleto["sugestao"]>;
+  email: string | null;
+  aoMudar: (mensagem: Mensagem) => void;
+}) {
+  const [texto, setTexto] = useState(s.texto);
+  const [enviando, setEnviando] = useState(false);
+  const [pronta, setPronta] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setPronta(true), SUGESTAO_PRONTA_EM_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const mudou = texto.trim() !== s.texto.trim();
+  async function enviar() {
+    setEnviando(true);
+    const r = await pedir(
+      "POST",
+      `/atendimento/chamados/${chamadoId}/sugestoes/${s.id}/enviar`,
+      mudou ? { texto: texto.trim() } : {},
+    );
+    setEnviando(false);
+    aoMudar(r.ok ? { tipo: "ok", texto: ENVIADA[s.canal] } : { tipo: "erro", texto: r.mensagem ?? "" });
+  }
+  async function descartar() {
+    const r = await pedir("POST", `/atendimento/chamados/${chamadoId}/sugestoes/${s.id}/descartar`);
+    aoMudar(r.ok ? { tipo: "ok", texto: "Sugestão descartada." } : { tipo: "erro", texto: r.mensagem ?? "" });
+  }
+  const onde =
+    s.canal === "email" && email ? `por e-mail (${email})` : NOMES_DOS_CANAIS[s.canal].toLowerCase();
+  return (
+    <section
+      className="grid gap-2 rounded-lg border border-agente/60 bg-suave p-3 text-sm"
+      aria-label="Sugestão do agente"
+    >
+      <span className="text-xs font-medium text-texto-2">
+        Resposta sugerida por {s.agente?.nome ?? "um agente"}, {onde}. O cliente ainda não viu.
+      </span>
+      <label className="sr-only" htmlFor={`sugestao-${s.id}`}>
+        Texto da sugestão
+      </label>
+      <textarea
+        id={`sugestao-${s.id}`}
+        className="w-full rounded-md border border-linha bg-cartao p-2 text-base"
+        rows={3}
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        maxLength={4096}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button size="pequeno" disabled={!pronta || enviando || !texto.trim()} onClick={() => void enviar()}>
+          {mudou ? "Enviar editada" : "Enviar"}
+        </Button>
+        <Button size="pequeno" variant="fantasma" disabled={!pronta} onClick={() => void descartar()}>
+          Descartar
+        </Button>
+      </div>
+    </section>
   );
 }
 

@@ -976,3 +976,13 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - Nenhuma tabela nova; a RLS das duas tabelas segue a mesma.
 - Compatível com a versão anterior da API (decisão 0044): colunas novas com padrão e um índice que a versão anterior
   não viola. Ver decisão 0105.
+
+## 109. As respostas do agente que esperam uma pessoa no chamado (14/12/2026)
+
+- Tabela nova `sugestoes_do_chamado`: a resposta do agente ao cliente quando o canal da conversa está em "sugere", e
+  sempre no e-mail e no portal. Fica pendente até uma pessoa enviar (com ou sem mudança) ou descartar; uma pendente
+  por chamado (índice único parcial), e a nova substitui a anterior.
+- `empresa_id` com FK composta para o chamado, o agente, a conversa e quem decidiu; RLS com `ENABLE`, `FORCE` e a
+  política pela `empresa_ativa()`.
+- Aviso novo `sugestao_no_chamado`: o responsável pelo chamado tem uma resposta do agente para conferir (regra 13).
+- Compatível com a versão anterior da API (decisão 0044): tabela nova e um tipo de aviso a mais. Ver decisão 0106.

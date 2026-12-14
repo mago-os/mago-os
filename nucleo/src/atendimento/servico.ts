@@ -49,6 +49,7 @@ import {
   distribuir,
   garantirFilaPadrao,
 } from "./filas.ts";
+import { sugestaoPendente } from "./sugestoes.ts";
 
 /** Recusa que a rota devolve como 400, com a mensagem para a pessoa. */
 export class RecusaDoAtendimento extends Error {}
@@ -1049,6 +1050,7 @@ export async function chamadoCompleto(
     anexos: await anexosDoChamado(c, id),
     ondeResponder: await ondeResponder(c, chamado),
     tarefas: await tarefasDoChamado(c, id),
+    sugestao: await sugestaoPendente(c, id),
   };
 }
 

@@ -687,6 +687,7 @@ export async function executar(
     case "ver_chamado":
     case "abrir_chamado":
     case "escrever_nota_no_chamado":
+    case "responder_chamado":
     case "mudar_situacao_do_chamado":
     case "ver_filas_do_atendimento": {
       if (!eFerramentaDoAtendimento(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
@@ -715,6 +716,7 @@ export async function executar(
             rastreio: o.rastreio ?? null,
             detalhes: { pedidoPor: responsavelId },
             log: o.log,
+            externo: true,
           },
           nome,
           entrada as Record<string, unknown>,

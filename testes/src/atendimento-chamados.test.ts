@@ -412,6 +412,7 @@ describe.skipIf(!bancoDisponivel)("atendimento: chamados", () => {
       rastreio: null,
       detalhes: {},
       log: { error() {}, warn() {} },
+      externo: false,
     };
     const lista = await executarFerramentaDoAtendimento(ctx, "listar_chamados", {});
     const visiveis = lista.chamados as { responsavel: { id: string } }[];

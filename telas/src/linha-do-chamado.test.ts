@@ -21,6 +21,9 @@ describe("linha do tempo do chamado", () => {
     expect(textoDoAcontecimento(ac("resposta", { canal: "conversa", pelaCaixa: true }))).toBe(
       "respondeu ao cliente pela caixa de conversas",
     );
+    expect(textoDoAcontecimento(ac("resposta", { canal: "email", sugestaoId: "s1" }))).toBe(
+      "respondeu ao cliente por e-mail, com a sugestão do agente",
+    );
     expect(textoDoAcontecimento(ac("criou", { origem: "conversa" }))).toBe(
       "abriu o chamado a partir da conversa",
     );

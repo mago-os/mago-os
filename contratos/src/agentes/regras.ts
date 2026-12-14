@@ -636,6 +636,16 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: "executa",
   },
+  // M11-05 (decisão 0106): responder ao cliente segue o modo do canal; o "sugere" e o agente de fora deixam a
+  // resposta esperando uma pessoa, que é a aprovação.
+  {
+    acao: "responder_chamado",
+    area: "conversas",
+    nome: "Responder ao cliente num chamado",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   {
     acao: "mudar_situacao_do_chamado",
     area: "conversas",

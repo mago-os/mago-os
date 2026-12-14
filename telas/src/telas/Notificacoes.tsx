@@ -80,6 +80,7 @@ const NOMES: Record<TipoDeAviso, string> = {
   prazo_do_chamado_perto: "Chamado perto do prazo",
   prazo_do_chamado_estourado: "Chamado que passou do prazo",
   mensagem_no_chamado: "Mensagem nova num chamado meu",
+  sugestao_no_chamado: "Resposta do agente para eu conferir",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

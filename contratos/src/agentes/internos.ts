@@ -11,6 +11,7 @@ import { PedidoDeEvento } from "../agenda/eventos.ts";
 import {
   EntradaDeMudarSituacaoDoChamado,
   EntradaDeNotaNoChamado,
+  EntradaDeResponderChamado,
   EntradaDeVerChamado,
   FiltroDeChamados,
   PedidoDeChamado,
@@ -867,8 +868,8 @@ export const FERRAMENTAS_INTERNAS = [
     entrada: PedidoDeReembolsoDoAgente,
     papeis: ["coordenador", "especialista"],
   },
-  // Atendimento (M11-01, decisão 0102): ler, abrir, anotar e mudar a situação dos chamados. Responder ao cliente
-  // fica para o M11-05 (segue o modo do canal).
+  // Atendimento (M11-01, decisão 0102): ler, abrir, anotar e mudar a situação dos chamados. M11-05: responder ao
+  // cliente segue o modo do canal.
   {
     nome: "listar_chamados",
     descricao:
@@ -898,9 +899,16 @@ export const FERRAMENTAS_INTERNAS = [
     papeis: ["coordenador", "especialista"],
   },
   {
+    nome: "responder_chamado",
+    descricao:
+      'Responde ao cliente num chamado. Segue o modo do canal: pela conversa ligada, em "sozinho" a resposta sai na hora, em "sugere" fica esperando o responsável pelo chamado enviar ou descartar, e em "só pessoas" é recusada (deixe a sugestão numa nota). Pelo e-mail e pelo portal, sempre espera uma pessoa. Sem canal: a conversa aberta ligada ao chamado, senão o portal. Responda só com o que você sabe (a base de conhecimento, o chamado e o histórico); se não souber, escreva uma nota e deixe com uma pessoa. Nunca invente.',
+    entrada: EntradaDeResponderChamado,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
     nome: "mudar_situacao_do_chamado",
     descricao:
-      "Muda a situação de um chamado: aberto, esperando_cliente, esperando_terceiros, resolvido ou fechado. Só marque resolvido quando o problema foi mesmo resolvido; o fechado não muda mais.",
+      'Muda a situação de um chamado: aberto, esperando_cliente, esperando_terceiros, resolvido ou fechado. Só marque resolvido ou fechado depois que o cliente confirmar que resolveu (pergunte "isso resolveu?" e espere a resposta dele): sem a confirmação, a mudança é recusada e o chamado fica com uma pessoa. O fechado não muda mais.',
     entrada: EntradaDeMudarSituacaoDoChamado,
     papeis: ["coordenador", "especialista"],
   },
