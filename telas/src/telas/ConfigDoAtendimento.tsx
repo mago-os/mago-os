@@ -1,5 +1,5 @@
 /**
- * Atendimento › Configurações (M11-02, decisão 0103): a disponibilidade de cada pessoa, as filas, as categorias, os
+ * Atendimento › Configurações (M11-02, decisão 0103): a disponibilidade de cada pessoa, o agente de suporte (M11-05), as filas, as categorias, os
  * prazos e o horário de atendimento com os feriados; e as respostas prontas por categoria (M11-03). Quem vê chamados vê tudo; mudar é de quem configura o atendimento
  * (o administrador e o gestor da área atendimento). A API confere de novo.
  */
@@ -63,6 +63,7 @@ export function ConfigDoAtendimento({ podeConfigurar }: { podeConfigurar: boolea
       </a>
       <h1 className="text-2xl font-bold tracking-tight">Configurar o atendimento</h1>
       <MinhaDisponibilidade />
+      <AgenteDeSuporte podeConfigurar={podeConfigurar} />
       <Filas
         filas={filas.dados?.filas ?? null}
         podeConfigurar={podeConfigurar}
@@ -120,6 +121,74 @@ function MinhaDisponibilidade() {
         <Campo id="minhas-ferias" name="ferias" type="date" rotulo="De férias até (opcional)" />
         <Button type="submit">Salvar disponibilidade</Button>
       </form>
+    </Card>
+  );
+}
+
+/**
+ * O agente de suporte (M11-05, decisão 0107): um agente de atendimento que faz a triagem do chamado novo sem categoria
+ * (sugere a categoria, a prioridade e o tom). Usa o modelo do agente; o custo entra no gasto dele.
+ */
+function AgenteDeSuporte({ podeConfigurar }: { podeConfigurar: boolean }) {
+  const configuracao = useCarregar<{ configuracao: { agenteDeSuporteId?: string | null } }>(
+    "/atendimento/configuracao",
+  );
+  const [agentes, setAgentes] = useState<AgenteNaLista[] | null>(null);
+  const [mensagem, setMensagem] = useState<Mensagem>(null);
+  useEffect(() => {
+    void listarAgentes().then((r) =>
+      setAgentes((r.dados ?? []).filter((a) => a.papel === "atendimento" && a.situacao === "ativo")),
+    );
+  }, []);
+  const atual = configuracao.dados?.configuracao.agenteDeSuporteId ?? "";
+  async function salvar(agenteDeSuporteId: string) {
+    const r = await pedir("POST", "/atendimento/configuracao", {
+      agenteDeSuporteId: agenteDeSuporteId || null,
+    });
+    setMensagem(
+      r.ok
+        ? {
+            tipo: "ok",
+            texto: agenteDeSuporteId ? "Agente de suporte salvo." : "A triagem pelo agente foi desligada.",
+          }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    void configuracao.carregar();
+  }
+  return (
+    <Card className="gap-3">
+      <CardTitulo>Agente de suporte</CardTitulo>
+      <CardDescricao>
+        Faz a triagem de cada chamado novo sem categoria: sugere a categoria, a prioridade e o tom do cliente,
+        que ficam numa nota do chamado. Cliente irritado sobe a prioridade um nível. Use um modelo pequeno:
+        cada chamado custa uma chamada curta, no gasto do agente.
+      </CardDescricao>
+      {mensagem && <Aviso {...mensagem} />}
+      {configuracao.dados && agentes && (
+        <label className="grid gap-1 text-sm" htmlFor="agente-de-suporte">
+          Agente que faz a triagem
+          <select
+            id="agente-de-suporte"
+            className={seletor}
+            value={atual}
+            disabled={!podeConfigurar}
+            onChange={(e) => void salvar(e.target.value)}
+          >
+            <option value="">Nenhum (sem triagem)</option>
+            {agentes.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.nome}
+              </option>
+            ))}
+            {atual && !agentes.some((a) => a.id === atual) && <option value={atual}>Agente atual</option>}
+          </select>
+        </label>
+      )}
+      {agentes && agentes.length === 0 && (
+        <CardDescricao>
+          Nenhum agente de atendimento ativo. Crie um em Agentes para ligar a triagem.
+        </CardDescricao>
+      )}
     </Card>
   );
 }

@@ -39,6 +39,7 @@ import { avisarChavesVencendo, registrarApiPublica } from "./api-publica/index.t
 import { avisarPrazosDosChamados } from "./atendimento/filas.ts";
 import { registrarRotasDoAtendimento } from "./atendimento/rotas.ts";
 import { fecharChamadosResolvidos } from "./atendimento/servico.ts";
+import { triarChamados } from "./atendimento/triagem.ts";
 import { registrarRotasDosAvisos } from "./avisos/index.ts";
 import { enviadorWebPush, enviarPushPendentes, verificarPrazos } from "./avisos/notificacoes.ts";
 import type { criarBanco } from "./banco.ts";
@@ -1004,6 +1005,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           await fecharChamadosResolvidos(banco.pool);
           // M11-02: o aviso de prazo perto de estourar e do prazo estourado, uma vez cada.
           await avisarPrazosDosChamados(banco.pool);
+          // M11-05: a triagem do chamado novo pelo agente de suporte (uma falha não para o resto).
+          await triarChamados({
+            poolApp: banco.pool,
+            cofre,
+            modelos: opcoesDoMotor.modelos,
+            log: app.log,
+          }).catch((erro) => app.log.error({ erro }, "Triagem dos chamados falhou"));
           await gerarContratos(banco.pool, new Date(), {
             pagamentos: cofre
               ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade }

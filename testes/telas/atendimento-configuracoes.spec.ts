@@ -47,6 +47,11 @@ test.describe("atendimento: configurações", () => {
     await page.goto("/atendimento/configuracoes");
     await expect(page.getByRole("heading", { name: "Configurar o atendimento" })).toBeVisible();
     await expect(page.getByText("Atendimento (padrão)")).toBeVisible();
+    // O agente de suporte (M11-05): sem agente de atendimento ativo, a triagem fica desligada e a tela diz o caminho.
+    await expect(page.getByLabel("Agente que faz a triagem")).toHaveValue("");
+    await expect(
+      page.getByText("Nenhum agente de atendimento ativo. Crie um em Agentes para ligar a triagem."),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: "Nova fila" }).click();
     await page.locator("#fila-nome").fill("Suporte técnico");
