@@ -2,8 +2,8 @@
 
 - **Data:** 14/12/2026
 - **Situação:** proposta (M11-06 iniciada pelo Sandro em 14/12/2026; aguarda o "ok merge")
-- **Tarefa:** M11-06, cartão #386 (primeiro PR: banco, contratos, serviço, rotas e ferramentas; as telas vêm no
-  segundo)
+- **Tarefa:** M11-06, cartão #386 (primeiro PR: banco, contratos, serviço, rotas e ferramentas; segundo PR: as telas,
+  a página pública e a busca no balão do site)
 
 ## Contexto
 
@@ -45,9 +45,21 @@ para quando houver DNS, que só muda com a aprovação escrita do Sandro.
    alcança. O artigo fica em rascunho, marcado como do agente e do chamado de origem, e quem cuida do chamado recebe o
    aviso `artigo_sugerido` para revisar e publicar (sem o responsável ativo, os administradores). A
    `procurar_na_central` lê só o publicado e devolve o link público quando a central está ligada.
+9. **As telas.** Atendimento › Central de ajuda (`/atendimento/central`) junta a configuração da página, as
+   categorias, a lista de artigos (com os rascunhos sugeridos pelo agente), os mais lidos e os com mais "não ajudou", e
+   o editor do artigo, com a prévia e as imagens. A imagem entra no texto numa linha só dela, `![nome](imagem:<id>)`: o
+   leitor de Markdown simples das telas só aceita esse formato (nunca um endereço de fora), e a equipe e a página
+   pública montam cada uma o endereço dela. A página pública (`/ajuda/<endereço>`) não pede login e não usa a casca do
+   sistema.
+10. **A busca no balão do site.** Cada balão tem a opção "mostrar a busca da central antes da conversa"
+    (`canais_de_contato.mostrar_central`, só no balão). Com ela e com a central no ar, a configuração do balão traz o
+    endereço e o título da central, e o quadro mostra a busca, que pergunta pela rota do próprio balão
+    (`/balao/<chave>/central`, só do quadro, só o publicado, até 5 artigos). O artigo abre na página pública, numa aba
+    nova. A busca some quando a conversa começa.
 
 ## Consequências
 
 - Uma página pública por empresa sem depender de DNS; quando o `ajuda.osmago.com` existir, o endereço já escolhido
   passa a valer lá também (decisão própria, com a aprovação do Sandro).
-- O balão do site (M8-07) poderá mostrar a busca da central antes da conversa: entra no segundo PR, com as telas.
+- O balão do site (M8-07) mostra a busca da central antes da conversa quando o canal quer, sem mudar nada para quem
+  não ligou a opção.

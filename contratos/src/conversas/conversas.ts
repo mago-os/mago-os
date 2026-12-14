@@ -259,6 +259,8 @@ export const Canal = Type.Object(
     politicaUrl: Type.Optional(OuNulo(LinkDaPolitica)),
     whatsappCanalId: Type.Optional(OuNulo(Id)),
     nomesNoBalao: Type.Optional(NomesNoBalao),
+    /** M11-06: o balão mostra a busca da central de ajuda antes da conversa (só com a central no ar). */
+    mostrarCentral: Type.Optional(Type.Boolean()),
     assinaturaNoWhatsapp: Type.Optional(AssinaturaNoWhatsapp),
     /** M9-11: a venda sem humano (nula: desligada). */
     vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),
@@ -768,6 +770,8 @@ export const PedidoDeEditarCanal = Type.Object(
     politicaUrl: Type.Optional(OuNulo(LinkDaPolitica)),
     whatsappCanalId: Type.Optional(OuNulo(Id)),
     nomesNoBalao: Type.Optional(NomesNoBalao),
+    // A busca da central de ajuda no balão (M11-06).
+    mostrarCentral: Type.Optional(Type.Boolean()),
     assinaturaNoWhatsapp: Type.Optional(AssinaturaNoWhatsapp),
     // A venda sem humano (M9-11, só o administrador; nula desliga).
     vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),

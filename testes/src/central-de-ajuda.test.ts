@@ -525,4 +525,59 @@ describe.skipIf(!bancoDisponivel)("central de ajuda pública", () => {
       (await publico("GET", `/publico/ajuda/loja-um/artigos/${artigo.id}`, "203.0.113.30")).statusCode,
     ).toBe(404);
   });
+
+  it("o balão do site mostra a busca da central só com a opção do canal e a central no ar", async () => {
+    const loja = "https://www.loja-um.com.br";
+    const criado = await pedir("POST", "/canais/site", C.ana as string, {
+      nome: "Chat do site",
+      dominios: [loja],
+      politicaUrl: `${loja}/privacidade`,
+    });
+    expect(criado.statusCode, criado.body).toBe(201);
+    const canal = (criado.json() as { canal: { id: string; chavePublica: string; mostrarCentral: boolean } })
+      .canal;
+    expect(canal.mostrarCentral).toBe(false);
+    const balao = (url: string) =>
+      api.app.inject({ method: "GET", url: `/balao/${canal.chavePublica}${url}` });
+    // Sem a opção: o balão não mostra a busca e a rota da busca não existe para ele.
+    expect((await balao("/configuracao")).json()).toMatchObject({ central: null });
+    expect((await balao("/central?q=trocar%20senha")).statusCode).toBe(404);
+    // A opção é só do balão do site.
+    const zap = await dono.query<{ id: string }>(
+      `insert into canais_de_contato (empresa_id, nome, provedor, situacao, identificador, criado_por)
+       values ($1, 'Zap', 'evolution', 'conectado', '+5511990000001', $2) returning id`,
+      [E.Um, P.ana],
+    );
+    expect(
+      (await pedir("POST", `/canais/${zap.rows[0]?.id}`, C.ana as string, { mostrarCentral: true }))
+        .statusCode,
+    ).toBe(400);
+    expect(
+      (await pedir("POST", `/canais/${canal.id}`, C.ana as string, { mostrarCentral: true })).statusCode,
+    ).toBe(200);
+    expect((await balao("/configuracao")).json()).toMatchObject({
+      central: { endereco: "loja-um", titulo: "Ajuda da Um" },
+    });
+    // Só o publicado, e nada de outra empresa nem de outro site.
+    const achou = await balao("/central?q=trocar%20senha");
+    expect(achou.statusCode, achou.body).toBe(200);
+    expect((achou.json() as { artigos: { id: string }[] }).artigos.map((a) => a.id)).toEqual([K.artigo]);
+    expect((await balao("/central?q=")).statusCode).toBe(400);
+    expect(
+      (
+        await api.app.inject({
+          method: "GET",
+          url: `/balao/${canal.chavePublica}/central?q=senha`,
+          headers: { origin: "https://outro-site.com.br" },
+        })
+      ).statusCode,
+    ).toBe(404);
+    // Com a central fora do ar, a busca some do balão.
+    expect((await pedir("POST", "/atendimento/central", C.ana as string, { ligada: false })).statusCode).toBe(
+      200,
+    );
+    expect((await balao("/configuracao")).json()).toMatchObject({ central: null });
+    expect((await balao("/central?q=trocar%20senha")).statusCode).toBe(404);
+    await pedir("POST", "/atendimento/central", C.ana as string, { ligada: true });
+  });
 });

@@ -56,6 +56,17 @@ describe("lerTexto", () => {
     expect(JSON.stringify(blocos)).not.toContain("nota interna");
   });
 
+  it("a imagem do artigo só vale numa linha sozinha e só com o id (nunca um endereço de fora)", () => {
+    const id = "0193e8a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b";
+    expect(lerTexto(`Antes\n![A tela](imagem:${id})\nDepois`)).toEqual([
+      { tipo: "paragrafo", trechos: [{ tipo: "texto", texto: "Antes" }] },
+      { tipo: "imagem", texto: "A tela", id },
+      { tipo: "paragrafo", trechos: [{ tipo: "texto", texto: "Depois" }] },
+    ]);
+    expect(lerTexto("![x](https://exemplo.com/a.png)")[0]?.tipo).toBe("paragrafo");
+    expect(lerTexto(`Veja ![x](imagem:${id}) aqui`)[0]?.tipo).toBe("paragrafo");
+  });
+
   it("a política de privacidade não tem dado faltando nem travessão, e tem as 14 seções", () => {
     const blocos = lerTexto(politica);
     const titulos = blocos.filter((b) => b.tipo === "titulo");

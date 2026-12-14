@@ -1010,3 +1010,9 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   todas as empresas.
 - `avisos.tipo` ganha `artigo_sugerido`. Compatível com a versão anterior da API (decisão 0044): só tabelas novas e um
   tipo de aviso a mais. Ver decisão 0109.
+
+## 112. A busca da central de ajuda no balão do site (14/12/2026)
+
+- `canais_de_contato.mostrar_central` (`boolean`, padrão `false`): o balão do site mostra a busca da central de ajuda
+  antes da conversa. Um `CHECK` deixa a opção só no balão (`provedor = 'site'`).
+- Compatível com a versão anterior da API (decisão 0044): uma coluna com padrão. Ver decisão 0109, item 10.

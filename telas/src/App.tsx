@@ -43,6 +43,7 @@ import { Entrar, RecuperarSenha, RedefinirSenha } from "./telas/Acesso";
 import { Auditoria, Pessoas, RegrasDaPlataforma, Seguranca } from "./telas/Administrador";
 import { Agenda, PaginaDoEvento } from "./telas/Agenda";
 import { Agentes, PaginaDoAgente } from "./telas/Agentes";
+import { AjudaPublica } from "./telas/AjudaPublica";
 import { AvisosDeAcesso, MeusAparelhos } from "./telas/Aparelhos";
 import { ListaDeAprovacoes, PaginaDaAprovacao } from "./telas/Aprovacoes";
 import { AvisosDoMago } from "./telas/Avisos";
@@ -51,6 +52,7 @@ import { Cadencias } from "./telas/Cadencias";
 import { CaixaDeConversas, ContarConversas } from "./telas/CaixaDeConversas";
 import { Canais } from "./telas/Canais";
 import { Catalogo } from "./telas/Catalogo";
+import { CentralDeAjuda, EditorDoArtigo } from "./telas/CentralDeAjuda";
 import { Chamados, PaginaDoChamado } from "./telas/Chamados";
 import { ChavesDeApi } from "./telas/ChavesDeApi";
 import { ConfigDoAtendimento } from "./telas/ConfigDoAtendimento";
@@ -289,6 +291,11 @@ export function App() {
     );
   }
 
+  // A central de ajuda pública (M11-06): pelo endereço da empresa, sem login e sem a casca.
+  if (/^\/ajuda\/[a-z0-9-]{3,40}(\/[0-9a-f-]{36})?\/?$/.test(caminho)) {
+    return <AjudaPublica caminho={caminho.replace(/\/$/, "")} />;
+  }
+
   // Telas de acesso: abertas sem login, sem a casca.
   if (TELAS_DE_ACESSO.includes(caminho)) {
     return (
@@ -387,6 +394,7 @@ export function App() {
   const contatoAberto = /^\/contatos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const negocioAberto = /^\/vendas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const chamadoAberto = /^\/atendimento\/chamados\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
+  const artigoAberto = /^\/atendimento\/central\/artigos\/([0-9a-f-]{36}|novo)$/i.exec(caminho)?.[1];
   if ((naPlataforma || caminho === "/empresas") && !donoPronto) conteudo = null;
   else if (plataformaAberta)
     conteudo = caminho === "/plataforma/regras" ? <RegrasDaPlataforma /> : <Empresas />;
@@ -531,6 +539,24 @@ export function App() {
         podeCriar={pode("atendimento", "criar")}
         podeEditar={pode("atendimento", "editar")}
         podeCriarTarefa={pode("tarefas", "criar")}
+      />
+    );
+  else if (caminho === "/atendimento/central" && temEmpresaAtiva && pode("atendimento", "ver"))
+    conteudo = (
+      <CentralDeAjuda
+        podeCriar={pode("atendimento", "criar")}
+        podeEditar={pode("atendimento", "editar")}
+        podeConfigurar={pode("atendimento", "aprovar")}
+      />
+    );
+  else if (artigoAberto && temEmpresaAtiva && pode("atendimento", "ver"))
+    conteudo = (
+      <EditorDoArtigo
+        key={artigoAberto}
+        id={artigoAberto === "novo" ? null : artigoAberto}
+        podeCriar={pode("atendimento", "criar")}
+        podeEditar={pode("atendimento", "editar")}
+        podeConfigurar={pode("atendimento", "aprovar")}
       />
     );
   else if (caminho === "/atendimento/configuracoes" && temEmpresaAtiva && pode("atendimento", "ver"))

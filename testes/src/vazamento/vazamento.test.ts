@@ -133,6 +133,8 @@ const FORA: Record<string, string> = {
   "GET /balao/:chave/configuracao":
     "pública, pela chave: o nome, a cor e a política do balão, só para os domínios do canal (balao.test)",
   "GET /balao/:chave/desafio": "pública, pela chave: só o desafio da prova de trabalho (balao.test)",
+  "GET /balao/:chave/central":
+    "pública, pela chave: só os artigos publicados da central da empresa do canal, com a opção ligada (central-de-ajuda.test)",
   "POST /balao/:chave/visitante":
     "pública, pela chave e a prova de trabalho; a empresa vem da chave, pelo banco (balao.test)",
   "POST /balao/:chave/mensagens":
