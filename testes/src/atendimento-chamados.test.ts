@@ -4,10 +4,17 @@
  * cliente que reabre ou abre outro chamado, o fechamento sozinho, os webhooks só com ids e a auditoria sem o texto.
  */
 import { embaralharSenha } from "@mago-os/nucleo/acesso";
-import { fecharChamadosResolvidos, mensagemDoCliente } from "@mago-os/nucleo/atendimento";
+import {
+  executarFerramentaDoAtendimento,
+  fecharChamadosResolvidos,
+  mensagemDoCliente,
+  quemOlhaChamados,
+} from "@mago-os/nucleo/atendimento";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { modelosFalsos } from "@mago-os/nucleo/contas-de-ia";
+import { quemOlhaContatos } from "@mago-os/nucleo/contatos";
 import { comEmpresa } from "@mago-os/nucleo/empresa";
+import { catalogoDeModulos, permissoesNaEmpresa } from "@mago-os/nucleo/permissoes";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bancoDisponivel } from "./preparar-banco.ts";
@@ -341,5 +348,110 @@ describe.skipIf(!bancoDisponivel)("atendimento: chamados", () => {
       `chamado.resolvido:${ch.id}`,
     ]);
     expect(JSON.stringify(e.rows)).not.toContain("não pode sair");
+  });
+
+  it("anexos: PDF e imagem conferidos, na linha do tempo, e a outra empresa não baixa", async () => {
+    const ch = await abrir(C.gil as string, { titulo: "Erro na tela" });
+    const pdf = Buffer.from("%PDF-1.4\n%%EOF").toString("base64");
+    const r = await pedir("POST", `/atendimento/chamados/${ch.id}/anexos`, C.gil as string, {
+      nome: "print.pdf",
+      tipo: "application/pdf",
+      arquivo: pdf,
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    const anexo = r.json().anexos[0];
+    expect(anexo).toMatchObject({ nome: "print.pdf", tipo: "application/pdf" });
+    expect(r.json().acontecimentos.at(-1)).toMatchObject({ tipo: "anexou", autor: { tipo: "pessoa" } });
+    const falso = await pedir("POST", `/atendimento/chamados/${ch.id}/anexos`, C.gil as string, {
+      nome: "nao.png",
+      tipo: "image/png",
+      arquivo: pdf,
+    });
+    expect(falso.statusCode).toBe(400);
+    expect(
+      (await pedir("GET", `/atendimento/chamados/${ch.id}/anexos/${anexo.id}`, C.gil as string)).statusCode,
+    ).toBe(302);
+    expect(
+      (await pedir("GET", `/atendimento/chamados/${ch.id}/anexos/${anexo.id}`, C.otto as string)).statusCode,
+    ).toBe(404);
+    await pedir("POST", `/atendimento/chamados/${ch.id}`, C.gil as string, { situacao: "fechado" });
+    const fechado = await pedir("POST", `/atendimento/chamados/${ch.id}/anexos`, C.gil as string, {
+      nome: "depois.pdf",
+      tipo: "application/pdf",
+      arquivo: pdf,
+    });
+    expect(fechado.statusCode).toBe(400);
+  });
+
+  it("ferramentas dos agentes: o alcance de quem pediu vale, e abrir fica com quem pediu", async () => {
+    const permissoes = await permissoesNaEmpresa(app, P.mia as string, E.Um as string, catalogoDeModulos());
+    if (!permissoes) throw new Error("sem permissões");
+    const agente = (
+      await dono.query<{ id: string }>(
+        "insert into agentes (empresa_id, nome, responsavel_id) values ($1, 'Suporte', $2) returning id",
+        [E.Um, P.gil],
+      )
+    ).rows[0]?.id as string;
+    // O membro só vê os próprios contatos (decisão 0045): o agente que age por ela também.
+    const daMia = (
+      await dono.query<{ id: string }>(
+        "insert into contatos (empresa_id, tipo, nome, criado_por, responsavel_id) values ($1, 'pessoa', 'Bia da Mia', $2, $2) returning id",
+        [E.Um, P.mia],
+      )
+    ).rows[0]?.id as string;
+    const ctx = {
+      poolApp: app,
+      empresaId: E.Um as string,
+      agenteId: agente,
+      autorId: P.mia as string,
+      olham: (acao: "ver" | "criar" | "editar" | "aprovar") => [
+        quemOlhaChamados(permissoes, P.mia as string, acao),
+      ],
+      olhamContatos: [quemOlhaContatos(permissoes, P.mia as string, "ver")],
+      origem: { canal: "painel" as const, ip: null, aparelho: null },
+      rastreio: null,
+      detalhes: {},
+      log: { error() {}, warn() {} },
+    };
+    const lista = await executarFerramentaDoAtendimento(ctx, "listar_chamados", {});
+    const visiveis = lista.chamados as { responsavel: { id: string } }[];
+    expect(visiveis.length).toBeGreaterThan(0);
+    expect(visiveis.every((x) => x.responsavel.id === P.mia)).toBe(true);
+    const aberto = await executarFerramentaDoAtendimento(ctx, "abrir_chamado", {
+      titulo: "Aberto pelo agente",
+      contatoId: daMia,
+    });
+    expect(aberto.chamado).toMatchObject({ origem: "agente", responsavel: { id: P.mia }, situacao: "novo" });
+    const id = (aberto.chamado as { id: string }).id;
+    // O agente agiu por ela: ela é avisada, mesmo sendo quem pediu.
+    const aviso = await dono.query("select 1 from avisos where pessoa_id = $1 and link like $2", [
+      P.mia,
+      `%${id}`,
+    ]);
+    expect(aviso.rowCount).toBe(1);
+    await expect(
+      executarFerramentaDoAtendimento(ctx, "abrir_chamado", {
+        titulo: "Para o Rui",
+        contatoId: daMia,
+        responsavelPessoaId: P.rui,
+      }),
+    ).rejects.toThrow(/fiquem com ele/);
+    const nota = await executarFerramentaDoAtendimento(ctx, "escrever_nota_no_chamado", {
+      chamadoId: id,
+      texto: "Verificar o boleto",
+    });
+    expect(nota.chamado).toMatchObject({ situacao: "aberto", primeiraRespostaEm: null });
+    const mudou = await executarFerramentaDoAtendimento(ctx, "mudar_situacao_do_chamado", {
+      chamadoId: id,
+      situacao: "esperando_cliente",
+    });
+    expect(mudou.chamado).toMatchObject({ situacao: "esperando_cliente" });
+    const visto = await executarFerramentaDoAtendimento(ctx, "ver_chamado", { chamadoId: id });
+    expect((visto.acontecimentos as { autor: { tipo: string } }[]).at(-1)?.autor.tipo).toBe("agente");
+    // Um chamado do Gil não aparece para o agente que age pela Mia.
+    const doGil = await abrir(C.gil as string, { titulo: "Só do Gil" });
+    await expect(
+      executarFerramentaDoAtendimento(ctx, "ver_chamado", { chamadoId: doGil.id }),
+    ).rejects.toThrow(/não encontrado/);
   });
 });

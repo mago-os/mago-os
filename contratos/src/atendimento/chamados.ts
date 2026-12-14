@@ -15,6 +15,7 @@
  */
 import { type Static, Type } from "typebox";
 import { conferir, DataHora, Id, OuNulo, type Problema, Texto } from "../comum.ts";
+import { TipoDeComprovante } from "../financeiro/lancamentos.ts";
 
 export const PRIORIDADES_DO_CHAMADO = ["baixa", "normal", "alta", "urgente"] as const;
 export const PrioridadeDoChamado = Type.Enum(PRIORIDADES_DO_CHAMADO, {
@@ -144,6 +145,7 @@ export const TIPOS_DE_ACONTECIMENTO_DO_CHAMADO = [
   "desligou",
   "reabriu",
   "fechou_sozinho",
+  "anexou",
 ] as const;
 export const TipoDeAcontecimentoDoChamado = Type.Enum(TIPOS_DE_ACONTECIMENTO_DO_CHAMADO);
 export type TipoDeAcontecimentoDoChamado = Static<typeof TipoDeAcontecimentoDoChamado>;
@@ -276,3 +278,52 @@ export const ConfiguracaoDoAtendimento = Type.Object(
   { additionalProperties: false },
 );
 export type ConfiguracaoDoAtendimento = Static<typeof ConfiguracaoDoAtendimento>;
+
+/** Os anexos do chamado (M11-01): imagens e PDF, até 25 MB cada, conferidos pelo antivírus. */
+export const MAXIMO_DE_ANEXOS_NO_CHAMADO = 20;
+export const TipoDeAnexoDoChamado = TipoDeComprovante;
+export type TipoDeAnexoDoChamado = Static<typeof TipoDeAnexoDoChamado>;
+
+export const AnexoDoChamado = Type.Object(
+  {
+    id: Id,
+    nome: Type.String(),
+    tipo: TipoDeAnexoDoChamado,
+    tamanho: Type.Integer(),
+    enviadoEm: DataHora,
+  },
+  { additionalProperties: false },
+);
+export type AnexoDoChamado = Static<typeof AnexoDoChamado>;
+
+export const PedidoDeAnexoDoChamado = Type.Object(
+  {
+    nome: Texto(200, "Nome do arquivo."),
+    tipo: TipoDeAnexoDoChamado,
+    arquivo: Type.String({ minLength: 4, description: "O arquivo em base64 (até 25 MB)." }),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeAnexoDoChamado = Static<typeof PedidoDeAnexoDoChamado>;
+
+/** O chamado com a linha do tempo e os anexos (a tela, a API e as ferramentas dos agentes). */
+export const ChamadoCompleto = Type.Object(
+  {
+    chamado: Chamado,
+    acontecimentos: Type.Array(AcontecimentoDoChamado),
+    anexos: Type.Array(AnexoDoChamado),
+  },
+  { additionalProperties: false },
+);
+export type ChamadoCompleto = Static<typeof ChamadoCompleto>;
+
+/** Entradas das ferramentas dos agentes (regra 12). Responder ao cliente fica para o M11-05 (segue o modo do canal). */
+export const EntradaDeVerChamado = Type.Object({ chamadoId: Id }, { additionalProperties: false });
+export const EntradaDeNotaNoChamado = Type.Object(
+  { chamadoId: Id, texto: Texto(TAMANHO_DO_TEXTO_DO_CHAMADO, "A nota interna (o cliente não vê).") },
+  { additionalProperties: false },
+);
+export const EntradaDeMudarSituacaoDoChamado = Type.Object(
+  { chamadoId: Id, situacao: SituacaoEscolhida },
+  { additionalProperties: false },
+);

@@ -43,12 +43,26 @@ equipe, pelo portal ou pela API). Até aqui, o pedido de suporte vivia só na co
 9. **Auditoria** `chamado.criou`, `chamado.mudou` (só os nomes dos campos e a situação), `chamado.respondeu`,
    `chamado.anotou`, `chamado.ligou`, `chamado.desligou` e `atendimento.configurou`, sem o texto do chamado.
 
+10. **Anexos** (segunda parte, migração 0102): imagens e PDF até 25 MB, conferidos pelo formato e pelo antivírus e
+    guardados no depósito, até 20 por chamado; o acontecimento "anexou" entra na linha do tempo; o chamado fechado não
+    recebe anexo. Baixar é um link curto do depósito, só para quem vê o chamado.
+11. **API pública:** o módulo `atendimento` na chave, com `listarChamados`, `verChamado`, `criarChamado` (origem
+    api), `mudarChamado` e `escreverNoChamado`. Com a chave de agente, mudar é só a situação e escrever é só a nota.
+12. **Ferramentas dos agentes (regra 12)**, nos internos e no MCP: `listar_chamados`, `ver_chamado`,
+    `abrir_chamado`, `escrever_nota_no_chamado` e `mudar_situacao_do_chamado`, todas executam (área "Conversas e
+    atendimento" no quadro de regras). Valem o alcance de quem pediu e o do responsável pelo agente (o menor); o
+    chamado aberto pelo agente fica com quem pediu, que é avisado. O texto do chamado conta como texto de fora da
+    empresa (marca de texto de outros). Responder ao cliente (`responder_chamado`) fica para o M11-05, porque segue o
+    modo do canal.
+13. **Contatos:** o chamado só nasce para um contato que quem abre vê. O membro da área vê os próprios contatos
+    (decisão 0045); para abrir chamado de qualquer cliente, o administrador ajusta o "ver" de contatos dele.
+
 ## O que fica para depois
 
-- Os anexos do chamado, a API pública, o MCP e as ferramentas dos agentes (regra 12) vêm no segundo PR do M11-01.
-- A tela dos chamados (M11-03), a resposta que sai pelo canal da conversa (M11-04) e o portal (M11-08).
+- A tela dos chamados (M11-03), a resposta que sai pelo canal da conversa (M11-04), o agente de suporte com
+  `responder_chamado` (M11-05) e o portal (M11-08).
 
 ## Consequências
 
 - Compatível com a versão anterior da API (decisão 0044): só tabelas novas, um aviso a mais e CHECKs mais largos.
-- Ver `docs/banco/decisoes.md`, seção 104.
+- Ver `docs/banco/decisoes.md`, seções 104 e 105.

@@ -12,6 +12,15 @@
 import { type Static, type TSchema, Type } from "typebox";
 import { Agente } from "../agentes/agente.ts";
 import {
+  Chamado,
+  ChamadoCompleto,
+  FiltroDeChamados,
+  PedidoDeChamado,
+  PedidoDeEscreverNoChamado,
+  PedidoDeMudarChamado,
+  ResumoDoChamado,
+} from "../atendimento/chamados.ts";
+import {
   FiltroDoCatalogo,
   ItemDoCatalogo,
   PedidoDeItemDoCatalogo,
@@ -77,6 +86,7 @@ export const MODULOS_DA_API = [
   "conversas",
   "catalogo",
   "financeiro",
+  "atendimento",
 ] as const;
 export const ModuloDaApi = Type.Enum(MODULOS_DA_API);
 export type ModuloDaApi = Static<typeof ModuloDaApi>;
@@ -100,6 +110,8 @@ export const EscopoDaChave = Type.Object(
     catalogo: Type.Optional(AcessoDaApi),
     /** O financeiro: ler os cadastros (M10-01) e os lançamentos, e lançar contas a pagar e a receber (M10-02). */
     financeiro: Type.Optional(AcessoDaApi),
+    /** Os chamados do atendimento (M11-01, decisão 0102). */
+    atendimento: Type.Optional(AcessoDaApi),
   },
   { additionalProperties: false, minProperties: 1, description: "Módulos que a chave alcança." },
 );
@@ -571,6 +583,80 @@ export const ROTAS_DA_API_PUBLICA: readonly RotaDaApiPublica[] = [
     entrada: PedidoDeLancamento,
     saida: Lancamento,
     exemplo: { tipo: "despesa", descricao: "Aluguel", valorCentavos: 350000, vencimento: "2027-01-10" },
+  },
+  // Chamados do atendimento (M11-01, decisão 0102): ler, abrir, mudar e escrever (a resposta só fica no chamado; o
+  // envio pelo canal do cliente chega no M11-04).
+  {
+    id: "listarChamados",
+    metodo: "GET",
+    caminho: "/v1/atendimento/chamados",
+    modulo: "atendimento",
+    precisa: "ler",
+    acao: "ver",
+    resumo: "Listar chamados",
+    descricao:
+      "Os chamados que a pessoa da chave vê, dos mais recentes para os mais antigos (até 500). Filtre por situacao (ou em_andamento), prioridade, responsavelPessoaId, agenteId, contatoId, organizacaoId, negocioId, projetoId, contratoId, lancamentoId, conversaId ou texto (título, nome do contato ou o número).",
+    entrada: FiltroDeChamados,
+    saida: Lista("chamados", ResumoDoChamado),
+    exemplo: { situacao: "em_andamento" },
+  },
+  {
+    id: "verChamado",
+    metodo: "GET",
+    caminho: "/v1/atendimento/chamados/{id}",
+    modulo: "atendimento",
+    precisa: "ler",
+    acao: "ver",
+    resumo: "Ver um chamado",
+    descricao:
+      "Um chamado com a linha do tempo (respostas, notas internas, mensagens do cliente e mudanças) e os anexos.",
+    entrada: null,
+    saida: ChamadoCompleto,
+  },
+  {
+    id: "criarChamado",
+    metodo: "POST",
+    caminho: "/v1/atendimento/chamados",
+    modulo: "atendimento",
+    precisa: "escrever",
+    acao: "criar",
+    resumo: "Abrir um chamado",
+    descricao:
+      "Abre um chamado para um contato, com a origem api. Sem responsavelPessoaId, fica com a pessoa da chave (ou, com a chave de agente, com quem cuida do atendimento), que é avisada quando não foi ela quem escolheu.",
+    entrada: PedidoDeChamado,
+    saida: Chamado,
+    exemplo: {
+      titulo: "Não consigo emitir a segunda via",
+      contatoId: "0193a0e4-0000-7000-8000-000000000000",
+    },
+  },
+  {
+    id: "mudarChamado",
+    metodo: "POST",
+    caminho: "/v1/atendimento/chamados/{id}",
+    modulo: "atendimento",
+    precisa: "escrever",
+    acao: "editar",
+    resumo: "Mudar um chamado",
+    descricao:
+      "Muda o que vier: título, descrição, organização, prioridade, situação, responsável, agente e itens ligados. O chamado fechado não muda mais. Com a chave de agente, só a situação.",
+    entrada: PedidoDeMudarChamado,
+    saida: Chamado,
+    exemplo: { situacao: "resolvido" },
+  },
+  {
+    id: "escreverNoChamado",
+    metodo: "POST",
+    caminho: "/v1/atendimento/chamados/{id}/escrever",
+    modulo: "atendimento",
+    precisa: "escrever",
+    acao: "criar",
+    resumo: "Escrever no chamado",
+    descricao:
+      "Escreve uma nota interna (só a equipe vê) ou registra uma resposta ao cliente na linha do tempo (o envio pelo canal do cliente chega depois). Com a chave de agente, só a nota.",
+    entrada: PedidoDeEscreverNoChamado,
+    saida: Chamado,
+    exemplo: { tipo: "nota", texto: "Conferir com o financeiro." },
   },
   {
     id: "listarAgentes",

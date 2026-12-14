@@ -602,6 +602,48 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: null,
   },
+  // Atendimento (M11-01, decisão 0102): ler, abrir, anotar e mudar a situação executam com a permissão de quem pediu
+  // (no MCP, a do responsável). Nada disso fala com o cliente.
+  {
+    acao: "listar_chamados",
+    area: "conversas",
+    nome: "Listar os chamados",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "ver_chamado",
+    area: "conversas",
+    nome: "Ver um chamado",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "abrir_chamado",
+    area: "conversas",
+    nome: "Abrir um chamado",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "escrever_nota_no_chamado",
+    area: "conversas",
+    nome: "Escrever nota interna num chamado",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "mudar_situacao_do_chamado",
+    area: "conversas",
+    nome: "Mudar a situação de um chamado",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   // Contatos (M7-01, decisão 0045): ler executa; criar, atualizar e ligar executam com a permissão de quem pediu.
   // Juntar e apagar são de alto risco (só no app). Também pelo MCP, com a permissão do responsável pelo agente.
   {

@@ -11,11 +11,14 @@
 import {
   type AcontecimentoDoChamado,
   type Alcance,
+  type AnexoDoChamado,
   type AutorNoChamado,
   type Chamado,
+  type ChamadoCompleto,
   type ConfiguracaoDoAtendimento,
   DIAS_PARA_FECHAR_PADRAO,
   type FiltroDeChamados,
+  MAXIMO_DE_ANEXOS_NO_CHAMADO,
   MAXIMO_DE_CONVERSAS_NO_CHAMADO,
   NOMES_DAS_SITUACOES_DO_CHAMADO,
   type OrigemDoChamado,
@@ -25,12 +28,16 @@ import {
   type ResumoDoChamado,
   SITUACOES_EM_ANDAMENTO,
   type SituacaoDoChamado,
+  TAMANHO_MAXIMO_DO_COMPROVANTE,
   type TipoDeAcontecimentoDoChamado,
+  type TipoDeAnexoDoChamado,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { condicaoDosContatos, type QuemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
+import { comprovanteConfere } from "../financeiro/lancamentos.ts";
 import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 
 /** Recusa que a rota devolve como 400, com a mensagem para a pessoa. */
@@ -792,3 +799,126 @@ export async function fecharChamadosResolvidos(poolApp: pg.Pool, agora = new Dat
 
 /** O nome da situação, para textos às pessoas. */
 export const nomeDaSituacao = (s: SituacaoDoChamado) => NOMES_DAS_SITUACOES_DO_CHAMADO[s];
+
+/** Os anexos do chamado, do mais antigo ao mais novo. */
+export async function anexosDoChamado(c: pg.PoolClient, chamadoId: string): Promise<AnexoDoChamado[]> {
+  const r = await c.query<{
+    id: string;
+    nome: string;
+    tipo: TipoDeAnexoDoChamado;
+    tamanho: string;
+    enviado_em: Date;
+  }>(
+    `select id, nome, tipo, tamanho, enviado_em from anexos_de_chamado
+      where empresa_id = empresa_ativa() and chamado_id = $1 order by enviado_em, id`,
+    [chamadoId],
+  );
+  return r.rows.map((l) => ({
+    id: l.id,
+    nome: l.nome,
+    tipo: l.tipo,
+    tamanho: Number(l.tamanho),
+    enviadoEm: l.enviado_em.toISOString(),
+  }));
+}
+
+/** O chamado com a linha do tempo e os anexos (nulo: quem olha não o vê). */
+export async function chamadoCompleto(
+  c: pg.PoolClient,
+  olham: QuemOlhaChamados[],
+  id: string,
+): Promise<ChamadoCompleto | null> {
+  const chamado = await buscarChamado(c, olham, id);
+  if (!chamado) return null;
+  return {
+    chamado,
+    acontecimentos: await acontecimentosDoChamado(c, id),
+    anexos: await anexosDoChamado(c, id),
+  };
+}
+
+/** Confere o formato e o antivírus e grava o anexo no depósito. Devolve o id, o caminho e o tamanho. */
+export async function guardarAnexoDoChamado(
+  arquivos: ServicosDosAnexos | null,
+  empresaId: string,
+  tipo: TipoDeAnexoDoChamado,
+  base64: string,
+): Promise<{ id: string; caminho: string; tamanho: number }> {
+  if (!arquivos) throw new RecusaDoAtendimento("Os arquivos ainda não estão ligados neste ambiente.");
+  const dados = Buffer.from(base64, "base64");
+  if (dados.length === 0 || dados.length > TAMANHO_MAXIMO_DO_COMPROVANTE)
+    throw new RecusaDoAtendimento("O anexo precisa ter até 25 MB.");
+  if (!comprovanteConfere(tipo, dados))
+    throw new RecusaDoAtendimento("O arquivo não é do formato informado.");
+  let limpo: boolean;
+  try {
+    limpo = (await arquivos.antivirus.conferir(dados)).limpo;
+  } catch {
+    throw new RecusaDoAtendimento("O antivírus está fora do ar. Tente de novo em alguns minutos.");
+  }
+  if (!limpo) throw new RecusaDoAtendimento("O antivírus recusou esse arquivo.");
+  const id = crypto.randomUUID();
+  const caminho = `atendimento/${empresaId}/${id}`;
+  await arquivos.deposito.gravar(caminho, dados, tipo);
+  return { id, caminho, tamanho: dados.length };
+}
+
+/**
+ * Grava o anexo já guardado no depósito, com o acontecimento "anexou" (só o id e o formato nos detalhes). Fechado não
+ * recebe anexo; cada chamado tem até MAXIMO_DE_ANEXOS_NO_CHAMADO.
+ */
+export async function gravarAnexoDoChamado(
+  c: pg.PoolClient,
+  autor: AutorDoChamado,
+  chamadoId: string,
+  dados: { id: string; nome: string; tipo: TipoDeAnexoDoChamado; tamanho: number; caminho: string },
+): Promise<void> {
+  const ch = await c.query<{ situacao: SituacaoDoChamado }>(
+    "select situacao from chamados where id = $1 and empresa_id = empresa_ativa() for update",
+    [chamadoId],
+  );
+  const situacao = ch.rows[0]?.situacao;
+  if (!situacao) throw new RecusaDoAtendimento("Chamado não encontrado.");
+  if (situacao === "fechado") throw new RecusaDoAtendimento("O chamado fechado não recebe anexos.");
+  const n = await c.query<{ n: string }>(
+    "select count(*) as n from anexos_de_chamado where empresa_id = empresa_ativa() and chamado_id = $1",
+    [chamadoId],
+  );
+  if (Number(n.rows[0]?.n ?? 0) >= MAXIMO_DE_ANEXOS_NO_CHAMADO)
+    throw new RecusaDoAtendimento(`Cada chamado tem até ${MAXIMO_DE_ANEXOS_NO_CHAMADO} anexos.`);
+  await c.query(
+    `insert into anexos_de_chamado (id, empresa_id, chamado_id, nome, tipo, tamanho, caminho, enviado_por_pessoa_id,
+                                    enviado_por_agente_id)
+     values ($1, empresa_ativa(), $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      dados.id,
+      chamadoId,
+      dados.nome.trim(),
+      dados.tipo,
+      dados.tamanho,
+      dados.caminho,
+      autor.agenteId ? null : autor.pessoaId,
+      autor.agenteId,
+    ],
+  );
+  await registrarNoChamado(c, chamadoId, "anexou", autor, {
+    detalhes: { anexoId: dados.id, tipo: dados.tipo },
+  });
+  await abrirSeNovo(c, chamadoId);
+  await c.query("update chamados set atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()", [
+    chamadoId,
+  ]);
+}
+
+export async function caminhoDoAnexoDoChamado(
+  c: pg.PoolClient,
+  chamadoId: string,
+  anexoId: string,
+): Promise<{ caminho: string; nome: string; tipo: string } | null> {
+  const r = await c.query<{ caminho: string; nome: string; tipo: string }>(
+    `select caminho, nome, tipo from anexos_de_chamado
+      where empresa_id = empresa_ativa() and chamado_id = $1 and id = $2`,
+    [chamadoId, anexoId],
+  );
+  return r.rows[0] ?? null;
+}

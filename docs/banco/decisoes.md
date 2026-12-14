@@ -930,3 +930,12 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   `chamado.mudou_de_situacao` e `chamado.resolvido`, gravados pelo gatilho `avisos_de_webhook_do_chamado` só com ids.
 - Compatível com a versão anterior da API (decisão 0044): tabelas novas e CHECKs só mais largos. O caminho de volta
   tira os eventos dos webhooks e os avisos antes de voltar os CHECKs. Ver decisão 0102.
+
+## 105. Os anexos dos chamados (14/12/2026)
+
+- `anexos_de_chamado`: imagens e PDF de cada chamado (até 25 MB), com o caminho no depósito e quem mandou (pessoa,
+  agente ou contato, no máximo um). Só SELECT e INSERT, como os comprovantes do financeiro; o arquivo já chega
+  conferido pelo antivírus.
+- `acontecimentos_de_chamado.tipo` aceita `anexou` (os detalhes levam só o id do anexo e o formato).
+- Compatível com a versão anterior da API (decisão 0044): tabela nova e CHECK só mais largo. O caminho de volta apaga
+  os acontecimentos `anexou` antes de voltar o CHECK. Ver decisão 0102.
