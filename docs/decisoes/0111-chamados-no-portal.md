@@ -47,3 +47,16 @@ aviso por e-mail e pelo WhatsApp, sem mensagem em dobro com a conversa.
    As entregas para aprovar e as faturas em aberto entram com a M11-09 e a M11-10.
 10. **Agentes.** Nada muda: o agente já responde pelo canal portal (decisão 0106), e agora essa resposta, quando sai,
     avisa o cliente.
+
+## Telas
+
+- **Início**: o cartão "Meus chamados" com os que esperam o cliente (responder ou confirmar que resolveu), quantos estão
+  em andamento, "Abrir chamado" e "Ver todos".
+- **`/portal/<endereço>/chamados`**: a lista, com a situação nas palavras do cliente e o que espera por ele.
+- **`/portal/<endereço>/chamados/novo`**: assunto (se a empresa tiver), "do que se trata", o texto e um anexo. Com a
+  central no ar, a busca nela aparece enquanto o cliente escreve o título ("Talvez isto ajude antes de mandar").
+- **`/portal/<endereço>/chamados/<id>`**: o que o cliente escreveu ao abrir, a conversa (a equipe de um lado, o cliente
+  do outro), os anexos e as mudanças de situação; responder, anexar, "Já resolveu, pode encerrar" e, no resolvido,
+  "Sim, resolveu". No encerrado, escrever abre um chamado novo, e a página vai para ele.
+- Sem sessão, qualquer desses endereços pede a entrada e, depois dela, mostra o que foi pedido (o link do aviso ao
+  cliente leva direto ao chamado).
