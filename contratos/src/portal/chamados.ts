@@ -19,6 +19,7 @@ import {
   TipoDeAnexoDoChamado,
 } from "../atendimento/chamados.ts";
 import { DataHora, Id, OuNulo, Texto } from "../comum.ts";
+import { FinanceiroNoInicio } from "./financeiro.ts";
 import { EntregaEsperandoNoPortal } from "./projetos.ts";
 
 /** A situação com as palavras do cliente. */
@@ -111,6 +112,8 @@ export const InicioDoPortal = Type.Object(
     entregasParaAprovar: Type.Array(EntregaEsperandoNoPortal),
     /** Se o cliente tem algum projeto no portal (M11-09). */
     temProjetos: Type.Boolean(),
+    /** As abas do financeiro e as faturas em aberto (M11-10). */
+    financeiro: FinanceiroNoInicio,
   },
   { additionalProperties: false },
 );

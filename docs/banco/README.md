@@ -1689,6 +1689,9 @@ erDiagram
     boolean acesso_automatico
     uuid atualizado_por
     timestamp_with_time_zone atualizado_em
+    boolean mostra_faturas
+    boolean mostra_propostas
+    boolean mostra_contratos
   }
   preferencias_de_notificacao {
     uuid empresa_id PK
@@ -5074,6 +5077,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | acesso_automatico | boolean | sim | `false` | empresa | Se o contato que abre um chamado ou entra num projeto ganha o acesso sozinho. |
 | atualizado_por | uuid | não |  | sistema | Quem mudou por último (pessoa). |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
+| mostra_faturas | boolean | sim | `false` | empresa | Se o cliente vê no portal as faturas dele: as contas a receber com cobrança (M11-10). Padrão: não. |
+| mostra_propostas | boolean | sim | `false` | empresa | Se o cliente vê no portal as propostas enviadas a ele, com o aceite (M11-10). Padrão: não. |
+| mostra_contratos | boolean | sim | `false` | empresa | Se o cliente vê no portal os contratos recorrentes dele (M11-10). Padrão: não. |
 
 ### preferencias_de_notificacao
 

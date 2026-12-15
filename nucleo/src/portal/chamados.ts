@@ -30,6 +30,7 @@ import {
 } from "../atendimento/index.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { alcanceDoCliente, type ClienteDaSessao, RecusaDoPortal } from "./acesso.ts";
+import { financeiroNoInicio } from "./financeiro.ts";
 import { entregasEsperando } from "./projetos.ts";
 
 interface LinhaDoChamadoNoPortal {
@@ -96,6 +97,7 @@ export async function inicioDoPortal(c: pg.PoolClient, cliente: ClienteDaSessao)
     emAndamento: abertos.filter((x) => x.situacao !== "resolvido").length,
     entregasParaAprovar: entregas.entregas,
     temProjetos: entregas.temProjetos,
+    financeiro: await financeiroNoInicio(c, cliente),
   };
 }
 

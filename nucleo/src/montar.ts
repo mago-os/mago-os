@@ -617,6 +617,11 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       ambiente: config.ambiente,
       enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
       arquivos: servicosDosAnexos,
+      // M11-10: a página pública da proposta, onde o cliente aceita com o código (M9-08).
+      linkDaProposta: (
+        (acesso) => (id: string) =>
+          `${acesso.urlPublica}/p/${codigoDoLink(acesso.segredo, id)}`
+      )(config.acesso),
     });
     registrarRotasDosLancamentos(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDosReembolsos(app, verificador, banco.pool, servicosDosAnexos);

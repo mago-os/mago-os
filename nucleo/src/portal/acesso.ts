@@ -64,9 +64,13 @@ export async function configuracaoDoPortal(c: pg.PoolClient): Promise<Configurac
     ligado: boolean | null;
     entrada_por_whatsapp: boolean | null;
     acesso_automatico: boolean | null;
+    mostra_faturas: boolean | null;
+    mostra_propostas: boolean | null;
+    mostra_contratos: boolean | null;
     endereco: string | null;
   }>(
-    `select p.ligado, p.entrada_por_whatsapp, p.acesso_automatico, ca.endereco
+    `select p.ligado, p.entrada_por_whatsapp, p.acesso_automatico, p.mostra_faturas, p.mostra_propostas,
+            p.mostra_contratos, ca.endereco
        from (select empresa_ativa() as empresa_id) e
        left join portais_do_cliente p on p.empresa_id = e.empresa_id
        left join centrais_de_ajuda ca on ca.empresa_id = e.empresa_id`,
@@ -76,6 +80,9 @@ export async function configuracaoDoPortal(c: pg.PoolClient): Promise<Configurac
     ligado: l?.ligado ?? false,
     entradaPorWhatsapp: l?.entrada_por_whatsapp ?? false,
     acessoAutomatico: l?.acesso_automatico ?? false,
+    mostraFaturas: l?.mostra_faturas ?? false,
+    mostraPropostas: l?.mostra_propostas ?? false,
+    mostraContratos: l?.mostra_contratos ?? false,
     endereco: l?.endereco ?? null,
   };
 }
@@ -92,15 +99,20 @@ export async function salvarConfiguracaoDoPortal(
       "Escolha antes o endereço público em Atendimento > Central de ajuda: o portal usa o mesmo endereço.",
     );
   await c.query(
-    `insert into portais_do_cliente (empresa_id, ligado, entrada_por_whatsapp, acesso_automatico, atualizado_por)
-     values (empresa_ativa(), $1, $2, $3, $4)
+    `insert into portais_do_cliente (empresa_id, ligado, entrada_por_whatsapp, acesso_automatico, mostra_faturas,
+                                     mostra_propostas, mostra_contratos, atualizado_por)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7)
      on conflict (empresa_id) do update set ligado = excluded.ligado,
        entrada_por_whatsapp = excluded.entrada_por_whatsapp, acesso_automatico = excluded.acesso_automatico,
-       atualizado_por = excluded.atualizado_por, atualizado_em = now()`,
+       mostra_faturas = excluded.mostra_faturas, mostra_propostas = excluded.mostra_propostas,
+       mostra_contratos = excluded.mostra_contratos, atualizado_por = excluded.atualizado_por, atualizado_em = now()`,
     [
       ligado,
       p.entradaPorWhatsapp ?? atual.entradaPorWhatsapp,
       p.acessoAutomatico ?? atual.acessoAutomatico,
+      p.mostraFaturas ?? atual.mostraFaturas,
+      p.mostraPropostas ?? atual.mostraPropostas,
+      p.mostraContratos ?? atual.mostraContratos,
       pessoaId,
     ],
   );
@@ -177,7 +189,7 @@ async function contatoPessoaAtivo(c: pg.PoolClient, contatoId: string) {
   return k;
 }
 
-async function nomeDaEmpresa(c: pg.PoolClient): Promise<{ nome: string; email: string | null }> {
+export async function nomeDaEmpresa(c: pg.PoolClient): Promise<{ nome: string; email: string | null }> {
   const r = await c.query<{ nome: string; email: string | null }>(
     "select nome, email from empresas where id = empresa_ativa()",
   );
