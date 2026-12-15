@@ -24,7 +24,7 @@ import {
   SITUACOES_ESCOLHIDAS,
   type SituacaoDoChamado,
 } from "@mago-os/contratos";
-import { ArrowLeft, BookOpen, Paperclip, Plus, Settings } from "lucide-react";
+import { ArrowLeft, BarChart3, BookOpen, Paperclip, Plus, Settings } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PessoaDaEmpresa } from "@/acesso";
 import { Button } from "@/componentes/ui/button";
@@ -314,6 +314,12 @@ export function Chamados({
               Novo chamado
             </Button>
           )}
+          <Button variant="contorno" asChild>
+            <a href="/atendimento/painel">
+              <BarChart3 />
+              Painel
+            </a>
+          </Button>
           <Button variant="contorno" asChild>
             <a href="/atendimento/central">
               <BookOpen />

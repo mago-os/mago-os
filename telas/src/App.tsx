@@ -74,6 +74,7 @@ import { LinksDePagamento } from "./telas/LinksDePagamento";
 import { MeuFinanceiro, Reembolsos } from "./telas/MeuFinanceiro";
 import { NovaConta } from "./telas/NovaConta";
 import { Paineis } from "./telas/Paineis";
+import { PainelDoAtendimento } from "./telas/PainelDoAtendimento";
 import { AvisoDaParada } from "./telas/Parada";
 import { MeuPerfil } from "./telas/Perfil";
 import { PesquisaPublica } from "./telas/PesquisaDeSatisfacao";
@@ -580,6 +581,8 @@ export function App() {
         podeConfigurar={pode("atendimento", "aprovar")}
       />
     );
+  else if (caminho === "/atendimento/painel" && temEmpresaAtiva && pode("atendimento", "ver"))
+    conteudo = <PainelDoAtendimento />;
   else if (caminho === "/atendimento/configuracoes" && temEmpresaAtiva && pode("atendimento", "ver"))
     conteudo = <ConfigDoAtendimento podeConfigurar={pode("atendimento", "aprovar")} />;
   else if (caminho === "/financeiro/configuracoes" && temEmpresaAtiva && pode("financeiro", "ver"))

@@ -1,15 +1,22 @@
 /**
- * Rotas da pesquisa de satisfação (M11-11, decisão 0114). A da equipe (Atendimento > Satisfação e o painel do M11-12)
+ * Rotas da pesquisa de satisfação (M11-11, decisão 0114) e do painel do atendimento (M11-12, decisão 0115). A da equipe (Atendimento > Satisfação e o painel do M11-12)
  * pede "atendimento: ver", com o alcance virando o filtro. As públicas (sem login, em /publico/pesquisas/*) só alcançam
  * a pesquisa do link: a página mostra o nome da empresa e do que se trata, e grava a nota uma vez só.
  */
-import { conferir, FiltroDaSatisfacao, PedidoDeNota, type Problema } from "@mago-os/contratos";
+import {
+  conferir,
+  FiltroDaSatisfacao,
+  FiltroDoPainel,
+  PedidoDeNota,
+  type Problema,
+} from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import { painelDoAtendimento } from "./painel.ts";
 import { listarSatisfacao, pesquisaDoLink, pesquisaPublica, responderPesquisa } from "./satisfacao.ts";
 import { quemOlhaChamados, RecusaDoAtendimento } from "./servico.ts";
 
@@ -44,6 +51,25 @@ export function registrarRotasDaSatisfacao(
       return {
         satisfacao: await comPessoa(poolApp, sessao.pessoa.id, sessao.empresaId, (c) =>
           listarSatisfacao(c, [quemOlhaChamados(permissoes, sessao.pessoa.id, "ver")], r.valor),
+        ),
+      };
+    },
+  );
+
+  // O painel do atendimento (M11-12): só leitura, no mesmo alcance. A exportação em CSV sai deste mesmo painel.
+  app.get(
+    "/atendimento/painel",
+    { preHandler: verificador.exigir("atendimento", "ver") },
+    async (pedido, resposta) => {
+      const q = { ...(pedido.query as Record<string, unknown>) };
+      for (const k of Object.keys(q)) if (q[k] === "") delete q[k];
+      if (typeof q.dias === "string" && /^\d+$/.test(q.dias)) q.dias = Number(q.dias);
+      const r = conferir(FiltroDoPainel, q);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const { sessao, permissoes } = acessoDo(pedido);
+      return {
+        painel: await comPessoa(poolApp, sessao.pessoa.id, sessao.empresaId, (c) =>
+          painelDoAtendimento(c, [quemOlhaChamados(permissoes, sessao.pessoa.id, "ver")], r.valor),
         ),
       };
     },
