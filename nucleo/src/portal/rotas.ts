@@ -80,6 +80,14 @@ import {
   responderNoPortal,
 } from "./chamados.ts";
 import {
+  AbaDesligada,
+  contratosNoPortal,
+  faturasNoPortal,
+  pedirSegundaVia,
+  propostasNoPortal,
+  reciboNoPortal,
+} from "./financeiro.ts";
+import {
   anexoDaEntregaNoPortal,
   aprovarEntrega,
   cancelarEntrega,
@@ -112,6 +120,8 @@ export interface OpcoesDoPortal {
   enviar: (empresaId: string, mensagemId: string) => Promise<void>;
   /** O depósito e o antivírus, para os anexos do cliente nos chamados (M11-08). */
   arquivos?: ServicosDosAnexos | null;
+  /** A página pública de uma proposta (M9-08), para o portal levar o cliente ao aceite (M11-10). */
+  linkDaProposta?: (propostaId: string) => string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -946,6 +956,68 @@ export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal):
         return { ok: true };
       });
     },
+  );
+
+  // --- Faturas, propostas e contratos (M11-10) ---------------------------------------------------------------------
+
+  /** A aba que a empresa não ligou responde como se a página não existisse. */
+  const comAba = (
+    pedido: FastifyRequest,
+    resposta: FastifyReply,
+    trabalho: (c: pg.PoolClient, cliente: ClienteDaSessao, empresaId: string) => Promise<unknown>,
+  ) =>
+    comCliente(pedido, resposta, async (c, cliente, empresaId) => {
+      try {
+        return await trabalho(c, cliente, empresaId);
+      } catch (erro) {
+        if (erro instanceof AbaDesligada) return naoEncontrado(resposta, "Item");
+        throw erro;
+      }
+    });
+  const linkDaProposta = o.linkDaProposta ?? ((id: string) => `${o.urlPublica}/p/${id}`);
+
+  app.get("/publico/portal/:endereco/faturas", async (pedido, resposta) =>
+    comAba(pedido, resposta, async (c, cliente) => ({ faturas: await faturasNoPortal(c, cliente) })),
+  );
+
+  app.get("/publico/portal/:endereco/faturas/:id/recibo", async (pedido, resposta) => {
+    const id = idDoPedido(pedido);
+    if (!UUID.test(id)) return naoEncontrado(resposta, "Recibo");
+    return comAba(pedido, resposta, async (c, cliente) => {
+      const recibo = await reciboNoPortal(c, cliente, id);
+      return recibo ?? naoEncontrado(resposta, "Recibo");
+    });
+  });
+
+  app.post(
+    "/publico/portal/:endereco/faturas/:id/segunda-via",
+    { bodyLimit: 1024 },
+    async (pedido, resposta) => {
+      const id = idDoPedido(pedido);
+      if (!UUID.test(id)) return naoEncontrado(resposta, "Fatura");
+      return comAba(pedido, resposta, async (c, cliente, empresaId) => {
+        // A recusa (fatura paga, limite de chamados) sobe até noPortal, que desfaz a transação e responde 400.
+        const { chamadoId, novo } = await pedirSegundaVia(c, cliente, id);
+        if (novo)
+          await registrarDoCliente(empresaId, pedido, "portal.pediu_segunda_via", cliente.contatoId, {
+            lancamentoId: id,
+            chamadoId,
+          });
+        // A resposta sai depois de a transação gravar (o valor devolvido; nunca send dentro dela).
+        resposta.code(201);
+        return { chamadoId };
+      });
+    },
+  );
+
+  app.get("/publico/portal/:endereco/propostas", async (pedido, resposta) =>
+    comAba(pedido, resposta, async (c, cliente) => ({
+      propostas: await propostasNoPortal(c, cliente, linkDaProposta),
+    })),
+  );
+
+  app.get("/publico/portal/:endereco/contratos", async (pedido, resposta) =>
+    comAba(pedido, resposta, async (c, cliente) => ({ contratos: await contratosNoPortal(c, cliente) })),
   );
 
   // O anexo da entrega: um link curto do depósito, só dos anexos que fazem parte de uma entrega da tarefa.

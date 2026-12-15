@@ -1051,3 +1051,11 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   aviso em todas as empresas. O aviso roda dentro da empresa, com a RLS.
 - `avisos.tipo` ganha `entrega_aprovada`, `ajuste_pedido`, `entrega_sem_resposta` e `comentario_do_cliente`.
 - Compatível com a versão anterior da API (decisão 0044). Ver decisão 0112.
+
+## 115. Faturas, propostas e contratos no portal (15/12/2026)
+
+- `portais_do_cliente` ganha `mostra_faturas`, `mostra_propostas` e `mostra_contratos` (`boolean`, padrão `false`): a
+  empresa liga cada aba do financeiro no portal.
+- Nada mais muda: o portal lê `lancamentos_financeiros`, `cobrancas`, `propostas` e `contratos_financeiros` com a RLS e
+  o alcance do cliente. A segunda via vira um chamado (tabela `chamados`, origem `portal`).
+- Compatível com a versão anterior da API (decisão 0044). Ver decisão 0113.

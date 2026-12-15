@@ -45,6 +45,14 @@ export const ConfiguracaoDoPortal = Type.Object(
     acessoAutomatico: Type.Boolean({
       description: "Se o contato que abre um chamado ou entra num projeto ganha o acesso sozinho.",
     }),
+    /** As abas do financeiro no portal (M11-10): cada uma nasce desligada. */
+    mostraFaturas: Type.Boolean({
+      description: "Se o cliente vê as faturas dele (contas a receber com cobrança).",
+    }),
+    mostraPropostas: Type.Boolean({
+      description: "Se o cliente vê as propostas enviadas a ele, com o aceite.",
+    }),
+    mostraContratos: Type.Boolean({ description: "Se o cliente vê os contratos recorrentes dele." }),
     /** O endereço da central de ajuda (nulo: ainda sem endereço, e o portal não pode ser ligado). */
     endereco: OuNulo(Type.String()),
   },
@@ -59,6 +67,9 @@ export const PedidoDeConfiguracaoDoPortal = Type.Partial(
       ligado: Type.Boolean(),
       entradaPorWhatsapp: Type.Boolean(),
       acessoAutomatico: Type.Boolean(),
+      mostraFaturas: Type.Boolean(),
+      mostraPropostas: Type.Boolean(),
+      mostraContratos: Type.Boolean(),
     },
     { additionalProperties: false },
   ),

@@ -208,7 +208,15 @@ describe.skipIf(!bancoDisponivel)("acesso do cliente ao portal", () => {
     const ligado = await pedir("POST", "/atendimento/portal", C.ana as string, { ligado: true });
     expect(ligado.statusCode, ligado.body).toBe(200);
     expect(ligado.json()).toEqual({
-      portal: { ligado: true, entradaPorWhatsapp: false, acessoAutomatico: false, endereco: "loja-um" },
+      portal: {
+        ligado: true,
+        entradaPorWhatsapp: false,
+        acessoAutomatico: false,
+        mostraFaturas: false,
+        mostraPropostas: false,
+        mostraContratos: false,
+        endereco: "loja-um",
+      },
     });
     expect((await pedir("GET", "/atendimento/portal", C.gil as string)).json()).toMatchObject({
       portal: { ligado: true },

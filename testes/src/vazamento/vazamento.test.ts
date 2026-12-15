@@ -181,6 +181,13 @@ const FORA: Record<string, string> = {
     "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
   "GET /publico/portal/:endereco/tarefas/:id/anexos/:anexo":
     "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
+  "GET /publico/portal/:endereco/faturas": "sessão do cliente, no alcance dele (portal-financeiro.test.ts)",
+  "GET /publico/portal/:endereco/faturas/:id/recibo":
+    "sessão do cliente, no alcance dele (portal-financeiro.test.ts)",
+  "POST /publico/portal/:endereco/faturas/:id/segunda-via":
+    "sessão do cliente, no alcance dele; vira chamado (portal-financeiro.test.ts)",
+  "GET /publico/portal/:endereco/propostas": "sessão do cliente, no alcance dele (portal-financeiro.test.ts)",
+  "GET /publico/portal/:endereco/contratos": "sessão do cliente, no alcance dele (portal-financeiro.test.ts)",
   "POST /balao/:chave/visitante":
     "pública, pela chave e a prova de trabalho; a empresa vem da chave, pelo banco (balao.test)",
   "POST /balao/:chave/mensagens":
