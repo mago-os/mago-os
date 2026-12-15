@@ -50,10 +50,15 @@ test.describe("atendimento: o chamado a partir das conversas", () => {
     await c.connect();
     const quem = (await c.query<{ id: string }>("select id from pessoas where email = $1", [admin.email]))
       .rows[0]?.id;
-    const canal = await c.query<{ id: string }>(
-      `insert into canais_de_contato (empresa_id, nome, provedor, situacao, criado_por, finalidade)
-       values ($1, 'WhatsApp do suporte', 'evolution', 'conectado', $2, 'clientes') returning id`,
+    // Com agente no canal, o cartão mostra também a venda sem humano (M9), que tinha a mesma chave do suporte.
+    const agente = await c.query<{ id: string }>(
+      "insert into agentes (empresa_id, nome, responsavel_id) values ($1, 'Agente do canal', $2) returning id",
       [admin.empresaId, quem],
+    );
+    const canal = await c.query<{ id: string }>(
+      `insert into canais_de_contato (empresa_id, nome, provedor, situacao, criado_por, finalidade, agente_id)
+       values ($1, 'WhatsApp do suporte', 'evolution', 'conectado', $2, 'clientes', $3) returning id`,
+      [admin.empresaId, quem, agente.rows[0]?.id],
     );
     const contato = await c.query<{ id: string }>(
       "insert into contatos (empresa_id, tipo, nome, criado_por) values ($1, 'pessoa', 'Rita Cliente', $2) returning id",
@@ -87,6 +92,8 @@ test.describe("atendimento: o chamado a partir das conversas", () => {
     const c = new pg.Client({ connectionString: BANCO_DONO });
     await c.connect();
     await c.query("delete from chamados where empresa_id = $1", [admin.empresaId]);
+    await c.query("update canais_de_contato set agente_id = null where empresa_id = $1", [admin.empresaId]);
+    await c.query("delete from agentes where empresa_id = $1", [admin.empresaId]);
     await c.end();
     await admin.limpar();
   });
@@ -115,6 +122,14 @@ test.describe("atendimento: o chamado a partir das conversas", () => {
 
     // O canal de suporte em Canais.
     await page.goto("/canais");
+    // Cada vez que a tela recarrega os canais, o bloco do suporte continua um só (a chave repetida o multiplicava).
+    await page.getByRole("button", { name: "Configurar a assinatura" }).click();
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole("button", { name: "Salvar a assinatura" }).click();
+      await expect(page.getByText("Assinatura salva.")).toBeVisible();
+    }
+    await expect(page.getByRole("button", { name: "Configurar a venda sem humano" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Configurar o suporte" })).toHaveCount(1);
     await page.getByRole("button", { name: "Configurar o suporte" }).click();
     await page.getByLabel(/Toda conversa nova vira chamado/).check();
     await expect(page.getByLabel("Categoria dos chamados")).toBeVisible();
