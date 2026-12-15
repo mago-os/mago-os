@@ -325,7 +325,7 @@ export function TarefaDoCliente({ base, endereco, id }: { base: string; endereco
               <span className="text-xs text-texto-2">
                 {c.autor.nome} · {quando(c.criadoEm)}
               </span>
-              <p className="whitespace-pre-wrap break-words">{c.texto}</p>
+              <p className="whitespace-pre-wrap wrap-anywhere">{c.texto}</p>
             </li>
           ))}
         </ol>
@@ -411,7 +411,7 @@ function Entrega({
           {NOMES_DAS_SITUACOES_DA_ENTREGA[e.situacao]} · {quando(e.decididaEm ?? e.pedidaEm)}
         </span>
       </div>
-      {e.mensagem && <p className="whitespace-pre-wrap break-words">{e.mensagem}</p>}
+      {e.mensagem && <p className="whitespace-pre-wrap wrap-anywhere">{e.mensagem}</p>}
       {e.anexos.length > 0 && (
         <ul className="grid gap-1" aria-label="Arquivos da entrega">
           {e.anexos.map((a) => (

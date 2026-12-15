@@ -355,7 +355,7 @@ export function PortalDaTarefa({
                   {c.autor.nome}
                   {c.autor.lado === "cliente" ? " (cliente)" : ""} · {quando(c.criadoEm)}
                 </span>
-                <p className="whitespace-pre-wrap break-words">{c.texto}</p>
+                <p className="whitespace-pre-wrap wrap-anywhere">{c.texto}</p>
               </li>
             ))}
           </ol>

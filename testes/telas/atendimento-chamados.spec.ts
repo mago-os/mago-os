@@ -101,8 +101,23 @@ test.describe("atendimento: chamados", () => {
     await page.getByLabel("Do que se trata").fill("Não consigo emitir a segunda via");
     await page.locator("#chamado-contato").fill("Clara");
     await page.getByRole("button", { name: "Clara Cliente" }).click();
+    // Um link longo, como os das mensagens trazidas da conversa, quebra a linha e não sai do quadro dos dados.
+    const link = `https://teste.osmago.com/p/${"x".repeat(80)}`;
+    await page.locator("#chamado-descricao").fill(`O boleto está em ${link}`);
     await page.getByRole("button", { name: "Abrir chamado" }).click();
     await expect(page.getByRole("heading", { name: /Não consigo emitir a segunda via/ })).toBeVisible();
+    const textoDaDescricao = page.getByText(link);
+    await expect(textoDaDescricao).toBeVisible();
+    const caixaDoTexto = await textoDaDescricao.boundingBox();
+    const caixaDosDados = await page
+      .getByRole("heading", { name: "Dados" })
+      .locator("xpath=ancestor::*[@data-slot='card'][1]")
+      .boundingBox();
+    expect(
+      caixaDoTexto &&
+        caixaDosDados &&
+        caixaDoTexto.x + caixaDoTexto.width <= caixaDosDados.x + caixaDosDados.width,
+    ).toBe(true);
     const fichaUrl = page.url();
 
     // A nota interna fica só para a equipe.

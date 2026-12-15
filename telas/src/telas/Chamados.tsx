@@ -958,7 +958,7 @@ function DadosDoChamado({
       {ch.descricao && (
         <div className="grid gap-1">
           <h3 className="text-sm font-medium">Descrição</h3>
-          <p className="whitespace-pre-wrap break-words text-sm">{ch.descricao}</p>
+          <p className="whitespace-pre-wrap wrap-anywhere text-sm">{ch.descricao}</p>
         </div>
       )}
     </Card>
@@ -1321,7 +1321,7 @@ function LinhaDoTempo({
                 {a.tipo === "nota" && <span className="sr-only"> (só a equipe vê)</span>}
                 <span className="text-texto-3"> · {quando(a.em)}</span>
               </p>
-              {comTexto && <p className="whitespace-pre-wrap break-words">{a.texto}</p>}
+              {comTexto && <p className="whitespace-pre-wrap wrap-anywhere">{a.texto}</p>}
               {entrega && (
                 <p className={cn("text-xs", entrega.falhou ? "text-perigo" : "text-texto-2")}>
                   {entrega.texto}
