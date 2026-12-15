@@ -654,7 +654,11 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosAgentesNoFinanceiro(app, verificador, banco.pool);
     registrarRotasDeVendas(app, verificador, banco.pool);
     // "Criar cadência com IA" (M9-15) usa a IA do coordenador, como a sugestão de critérios.
-    registrarRotasDasCadencias(app, verificador, banco.pool, { cofre, modelos: opcoesDoMotor.modelos });
+    registrarRotasDasCadencias(app, verificador, banco.pool, {
+      cofre,
+      modelos: opcoesDoMotor.modelos,
+      claudeCode: opcoesDoMotor.claudeCode ?? null,
+    });
     // Os times de vendas por funil e os agentes personalizáveis (M9-13).
     registrarRotasDosTimes(app, verificador, banco.pool);
     // A qualificação por critérios (M9-12): a sugestão usa a IA do coordenador (o mesmo cofre e os modelos do motor).
@@ -663,6 +667,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       poolApp: banco.pool,
       cofre,
       modelos: opcoesDoMotor.modelos,
+      claudeCode: opcoesDoMotor.claudeCode ?? null,
     });
     registrarRotasDasMidias(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDaBase(app, verificador, banco.pool, servicosDosAnexos);
@@ -1056,6 +1061,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
             poolApp: banco.pool,
             cofre,
             modelos: opcoesDoMotor.modelos,
+            claudeCode: opcoesDoMotor.claudeCode ?? null,
             log: app.log,
           }).catch((erro) => app.log.error({ erro }, "Triagem dos chamados falhou"));
           await gerarContratos(banco.pool, new Date(), {

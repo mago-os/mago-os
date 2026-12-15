@@ -1084,3 +1084,10 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   `empresa_de_origem_id` e `contexto_do_pedido` (a tela, o rastreio e os últimos passos), com índice por pessoa. O
   chamado fica na empresa do suporte, com a RLS de sempre: a empresa de onde a pessoa pediu não vê nada.
 - Compatível com a versão anterior da API (decisão 0044). Ver decisão 0116.
+
+## 118. O aviso da triagem que falhou (15/12/2026)
+
+- `avisos` aceita o tipo `triagem_falhou`: quando a triagem do chamado não roda (a conta de IA sem acesso, o limite do
+  plano, o modelo fora do ar), a pessoa responsável pelo agente de suporte recebe um aviso, no máximo um por hora, e
+  o chamado ganha uma nota com o motivo. Antes, a falha ficava em silêncio.
+- Compatível com a versão anterior da API (decisão 0044). Ver decisão 0117.
