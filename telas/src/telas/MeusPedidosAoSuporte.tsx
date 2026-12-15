@@ -144,7 +144,7 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
       )}
       <Card className="gap-2">
         <CardDescricao>O que você mandou</CardDescricao>
-        <p className="whitespace-pre-wrap break-words">{ficha.descricao}</p>
+        <p className="whitespace-pre-wrap wrap-anywhere">{ficha.descricao}</p>
       </Card>
       <ol className="grid gap-3" aria-label="Histórico do pedido">
         {ficha.acontecimentos.map((a) =>
@@ -161,7 +161,7 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
               <span className="text-xs text-texto-2">
                 {a.autor.lado === "cliente" ? "Você" : `${a.autor.nome}, do suporte`} · {quando(a.em)}
               </span>
-              <p className="whitespace-pre-wrap break-words">{a.texto}</p>
+              <p className="whitespace-pre-wrap wrap-anywhere">{a.texto}</p>
             </li>
           ) : (
             <li key={a.id} className="text-center text-xs text-texto-2">
