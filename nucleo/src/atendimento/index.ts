@@ -5,6 +5,7 @@ export * from "./filas.ts";
 export * from "./relogio.ts";
 export * from "./rotas.ts";
 export * from "./rotas-da-central.ts";
+export * from "./satisfacao.ts";
 export * from "./servico.ts";
 export * from "./sugestoes.ts";
 export * from "./triagem.ts";

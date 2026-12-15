@@ -662,6 +662,15 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: "executa",
   },
+  // Pesquisa de satisfação (M11-11): só leitura.
+  {
+    acao: "ver_satisfacao",
+    area: "conversas",
+    nome: "Ver a pesquisa de satisfação do atendimento",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   // Central de ajuda (M11-06): procurar lê só o publicado; sugerir cria rascunho, que uma pessoa publica.
   {
     acao: "procurar_na_central",

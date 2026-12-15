@@ -28,6 +28,7 @@ import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { mandarResposta, type RespostaMandada } from "./acoes.ts";
 import { abrirChamadoDaConversa } from "./conversas.ts";
+import { registrarRotasDaSatisfacao } from "./rotas-da-satisfacao.ts";
 import { registrarRotasDasAcoes } from "./rotas-das-acoes.ts";
 import { registrarRotasDasFilas } from "./rotas-das-filas.ts";
 import {
@@ -440,6 +441,11 @@ export function registrarRotasDoAtendimento(
           detalhes: {
             diasParaFechar: configuracao.diasParaFechar,
             agenteDeSuporteId: configuracao.agenteDeSuporteId ?? null,
+            pesquisaDoChamado: configuracao.pesquisaDoChamado,
+            pesquisaDaEntrega: configuracao.pesquisaDaEntrega,
+            pesquisaDaConversa: configuracao.pesquisaDaConversa,
+            minutosAntesDaPesquisa: configuracao.minutosAntesDaPesquisa,
+            diasEntrePesquisas: configuracao.diasEntrePesquisas,
           },
         },
         pedido.log,
@@ -449,4 +455,5 @@ export function registrarRotasDoAtendimento(
   );
   registrarRotasDasFilas(app, verificador, poolApp);
   registrarRotasDasAcoes(app, verificador, poolApp);
+  registrarRotasDaSatisfacao(app, verificador, poolApp);
 }

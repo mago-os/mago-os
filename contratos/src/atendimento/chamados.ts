@@ -16,6 +16,11 @@
 import { type Static, Type } from "typebox";
 import { conferir, DataHora, Dia, Id, OuNulo, type Problema, Texto } from "../comum.ts";
 import { TipoDeComprovante } from "../financeiro/lancamentos.ts";
+import {
+  MAXIMO_DE_DIAS_ENTRE_PESQUISAS,
+  MAXIMO_DE_MINUTOS_ANTES_DA_PESQUISA,
+  PesquisaDeSatisfacao,
+} from "./satisfacao.ts";
 
 export const PRIORIDADES_DO_CHAMADO = ["baixa", "normal", "alta", "urgente"] as const;
 export const PrioridadeDoChamado = Type.Enum(PRIORIDADES_DO_CHAMADO, {
@@ -362,6 +367,22 @@ export const ConfiguracaoDoAtendimento = Type.Object(
     }),
     /** O agente de suporte (M11-05, decisão 0107): faz a triagem do chamado novo sem categoria. Nulo: sem triagem. */
     agenteDeSuporteId: Type.Optional(OuNulo(Id)),
+    /** A pesquisa de satisfação (M11-11, decisão 0114): cada uma nasce desligada. */
+    pesquisaDoChamado: Type.Boolean({ description: "Pergunta a nota depois do chamado resolvido." }),
+    pesquisaDaEntrega: Type.Boolean({ description: "Pergunta a nota depois da entrega aprovada no portal." }),
+    pesquisaDaConversa: Type.Boolean({
+      description: "Pergunta a nota depois da conversa encerrada pelo agente.",
+    }),
+    minutosAntesDaPesquisa: Type.Integer({
+      minimum: 0,
+      maximum: MAXIMO_DE_MINUTOS_ANTES_DA_PESQUISA,
+      description: "A espera depois do fim do atendimento, em minutos.",
+    }),
+    diasEntrePesquisas: Type.Integer({
+      minimum: 1,
+      maximum: MAXIMO_DE_DIAS_ENTRE_PESQUISAS,
+      description: "No máximo uma pesquisa por contato a cada tantos dias.",
+    }),
   },
   { additionalProperties: false },
 );
@@ -503,6 +524,8 @@ export const ChamadoCompleto = Type.Object(
     tarefas: Type.Array(TarefaDoChamado),
     /** A resposta do agente que espera uma pessoa (M11-05). */
     sugestao: Type.Optional(OuNulo(SugestaoDoChamado)),
+    /** A pesquisa de satisfação do chamado (M11-11). */
+    satisfacao: Type.Optional(OuNulo(PesquisaDeSatisfacao)),
   },
   { additionalProperties: false },
 );

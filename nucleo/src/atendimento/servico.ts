@@ -16,10 +16,12 @@ import {
   type Chamado,
   type ChamadoCompleto,
   type ConfiguracaoDoAtendimento,
+  DIAS_ENTRE_PESQUISAS_PADRAO,
   DIAS_PARA_FECHAR_PADRAO,
   type FiltroDeChamados,
   MAXIMO_DE_ANEXOS_NO_CHAMADO,
   MAXIMO_DE_CONVERSAS_NO_CHAMADO,
+  MINUTOS_ANTES_DA_PESQUISA_PADRAO,
   NOMES_DAS_SITUACOES_DO_CHAMADO,
   type OndeResponder,
   type OrigemDoChamado,
@@ -50,6 +52,7 @@ import {
   distribuir,
   garantirFilaPadrao,
 } from "./filas.ts";
+import { pesquisaDoChamado } from "./satisfacao.ts";
 import { sugestaoPendente } from "./sugestoes.ts";
 
 /** Recusa que a rota devolve como 400, com a mensagem para a pessoa. */
@@ -976,12 +979,29 @@ export async function mensagemDoCliente(
 }
 
 export async function configuracaoDoAtendimento(c: pg.PoolClient): Promise<ConfiguracaoDoAtendimento> {
-  const r = await c.query<{ dias_para_fechar: number; agente_de_suporte_id: string | null }>(
-    "select dias_para_fechar, agente_de_suporte_id from configuracoes_do_atendimento where empresa_id = empresa_ativa()",
+  const r = await c.query<{
+    dias_para_fechar: number;
+    agente_de_suporte_id: string | null;
+    chamado: boolean;
+    entrega: boolean;
+    conversa: boolean;
+    minutos: number;
+    dias: number;
+  }>(
+    `select dias_para_fechar, agente_de_suporte_id, pesquisa_do_chamado_desde is not null as chamado,
+            pesquisa_da_entrega_desde is not null as entrega, pesquisa_da_conversa_desde is not null as conversa,
+            minutos_antes_da_pesquisa as minutos, dias_entre_pesquisas as dias
+       from configuracoes_do_atendimento where empresa_id = empresa_ativa()`,
   );
+  const l = r.rows[0];
   return {
-    diasParaFechar: r.rows[0]?.dias_para_fechar ?? DIAS_PARA_FECHAR_PADRAO,
-    agenteDeSuporteId: r.rows[0]?.agente_de_suporte_id ?? null,
+    diasParaFechar: l?.dias_para_fechar ?? DIAS_PARA_FECHAR_PADRAO,
+    agenteDeSuporteId: l?.agente_de_suporte_id ?? null,
+    pesquisaDoChamado: l?.chamado ?? false,
+    pesquisaDaEntrega: l?.entrega ?? false,
+    pesquisaDaConversa: l?.conversa ?? false,
+    minutosAntesDaPesquisa: l?.minutos ?? MINUTOS_ANTES_DA_PESQUISA_PADRAO,
+    diasEntrePesquisas: l?.dias ?? DIAS_ENTRE_PESQUISAS_PADRAO,
   };
 }
 
@@ -999,14 +1019,34 @@ export async function salvarConfiguracaoDoAtendimento(
     if (!a.rowCount) throw new RecusaDoAtendimento("Escolha um agente de atendimento ativo para o suporte.");
   }
   const atual = await configuracaoDoAtendimento(c);
+  // A pesquisa ligada vale só para o que terminar depois (M11-11): guarda desde quando está ligada.
+  const desde = (coluna: string, ligar: boolean | undefined) =>
+    ligar === undefined
+      ? `configuracoes_do_atendimento.${coluna}`
+      : ligar
+        ? `coalesce(configuracoes_do_atendimento.${coluna}, now())`
+        : "null";
   await c.query(
-    `insert into configuracoes_do_atendimento (empresa_id, dias_para_fechar, agente_de_suporte_id)
-     values (empresa_ativa(), $1, $2)
+    `insert into configuracoes_do_atendimento (empresa_id, dias_para_fechar, agente_de_suporte_id,
+       pesquisa_do_chamado_desde, pesquisa_da_entrega_desde, pesquisa_da_conversa_desde, minutos_antes_da_pesquisa,
+       dias_entre_pesquisas)
+     values (empresa_ativa(), $1, $2, case when $3::boolean then now() end, case when $4::boolean then now() end,
+             case when $5::boolean then now() end, $6, $7)
      on conflict (empresa_id) do update set dias_para_fechar = excluded.dias_para_fechar,
-       agente_de_suporte_id = excluded.agente_de_suporte_id, atualizado_em = now()`,
+       agente_de_suporte_id = excluded.agente_de_suporte_id,
+       pesquisa_do_chamado_desde = ${desde("pesquisa_do_chamado_desde", p.pesquisaDoChamado)},
+       pesquisa_da_entrega_desde = ${desde("pesquisa_da_entrega_desde", p.pesquisaDaEntrega)},
+       pesquisa_da_conversa_desde = ${desde("pesquisa_da_conversa_desde", p.pesquisaDaConversa)},
+       minutos_antes_da_pesquisa = excluded.minutos_antes_da_pesquisa,
+       dias_entre_pesquisas = excluded.dias_entre_pesquisas, atualizado_em = now()`,
     [
       p.diasParaFechar ?? atual.diasParaFechar,
       p.agenteDeSuporteId === undefined ? (atual.agenteDeSuporteId ?? null) : p.agenteDeSuporteId,
+      p.pesquisaDoChamado ?? false,
+      p.pesquisaDaEntrega ?? false,
+      p.pesquisaDaConversa ?? false,
+      p.minutosAntesDaPesquisa ?? atual.minutosAntesDaPesquisa,
+      p.diasEntrePesquisas ?? atual.diasEntrePesquisas,
     ],
   );
   return configuracaoDoAtendimento(c);
@@ -1077,6 +1117,7 @@ export async function chamadoCompleto(
     ondeResponder: await ondeResponder(c, chamado),
     tarefas: await tarefasDoChamado(c, id),
     sugestao: await sugestaoPendente(c, id),
+    satisfacao: await pesquisaDoChamado(c, id),
   };
 }
 

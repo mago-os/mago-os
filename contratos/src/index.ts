@@ -26,6 +26,7 @@ export * from "./atendimento/central.ts";
 export * from "./atendimento/chamados.ts";
 export * from "./atendimento/filas.ts";
 export * from "./atendimento/respostas-prontas.ts";
+export * from "./atendimento/satisfacao.ts";
 export * from "./auditoria.ts";
 export * from "./avisos/notificacoes.ts";
 export * from "./busca/busca.ts";

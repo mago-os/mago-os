@@ -103,6 +103,7 @@ const ASSINATURAS: Record<string, string> = {
   responder_chamado: "3dc5c033d9bdf791",
   mudar_situacao_do_chamado: "8e669802631e1ad9",
   ver_filas_do_atendimento: "b1d6df844d8f221d",
+  ver_satisfacao: "f4895b233371365d",
   procurar_na_central: "710f2e45543622c1",
   sugerir_artigo: "a0469487a1fe0f05",
   listar_contratos: "449c67d4bde0b5cb",

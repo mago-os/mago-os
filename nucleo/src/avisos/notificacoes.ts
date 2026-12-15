@@ -88,6 +88,7 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   ajuste_pedido: "O cliente pediu ajuste numa entrega",
   entrega_sem_resposta: "O cliente não respondeu a uma entrega no prazo",
   comentario_do_cliente: "O cliente comentou numa tarefa pelo portal",
+  nota_baixa: "O cliente deu nota baixa na pesquisa de satisfação",
 };
 
 /**

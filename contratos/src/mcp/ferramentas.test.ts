@@ -65,13 +65,16 @@ const ASSINATURAS: Record<string, string> = {
   ver_contrato: "b0d188117d48ca47",
   // M11-01: os chamados do atendimento (decisão 0102).
   listar_chamados: "d241238fca8bcb58",
-  ver_chamado: "811bf7c4ecb640d6",
+  // M11-11: a ficha do chamado ganhou a pesquisa de satisfação.
+  ver_chamado: "648979c68eb0f731",
   abrir_chamado: "dfb27d88f2aabef4",
   escrever_nota_no_chamado: "44e2145abd644ebc",
   // M11-05 (decisão 0106): responder ao cliente e a trava do "resolvido" na descrição.
   responder_chamado: "be3b6f038fdb43ab",
   mudar_situacao_do_chamado: "2675a7e388b3ec05",
   ver_filas_do_atendimento: "2fcef6124044c38f",
+  // M11-11: a pesquisa de satisfação (decisão 0114).
+  ver_satisfacao: "6d8d79602db14e35",
   procurar_na_central: "7411d48f9151dd8c",
   sugerir_artigo: "14e1c44eddc89664",
   listar_contratos: "3341c8c89d559d0c",
@@ -85,7 +88,7 @@ function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {
 }
 
 describe("ferramentas do MCP", () => {
-  it("são as cinquenta e seis da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, três da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05, duas da M10-01, quatro da M10-02, uma da M10-03, duas da M10-05, duas da M10-07 cinco da M11-01, uma da M11-02 e uma da M11-05), com nomes únicos e descrição", () => {
+  it("são as cinquenta e seis da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, três da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05, duas da M10-01, quatro da M10-02, uma da M10-03, duas da M10-05, duas da M10-07 cinco da M11-01, uma da M11-02, uma da M11-05 e uma da M11-11), com nomes únicos e descrição", () => {
     expect(FERRAMENTAS_MCP.map((f) => f.nome)).toEqual([
       "minhas_tarefas",
       "ver_tarefa",
@@ -131,6 +134,7 @@ describe("ferramentas do MCP", () => {
       "responder_chamado",
       "mudar_situacao_do_chamado",
       "ver_filas_do_atendimento",
+      "ver_satisfacao",
       "procurar_na_central",
       "sugerir_artigo",
       "listar_contatos",
