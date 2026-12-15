@@ -84,6 +84,10 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   mensagem_no_chamado: "O cliente escreveu num chamado seu",
   sugestao_no_chamado: "O agente sugeriu uma resposta num chamado seu",
   artigo_sugerido: "O agente sugeriu um artigo para a central de ajuda",
+  entrega_aprovada: "O cliente aprovou uma entrega",
+  ajuste_pedido: "O cliente pediu ajuste numa entrega",
+  entrega_sem_resposta: "O cliente não respondeu a uma entrega no prazo",
+  comentario_do_cliente: "O cliente comentou numa tarefa pelo portal",
 };
 
 /**

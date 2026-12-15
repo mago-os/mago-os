@@ -60,6 +60,7 @@ export * from "./mcp/ferramentas.ts";
 export * from "./permissoes.ts";
 export * from "./portal/acesso.ts";
 export * from "./portal/chamados.ts";
+export * from "./portal/projetos.ts";
 export * from "./projetos/lista.ts";
 export * from "./projetos/projeto.ts";
 export * from "./rotinas/rotinas.ts";

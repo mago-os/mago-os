@@ -13,17 +13,22 @@
  */
 import {
   conferir,
+  PedidoDeAjusteNaEntrega,
   PedidoDeAnexoDoChamado,
+  PedidoDeAprovarEntrega,
   PedidoDeChamadoNoPortal,
   PedidoDeCodigoDoPortal,
+  PedidoDeComentarioComOCliente,
   PedidoDeConfiguracaoDoPortal,
   PedidoDeConfirmarCodigoDoPortal,
   PedidoDeConviteAoPortal,
   PedidoDeEntrarNoPortal,
+  PedidoDeEntregaParaAprovar,
   PedidoDeLinkDoPortal,
   PedidoDeMudarAcessoAoPortal,
   PedidoDeRespostaNoPortal,
   PedidoDeTrocarEmailNoPortal,
+  PedidoDeVisibilidadeNoPortal,
   type Problema,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -37,6 +42,10 @@ import { auditar } from "../auditoria/registrar.ts";
 import { buscarContato, quemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import { alcanceDeProjetoDo } from "../projetos/rotas.ts";
+import { buscarProjeto } from "../projetos/servico.ts";
+import { quemDoPedido } from "../tarefas/rotas.ts";
+import { buscarTarefa } from "../tarefas/servico.ts";
 import {
   acessoDoContato,
   type ClienteDaSessao,
@@ -70,6 +79,22 @@ import {
   podeAnexarNoPortal,
   responderNoPortal,
 } from "./chamados.ts";
+import {
+  anexoDaEntregaNoPortal,
+  aprovarEntrega,
+  cancelarEntrega,
+  comentarComOCliente,
+  comentarNoPortal,
+  marcarVisibilidade,
+  pedirAjuste,
+  pedirAprovacao,
+  pedirCodigoDaEntrega,
+  projetoNoPortal,
+  projetosNoPortal,
+  tarefaNoPortal,
+  tarefaNoPortalParaAEquipe,
+  visibilidadeNoPortal,
+} from "./projetos.ts";
 
 export const COOKIE_DO_PORTAL = "mago_portal";
 const ENDERECO = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -213,6 +238,126 @@ export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal):
         );
         return { portal };
       });
+    },
+  );
+
+  // --- Os projetos no portal, pela equipe (M11-09) -----------------------------------------------------------------
+
+  /** O projeto que quem pede alcança (ver ou editar), ou nulo. */
+  const projetoNoAlcance = (pedido: FastifyRequest, c: pg.PoolClient, id: string) =>
+    UUID.test(id) ? buscarProjeto(c, pessoa(pedido), alcanceDeProjetoDo(pedido), id) : Promise.resolve(null);
+  /** A tarefa que quem pede alcança (ver ou editar), ou nula. */
+  const tarefaNoAlcance = (pedido: FastifyRequest, c: pg.PoolClient, id: string) =>
+    UUID.test(id) ? buscarTarefa(c, quemDoPedido(pedido), id) : Promise.resolve(null);
+
+  app.get(
+    "/projetos/:id/portal",
+    { preHandler: verificador.exigir("projetos", "ver") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const feito = await naEmpresa(pedido, async (c) =>
+        (await projetoNoAlcance(pedido, c, id)) ? visibilidadeNoPortal(c, id) : null,
+      );
+      return feito ?? naoEncontrado(resposta, "Projeto");
+    },
+  );
+
+  app.post(
+    "/projetos/:id/portal",
+    { preHandler: verificador.exigir("projetos", "editar"), bodyLimit: 128 * 1024 },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeVisibilidadeNoPortal, pedido.body ?? {});
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const feito = await naEmpresa(pedido, async (c) => {
+        if (!(await projetoNoAlcance(pedido, c, id))) return null;
+        await marcarVisibilidade(c, id, r.valor);
+        return visibilidadeNoPortal(c, id);
+      });
+      if (!feito) return naoEncontrado(resposta, "Projeto");
+      await registrar(
+        pedido,
+        "projeto.mudou_visibilidade_no_portal",
+        { tipo: "projeto", id },
+        {
+          projeto: r.valor.projeto ?? null,
+          listas: r.valor.listas?.length ?? 0,
+          tarefas: r.valor.tarefas?.length ?? 0,
+        },
+      );
+      return feito;
+    },
+  );
+
+  app.get(
+    "/tarefas/:id/portal",
+    { preHandler: verificador.exigir("tarefas", "ver") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const feito = await naEmpresa(pedido, async (c) =>
+        (await tarefaNoAlcance(pedido, c, id)) ? tarefaNoPortalParaAEquipe(c, id) : null,
+      );
+      return feito ?? naoEncontrado(resposta, "Tarefa");
+    },
+  );
+
+  app.post(
+    "/tarefas/:id/entregas",
+    { preHandler: verificador.exigir("tarefas", "editar"), bodyLimit: 64 * 1024 },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeEntregaParaAprovar, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return comRecusa(resposta, async () => {
+        const feito = await naEmpresa(pedido, async (c) =>
+          (await tarefaNoAlcance(pedido, c, id))
+            ? pedirAprovacao(c, pessoa(pedido), id, r.valor, o.urlPublica)
+            : null,
+        );
+        if (!feito) return naoEncontrado(resposta, "Tarefa");
+        let mandados = 0;
+        for (const email of feito.emails) if (await mandar(pedido, email)) mandados += 1;
+        await registrar(
+          pedido,
+          "tarefa.pediu_aprovacao_do_cliente",
+          { tipo: "tarefa", id },
+          { entregaId: feito.entrega.id, anexos: feito.entrega.anexos.length, emails: mandados },
+        );
+        return resposta.code(201).send({ entrega: feito.entrega, emails: mandados });
+      });
+    },
+  );
+
+  app.post(
+    "/tarefas/:id/entregas/:entrega/cancelar",
+    { preHandler: verificador.exigir("tarefas", "editar"), bodyLimit: 1024 },
+    async (pedido, resposta) => {
+      const { id, entrega } = pedido.params as { id: string; entrega: string };
+      if (!UUID.test(entrega)) return naoEncontrado(resposta, "Entrega");
+      const feito = await naEmpresa(pedido, async (c) => {
+        if (!(await tarefaNoAlcance(pedido, c, id))) return null;
+        if (!(await cancelarEntrega(c, pessoa(pedido), id, entrega))) return null;
+        return tarefaNoPortalParaAEquipe(c, id);
+      });
+      if (!feito) return naoEncontrado(resposta, "Entrega");
+      await registrar(pedido, "tarefa.cancelou_entrega", { tipo: "tarefa", id }, { entregaId: entrega });
+      return feito;
+    },
+  );
+
+  app.post(
+    "/tarefas/:id/portal/comentarios",
+    { preHandler: verificador.exigir("tarefas", "editar"), bodyLimit: 64 * 1024 },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeComentarioComOCliente, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const feito = await naEmpresa(pedido, async (c) => {
+        if (!(await tarefaNoAlcance(pedido, c, id))) return null;
+        await comentarComOCliente(c, { pessoaId: pessoa(pedido) }, id, r.valor.texto);
+        return tarefaNoPortalParaAEquipe(c, id);
+      });
+      return feito ?? naoEncontrado(resposta, "Tarefa");
     },
   );
 
@@ -691,6 +836,127 @@ export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal):
       return resposta.code(503).send({ code: "SEM_ARQUIVOS", message: "Os arquivos não estão ligados." });
     return comCliente(pedido, resposta, async (c, cliente) => {
       const a = await anexoNoPortal(c, cliente, id, anexo);
+      if (!a) return naoEncontrado(resposta, "Anexo");
+      return resposta.redirect(arquivos.deposito.linkDeDownload(a.caminho, a.nome, a.tipo, 300).url, 302);
+    });
+  });
+  // --- Os projetos do cliente (M11-09) ---------------------------------------------------------------------------
+
+  const limiteDoCodigoDaEntrega = limitarPedidos(o.poolAcesso, {
+    nome: "portal_codigo_entrega",
+    janelaEmSegundos: 15 * 60,
+    maximo: 10,
+  });
+  const idDoPedido = (pedido: FastifyRequest) => (pedido.params as { id: string }).id;
+
+  app.get("/publico/portal/:endereco/projetos", async (pedido, resposta) =>
+    comCliente(pedido, resposta, async (c, cliente) => ({ projetos: await projetosNoPortal(c, cliente) })),
+  );
+
+  app.get("/publico/portal/:endereco/projetos/:id", async (pedido, resposta) => {
+    const id = idDoPedido(pedido);
+    if (!UUID.test(id)) return naoEncontrado(resposta, "Projeto");
+    return comCliente(pedido, resposta, async (c, cliente) => {
+      const feito = await projetoNoPortal(c, cliente, id);
+      return feito ?? naoEncontrado(resposta, "Projeto");
+    });
+  });
+
+  app.get("/publico/portal/:endereco/tarefas/:id", async (pedido, resposta) => {
+    const id = idDoPedido(pedido);
+    if (!UUID.test(id)) return naoEncontrado(resposta, "Tarefa");
+    return comCliente(pedido, resposta, async (c, cliente) => {
+      const feito = await tarefaNoPortal(c, cliente, id);
+      return feito ?? naoEncontrado(resposta, "Tarefa");
+    });
+  });
+
+  app.post(
+    "/publico/portal/:endereco/tarefas/:id/comentarios",
+    { bodyLimit: 64 * 1024 },
+    async (pedido, resposta) => {
+      const id = idDoPedido(pedido);
+      if (!UUID.test(id)) return naoEncontrado(resposta, "Tarefa");
+      const r = conferir(PedidoDeComentarioComOCliente, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return comCliente(pedido, resposta, async (c, cliente) => {
+        if (!(await comentarNoPortal(c, cliente, id, r.valor.texto)))
+          return naoEncontrado(resposta, "Tarefa");
+        return tarefaNoPortal(c, cliente, id);
+      });
+    },
+  );
+
+  app.post(
+    "/publico/portal/:endereco/entregas/:id/codigo",
+    { bodyLimit: 1024, preHandler: limiteDoCodigoDaEntrega },
+    async (pedido, resposta) => {
+      const id = idDoPedido(pedido);
+      if (!UUID.test(id)) return naoEncontrado(resposta, "Entrega");
+      const saida: { email: EmailDoPortal | null } = { email: null };
+      const feito = await comCliente(pedido, resposta, async (c, cliente) => {
+        saida.email = await pedirCodigoDaEntrega(c, cliente, id, daOrigem(pedido));
+        if (!saida.email) return naoEncontrado(resposta, "Entrega");
+        return { ok: true, message: "Mandamos um código para o seu e-mail. Ele vale por 10 minutos." };
+      });
+      if (saida.email && !(await mandar(pedido, saida.email)))
+        return resposta.code(502).send({
+          code: "EMAIL_NAO_SAIU",
+          message: "O código não saiu agora. Tente de novo daqui a pouco.",
+        });
+      return feito;
+    },
+  );
+
+  app.post(
+    "/publico/portal/:endereco/entregas/:id/aprovar",
+    { bodyLimit: 16 * 1024, preHandler: limiteDaEntrada },
+    async (pedido, resposta) => {
+      const id = idDoPedido(pedido);
+      if (!UUID.test(id)) return naoEncontrado(resposta, "Entrega");
+      const r = conferir(PedidoDeAprovarEntrega, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return comCliente(pedido, resposta, async (c, cliente, empresaId) => {
+        const feito = await aprovarEntrega(c, cliente, id, r.valor.codigo, r.valor.comentario);
+        if (feito === "nao") return naoEncontrado(resposta, "Entrega");
+        if (feito === "codigo")
+          return recusado(resposta, "Código errado ou vencido. Peça outro e tente de novo.");
+        await registrarDoCliente(empresaId, pedido, "portal.aprovou_entrega", cliente.contatoId, {
+          entregaId: id,
+        });
+        return { ok: true };
+      });
+    },
+  );
+
+  app.post(
+    "/publico/portal/:endereco/entregas/:id/ajuste",
+    { bodyLimit: 16 * 1024 },
+    async (pedido, resposta) => {
+      const id = idDoPedido(pedido);
+      if (!UUID.test(id)) return naoEncontrado(resposta, "Entrega");
+      const r = conferir(PedidoDeAjusteNaEntrega, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return comCliente(pedido, resposta, async (c, cliente, empresaId) => {
+        if (!(await pedirAjuste(c, cliente, id, r.valor.comentario)))
+          return naoEncontrado(resposta, "Entrega");
+        await registrarDoCliente(empresaId, pedido, "portal.pediu_ajuste", cliente.contatoId, {
+          entregaId: id,
+        });
+        return { ok: true };
+      });
+    },
+  );
+
+  // O anexo da entrega: um link curto do depósito, só dos anexos que fazem parte de uma entrega da tarefa.
+  app.get("/publico/portal/:endereco/tarefas/:id/anexos/:anexo", async (pedido, resposta) => {
+    const { id, anexo } = pedido.params as { id: string; anexo: string };
+    if (!UUID.test(id) || !UUID.test(anexo)) return naoEncontrado(resposta, "Anexo");
+    const arquivos = o.arquivos;
+    if (!arquivos)
+      return resposta.code(503).send({ code: "SEM_ARQUIVOS", message: "Os arquivos não estão ligados." });
+    return comCliente(pedido, resposta, async (c, cliente) => {
+      const a = await anexoDaEntregaNoPortal(c, cliente, id, anexo);
       if (!a) return naoEncontrado(resposta, "Anexo");
       return resposta.redirect(arquivos.deposito.linkDeDownload(a.caminho, a.nome, a.tipo, 300).url, 302);
     });

@@ -1037,3 +1037,17 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   automático ligado, o contato ativo do tipo pessoa ganha o acesso. `ON CONFLICT DO NOTHING`: um acesso tirado continua
   tirado.
 - Compatível com a versão anterior da API (decisão 0044): só tabelas, funções e gatilhos novos. Ver decisão 0110.
+
+## 114. Os projetos do cliente no portal (14/12/2026)
+
+- `visivel_ao_cliente` (`boolean`, padrão `false`) em `projetos`, `listas` e `tarefas`: a equipe marca o que o cliente
+  vê no portal. O padrão é nada visível.
+- `comentarios_com_o_cliente`: a conversa pública de cada tarefa, separada de `comentarios_de_tarefa`. O autor é a
+  pessoa da equipe ou o contato (no máximo um; os dois vazios são do sistema).
+- `entregas_para_aprovar`: o recado, os anexos da tarefa (`anexo_ids`, até 20), o prazo e a situação. Uma pendente por
+  tarefa (índice único parcial); a decidida tem a data (`CHECK`) e o ajuste tem o comentário (`CHECK`).
+- `codigos_do_portal.finalidade` ganha `aprovar_entrega`, também presa à sessão (`CHECK`), com a entrega em `dado`.
+- `entregas_sem_resposta(timestamptz)` (`SECURITY DEFINER`, só ids): a rotina do sistema acha as pendentes vencidas sem
+  aviso em todas as empresas. O aviso roda dentro da empresa, com a RLS.
+- `avisos.tipo` ganha `entrega_aprovada`, `ajuste_pedido`, `entrega_sem_resposta` e `comentario_do_cliente`.
+- Compatível com a versão anterior da API (decisão 0044). Ver decisão 0112.

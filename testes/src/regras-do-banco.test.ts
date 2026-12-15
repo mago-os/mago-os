@@ -131,6 +131,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.tem_segundo_fator":
     "se quem comanda o agente, com vínculo ativo na empresa ativa, tem o segundo fator ligado (só sim ou não)",
   "public.chamados_para_fechar": "chamados resolvidos que passaram dos dias para fechar sozinhos (só ids)",
+  "public.entregas_sem_resposta":
+    "entregas pendentes do portal que passaram do prazo do cliente, sem aviso ainda (só ids)",
   "public.chamados_para_triar": "chamados novos que esperam a triagem do agente de suporte (só ids)",
   "public.central_do_endereco":
     "a empresa da central de ajuda no ar pelo endereço público (só o id; a página pública ainda não tem empresa ativa)",
