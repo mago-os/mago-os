@@ -190,7 +190,12 @@ export function Casca(props: PropsDaCasca) {
             <span className="truncate whitespace-nowrap">{textoDoMago}</span>
           </a>
         )}
-        <nav aria-label="Menu principal" className="grid gap-1">
+        {/* O menu rola sozinho quando não cabe na altura da tela: a barra lateral é fixa (sticky) e, nas telas cheias,
+            a página não rola, então sem isso os últimos itens ficavam fora de alcance. */}
+        <nav
+          aria-label="Menu principal"
+          className="-mx-1 grid min-h-0 flex-1 content-start gap-1 overflow-y-auto overscroll-contain px-1 pb-2"
+        >
           {menu.map((item) => {
             const Icone = item.icone;
             const aqui = item.caminho === "/" ? caminho === "/" : caminho.startsWith(item.caminho);
