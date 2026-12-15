@@ -1059,3 +1059,18 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - Nada mais muda: o portal lê `lancamentos_financeiros`, `cobrancas`, `propostas` e `contratos_financeiros` com a RLS e
   o alcance do cliente. A segunda via vira um chamado (tabela `chamados`, origem `portal`).
 - Compatível com a versão anterior da API (decisão 0044). Ver decisão 0113.
+
+## 116. A pesquisa de satisfação (15/12/2026)
+
+- `configuracoes_do_atendimento` ganha `pesquisa_do_chamado_desde`, `pesquisa_da_entrega_desde` e
+  `pesquisa_da_conversa_desde` (`timestamptz`, nulo é desligada), `minutos_antes_da_pesquisa` (padrão 60, até 2880) e
+  `dias_entre_pesquisas` (padrão 7, de 1 a 90).
+- Tabela nova `pesquisas_de_satisfacao`, com `empresa_id`, RLS ligada e forçada: a origem (chamado, entrega ou conversa,
+  com índice único por origem), o contato, quem atendeu (pessoa ou agente), a situação (agendada, enviada, respondida
+  ou pulada, com o motivo), o canal, o resumo do código do link (`token_hash`), a nota, o comentário e a marca para a
+  melhoria. As verificações garantem a coerência (enviada tem data, canal e código; respondida tem nota; pulada tem
+  motivo; a marca só com agente).
+- Funções `SECURITY DEFINER` para a rotina entre empresas (`pesquisas_a_criar`, `pesquisas_devidas`) e para o link
+  público (`pesquisa_do_link`): devolvem só ids, e o trabalho segue em `comEmpresa`.
+- `emails_aos_contatos` aceita o tipo `pesquisa_de_satisfacao`, e `avisos` aceita o tipo `nota_baixa`.
+- Compatível com a versão anterior da API (decisão 0044). Ver decisão 0114.

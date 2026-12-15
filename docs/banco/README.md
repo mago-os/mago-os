@@ -640,6 +640,11 @@ erDiagram
     jsonb horario
     smallint percentual_do_aviso
     uuid agente_de_suporte_id
+    timestamp_with_time_zone pesquisa_do_chamado_desde
+    timestamp_with_time_zone pesquisa_da_entrega_desde
+    timestamp_with_time_zone pesquisa_da_conversa_desde
+    smallint minutos_antes_da_pesquisa
+    smallint dias_entre_pesquisas
   }
   confirmacoes_de_identidade {
     uuid id PK
@@ -1668,6 +1673,30 @@ erDiagram
     timestamp_with_time_zone atualizado_em
     smallint nota_de_lead_quente
   }
+  pesquisas_de_satisfacao {
+    uuid id PK
+    uuid empresa_id FK
+    text origem
+    uuid chamado_id
+    uuid entrega_id
+    uuid conversa_id
+    uuid contato_id
+    uuid pessoa_id
+    uuid agente_id
+    text situacao
+    text motivo
+    text canal
+    uuid mensagem_id
+    uuid email_id
+    text token_hash
+    timestamp_with_time_zone enviar_em
+    timestamp_with_time_zone enviada_em
+    timestamp_with_time_zone respondida_em
+    smallint nota
+    text comentario
+    boolean para_melhoria
+    timestamp_with_time_zone criada_em
+  }
   pessoas {
     uuid id PK
     text nome
@@ -2434,6 +2463,7 @@ erDiagram
   empresas ||--o{ pedidos_de_codigo_no_whatsapp : "empresa_id"
   empresas ||--o{ pedidos_do_balao : "empresa_id"
   empresas ||--o{ perfis_de_cliente_ideal : "empresa_id"
+  empresas ||--o{ pesquisas_de_satisfacao : "empresa_id"
   empresas ||--o{ pessoas : "ultima_empresa_id"
   empresas ||--o{ portais_do_cliente : "empresa_id"
   empresas ||--o{ preferencias_de_notificacao : "empresa_id"
@@ -3454,6 +3484,11 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | horario | jsonb | não |  | empresa | Horário de atendimento por dia da semana ("0" domingo a "6" sábado), com os intervalos HH:MM (nulo: o padrão, segunda a sexta das 8h às 18h). |
 | percentual_do_aviso | smallint | sim | `80` | empresa | Com quanto do prazo gasto sai o aviso de perto de estourar. |
 | agente_de_suporte_id | uuid | não |  | empresa | O agente de suporte (M11-05): faz a triagem do chamado novo sem categoria. Nulo: sem triagem. |
+| pesquisa_do_chamado_desde | timestamp with time zone | não |  | empresa | Desde quando a pesquisa depois do chamado resolvido está ligada (vazio: desligada). Vale para o que terminar depois. |
+| pesquisa_da_entrega_desde | timestamp with time zone | não |  | empresa | Desde quando a pesquisa depois da entrega aprovada no portal está ligada (vazio: desligada). |
+| pesquisa_da_conversa_desde | timestamp with time zone | não |  | empresa | Desde quando a pesquisa depois da conversa encerrada pelo agente está ligada (vazio: desligada). |
+| minutos_antes_da_pesquisa | smallint | sim | `60` | empresa | A espera depois do fim do atendimento antes da pesquisa, em minutos (padrão 60). |
+| dias_entre_pesquisas | smallint | sim | `7` | empresa | No máximo uma pesquisa por contato a cada tantos dias (padrão 7). |
 
 ### confirmacoes_de_identidade
 
@@ -3867,7 +3902,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | --- | --- | --- | --- | --- | --- |
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
-| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato), lembrete_da_regua, envio_da_cobranca (uma pessoa mandou o link pela ficha da conta) ou resposta_do_chamado (M11-03). |
+| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato), lembrete_da_regua, envio_da_cobranca (uma pessoa mandou o link pela ficha da conta), resposta_do_chamado (M11-03) ou pesquisa_de_satisfacao (M11-11). |
 | contato_id | uuid | sim |  | empresa | O contato que recebe. |
 | para | text | não |  | pessoal | O e-mail do contato no momento do envio (nulo: o contato não tinha e-mail). |
 | lancamento_ids | uuid[] | sim |  | empresa | As contas a receber do e-mail (as parcelas da venda, ou o período); vazio na resposta do chamado. |
@@ -5041,6 +5076,37 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | atualizado_por | uuid | não |  | sistema | Quem salvou por último. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi salvo por último. |
 | nota_de_lead_quente | smallint | sim | `70` | empresa | A nota a partir da qual o lead é quente (50 a 95). |
+
+### pesquisas_de_satisfacao
+
+A pesquisa de satisfação (M11-11): a nota de 1 a 5 depois do chamado resolvido, da entrega aprovada e da conversa encerrada pelo agente. Uma por chamado, entrega ou conversa.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| origem | text | sim |  | sistema | chamado, entrega ou conversa. |
+| chamado_id | uuid | não |  | sistema | O chamado resolvido (origem chamado). |
+| entrega_id | uuid | não |  | sistema | A entrega aprovada no portal (origem entrega). |
+| conversa_id | uuid | não |  | sistema | A conversa encerrada pelo agente (origem conversa); no chamado e na entrega, a conversa por onde a pesquisa saiu. |
+| contato_id | uuid | sim |  | sistema | O contato que responde. |
+| pessoa_id | uuid | não |  | sistema | A pessoa que atendeu: o responsável pelo chamado, pela tarefa da entrega ou pelo agente da conversa. |
+| agente_id | uuid | não |  | sistema | O agente que atendeu, quando houve. |
+| situacao | text | sim | `'agendada'::text` | sistema | agendada (esperando a hora ou o fim do silêncio), enviada, respondida ou pulada (não saiu). |
+| motivo | text | não |  | sistema | Por que não saiu (pulada) ou por que ainda espera (agendada). |
+| canal | text | não |  | sistema | Por onde saiu: conversa, email ou portal. |
+| mensagem_id | uuid | não |  | sistema | A mensagem na conversa, quando saiu por ela. |
+| email_id | uuid | não |  | sistema | O e-mail ao contato, quando saiu por e-mail. |
+| token_hash | text | não |  | sensivel | O resumo (SHA-256) do código do link público. O código só vai ao contato. |
+| enviar_em | timestamp with time zone | sim |  | sistema | Quando a pesquisa pode sair. |
+| enviada_em | timestamp with time zone | não |  | sistema | Quando saiu. |
+| respondida_em | timestamp with time zone | não |  | sistema | Quando o contato respondeu. |
+| nota | smallint | não |  | empresa | A nota do contato, de 1 (ruim) a 5 (ótimo). |
+| comentario | text | não |  | pessoal | O comentário do contato (opcional). |
+| para_melhoria | boolean | sim | `false` | sistema | Nota baixa (1 ou 2) de atendimento de agente: marcada para a melhoria contínua dos agentes. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
 
 ### pessoas
 

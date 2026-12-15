@@ -188,6 +188,12 @@ const FORA: Record<string, string> = {
     "sessão do cliente, no alcance dele; vira chamado (portal-financeiro.test.ts)",
   "GET /publico/portal/:endereco/propostas": "sessão do cliente, no alcance dele (portal-financeiro.test.ts)",
   "GET /publico/portal/:endereco/contratos": "sessão do cliente, no alcance dele (portal-financeiro.test.ts)",
+  "POST /publico/portal/:endereco/pesquisas/:id":
+    "sessão do cliente, só a pesquisa do próprio contato (satisfacao.test.ts)",
+  "GET /publico/pesquisas/:codigo":
+    "link público da pesquisa, pelo código de 43 caracteres (satisfacao.test.ts)",
+  "POST /publico/pesquisas/:codigo":
+    "link público da pesquisa, pelo código de 43 caracteres (satisfacao.test.ts)",
   "POST /balao/:chave/visitante":
     "pública, pela chave e a prova de trabalho; a empresa vem da chave, pelo banco (balao.test)",
   "POST /balao/:chave/mensagens":
@@ -1165,6 +1171,8 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     });
     await usar(x, admin, "GET", "/atendimento/configuracao");
     await usar(x, admin, "POST", "/atendimento/configuracao", { diasParaFechar: 4 });
+    // A pesquisa de satisfação (M11-11): a lista da equipe.
+    await usar(x, admin, "GET", "/atendimento/satisfacao");
     // Filas, categorias, prazos, horário e feriados (M11-02).
     const filaPadrao = (await usar(x, admin, "GET", "/atendimento/filas")).filas[0].id;
     const fila = (

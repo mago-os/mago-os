@@ -457,6 +457,33 @@ async function montar(
     return { empresa, responderPara, assunto: `${empresa}: ${m.assunto}`, html, text, anexos };
   }
 
+  // A pesquisa de satisfação (M11-11): o texto pronto, com o link; a resposta do cliente vai ao e-mail da empresa.
+  if (m.tipo === "pesquisa_de_satisfacao") {
+    if (!m.assunto || !m.texto) return null;
+    const anexos = anexosDoLogo();
+    const { html, text } = montarEmailDaEmpresa({
+      empresa,
+      temLogo: anexos.length > 0,
+      contato,
+      titulo: m.assunto,
+      paragrafos: m.texto.split(/\n+/).filter((p) => p.trim()),
+      itens: [],
+      totalCentavos: 0,
+      moeda: "BRL",
+      parcelas: [],
+      linkDaProposta: null,
+      rodape: `Este e-mail foi mandado pelo Mago OS em nome de ${empresa}.`,
+    });
+    return {
+      empresa,
+      responderPara: daEmpresa?.email ?? null,
+      assunto: `${empresa}: ${m.assunto}`,
+      html,
+      text,
+      anexos,
+    };
+  }
+
   const linhas = await parcelasDo(c, m.lancamento_ids);
   if (!linhas.length) return null;
   const moeda = (linhas[0]?.moeda ?? "BRL") as Moeda;
@@ -753,6 +780,8 @@ export async function enviarEmailsAosContatos(
         );
         return;
       }
+      // A pesquisa de satisfação que não saiu não pede ação de ninguém: fica só o registro do e-mail.
+      if (reservado.tipo === "pesquisa_de_satisfacao") return;
       const qual =
         reservado.tipo === "venda_fechada"
           ? "da venda fechada"

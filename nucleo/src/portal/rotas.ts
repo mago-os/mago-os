@@ -26,6 +26,7 @@ import {
   PedidoDeEntregaParaAprovar,
   PedidoDeLinkDoPortal,
   PedidoDeMudarAcessoAoPortal,
+  PedidoDeNota,
   PedidoDeRespostaNoPortal,
   PedidoDeTrocarEmailNoPortal,
   PedidoDeVisibilidadeNoPortal,
@@ -37,6 +38,7 @@ import { limitarPedidos } from "../acesso/limite-de-pedidos.ts";
 import type { Carteiro } from "../acesso/login.ts";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
+import { responderPesquisa } from "../atendimento/satisfacao.ts";
 import { guardarAnexoDoChamado, RecusaDoAtendimento } from "../atendimento/servico.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { buscarContato, quemOlhaContatos } from "../contatos/servico.ts";
@@ -731,6 +733,39 @@ export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal):
   app.get("/publico/portal/:endereco/inicio", async (pedido, resposta) =>
     comCliente(pedido, resposta, async (c, cliente) => ({ inicio: await inicioDoPortal(c, cliente) })),
   );
+
+  // A pesquisa de satisfação (M11-11): só as do próprio contato, uma vez só.
+  app.post("/publico/portal/:endereco/pesquisas/:id", { bodyLimit: 4096 }, async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!UUID.test(id)) return naoEncontrado(resposta, "Pesquisa");
+    const r = conferir(PedidoDeNota, pedido.body);
+    if (!r.ok) return invalido(resposta, r.problemas);
+    return comCliente(pedido, resposta, async (c, cliente, empresaId) => {
+      const feito = await responderPesquisa(
+        c,
+        id,
+        r.valor.nota,
+        r.valor.comentario,
+        new Date(),
+        cliente.contatoId,
+      );
+      if (feito === "nao") return naoEncontrado(resposta, "Pesquisa");
+      if (feito === "respondida")
+        return resposta
+          .code(409)
+          .send({ code: "JA_RESPONDIDA", message: "Esta pesquisa já foi respondida. Obrigado!" });
+      if (feito === "vencida")
+        return resposta.code(410).send({
+          code: "VENCIDA",
+          message: "O prazo para responder esta pesquisa terminou. Obrigado mesmo assim!",
+        });
+      await registrarDoCliente(empresaId, pedido, "portal.respondeu_pesquisa", cliente.contatoId, {
+        pesquisaId: id,
+        nota: r.valor.nota,
+      });
+      return { respondida: true };
+    });
+  });
 
   app.get("/publico/portal/:endereco/chamados", async (pedido, resposta) =>
     comCliente(pedido, resposta, async (c, cliente) => ({ chamados: await chamadosNoPortal(c, cliente) })),

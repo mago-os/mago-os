@@ -86,6 +86,7 @@ const NOMES: Record<TipoDeAviso, string> = {
   ajuste_pedido: "Ajuste pedido pelo cliente",
   entrega_sem_resposta: "Entrega sem resposta do cliente",
   comentario_do_cliente: "Comentário do cliente no portal",
+  nota_baixa: "Nota baixa na pesquisa de satisfação",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

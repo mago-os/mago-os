@@ -18,6 +18,7 @@ import {
   TAMANHO_DO_TEXTO_DO_CHAMADO,
   TipoDeAnexoDoChamado,
 } from "../atendimento/chamados.ts";
+import { PesquisaNoPortal } from "../atendimento/satisfacao.ts";
 import { DataHora, Id, OuNulo, Texto } from "../comum.ts";
 import { FinanceiroNoInicio } from "./financeiro.ts";
 import { EntregaEsperandoNoPortal } from "./projetos.ts";
@@ -114,6 +115,8 @@ export const InicioDoPortal = Type.Object(
     temProjetos: Type.Boolean(),
     /** As abas do financeiro e as faturas em aberto (M11-10). */
     financeiro: FinanceiroNoInicio,
+    /** As pesquisas de satisfação esperando a nota do cliente (M11-11). */
+    pesquisas: Type.Array(PesquisaNoPortal),
   },
   { additionalProperties: false },
 );

@@ -690,6 +690,7 @@ export async function executar(
     case "responder_chamado":
     case "mudar_situacao_do_chamado":
     case "ver_filas_do_atendimento":
+    case "ver_satisfacao":
     case "procurar_na_central":
     case "sugerir_artigo": {
       if (!eFerramentaDoAtendimento(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");

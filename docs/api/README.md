@@ -755,6 +755,7 @@ Devolve:
 - `ondeResponder` (objeto, obrigatório)
 - `tarefas` (lista de objeto, obrigatório)
 - `sugestao` (objeto ou null)
+- `satisfacao` (objeto ou null)
 
 ### `abrir_chamado`
 
@@ -836,6 +837,28 @@ Devolve:
 
 - `filas` (lista de objeto, obrigatório)
 - `categorias` (lista de objeto, obrigatório)
+
+### `ver_satisfacao`
+
+Lista as pesquisas de satisfação do atendimento (a nota de 1 a 5 depois do chamado resolvido, da entrega aprovada e da conversa encerrada pelo agente), com a média e as notas baixas do período (padrão: os últimos 30 dias). Filtre por origem, situação, nota até, agente, pessoa ou só as marcadas para a melhoria dos agentes. Use para entender o que os clientes acharam e o que melhorar. Só leitura.
+
+Recebe:
+
+- `dias` (integer): Os últimos tantos dias (padrão 30).
+- `origem` ("chamado" | "entrega" | "conversa"): chamado (resolvido), entrega (aprovada no portal) ou conversa (encerrada pelo agente).
+- `situacao` ("agendada" | "enviada" | "respondida" | "pulada"): agendada (esperando o fim do silêncio), enviada, respondida ou pulada (não saiu: o motivo diz por quê).
+- `notaAte` (integer): Só as respondidas com nota até esta (2: as baixas).
+- `agenteId` (id): Identificador (UUID).
+- `pessoaId` (id): Identificador (UUID).
+- `paraMelhoria` (boolean): Só as notas baixas de agente marcadas para a melhoria.
+
+Devolve:
+
+- `pesquisas` (lista de objeto, obrigatório)
+- `enviadas` (integer, obrigatório): Enviadas no período (respondidas ou não).
+- `respondidas` (integer, obrigatório)
+- `media` (number ou null, obrigatório)
+- `notasBaixas` (integer, obrigatório)
 
 ### `procurar_na_central`
 

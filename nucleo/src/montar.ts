@@ -39,6 +39,7 @@ import { avisarChavesVencendo, registrarApiPublica } from "./api-publica/index.t
 import { avisarPrazosDosChamados } from "./atendimento/filas.ts";
 import { registrarRotasDoAtendimento } from "./atendimento/rotas.ts";
 import { registrarRotasDaCentral } from "./atendimento/rotas-da-central.ts";
+import { cuidarDasPesquisas } from "./atendimento/satisfacao.ts";
 import { fecharChamadosResolvidos } from "./atendimento/servico.ts";
 import { triarChamados } from "./atendimento/triagem.ts";
 import { registrarRotasDosAvisos } from "./avisos/index.ts";
@@ -849,6 +850,17 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           });
           if (regua.enviados + regua.pararam > 0)
             app.log.info({ evento: "financeiro.regua", ...regua }, "Régua de cobrança: lembretes e paradas");
+          // A pesquisa de satisfação (M11-11), na mesma volta: o silêncio é o das mensagens automáticas de vendas.
+          const pesquisas = await cuidarDasPesquisas({
+            poolApp: banco.pool,
+            link: config.acesso
+              ? { urlPublica: config.acesso.urlPublica, segredo: config.acesso.segredo }
+              : null,
+            enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+            log: app.log,
+          });
+          if (pesquisas.criadas + pesquisas.enviadas + pesquisas.puladas > 0)
+            app.log.info({ evento: "atendimento.pesquisas", ...pesquisas }, "Pesquisas de satisfação");
         }),
       );
     });

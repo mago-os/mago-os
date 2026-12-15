@@ -14,6 +14,7 @@ import {
   EntradaDeResponderChamado,
   EntradaDeSugerirArtigo,
   EntradaDeVerChamado,
+  EntradaDeVerSatisfacao,
   FiltroDeChamados,
 } from "@mago-os/contratos";
 import type pg from "pg";
@@ -23,6 +24,7 @@ import type { QuemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
 import { buscarNaCentral, linkDoArtigo, sugerirArtigo } from "./central.ts";
 import { garantirFilaPadrao, listarCategorias, listarFilas } from "./filas.ts";
+import { listarSatisfacao } from "./satisfacao.ts";
 import {
   type AcaoNoAtendimento,
   type AutorDoChamado,
@@ -46,6 +48,7 @@ export const FERRAMENTAS_DO_ATENDIMENTO = [
   "responder_chamado",
   "mudar_situacao_do_chamado",
   "ver_filas_do_atendimento",
+  "ver_satisfacao",
   "procurar_na_central",
   "sugerir_artigo",
 ] as const;
@@ -110,6 +113,11 @@ export async function executarFerramentaDoAtendimento(
   };
 
   switch (nome) {
+    case "ver_satisfacao": {
+      const r = conferir(EntradaDeVerSatisfacao, entrada);
+      if (!r.ok) throw problema(r);
+      return naEmpresa((c) => listarSatisfacao(c, ver, r.valor));
+    }
     case "ver_filas_do_atendimento":
       return naEmpresa(async (c) => {
         await garantirFilaPadrao(c);

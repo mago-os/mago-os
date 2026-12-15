@@ -28,6 +28,7 @@ import {
   RecusaDoAtendimento,
   registrarNoChamado,
 } from "../atendimento/index.ts";
+import { pesquisasNoPortal } from "../atendimento/satisfacao.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { alcanceDoCliente, type ClienteDaSessao, RecusaDoPortal } from "./acesso.ts";
 import { financeiroNoInicio } from "./financeiro.ts";
@@ -98,6 +99,7 @@ export async function inicioDoPortal(c: pg.PoolClient, cliente: ClienteDaSessao)
     entregasParaAprovar: entregas.entregas,
     temProjetos: entregas.temProjetos,
     financeiro: await financeiroNoInicio(c, cliente),
+    pesquisas: await pesquisasNoPortal(c, cliente.contatoId),
   };
 }
 

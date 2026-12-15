@@ -361,6 +361,9 @@ function fontesDaFerramenta(
     case "mudar_situacao_do_chamado":
     case "ver_filas_do_atendimento":
       return { textoDeFora: true };
+    // A pesquisa de satisfação (M11-11) traz o comentário do cliente: texto de fora.
+    case "ver_satisfacao":
+      return { textoDeFora: true };
     // Central de ajuda (M11-06): o artigo publicado é texto da própria empresa (uma pessoa publicou).
     case "procurar_na_central":
     case "sugerir_artigo":
@@ -726,6 +729,7 @@ async function executarSemMarca(
     case "responder_chamado":
     case "mudar_situacao_do_chamado":
     case "ver_filas_do_atendimento":
+    case "ver_satisfacao":
     case "procurar_na_central":
     case "sugerir_artigo": {
       if (!eFerramentaDoAtendimento(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");

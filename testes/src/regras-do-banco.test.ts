@@ -126,6 +126,10 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.contratos_para_avisar":
     "contratos ativos a 30 dias do fim da vigência, sem o aviso desse fim (só ids)",
   "public.empresas_com_regua": "empresas com alguma régua de cobrança ligada (só ids)",
+  "public.pesquisas_a_criar":
+    "o que terminou depois de a empresa ligar a pesquisa de satisfação e ainda não tem pesquisa (M11-11, só ids)",
+  "public.pesquisas_devidas": "as pesquisas de satisfação agendadas que já podem sair (M11-11, só ids)",
+  "public.pesquisa_do_link": "a empresa e a pesquisa do link público pelo resumo do código (M11-11, só ids)",
   "public.emails_para_enviar":
     "e-mails ao cliente pendentes de todas as empresas, na hora da tentativa (só ids)",
   "public.tem_segundo_fator":

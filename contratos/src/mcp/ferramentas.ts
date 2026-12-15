@@ -30,6 +30,7 @@ import {
   ResumoDoChamado,
 } from "../atendimento/chamados.ts";
 import { EntradaDeVerFilasDoAtendimento, FilasDoAtendimento } from "../atendimento/filas.ts";
+import { EntradaDeVerSatisfacao, SatisfacaoDoPeriodo } from "../atendimento/satisfacao.ts";
 import {
   FiltroDoCatalogo,
   ItemDoCatalogo,
@@ -528,6 +529,14 @@ export const FERRAMENTAS_MCP = [
       "Lista as filas do atendimento (com o gestor, a distribuição e quem está em cada uma) e as categorias de chamado ativas (com a fila e a prioridade padrão). Use para escolher a categoria ou a fila certa antes de abrir um chamado.",
     entrada: EntradaDeVerFilasDoAtendimento,
     saida: FilasDoAtendimento,
+  },
+  // Pesquisa de satisfação (M11-11, decisão 0114): só leitura.
+  {
+    nome: "ver_satisfacao",
+    descricao:
+      "Lista as pesquisas de satisfação do atendimento (a nota de 1 a 5 depois do chamado resolvido, da entrega aprovada e da conversa encerrada pelo agente), com a média e as notas baixas do período (padrão: os últimos 30 dias). Filtre por origem, situação, nota até, agente, pessoa ou só as marcadas para a melhoria dos agentes. Use para entender o que os clientes acharam e o que melhorar. Só leitura.",
+    entrada: EntradaDeVerSatisfacao,
+    saida: SatisfacaoDoPeriodo,
   },
   // Central de ajuda (M11-06, decisão 0109).
   {
