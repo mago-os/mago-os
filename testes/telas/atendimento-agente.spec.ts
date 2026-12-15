@@ -101,6 +101,9 @@ test.describe("atendimento: a resposta sugerida pelo agente", () => {
     await page.goto(`/atendimento/chamados/${chamadoId}`);
     const sugestao = page.getByRole("region", { name: "Sugestão do agente" });
     await expect(sugestao.getByText("Resposta sugerida por Agente de suporte, só no portal.")).toBeVisible();
+    // O contato sem e-mail: a tela diz por que o e-mail não aparece e leva à ficha.
+    await expect(page.getByText(/O contato não tem e-mail\./)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Cadastre na ficha do contato" })).toBeVisible();
     expect(await semPassarDaTela(page)).toBe(true);
     await sugestao.getByLabel("Texto da sugestão").fill("Oi, Rui! O link da segunda via está no portal.");
     await sugestao.getByRole("button", { name: "Enviar editada" }).click();
