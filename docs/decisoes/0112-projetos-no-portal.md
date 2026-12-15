@@ -51,6 +51,19 @@ equipe seja avisada quando o prazo da aprovação passar sem resposta (regra 13)
 11. **Limites:** 60 comentários por hora por cliente e 10 pedidos de código por 15 minutos por endereço de internet,
     além dos limites do portal.
 
+## Telas
+
+- **Na equipe, o projeto** ganha "Portal do cliente (visível/oculto)", aberto só para quem edita o projeto: marcar o
+  projeto, cada lista (etapa) e cada tarefa (a marca da tarefa fica apagada enquanto a lista não estiver marcada), e
+  quem do projeto entra no portal. A marca muda na hora e volta se a API recusar.
+- **Na equipe, a tarefa** ganha o cartão "Portal do cliente" quando o cliente a vê (ou já houve entrega ou conversa): o
+  motivo de não ver, as entregas com quem decidiu, "Pedir aprovação do cliente" (escolher os anexos liberados, o recado
+  e o prazo em dias), "Cancelar o pedido" e a conversa com o cliente.
+- **No portal:** o início mostra "Meus projetos" (só para quem tem algum) com as entregas esperando aprovação; a lista
+  de projetos com o progresso; o projeto com as etapas e as tarefas; a tarefa com a entrega (baixar os arquivos,
+  "Aprovar", que manda o código ao e-mail e pede o código, ou "Pedir ajuste" com o comentário) e a conversa com a
+  equipe. Endereços: `/portal/<endereço>/projetos`, `/projetos/<id>` e `/tarefas/<id>`.
+
 ## Consequências
 
 - O portal ganha os projetos sem mudar as permissões da equipe nem o formato das tarefas.

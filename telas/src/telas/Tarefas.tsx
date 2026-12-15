@@ -41,6 +41,7 @@ import { ExecucoesDaTarefa } from "./Execucoes";
 import { LinhaDoTempo } from "./LinhaDoTempo";
 import { Checklist, Subtarefas } from "./PartesDaTarefa";
 import { PlanejamentoDaTarefa } from "./Planejamento";
+import { PortalDaTarefa } from "./PortalNaEquipe";
 import { VisoesDeTarefas } from "./Visoes";
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
@@ -811,6 +812,8 @@ export function PaginaDaTarefa({
         podeExcluirTodos={podeApagarComentarios}
         aoMudar={() => void anexosDaTarefa.recarregar()}
       />
+
+      <PortalDaTarefa tarefaId={tarefa.id} anexos={anexosDaTarefa.anexos} podeEditar={podeEditar} />
 
       <ExecucoesDaTarefa
         tarefaId={tarefa.id}
