@@ -44,6 +44,27 @@ test.describe("tela inicial", () => {
     await expect(page.getByRole("navigation", { name: "Menu principal" })).toBeVisible({ visible: !celular });
   });
 
+  test("o menu lateral rola até o último item numa tela baixa, também nas telas cheias", async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === "celular", "no celular o menu é outro");
+    await page.setViewportSize({ width: 1280, height: 360 });
+    await entrar(page, pessoa.email);
+    const menu = page.getByRole("navigation", { name: "Menu principal" });
+    for (const endereco of ["/", "/conversas"]) {
+      await page.goto(endereco);
+      const ultimo = menu.getByRole("link").last();
+      await expect(ultimo).toBeVisible();
+      // A tela é mais baixa que o menu: sem rolar, o último item fica fora dela.
+      expect(await menu.evaluate((m) => m.scrollHeight > m.clientHeight)).toBe(true);
+      await ultimo.scrollIntoViewIfNeeded();
+      await expect(ultimo).toBeInViewport();
+      const nome = (await ultimo.textContent()) ?? "";
+      await ultimo.click();
+      await expect(menu.getByRole("link", { name: nome })).toHaveAttribute("aria-current", "page");
+    }
+  });
+
   test("troca entre os temas automático, claro e escuro, e lembra a escolha", async ({ page }) => {
     await page.goto("/entrar");
     const raiz = page.locator("html");
