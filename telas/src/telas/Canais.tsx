@@ -1498,12 +1498,18 @@ function CartaoDoCanal({
       {canal.provedor === "site" && <BalaoDoSite canal={canal} whatsapps={whatsapps} aoMudar={aoMudar} />}
       {canal.provedor === "evolution" && <AssinaturaDoWhatsapp canal={canal} aoMudar={aoMudar} />}
       <AgenteDoCanal canal={canal} aoMudar={aoMudar} />
+      {/* As chaves levam o nome do bloco: com as duas configurações desligadas, as duas seriam "null", e a chave repetida
+          fazia o React repetir o bloco do suporte a cada vez que a tela recarregava. */}
       {canal.finalidade !== "equipe" && (
-        <SuporteDoCanal key={JSON.stringify(canal.chamados ?? null)} canal={canal} aoMudar={aoMudar} />
+        <SuporteDoCanal
+          key={`suporte-${JSON.stringify(canal.chamados ?? null)}`}
+          canal={canal}
+          aoMudar={aoMudar}
+        />
       )}
       {canal.agenteId && canal.finalidade !== "equipe" && (
         <VendaSemHumanoDoCanal
-          key={JSON.stringify(canal.vendaSemHumano ?? null)}
+          key={`venda-${JSON.stringify(canal.vendaSemHumano ?? null)}`}
           canal={canal}
           aoMudar={aoMudar}
         />
