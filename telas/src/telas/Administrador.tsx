@@ -13,6 +13,7 @@ import {
   convidar,
   desligarPessoa,
   type EventoDaAuditoria,
+  lerEmpresaDoSuporte,
   lerRegrasDaPlataforma,
   lerSeguranca,
   listarAuditoria,
@@ -21,6 +22,7 @@ import {
   type PessoaDaEmpresa,
   permissoesDaPessoa,
   reenviarConvite,
+  salvarEmpresaDoSuporte,
   salvarRegrasDaPlataforma,
   salvarSeguranca,
   trocarPerfilEAreas,
@@ -944,7 +946,12 @@ export function RegrasDaPlataforma() {
   const [plataforma, setPlataforma] = useState<{ exigirPasskeyAdministradores: boolean } | null>(null);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
 
-  const carregar = useCallback(async () => setPlataforma(await lerRegrasDaPlataforma()), []);
+  const [suporte, setSuporte] = useState<Awaited<ReturnType<typeof lerEmpresaDoSuporte>>>(null);
+
+  const carregar = useCallback(async () => {
+    setPlataforma(await lerRegrasDaPlataforma());
+    setSuporte(await lerEmpresaDoSuporte());
+  }, []);
   useEffect(() => {
     void carregar();
   }, [carregar]);
@@ -954,6 +961,21 @@ export function RegrasDaPlataforma() {
     const r = await salvarRegrasDaPlataforma(valor);
     setMensagem(
       r.ok ? { tipo: "ok", texto: "Regra da plataforma salva." } : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    void carregar();
+  }
+
+  async function mudarSuporte(empresaId: string) {
+    const r = await salvarEmpresaDoSuporte(empresaId || null);
+    setMensagem(
+      r.ok
+        ? {
+            tipo: "ok",
+            texto: empresaId
+              ? "Pronto: os pedidos de ajuda viram chamados nessa empresa."
+              : "O botão Falar com o suporte saiu do ar.",
+          }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
     );
     void carregar();
   }
@@ -976,6 +998,32 @@ export function RegrasDaPlataforma() {
             ligado={plataforma.exigirPasskeyAdministradores}
             aoMudar={(v) => void mudarPlataforma(v)}
           />
+        </Card>
+      )}
+      {suporte && (
+        <Card className="gap-3">
+          <div className="grid gap-1">
+            <CardTitulo>Suporte da plataforma</CardTitulo>
+            <CardDescricao>
+              O botão Falar com o suporte abre um chamado nesta empresa, com a tela, o erro e os últimos
+              passos de quem pediu. Vocês atendem pela tela de Chamados dela, com fila, prazo e painel.
+            </CardDescricao>
+          </div>
+          <label className="grid gap-1 text-sm">
+            <span className="font-medium">Empresa que atende</span>
+            <select
+              className="h-11 rounded-md border border-linha bg-cartao px-3 text-base"
+              value={suporte.empresa?.id ?? ""}
+              onChange={(e) => void mudarSuporte(e.target.value)}
+            >
+              <option value="">Nenhuma (botão fora do ar)</option>
+              {suporte.opcoes.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.nome}
+                </option>
+              ))}
+            </select>
+          </label>
         </Card>
       )}
     </Pagina>

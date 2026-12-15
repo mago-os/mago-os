@@ -39,6 +39,7 @@ import { avisarChavesVencendo, registrarApiPublica } from "./api-publica/index.t
 import { avisarPrazosDosChamados } from "./atendimento/filas.ts";
 import { registrarRotasDoAtendimento } from "./atendimento/rotas.ts";
 import { registrarRotasDaCentral } from "./atendimento/rotas-da-central.ts";
+import { registrarRotasDoSuporte } from "./atendimento/rotas-do-suporte.ts";
 import { cuidarDasPesquisas } from "./atendimento/satisfacao.ts";
 import { fecharChamadosResolvidos } from "./atendimento/servico.ts";
 import { triarChamados } from "./atendimento/triagem.ts";
@@ -1080,6 +1081,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotaDaAuditoria(app, verificador, banco.pool);
     registrarRotasDoAdministrador(app, verificador, banco.pool);
     registrarRotasDaConta(app, login, poolDoLogin, banco.pool);
+    registrarRotasDoSuporte(app, { login, poolAcesso: poolDoLogin, poolApp: banco.pool });
     registrarRotasDosConvites(app, {
       login,
       verificador,

@@ -10,6 +10,7 @@ import {
   type PedidoDeTarefaDoChamado,
   preencherRespostaPronta,
   type RespostaProntaDoChamado,
+  TAMANHO_DO_TEXTO_DO_CHAMADO,
 } from "@mago-os/contratos";
 import type pg from "pg";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
@@ -56,6 +57,21 @@ export async function mandarResposta(
   chamado: Chamado,
   p: { canal: CanalDaResposta; conversaId?: string; texto: string },
 ): Promise<RespostaMandada> {
+  if (p.canal === "portal" && chamado.origem === "plataforma") {
+    // O suporte da plataforma (M11-13): quem pediu acompanha pelo Mago OS, e o e-mail leva o link do pedido.
+    const base = o.urlPublica?.replace(/\/$/, "") ?? null;
+    const final = base
+      ? `\n\nVeja o pedido e responda pelo Mago OS: ${base}/suporte/pedidos/${chamado.id}`
+      : "";
+    const emailId = await agendarRespostaDoChamado(c, {
+      contatoId: chamado.contato.id,
+      chamadoId: chamado.id,
+      numero: chamado.numero,
+      titulo: chamado.titulo,
+      texto: `${p.texto.trim().slice(0, TAMANHO_DO_TEXTO_DO_CHAMADO - final.length)}${final}`,
+    });
+    return { detalhes: { canal: "portal", ...(emailId ? { emailId } : {}) }, mensagemId: null };
+  }
   if (p.canal === "portal") {
     const aviso = await avisarRespostaNoPortal(c, {
       chamadoId: chamado.id,

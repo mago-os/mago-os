@@ -1,0 +1,198 @@
+/**
+ * Meus pedidos ao suporte (M11-13, decisão 0116): os pedidos que a pessoa fez pelo "Falar com o suporte", com a linha
+ * do tempo pública (como o cliente vê no portal) e a resposta. Só os próprios pedidos.
+ */
+import {
+  NOMES_DAS_SITUACOES_NO_PORTAL,
+  type PedidoAoSuporte,
+  type PedidoAoSuporteAberto,
+} from "@mago-os/contratos";
+import { ChevronLeft, LifeBuoy, Send } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/componentes/ui/button";
+import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
+import { cn } from "@/lib/utils";
+import { abrirFalarComOSuporte } from "@/suporte";
+import { pedir } from "@/tarefas";
+import { Aviso } from "./Acesso";
+
+const quando = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+function Situacao({ pedido }: { pedido: PedidoAoSuporte }) {
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+        pedido.precisaDeVoce ? "bg-amber-100 text-amber-900" : "bg-suave text-texto-2",
+      )}
+    >
+      {NOMES_DAS_SITUACOES_NO_PORTAL[pedido.situacao]}
+    </span>
+  );
+}
+
+export function MeusPedidosAoSuporte() {
+  const [pedidos, setPedidos] = useState<PedidoAoSuporte[] | null>(null);
+  useEffect(() => {
+    void pedir<{ pedidos: PedidoAoSuporte[] }>("GET", "/suporte/pedidos").then((r) =>
+      setPedidos(r.dados?.pedidos ?? []),
+    );
+  }, []);
+  return (
+    <main className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-5 md:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold tracking-tight md:text-2xl">Meus pedidos ao suporte</h1>
+        <Button onClick={() => abrirFalarComOSuporte()}>
+          <LifeBuoy /> Falar com o suporte
+        </Button>
+      </div>
+      {pedidos === null ? (
+        <div aria-busy="true" />
+      ) : pedidos.length === 0 ? (
+        <p className="text-texto-2">Você ainda não pediu ajuda ao suporte.</p>
+      ) : (
+        <ul className="grid gap-2">
+          {pedidos.map((p) => (
+            <li key={p.id}>
+              <a
+                href={`/suporte/pedidos/${p.id}`}
+                className="flex items-center justify-between gap-3 rounded-md border border-linha bg-cartao p-3 hover:bg-suave"
+              >
+                <span className="grid min-w-0 gap-0.5">
+                  <span className="truncate font-medium">
+                    Nº {p.numero} · {p.titulo}
+                  </span>
+                  <span className="text-xs text-texto-2">Atualizado em {quando(p.atualizadoEm)}</span>
+                </span>
+                <Situacao pedido={p} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}
+
+export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
+  const [ficha, setFicha] = useState<PedidoAoSuporteAberto | null | undefined>(undefined);
+  const [texto, setTexto] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    const r = await pedir<PedidoAoSuporteAberto>("GET", `/suporte/pedidos/${id}`);
+    setFicha(r.ok ? (r.dados ?? null) : null);
+  }, [id]);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  const voltar = (
+    <a href="/suporte" className="inline-flex items-center gap-1 text-sm text-texto-2 hover:text-tinta">
+      <ChevronLeft className="size-4" /> Meus pedidos ao suporte
+    </a>
+  );
+  if (ficha === undefined) return <div aria-busy="true" />;
+  if (ficha === null)
+    return (
+      <main className="mx-auto grid max-w-3xl gap-4 px-4 py-5">
+        {voltar}
+        <p className="text-texto-2">Pedido não encontrado.</p>
+      </main>
+    );
+
+  const p = ficha.pedido;
+  async function escrever(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setEnviando(true);
+    setErro(null);
+    const r = await pedir<{ pedidoId: string }>("POST", `/suporte/pedidos/${p.id}/mensagens`, {
+      texto: texto.trim(),
+    });
+    setEnviando(false);
+    if (!r.ok || !r.dados) return setErro(r.mensagem ?? "Não deu certo.");
+    setTexto("");
+    if (r.dados.pedidoId !== p.id) location.href = `/suporte/pedidos/${r.dados.pedidoId}`;
+    else void carregar();
+  }
+
+  const encerrado = p.situacao === "fechado";
+  return (
+    <main className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-5 md:py-8">
+      {voltar}
+      <div className="grid gap-1">
+        <div className="flex items-start justify-between gap-2">
+          <h1 className="text-xl font-bold tracking-tight md:text-2xl">
+            Nº {p.numero} · {p.titulo}
+          </h1>
+          <Situacao pedido={p} />
+        </div>
+        <p className="text-sm text-texto-2">Pedido em {quando(p.criadoEm)}</p>
+      </div>
+      {p.situacao === "resolvido" && (
+        <Card className="gap-1 border-amber-300">
+          <CardTitulo>O suporte marcou como resolvido</CardTitulo>
+          <CardDescricao>Se ainda não ficou certo, é só responder abaixo.</CardDescricao>
+        </Card>
+      )}
+      <Card className="gap-2">
+        <CardDescricao>O que você mandou</CardDescricao>
+        <p className="whitespace-pre-wrap break-words">{ficha.descricao}</p>
+      </Card>
+      <ol className="grid gap-3" aria-label="Histórico do pedido">
+        {ficha.acontecimentos.map((a) =>
+          a.tipo === "resposta" || a.tipo === "mensagem" ? (
+            <li
+              key={a.id}
+              className={cn(
+                "grid max-w-[90%] gap-1 rounded-lg border p-3",
+                a.autor.lado === "cliente"
+                  ? "justify-self-end border-linha bg-cartao"
+                  : "justify-self-start border-sky-200 bg-sky-50",
+              )}
+            >
+              <span className="text-xs text-texto-2">
+                {a.autor.lado === "cliente" ? "Você" : `${a.autor.nome}, do suporte`} · {quando(a.em)}
+              </span>
+              <p className="whitespace-pre-wrap break-words">{a.texto}</p>
+            </li>
+          ) : (
+            <li key={a.id} className="text-center text-xs text-texto-2">
+              {a.tipo === "abriu" && `Você pediu ajuda · ${quando(a.em)}`}
+              {a.tipo === "situacao" &&
+                a.situacao &&
+                `Situação: ${NOMES_DAS_SITUACOES_NO_PORTAL[a.situacao]} · ${quando(a.em)}`}
+            </li>
+          ),
+        )}
+      </ol>
+      <Card className="gap-3">
+        <form className="grid gap-3" onSubmit={(e) => void escrever(e)}>
+          <label htmlFor="pedido-resposta" className="text-sm font-medium">
+            {encerrado ? "Escrever de novo (abrimos um pedido novo, ligado a este)" : "Responder"}
+          </label>
+          <textarea
+            id="pedido-resposta"
+            required
+            maxLength={10000}
+            rows={4}
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            className="w-full rounded-md border border-linha bg-cartao px-3 py-2 text-base outline-none focus-visible:border-tinta"
+          />
+          {erro && <Aviso tipo="erro" texto={erro} />}
+          <Button type="submit" className="justify-self-start" disabled={enviando || !texto.trim()}>
+            <Send /> Enviar
+          </Button>
+        </form>
+      </Card>
+    </main>
+  );
+}

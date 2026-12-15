@@ -76,9 +76,18 @@ export const SITUACOES_ESCOLHIDAS = [
 export const SituacaoEscolhida = Type.Enum(SITUACOES_ESCOLHIDAS);
 export type SituacaoEscolhida = Static<typeof SituacaoEscolhida>;
 
-export const ORIGENS_DO_CHAMADO = ["equipe", "conversa", "portal", "central", "agente", "api"] as const;
+export const ORIGENS_DO_CHAMADO = [
+  "equipe",
+  "conversa",
+  "portal",
+  "central",
+  "agente",
+  "api",
+  "plataforma",
+] as const;
 export const OrigemDoChamado = Type.Enum(ORIGENS_DO_CHAMADO, {
-  description: "equipe, conversa, portal, central (de ajuda), agente ou api.",
+  description:
+    "equipe, conversa, portal, central (de ajuda), agente, api ou plataforma (o suporte da plataforma).",
 });
 export type OrigemDoChamado = Static<typeof OrigemDoChamado>;
 

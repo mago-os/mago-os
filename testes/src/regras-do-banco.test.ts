@@ -30,7 +30,9 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "acesso.empresa_inicial": "a empresa em que a própria pessoa entra",
   "acesso.empresa_da_sessao_nova":
     "a empresa em que a própria pessoa entra: a última que abriu ou a primeira (M9-02)",
+  "acesso.empresa_do_suporte": "a empresa que atende o suporte da plataforma (só o id)",
   "acesso.empresas_da_plataforma": "lista de empresas, só para o Dono da plataforma (confere quem pede)",
+  "acesso.mudar_empresa_do_suporte": "a empresa do suporte da plataforma, só o Dono (confere quem pede)",
   "acesso.exige_passkey": "regra de passkey da própria pessoa",
   "acesso.mudar_regras_da_plataforma": "regras da plataforma, só o Dono (confere quem pede)",
   "acesso.pessoa_do_convite": "a pessoa do convite, pelo resumo do código",

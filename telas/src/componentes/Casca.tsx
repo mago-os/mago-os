@@ -26,7 +26,9 @@ import type * as React from "react";
 import { useEffect } from "react";
 import type { EmpresaMinha, Sessao } from "@/acesso";
 import { cn } from "@/lib/utils";
+import { abrirFalarComOSuporte } from "@/suporte";
 import { NOME_DO_TEMA, PROXIMO_TEMA, type Tema } from "@/tema";
+import { BotaoDoSuporte } from "./FalarComOSuporte";
 import { Mago } from "./Mago";
 import { CantoDoMenu, IconeDoBotao } from "./MarcaDaEmpresa";
 import { Button } from "./ui/button";
@@ -237,6 +239,7 @@ export function Casca(props: PropsDaCasca) {
                 </Button>
               )}
               {props.busca}
+              <BotaoDoSuporte aoAbrir={() => abrirFalarComOSuporte()} />
               {props.sino}
               <BotaoDoTema tema={tema} aoTrocar={props.aoTrocarTema} />
               <a

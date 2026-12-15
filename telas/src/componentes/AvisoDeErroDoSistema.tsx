@@ -3,11 +3,16 @@ import { useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { ouvirErrosDoSistema } from "@/erros";
+import { abrirFalarComOSuporte, suporteDisponivel } from "@/suporte";
 
-/** O aviso do erro do sistema, com o número de rastreio e o botão de copiar (M6-02). Fica no canto da tela. */
+/**
+ * O aviso do erro do sistema, com o número de rastreio e o botão de copiar (M6-02). Fica no canto da tela. Com o
+ * suporte da plataforma no ar (M11-13), o botão "Falar com o suporte" abre o pedido já com o número de rastreio.
+ */
 export function AvisoDeErroDoSistema() {
   const [erro, setErro] = useState<{ rastreio: string | null; vez: number } | null>(null);
   const [naoCopiou, setNaoCopiou] = useState(false);
+  const [comSuporte, setComSuporte] = useState(false);
 
   useEffect(
     () =>
@@ -17,6 +22,10 @@ export function AvisoDeErroDoSistema() {
       }),
     [],
   );
+
+  useEffect(() => {
+    if (erro) void suporteDisponivel().then(setComSuporte);
+  }, [erro]);
 
   // Some sozinho depois de 30 segundos (a mensagem da própria tela continua).
   useEffect(() => {
@@ -60,6 +69,19 @@ export function AvisoDeErroDoSistema() {
         </>
       ) : (
         <p className="text-texto-2">Tente de novo em instantes.</p>
+      )}
+      {comSuporte && (
+        <Button
+          variant="contorno"
+          size="pequeno"
+          className="justify-self-start"
+          onClick={() => {
+            abrirFalarComOSuporte({ rastreio: erro.rastreio });
+            setErro(null);
+          }}
+        >
+          Falar com o suporte
+        </Button>
       )}
     </div>
   );

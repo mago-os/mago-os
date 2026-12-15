@@ -111,7 +111,7 @@ export async function chamadosNoPortal(
 }
 
 /** A linha do tempo pública: abertura, respostas, mensagens do cliente, anexos e mudanças de situação. */
-async function linhaDoTempoPublica(
+export async function linhaDoTempoPublica(
   c: pg.PoolClient,
   chamado: { id: string; origem: string; contato_nome: string },
 ): Promise<AcontecimentoNoPortal[]> {
@@ -139,8 +139,9 @@ async function linhaDoTempoPublica(
       order by e.criado_em, e.id`,
     [chamado.id],
   );
-  // Aberto pelo portal ou pela central, quem abriu foi o cliente (o registro não tem pessoa nem agente).
-  const abriuOCliente = chamado.origem === "portal" || chamado.origem === "central";
+  // Aberto pelo portal, pela central ou pelo "Falar com o suporte", quem abriu foi o cliente (o registro não tem pessoa nem agente).
+  const abriuOCliente =
+    chamado.origem === "portal" || chamado.origem === "central" || chamado.origem === "plataforma";
   const saida: AcontecimentoNoPortal[] = [];
   for (const l of r.rows) {
     const autor = l.contato_nome
