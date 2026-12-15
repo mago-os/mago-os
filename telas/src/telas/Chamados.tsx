@@ -1262,6 +1262,15 @@ function CaixaDeEscrever({
             : "A resposta fica no chamado: o cliente vê no portal."}
         </p>
       )}
+      {modo === "resposta" && ch.origem !== "plataforma" && ficha.ondeResponder.email === null && (
+        <p className="text-xs text-texto-2">
+          O contato não tem e-mail.{" "}
+          <a href={`/contatos/${ch.contato.id}`} className="underline underline-offset-2">
+            Cadastre na ficha do contato
+          </a>{" "}
+          para responder por e-mail.
+        </p>
+      )}
       {erro && <Aviso tipo="erro" texto={erro} />}
     </section>
   );
