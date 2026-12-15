@@ -4,7 +4,8 @@
  * (o código fica depois do #: não vai para o servidor no endereço) e o início do cliente, com os dados dele, a troca
  * de e-mail com código e a saída deste aparelho ou de todos. Os chamados (M11-08) moram em /portal/<endereço>/chamados,
  * /chamados/novo e /chamados/<id>; os projetos (M11-09), em /projetos, /projetos/<id> e /tarefas/<id>. Sem sessão, a
- * página pede a entrada e depois mostra o que foi pedido. O financeiro do cliente entra na M11-10.
+ * página pede a entrada e depois mostra o que foi pedido. O financeiro (M11-10) mora em /faturas, /faturas/<id>/recibo,
+ * /propostas e /contratos, quando a empresa liga cada aba.
  */
 import {
   type ClienteNoPortal,
@@ -21,12 +22,19 @@ import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { textoSobre, whatsappInternacional } from "./AjudaPublica";
 import { ChamadoDoCliente, ListaDeChamados, NovoChamado, ResumoDosChamados } from "./PortalChamados";
+import {
+  ListaDeContratos,
+  ListaDeFaturas,
+  ListaDePropostas,
+  ReciboDaFatura,
+  ResumoDoFinanceiro,
+} from "./PortalFinanceiro";
 import { ListaDeProjetos, ProjetoDoCliente, ResumoDosProjetos, TarefaDoCliente } from "./PortalProjetos";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 
 export function PortalPublico({ caminho }: { caminho: string }) {
-  const [, , endereco = "", passo = "", sub = ""] = caminho.split("/");
+  const [, , endereco = "", passo = "", sub = "", extra = ""] = caminho.split("/");
   const base = `/publico/portal/${encodeURIComponent(endereco)}`;
   const [portal, setPortal] = useState<Portal | null | undefined>(undefined);
   const [cliente, setCliente] = useState<ClienteNoPortal | null | undefined>(undefined);
@@ -118,6 +126,14 @@ export function PortalPublico({ caminho }: { caminho: string }) {
           <ListaDeProjetos base={base} endereco={endereco} />
         ) : cliente && passo === "tarefas" && sub ? (
           <TarefaDoCliente base={base} endereco={endereco} id={sub} />
+        ) : cliente && passo === "faturas" && sub && extra === "recibo" ? (
+          <ReciboDaFatura base={base} endereco={endereco} id={sub} />
+        ) : cliente && passo === "faturas" ? (
+          <ListaDeFaturas base={base} endereco={endereco} />
+        ) : cliente && passo === "propostas" ? (
+          <ListaDePropostas base={base} endereco={endereco} />
+        ) : cliente && passo === "contratos" ? (
+          <ListaDeContratos base={base} endereco={endereco} />
         ) : cliente ? (
           <Inicio
             base={base}
@@ -321,6 +337,7 @@ function Inicio({
         <p className="text-texto-2">Este é o seu espaço com {cliente.empresa}.</p>
       </div>
       {mensagem && <Aviso {...mensagem} />}
+      <ResumoDoFinanceiro base={base} endereco={endereco} />
       <ResumoDosProjetos base={base} endereco={endereco} />
       <ResumoDosChamados base={base} endereco={endereco} />
       <Card className="gap-3">
