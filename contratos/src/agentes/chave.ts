@@ -227,6 +227,9 @@ export const TIPOS_DE_AVISO = [
   // M11-11: o cliente deu nota 1 ou 2 na pesquisa de satisfação (vai a quem atendeu, ao gestor do atendimento e à
   // pessoa responsável pelo agente; sem ninguém, a quem cuida do atendimento).
   "nota_baixa",
+  // Decisão 0117: a triagem do chamado não rodou (a conta de IA, o limite do plano ou o modelo); vai à pessoa responsável
+  // pelo agente de suporte, no máximo um por hora.
+  "triagem_falhou",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

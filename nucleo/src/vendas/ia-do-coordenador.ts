@@ -1,11 +1,14 @@
 /**
  * As sugestões de vendas pela IA do coordenador da empresa: "Sugerir critérios" (M9-12, decisão 0079) e "Criar
  * cadência com IA" (M9-15, decisão 0082). A resposta só aparece na tela para a pessoa revisar; nada é salvo aqui. Usa
- * a conta de IA e os tetos de gasto do coordenador, e o consumo entra no gasto dele.
+ * a conta de IA e os tetos de gasto do coordenador, e o consumo entra no gasto dele. Vale qualquer conta do
+ * coordenador, plano de assinatura ou chave de API (decisão 0117).
  */
 import type pg from "pg";
+import type { RodarClaudeCode } from "../contas-de-ia/claude-code.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
-import type { Modelos } from "../contas-de-ia/conversa.ts";
+import { ErroDoModelo, type Modelos } from "../contas-de-ia/conversa.ts";
+import { pedirComFerramenta } from "../contas-de-ia/pedido-com-ferramenta.ts";
 import { buscarConta, chaveCifradaDaConta, modelosDoAgente } from "../contas-de-ia/servico.ts";
 import { conferirTetos, registrarConsumo } from "../custos/servico.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
@@ -16,6 +19,8 @@ export interface OpcoesDaSugestao {
   poolApp: pg.Pool;
   cofre: Cofre | null;
   modelos: Modelos;
+  /** O plano de assinatura da Anthropic roda pelo Claude Code (sem ele, essa conta não serve). */
+  claudeCode?: RodarClaudeCode | null;
 }
 
 /** O que a empresa já tem e toda sugestão usa: o perfil de cliente ideal e o catálogo ativo. */
@@ -71,10 +76,6 @@ export async function sugerirPeloCoordenador<T>(
     const conta = await buscarConta(c, m.contaId);
     const cifrada = await chaveCifradaDaConta(c, m.contaId);
     if (!conta || !cifrada) throw new RecusaDeVendas("A conta de IA do coordenador não existe mais.");
-    if (conta.provedor === "anthropic" && conta.credencial === "assinatura")
-      throw new RecusaDeVendas(
-        "O plano de assinatura da Anthropic só roda pelo Claude Code: para sugerir, o coordenador precisa de uma conta com chave de API.",
-      );
     const catalogo = await c.query<{ nome: string; tipo: string }>(
       "select nome, tipo from itens_do_catalogo where empresa_id = empresa_ativa() and situacao = 'ativo' order by nome limit 30",
     );
@@ -83,6 +84,7 @@ export async function sugerirPeloCoordenador<T>(
       coordenador,
       m,
       conta,
+      cifrada,
       chave: await cofre.abrirChaveDeIa(c, empresaId, m.contaId, cifrada),
       empresa: {
         perfilDeClienteIdeal: perfilComoInstrucao(await buscarPerfil(c)) || "(ainda não preenchido)",
@@ -91,21 +93,29 @@ export async function sugerirPeloCoordenador<T>(
     };
   });
   const pedido = montar(preparo.carregado, preparo.empresa);
-  const resposta = await o.modelos.conversar(
-    {
-      provedor: preparo.conta.provedor,
-      credencial: preparo.conta.credencial,
-      endereco: preparo.conta.endereco,
-      chave: preparo.chave,
-    },
-    {
-      modelo: preparo.m.modelo,
-      sistema: pedido.sistema,
-      partes: [{ papel: "usuario", texto: pedido.texto }],
-      ferramentas: [pedido.ferramenta],
-      maximoDeTokens: pedido.maximoDeTokens,
-    },
-  );
+  let resposta: Awaited<ReturnType<typeof pedirComFerramenta>>;
+  try {
+    resposta = await pedirComFerramenta(
+      { modelos: o.modelos, claudeCode: o.claudeCode ?? null },
+      {
+        provedor: preparo.conta.provedor,
+        credencial: preparo.conta.credencial,
+        endereco: preparo.conta.endereco,
+        chave: preparo.chave,
+      },
+      { poolApp: o.poolApp, empresaId, cofre, contaId: preparo.m.contaId, cifrada: preparo.cifrada },
+      {
+        modelo: preparo.m.modelo,
+        sistema: pedido.sistema,
+        texto: pedido.texto,
+        ferramenta: pedido.ferramenta,
+        maximoDeTokens: pedido.maximoDeTokens,
+      },
+    );
+  } catch (erro) {
+    if (erro instanceof ErroDoModelo) throw new RecusaDeVendas(`Não deu para sugerir agora: ${erro.message}`);
+    throw erro;
+  }
   await comEmpresa(o.poolApp, empresaId, (c) =>
     registrarConsumo(c, {
       execucaoId: null,
@@ -115,5 +125,5 @@ export async function sugerirPeloCoordenador<T>(
       tokens: resposta.tokens,
     }),
   );
-  return resposta.chamadas.find((x) => x.nome === pedido.ferramenta.nome)?.entrada;
+  return resposta.entrada;
 }

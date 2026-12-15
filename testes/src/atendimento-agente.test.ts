@@ -20,7 +20,13 @@ import { catalogoDeModulos, permissoesNaEmpresa } from "@mago-os/nucleo/permisso
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bancoDisponivel } from "./preparar-banco.ts";
-import { type ApiDeTeste, CHAVE_DE_IA, montarApiDeTeste, SITE } from "./vazamento/montar-api.ts";
+import {
+  type ApiDeTeste,
+  CHAVE_DE_IA,
+  montarApiDeTeste,
+  SITE,
+  TOKEN_DO_PLANO,
+} from "./vazamento/montar-api.ts";
 
 const SENHA = "uma frase longa e boa para entrar";
 
@@ -467,5 +473,106 @@ describe.skipIf(!bancoDisponivel)("atendimento: a resposta do agente no chamado"
     // Sem agente de suporte, o chamado novo não espera triagem.
     await pedir("POST", "/atendimento/configuracao", C.gil as string, { agenteDeSuporteId: null });
     expect((await triagem(await abrir({ titulo: "Outro" })))?.triagem).toBeNull();
+  });
+
+  it("triagem com o plano de assinatura: roda pelo Claude Code; sem ele, avisa o responsável pelo agente", async () => {
+    // Decisão 0117: vale qualquer conta do agente, plano de assinatura ou chave de API.
+    const conta = await pedir("POST", "/ia/contas", C.ana as string, {
+      nome: "Plano",
+      provedor: "anthropic",
+      credencial: "assinatura",
+      chave: TOKEN_DO_PLANO,
+      aceitoOsTermos: true,
+    });
+    expect(conta.statusCode, conta.body).toBe(201);
+    const contaId = (conta.json() as { id: string }).id;
+    await pedir("POST", `/ia/contas/${contaId}/modelos`, C.ana as string, {
+      modelos: [{ modelo: "modelo-bom", liberado: true }],
+    });
+    const suporte = (
+      await dono.query<{ id: string }>(
+        `insert into agentes (empresa_id, nome, responsavel_id, tipo, papel)
+         values ($1, 'Suporte do plano', $2, 'interno', 'atendimento') returning id`,
+        [E.Um, P.gil],
+      )
+    ).rows[0]?.id as string;
+    const modelo = await pedir("POST", `/agentes/${suporte}/modelos`, C.ana as string, {
+      modelos: { principal: { contaId, modelo: "modelo-bom" }, reserva: null },
+    });
+    expect(modelo.statusCode, modelo.body).toBe(200);
+    const certo = await pedir("POST", "/atendimento/configuracao", C.gil as string, {
+      agenteDeSuporteId: suporte,
+    });
+    expect(certo.statusCode, certo.body).toBe(200);
+    const abrir = async (titulo: string) => {
+      const r = await pedir("POST", "/atendimento/chamados", C.gil as string, {
+        contatoId: (await dono.query<{ id: string }>("select id from contatos where nome = 'Rita Lopes'"))
+          .rows[0]?.id,
+        titulo,
+        descricao: "Meu cliente está muito bravo.",
+      });
+      expect(r.statusCode, r.body).toBe(201);
+      return (r.json() as { chamado: { id: string } }).chamado.id;
+    };
+    const situacao = async (id: string) =>
+      (
+        await dono.query<{ triagem: string; prioridade: string }>(
+          "select triagem, prioridade from chamados where id = $1",
+          [id],
+        )
+      ).rows[0];
+    const log = { error() {}, warn() {} };
+    const api_ = modelosFalsos([]);
+
+    // Pelo Claude Code: o modelo chama a ferramenta e a triagem entra; a API direta não é chamada.
+    const pelo = await abrir("Pelo plano");
+    const pedidos: { token: string; modelo: string; ferramentas: string[] }[] = [];
+    const claudeCode: NonNullable<Parameters<typeof triarChamados>[0]["claudeCode"]> = async (p) => {
+      pedidos.push({ token: p.token, modelo: p.modelo, ferramentas: p.ferramentas.map((f) => f.nome) });
+      await p.executar("triar_chamado", {
+        categoriaId: null,
+        prioridade: "normal",
+        tom: "irritado",
+        motivo: "Bravo.",
+      });
+      return { texto: null, tokens: { entrada: 10, saida: 5, cache: 0 } };
+    };
+    expect(await triarChamados({ poolApp: app, cofre: api.cofre, modelos: api_, claudeCode, log })).toBe(1);
+    expect(pedidos).toEqual([
+      { token: TOKEN_DO_PLANO, modelo: "modelo-bom", ferramentas: ["triar_chamado"] },
+    ]);
+    expect(api_.pedidos).toHaveLength(0);
+    expect(await situacao(pelo)).toEqual({ triagem: "feita", prioridade: "alta" });
+
+    // Sem o Claude Code neste servidor: a triagem falha, o chamado ganha a nota e o responsável pelo agente, o aviso.
+    const sem = await abrir("Sem Claude Code");
+    expect(await triarChamados({ poolApp: app, cofre: api.cofre, modelos: api_, log })).toBe(0);
+    expect((await situacao(sem))?.triagem).toBe("falhou");
+    const nota = await dono.query<{ texto: string; agente_id: string | null }>(
+      "select texto, agente_id from acontecimentos_de_chamado where chamado_id = $1 and tipo = 'nota'",
+      [sem],
+    );
+    expect(nota.rows).toEqual([
+      {
+        texto: expect.stringMatching(/^A triagem não rodou: O Claude Code não está disponível/),
+        agente_id: suporte,
+      },
+    ]);
+    const avisos = async () =>
+      (
+        await dono.query<{ pessoa_id: string; texto: string }>(
+          "select pessoa_id, texto from avisos where tipo = 'triagem_falhou' and empresa_id = $1",
+          [E.Um],
+        )
+      ).rows;
+    expect(await avisos()).toEqual([
+      { pessoa_id: P.gil, texto: expect.stringMatching(/^A triagem do chamado #\d+ não rodou: /) },
+    ]);
+    // Outra falha na mesma hora: a nota entra, o aviso não se repete.
+    const outro = await abrir("Sem Claude Code de novo");
+    await triarChamados({ poolApp: app, cofre: api.cofre, modelos: api_, log });
+    expect((await situacao(outro))?.triagem).toBe("falhou");
+    expect(await avisos()).toHaveLength(1);
+    await pedir("POST", "/atendimento/configuracao", C.gil as string, { agenteDeSuporteId: null });
   });
 });
