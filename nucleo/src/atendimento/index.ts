@@ -2,6 +2,7 @@ export * from "./acoes.ts";
 export * from "./central.ts";
 export * from "./ferramentas.ts";
 export * from "./filas.ts";
+export * from "./painel.ts";
 export * from "./relogio.ts";
 export * from "./rotas.ts";
 export * from "./rotas-da-central.ts";

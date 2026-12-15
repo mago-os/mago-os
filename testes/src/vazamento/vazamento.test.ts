@@ -1173,6 +1173,8 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", "/atendimento/configuracao", { diasParaFechar: 4 });
     // A pesquisa de satisfação (M11-11): a lista da equipe.
     await usar(x, admin, "GET", "/atendimento/satisfacao");
+    // O painel do atendimento (M11-12).
+    await usar(x, admin, "GET", "/atendimento/painel");
     // Filas, categorias, prazos, horário e feriados (M11-02).
     const filaPadrao = (await usar(x, admin, "GET", "/atendimento/filas")).filas[0].id;
     const fila = (
