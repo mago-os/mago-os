@@ -480,6 +480,9 @@ erDiagram
     uuid juntado_em_id
     uuid dividido_de_id
     text triagem
+    uuid pessoa_solicitante_id FK
+    uuid empresa_de_origem_id FK
+    jsonb contexto_do_pedido
   }
   chaves_de_agente {
     uuid id PK
@@ -2299,6 +2302,7 @@ erDiagram
   acesso_regras_da_plataforma {
     boolean unica PK
     boolean exigir_passkey_administradores
+    uuid empresa_do_suporte_id FK
   }
   acesso_sessoes {
     uuid id PK
@@ -2365,6 +2369,8 @@ erDiagram
   empresas ||--o{ centrais_de_ajuda : "empresa_id"
   empresas ||--o{ centros_de_custo : "empresa_id"
   empresas ||--o{ chamados : "empresa_id"
+  pessoas ||--o{ chamados : "pessoa_solicitante_id"
+  empresas ||--o{ chamados : "empresa_de_origem_id"
   empresas ||--o{ chaves_de_agente : "empresa_id"
   empresas ||--o{ chaves_de_api : "empresa_id"
   empresas ||--o{ chaves_de_dados : "empresa_id"
@@ -2520,6 +2526,7 @@ erDiagram
   pessoas ||--o{ acesso_credenciais : "pessoa_id"
   pessoas ||--o{ acesso_dois_fatores : "pessoa_id"
   pessoas ||--o{ acesso_passkeys : "pessoa_id"
+  empresas ||--o{ acesso_regras_da_plataforma : "empresa_do_suporte_id"
   pessoas ||--o{ acesso_sessoes : "pessoa_id"
   empresas ||--o{ acesso_sessoes : "empresa_id"
   acesso_aparelhos ||--o{ acesso_sessoes : "aparelho_id"
@@ -3233,6 +3240,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | juntado_em_id | uuid | não |  | empresa | O chamado em que este foi juntado (repetido do mesmo contato): este fica fechado. |
 | dividido_de_id | uuid | não |  | empresa | O chamado de que este nasceu, na divisão. |
 | triagem | text | não |  | sistema | A triagem do agente de suporte (M11-05): pendente, feita ou falhou. Nula: sem triagem. |
+| pessoa_solicitante_id | uuid | não |  | pessoal | No suporte da plataforma: a pessoa do Mago OS que pediu ajuda, que acompanha o chamado pelo próprio Mago OS. Aponta para pessoas.id. |
+| empresa_de_origem_id | uuid | não |  | sistema | No suporte da plataforma: a empresa em que a pessoa estava quando pediu ajuda. Aponta para empresas.id. |
+| contexto_do_pedido | jsonb | não |  | empresa | No suporte da plataforma: a tela, o número de rastreio do erro e os últimos passos de quem pediu. |
 
 ### chaves_de_agente
 
@@ -6067,6 +6077,7 @@ Isolamento por empresa (Row Level Security): fora das empresas (esquema acesso, 
 | --- | --- | --- | --- | --- | --- |
 | unica | boolean | sim | `true` | sistema | Garante que exista uma linha só. Chave primária. |
 | exigir_passkey_administradores | boolean | sim | `false` | sistema | Se administradores e o Dono da plataforma só confirmam com passkey (o código do app deixa de valer sozinho). |
+| empresa_do_suporte_id | uuid | não |  | sistema | A empresa que atende o suporte da plataforma (vazio: o "Falar com o suporte" fica desligado). Aponta para empresas.id. |
 
 ### acesso.sessoes
 

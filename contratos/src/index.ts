@@ -28,6 +28,7 @@ export * from "./atendimento/filas.ts";
 export * from "./atendimento/painel.ts";
 export * from "./atendimento/respostas-prontas.ts";
 export * from "./atendimento/satisfacao.ts";
+export * from "./atendimento/suporte.ts";
 export * from "./auditoria.ts";
 export * from "./avisos/notificacoes.ts";
 export * from "./busca/busca.ts";

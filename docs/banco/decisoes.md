@@ -1074,3 +1074,13 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   público (`pesquisa_do_link`): devolvem só ids, e o trabalho segue em `comEmpresa`.
 - `emails_aos_contatos` aceita o tipo `pesquisa_de_satisfacao`, e `avisos` aceita o tipo `nota_baixa`.
 - Compatível com a versão anterior da API (decisão 0044). Ver decisão 0114.
+
+## 117. O suporte da plataforma (15/12/2026)
+
+- `acesso.regras_da_plataforma` ganha `empresa_do_suporte_id` (a empresa que atende o suporte da plataforma; vazio
+  desliga o botão). Só muda por `acesso.mudar_empresa_do_suporte(pessoa, empresa)`, que confere o Dono e o vínculo de
+  administrador; `acesso.empresa_do_suporte()` devolve só o id. As duas são `SECURITY DEFINER`, só para `mago_acesso`.
+- `chamados` aceita a origem `plataforma` e ganha `pessoa_solicitante_id` (quem pediu, de qualquer empresa),
+  `empresa_de_origem_id` e `contexto_do_pedido` (a tela, o rastreio e os últimos passos), com índice por pessoa. O
+  chamado fica na empresa do suporte, com a RLS de sempre: a empresa de onde a pessoa pediu não vê nada.
+- Compatível com a versão anterior da API (decisão 0044). Ver decisão 0116.

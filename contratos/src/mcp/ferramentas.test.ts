@@ -64,14 +64,14 @@ const ASSINATURAS: Record<string, string> = {
   criar_cobranca: "f3eb622e16277e60",
   ver_contrato: "b0d188117d48ca47",
   // M11-01: os chamados do atendimento (decisão 0102).
-  listar_chamados: "d241238fca8bcb58",
+  listar_chamados: "295819018f010c67",
   // M11-11: a ficha do chamado ganhou a pesquisa de satisfação.
-  ver_chamado: "648979c68eb0f731",
-  abrir_chamado: "dfb27d88f2aabef4",
-  escrever_nota_no_chamado: "44e2145abd644ebc",
+  ver_chamado: "12484f9753e39399",
+  abrir_chamado: "3c109a5a3d0f8140",
+  escrever_nota_no_chamado: "0b62e5bffe902b10",
   // M11-05 (decisão 0106): responder ao cliente e a trava do "resolvido" na descrição.
-  responder_chamado: "be3b6f038fdb43ab",
-  mudar_situacao_do_chamado: "2675a7e388b3ec05",
+  responder_chamado: "82031e0e29df42bf",
+  mudar_situacao_do_chamado: "2861dfbe4ec82b3e",
   ver_filas_do_atendimento: "2fcef6124044c38f",
   // M11-11: a pesquisa de satisfação (decisão 0114).
   ver_satisfacao: "6d8d79602db14e35",

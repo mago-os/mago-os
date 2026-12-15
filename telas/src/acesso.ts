@@ -438,6 +438,13 @@ export const lerRegrasDaPlataforma = () =>
   lerConta<{ exigirPasskeyAdministradores: boolean }>("/plataforma/regras");
 export const salvarRegrasDaPlataforma = (exigirPasskeyAdministradores: boolean) =>
   enviarConta("PUT", "/plataforma/regras", { exigirPasskeyAdministradores });
+/** A empresa que atende o suporte da plataforma (M11-13) e as que o Dono pode escolher. */
+export const lerEmpresaDoSuporte = () =>
+  lerConta<{ empresa: { id: string; nome: string } | null; opcoes: { id: string; nome: string }[] }>(
+    "/plataforma/suporte",
+  );
+export const salvarEmpresaDoSuporte = (empresaId: string | null) =>
+  enviarConta("PUT", "/plataforma/suporte", { empresaId });
 
 export function listarAuditoria(filtros: { acao?: string; desde?: string; ate?: string }) {
   const q = new URLSearchParams({ limite: "200" });

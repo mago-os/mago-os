@@ -238,14 +238,15 @@ Precisa da aprovação do Sandro (mensagens enviadas para fora sem uma pessoa a 
 
 ### M11-13 "Falar com o suporte" vira chamado na Mago Plataforma
 
-Antecipada do M15 Plataforma, aprovada pelo Sandro em 13/12/2026 (decisão G).
+Antecipada do M15 Plataforma, aprovada pelo Sandro em 13/12/2026 (decisão G). **Feita em 15/12/2026** (decisão 0116):
+a Mago Plataforma não é empresa no banco, então o Dono escolhe uma empresa dele para atender o suporte.
 
-- [ ] Botão novo **"Falar com o suporte"** no menu de ajuda e no aviso de erro (que hoje só mostra o número de rastreio
+- [x] Botão novo **"Falar com o suporte"** no menu de ajuda e no aviso de erro (que hoje só mostra o número de rastreio
   para copiar), que abre um chamado no service desk da **Mago Plataforma** (M9-01), com a tela, o erro, o número de
   rastreio e os últimos passos, como diz o plano
-- [ ] O Dono da plataforma (e quem ele colocar na fila) atende pela mesma tela de chamados; quem abriu acompanha pelo
+- [x] O Dono da plataforma (e quem ele colocar na fila) atende pela mesma tela de chamados; quem abriu acompanha pelo
   próprio Mago OS
-- [ ] Testes: o chamado vai para a plataforma e não para a empresa, a empresa não vê os chamados das outras, "nada sem
+- [x] Testes: o chamado vai para a plataforma e não para a empresa, a empresa não vê os chamados das outras, "nada sem
   dono"
 
 ## Decisões do Sandro (escopo aprovado em 13/12/2026)

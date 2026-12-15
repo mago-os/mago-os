@@ -967,6 +967,8 @@ function DadosDoChamado({
 
 /** Os canais que fazem sentido para este chamado, na ordem: a conversa (se houver uma aberta), o e-mail e o portal. */
 function canaisPossiveis(ficha: ChamadoCompleto): CanalDaResposta[] {
+  // O suporte da plataforma (M11-13): quem pediu acompanha pelo Mago OS, e o e-mail já leva o link do pedido.
+  if (ficha.chamado.origem === "plataforma") return ["portal"];
   return CANAIS_DA_RESPOSTA.filter((c) =>
     c === "conversa"
       ? ficha.ondeResponder.conversas.some((x) => x.aberta)
@@ -1096,7 +1098,15 @@ function CaixaDeEscrever({
     if (!r.ok) return setErro(r.mensagem ?? "");
     setErro(null);
     setTexto("");
-    aoEnviar({ tipo: "ok", texto: modo === "nota" ? "Nota salva." : ENVIADA[canal] });
+    aoEnviar({
+      tipo: "ok",
+      texto:
+        modo === "nota"
+          ? "Nota salva."
+          : ch.origem === "plataforma"
+            ? "Resposta salva: quem pediu vê no Mago OS e recebe por e-mail."
+            : ENVIADA[canal],
+    });
   }
 
   const aba = (ativo: boolean) =>
@@ -1208,7 +1218,11 @@ function CaixaDeEscrever({
               >
                 {canais.map((c) => (
                   <option key={c} value={c}>
-                    {c === "email" ? `Por e-mail (${ficha.ondeResponder.email})` : NOMES_DOS_CANAIS[c]}
+                    {c === "email"
+                      ? `Por e-mail (${ficha.ondeResponder.email})`
+                      : ch.origem === "plataforma" && c === "portal"
+                        ? "Pelo Mago OS"
+                        : NOMES_DOS_CANAIS[c]}
                   </option>
                 ))}
               </select>
@@ -1242,7 +1256,11 @@ function CaixaDeEscrever({
         </Button>
       </div>
       {modo === "resposta" && canal === "portal" && (
-        <p className="text-xs text-texto-2">A resposta fica no chamado: o cliente vê no portal.</p>
+        <p className="text-xs text-texto-2">
+          {ch.origem === "plataforma"
+            ? "Quem pediu vê a resposta no Mago OS e recebe um e-mail com o link."
+            : "A resposta fica no chamado: o cliente vê no portal."}
+        </p>
       )}
       {erro && <Aviso tipo="erro" texto={erro} />}
     </section>

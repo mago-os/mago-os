@@ -116,6 +116,18 @@ const FORA: Record<string, string> = {
   "POST /acesso/convite-de-empresa/criar": "pública, pelo código do convite de empresa; contas.test",
   "GET /plataforma/regras": "só o Dono da plataforma, que cuida de todas as empresas por definição",
   "PUT /plataforma/regras": "só o Dono da plataforma",
+  "GET /plataforma/suporte": "só o Dono da plataforma",
+  "PUT /plataforma/suporte": "só o Dono da plataforma",
+  "GET /suporte":
+    "só diz se o suporte da plataforma está no ar; os pedidos da pessoa rodam na empresa do suporte, filtrados por ela (testes/src/suporte-da-plataforma.test.ts)",
+  "POST /suporte/pedidos":
+    "o pedido vai para a empresa do suporte, nunca para a empresa ativa (suporte-da-plataforma.test.ts)",
+  "GET /suporte/pedidos":
+    "só os pedidos da própria pessoa, na empresa do suporte (suporte-da-plataforma.test.ts)",
+  "GET /suporte/pedidos/:id":
+    "só os pedidos da própria pessoa, na empresa do suporte (suporte-da-plataforma.test.ts)",
+  "POST /suporte/pedidos/:id/mensagens":
+    "só nos pedidos da própria pessoa, na empresa do suporte (suporte-da-plataforma.test.ts)",
   "GET /plataforma/agentes/paradas": "só o Dono da plataforma",
   "POST /plataforma/agentes/parar-todos": "só o Dono da plataforma",
   "POST /plataforma/agentes/retomar-todos": "só o Dono da plataforma",

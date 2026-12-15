@@ -72,6 +72,7 @@ import { Instrucoes } from "./telas/Instrucoes";
 import { Lancamentos } from "./telas/Lancamentos";
 import { LinksDePagamento } from "./telas/LinksDePagamento";
 import { MeuFinanceiro, Reembolsos } from "./telas/MeuFinanceiro";
+import { MeusPedidosAoSuporte, PedidoAoSuporteDaPessoa } from "./telas/MeusPedidosAoSuporte";
 import { NovaConta } from "./telas/NovaConta";
 import { Paineis } from "./telas/Paineis";
 import { PainelDoAtendimento } from "./telas/PainelDoAtendimento";
@@ -416,12 +417,15 @@ export function App() {
   const contatoAberto = /^\/contatos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const negocioAberto = /^\/vendas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const chamadoAberto = /^\/atendimento\/chamados\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
+  const pedidoAoSuporte = /^\/suporte\/pedidos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const artigoAberto = /^\/atendimento\/central\/artigos\/([0-9a-f-]{36}|novo)$/i.exec(caminho)?.[1];
   if ((naPlataforma || caminho === "/empresas") && !donoPronto) conteudo = null;
   else if (plataformaAberta)
     conteudo = caminho === "/plataforma/regras" ? <RegrasDaPlataforma /> : <Empresas />;
   else if (caminho === "/empresas" && dono) conteudo = null;
   else if (caminho === "/perfil") conteudo = <MeuPerfil />;
+  else if (caminho === "/suporte") conteudo = <MeusPedidosAoSuporte />;
+  else if (pedidoAoSuporte) conteudo = <PedidoAoSuporteDaPessoa id={pedidoAoSuporte} />;
   else if (caminho === "/conversa" && temEmpresaAtiva) conteudo = <Conversa euId={sessao.pessoa.id} />;
   else if (caminho === "/agentes" && pode("agentes", "ver"))
     conteudo = (

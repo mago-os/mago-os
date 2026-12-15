@@ -947,8 +947,16 @@ export async function mensagemDoCliente(
         responsavelPessoaId: responsavel,
         ...antes.vinculos,
       },
-      antes.origem === "portal" ? "portal" : "conversa",
+      antes.origem === "portal" || antes.origem === "plataforma" ? antes.origem : "conversa",
       { chamadoAnteriorId: antes.id },
+    );
+    // No suporte da plataforma (M11-13), o chamado novo segue com quem pediu, para ele continuar acompanhando.
+    await c.query(
+      `update chamados n set pessoa_solicitante_id = a.pessoa_solicitante_id,
+              empresa_de_origem_id = a.empresa_de_origem_id, contexto_do_pedido = a.contexto_do_pedido
+         from chamados a
+        where n.id = $1 and n.empresa_id = empresa_ativa() and a.id = $2 and a.empresa_id = empresa_ativa()`,
+      [novo.id, antes.id],
     );
     await registrarNoChamado(c, novo.id, "mensagem_do_cliente", contato, { texto, detalhes });
     return { chamadoId: novo.id, reabriu: false, novo: true };

@@ -1,0 +1,181 @@
+/**
+ * O suporte da plataforma (M11-13, decisão 0116): o "Falar com o suporte" vira um chamado na empresa que atende a
+ * plataforma. Tudo aqui roda dentro da empresa do suporte (comEmpresa): a empresa de onde a pessoa pediu não guarda
+ * nem vê nada. Quem pediu acompanha e responde pelos próprios pedidos (pessoa_solicitante_id), com a linha do tempo
+ * pública, como o cliente no portal.
+ */
+import {
+  descricaoDoPedido,
+  MENSAGENS_AO_SUPORTE_POR_HORA,
+  PEDIDOS_AO_SUPORTE_POR_HORA,
+  type PedidoAoSuporte,
+  type PedidoAoSuporteAberto,
+  type PedidoDeAjuda,
+  type SituacaoDoChamado,
+} from "@mago-os/contratos";
+import type pg from "pg";
+import { criarAviso } from "../avisos/index.ts";
+import { linhaDoTempoPublica } from "../portal/chamados.ts";
+import {
+  criarChamado,
+  mensagemDoCliente,
+  pessoaQueCuidaDoAtendimento,
+  RecusaDoAtendimento,
+} from "./servico.ts";
+
+/** Quem pede: a pessoa do Mago OS e a empresa em que ela estava. */
+export interface QuemPedeAjuda {
+  pessoaId: string;
+  nome: string;
+  email: string;
+  empresaId: string | null;
+  empresaNome: string | null;
+}
+
+interface LinhaDoPedido {
+  id: string;
+  numero: number;
+  titulo: string;
+  descricao: string;
+  origem: string;
+  situacao: SituacaoDoChamado;
+  contato_nome: string;
+  responsavel_pessoa_id: string;
+  criado_em: Date;
+  atualizado_em: Date;
+}
+
+const paraPedido = (l: LinhaDoPedido): PedidoAoSuporte => ({
+  id: l.id,
+  numero: l.numero,
+  titulo: l.titulo,
+  situacao: l.situacao,
+  criadoEm: l.criado_em.toISOString(),
+  atualizadoEm: l.atualizado_em.toISOString(),
+  precisaDeVoce: l.situacao === "esperando_cliente" || l.situacao === "resolvido",
+});
+
+async function pedidosDaPessoa(
+  c: pg.PoolClient,
+  pessoaId: string,
+  id: string | null = null,
+): Promise<LinhaDoPedido[]> {
+  const r = await c.query<LinhaDoPedido>(
+    `select ch.id, ch.numero, ch.titulo, ch.descricao, ch.origem, ch.situacao, k.nome as contato_nome,
+            ch.responsavel_pessoa_id, ch.criado_em, ch.atualizado_em
+       from chamados ch
+       join contatos k on k.empresa_id = ch.empresa_id and k.id = ch.contato_id
+      where ch.empresa_id = empresa_ativa() and ch.pessoa_solicitante_id = $1 and ch.juntado_em_id is null
+        and ($2::uuid is null or ch.id = $2)
+      order by ch.atualizado_em desc, ch.id desc
+      limit 200`,
+    [pessoaId, id],
+  );
+  return r.rows;
+}
+
+/** O contato de quem pede, pelo e-mail: o que já existe ou um novo, cadastrado por quem cuida do atendimento. */
+async function contatoDeQuemPede(c: pg.PoolClient, q: QuemPedeAjuda): Promise<string> {
+  const email = q.email.trim().toLowerCase();
+  const achado = await c.query<{ contato_id: string }>(
+    `select i.contato_id from identificadores_de_contato i
+       join contatos k on k.id = i.contato_id and k.empresa_id = i.empresa_id and k.situacao = 'ativo'
+      where i.empresa_id = empresa_ativa() and i.tipo = 'email' and lower(i.valor) = $1
+      order by k.criado_em limit 1`,
+    [email],
+  );
+  if (achado.rows[0]) return achado.rows[0].contato_id;
+  const quemCadastra = await pessoaQueCuidaDoAtendimento(c, null);
+  const r = await c.query<{ id: string }>(
+    `insert into contatos (empresa_id, tipo, nome, responsavel_id, criado_por, identificado)
+     values (empresa_ativa(), 'pessoa', $1, null, $2, true) returning id`,
+    [q.nome.replace(/\s+/g, " ").trim().slice(0, 200) || email, quemCadastra],
+  );
+  const id = (r.rows[0] as { id: string }).id;
+  await c.query(
+    `insert into identificadores_de_contato (empresa_id, contato_id, tipo, valor, principal)
+     values (empresa_ativa(), $1, 'email', $2, true)`,
+    [id, email],
+  );
+  return id;
+}
+
+/** Abre o pedido de ajuda como chamado da empresa do suporte. A fila e o responsável saem da distribuição de lá. */
+export async function pedirAjuda(
+  c: pg.PoolClient,
+  q: QuemPedeAjuda,
+  p: PedidoDeAjuda,
+): Promise<{ id: string; numero: number }> {
+  const n = await c.query<{ n: number }>(
+    `select count(*)::int as n from chamados where empresa_id = empresa_ativa() and pessoa_solicitante_id = $1
+        and criado_em > now() - interval '1 hour'`,
+    [q.pessoaId],
+  );
+  if ((n.rows[0]?.n ?? 0) >= PEDIDOS_AO_SUPORTE_POR_HORA)
+    throw new RecusaDoAtendimento("Você pediu ajuda muitas vezes na última hora. Tente de novo mais tarde.");
+  const contatoId = await contatoDeQuemPede(c, q);
+  const ch = await criarChamado(
+    c,
+    { pessoaId: null, agenteId: null },
+    {
+      titulo: p.titulo.trim(),
+      descricao: descricaoDoPedido(p, { pessoa: q.nome, email: q.email, empresa: q.empresaNome }),
+      contatoId,
+    },
+    "plataforma",
+  );
+  await c.query(
+    `update chamados set pessoa_solicitante_id = $2, empresa_de_origem_id = $3, contexto_do_pedido = $4
+      where id = $1 and empresa_id = empresa_ativa()`,
+    [
+      ch.id,
+      q.pessoaId,
+      q.empresaId,
+      JSON.stringify({ tela: p.tela ?? null, rastreio: p.rastreio ?? null, passos: p.passos ?? [] }),
+    ],
+  );
+  return { id: ch.id, numero: ch.numero };
+}
+
+export async function meusPedidos(c: pg.PoolClient, pessoaId: string): Promise<PedidoAoSuporte[]> {
+  return (await pedidosDaPessoa(c, pessoaId)).map(paraPedido);
+}
+
+export async function meuPedido(
+  c: pg.PoolClient,
+  pessoaId: string,
+  id: string,
+): Promise<PedidoAoSuporteAberto | null> {
+  const l = (await pedidosDaPessoa(c, pessoaId, id))[0];
+  if (!l) return null;
+  return { pedido: paraPedido(l), descricao: l.descricao, acontecimentos: await linhaDoTempoPublica(c, l) };
+}
+
+/** Quem pediu escreve no pedido: entra na linha do tempo (resolvido reabre; fechado abre outro, que segue com ele). */
+export async function escreverNoPedido(
+  c: pg.PoolClient,
+  pessoaId: string,
+  id: string,
+  texto: string,
+): Promise<string | null> {
+  const l = (await pedidosDaPessoa(c, pessoaId, id))[0];
+  if (!l) return null;
+  const n = await c.query<{ n: number }>(
+    `select count(*)::int as n from acontecimentos_de_chamado e
+       join chamados ch on ch.id = e.chamado_id and ch.empresa_id = e.empresa_id
+      where e.empresa_id = empresa_ativa() and ch.pessoa_solicitante_id = $1 and e.tipo = 'mensagem_do_cliente'
+        and e.criado_em > now() - interval '1 hour'`,
+    [pessoaId],
+  );
+  if ((n.rows[0]?.n ?? 0) >= MENSAGENS_AO_SUPORTE_POR_HORA)
+    throw new RecusaDoAtendimento("Você mandou muitas mensagens na última hora. Tente de novo mais tarde.");
+  const feito = await mensagemDoCliente(c, id, texto.trim(), { canal: "mago" });
+  if (!feito.reabriu && !feito.novo)
+    await criarAviso(c, {
+      pessoaId: l.responsavel_pessoa_id,
+      tipo: "mensagem_no_chamado",
+      texto: `Chamado #${l.numero}: ${l.contato_nome} escreveu pelo Mago OS.`,
+      link: `/atendimento/chamados/${l.id}`,
+    });
+  return feito.chamadoId;
+}
