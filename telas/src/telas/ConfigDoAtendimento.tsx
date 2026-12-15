@@ -1,6 +1,6 @@
 /**
  * Atendimento › Configurações (M11-02, decisão 0103): a disponibilidade de cada pessoa, o agente de suporte (M11-05), as filas, as categorias, os
- * prazos e o horário de atendimento com os feriados; as respostas prontas por categoria (M11-03); e o portal do cliente (M11-07). Quem vê chamados vê tudo; mudar é de quem configura o atendimento
+ * prazos e o horário de atendimento com os feriados; as respostas prontas por categoria (M11-03); a pesquisa de satisfação (M11-11); e o portal do cliente (M11-07). Quem vê chamados vê tudo; mudar é de quem configura o atendimento
  * (o administrador e o gestor da área atendimento). A API confere de novo.
  */
 import {
@@ -29,6 +29,7 @@ import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { minutosDoTexto, textoDosMinutos } from "@/horas-do-prazo";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { ConfigDaPesquisa } from "./PesquisaDeSatisfacao";
 import { usePessoas } from "./Tarefas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -82,6 +83,7 @@ export function ConfigDoAtendimento({ podeConfigurar }: { podeConfigurar: boolea
       <RespostasProntas categorias={categorias.dados?.categorias ?? []} />
       <Prazos categorias={categorias.dados?.categorias ?? []} podeConfigurar={podeConfigurar} />
       <Horario podeConfigurar={podeConfigurar} />
+      <ConfigDaPesquisa podeConfigurar={podeConfigurar} />
       <PortalDoCliente podeConfigurar={podeConfigurar} />
     </main>
   );

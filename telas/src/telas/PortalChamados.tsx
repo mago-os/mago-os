@@ -13,13 +13,14 @@ import {
   type SituacaoDoChamado,
 } from "@mago-os/contratos";
 import { ChevronLeft, FileText, LifeBuoy, Paperclip, Plus, Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { PesquisasNoPortal } from "./PesquisaDeSatisfacao";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 
@@ -85,44 +86,48 @@ function LinhaDoChamado({ endereco, ch }: { endereco: string; ch: ChamadoNoPorta
 /** O resumo no início do portal. */
 export function ResumoDosChamados({ base, endereco }: { base: string; endereco: string }) {
   const [inicio, setInicio] = useState<InicioDoPortal | null>(null);
-  useEffect(() => {
+  const carregar = useCallback(() => {
     void pedir<{ inicio: InicioDoPortal }>("GET", `${base}/inicio`).then((r) => {
       if (r.ok && r.dados) setInicio(r.dados.inicio);
     });
   }, [base]);
+  useEffect(() => carregar(), [carregar]);
   return (
-    <Card className="gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <CardTitulo>Meus chamados</CardTitulo>
-        <Button asChild size="pequeno">
-          <a href={`/portal/${endereco}/chamados/novo`}>
-            <Plus /> Abrir chamado
-          </a>
-        </Button>
-      </div>
-      {inicio && inicio.esperandoVoce.length > 0 && (
-        <>
-          <CardDescricao>Esperando você:</CardDescricao>
-          <ul className="grid gap-2" aria-label="Chamados esperando você">
-            {inicio.esperandoVoce.map((ch) => (
-              <LinhaDoChamado key={ch.id} endereco={endereco} ch={ch} />
-            ))}
-          </ul>
-        </>
-      )}
-      {inicio && (
-        <CardDescricao>
-          {inicio.emAndamento === 0
-            ? "Nenhum chamado em andamento."
-            : inicio.emAndamento === 1
-              ? "1 chamado em andamento."
-              : `${inicio.emAndamento} chamados em andamento.`}{" "}
-          <a className="underline underline-offset-2" href={`/portal/${endereco}/chamados`}>
-            Ver todos
-          </a>
-        </CardDescricao>
-      )}
-    </Card>
+    <>
+      {inicio && <PesquisasNoPortal base={base} pesquisas={inicio.pesquisas} aoResponder={carregar} />}
+      <Card className="gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitulo>Meus chamados</CardTitulo>
+          <Button asChild size="pequeno">
+            <a href={`/portal/${endereco}/chamados/novo`}>
+              <Plus /> Abrir chamado
+            </a>
+          </Button>
+        </div>
+        {inicio && inicio.esperandoVoce.length > 0 && (
+          <>
+            <CardDescricao>Esperando você:</CardDescricao>
+            <ul className="grid gap-2" aria-label="Chamados esperando você">
+              {inicio.esperandoVoce.map((ch) => (
+                <LinhaDoChamado key={ch.id} endereco={endereco} ch={ch} />
+              ))}
+            </ul>
+          </>
+        )}
+        {inicio && (
+          <CardDescricao>
+            {inicio.emAndamento === 0
+              ? "Nenhum chamado em andamento."
+              : inicio.emAndamento === 1
+                ? "1 chamado em andamento."
+                : `${inicio.emAndamento} chamados em andamento.`}{" "}
+            <a className="underline underline-offset-2" href={`/portal/${endereco}/chamados`}>
+              Ver todos
+            </a>
+          </CardDescricao>
+        )}
+      </Card>
+    </>
   );
 }
 

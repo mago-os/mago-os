@@ -76,6 +76,7 @@ import { NovaConta } from "./telas/NovaConta";
 import { Paineis } from "./telas/Paineis";
 import { AvisoDaParada } from "./telas/Parada";
 import { MeuPerfil } from "./telas/Perfil";
+import { PesquisaPublica } from "./telas/PesquisaDeSatisfacao";
 import { PortalPublico } from "./telas/PortalPublico";
 import { CentralDePrioridades, Prioridades } from "./telas/Prioridades";
 import { PaginaDoProjeto, Projetos } from "./telas/Projetos";
@@ -288,6 +289,15 @@ export function App() {
     return (
       <div className="min-h-dvh">
         <PropostaPublica codigo={caminho.slice(3)} />
+      </div>
+    );
+  }
+
+  // A pesquisa de satisfação (M11-11): pelo link, sem login e sem a casca.
+  if (/^\/s\/[A-Za-z0-9_-]{43}$/.test(caminho)) {
+    return (
+      <div className="min-h-dvh">
+        <PesquisaPublica codigo={caminho.slice(3)} />
       </div>
     );
   }

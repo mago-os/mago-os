@@ -37,6 +37,7 @@ import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
 import { HistoricoDoContato } from "./HistoricoDoContato";
+import { SatisfacaoDoChamado } from "./PesquisaDeSatisfacao";
 import { quando, usePessoas } from "./Tarefas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -712,6 +713,7 @@ export function PaginaDoChamado({
         />
 
         <div className="order-1 grid min-w-0 gap-4 empty:hidden lg:order-none lg:col-start-2 lg:row-start-1">
+          {ficha.satisfacao && <SatisfacaoDoChamado pesquisa={ficha.satisfacao} />}
           {!fechado && podeCriar && ficha.sugestao && (
             <SugestaoDoAgente
               key={ficha.sugestao.id}
