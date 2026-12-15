@@ -297,10 +297,10 @@ export function App() {
     return <AjudaPublica caminho={caminho.replace(/\/$/, "")} />;
   }
 
-  // O portal do cliente (M11-07; os chamados, M11-08; os projetos, M11-09): pelo endereço da empresa, com a sessão própria do cliente e
+  // O portal do cliente (M11-07; os chamados, M11-08; os projetos, M11-09; o financeiro, M11-10): pelo endereço da empresa, com a sessão própria do cliente e
   // sem a casca.
   if (
-    /^\/portal\/[a-z0-9-]{3,40}(\/entrar|\/chamados(\/(novo|[0-9a-f-]{36}))?|\/projetos(\/[0-9a-f-]{36})?|\/tarefas\/[0-9a-f-]{36})?\/?$/.test(
+    /^\/portal\/[a-z0-9-]{3,40}(\/entrar|\/chamados(\/(novo|[0-9a-f-]{36}))?|\/projetos(\/[0-9a-f-]{36})?|\/tarefas\/[0-9a-f-]{36}|\/faturas(\/[0-9a-f-]{36}\/recibo)?|\/propostas|\/contratos)?\/?$/.test(
       caminho,
     )
   ) {

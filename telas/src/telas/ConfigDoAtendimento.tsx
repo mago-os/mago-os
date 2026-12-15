@@ -1086,13 +1086,23 @@ function RespostasProntas({ categorias }: { categorias: CategoriaDeChamado[] }) 
 
 /**
  * O portal do cliente (M11-07, decisão 0110): no ar, a entrada pelo código no WhatsApp e o acesso automático (o contato
- * do chamado novo ou do projeto ganha o acesso). O endereço é o da central de ajuda.
+ * do chamado novo ou do projeto ganha o acesso). O endereço é o da central de ajuda. As abas do financeiro (M11-10,
+ * decisão 0113) nascem desligadas.
  */
 function PortalDoCliente({ podeConfigurar }: { podeConfigurar: boolean }) {
   const { dados, carregar } = useCarregar<{ portal: ConfiguracaoDoPortal }>("/atendimento/portal");
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const portal = dados?.portal;
-  async function salvar(campo: "ligado" | "entradaPorWhatsapp" | "acessoAutomatico", valor: boolean) {
+  async function salvar(
+    campo:
+      | "ligado"
+      | "entradaPorWhatsapp"
+      | "acessoAutomatico"
+      | "mostraFaturas"
+      | "mostraPropostas"
+      | "mostraContratos",
+    valor: boolean,
+  ) {
     const r = await pedir("POST", "/atendimento/portal", { [campo]: valor });
     setMensagem(r.ok ? { tipo: "ok", texto: "Portal salvo." } : { tipo: "erro", texto: r.mensagem ?? "" });
     void carregar();
@@ -1112,6 +1122,21 @@ function PortalDoCliente({ podeConfigurar }: { podeConfigurar: boolean }) {
       campo: "acessoAutomatico",
       rotulo: "Acesso automático",
       dica: "O contato do chamado novo ou do projeto ganha o acesso sozinho, sem e-mail. Quem teve o acesso tirado não volta.",
+    },
+    {
+      campo: "mostraFaturas",
+      rotulo: "Mostrar as faturas",
+      dica: "As contas a receber com cobrança: pagar, boleto, pedir segunda via (vira um chamado) e o recibo da paga.",
+    },
+    {
+      campo: "mostraPropostas",
+      rotulo: "Mostrar as propostas",
+      dica: "As propostas enviadas ao cliente, que ele abre e aceita com o código, como pelo link do envio.",
+    },
+    {
+      campo: "mostraContratos",
+      rotulo: "Mostrar os contratos",
+      dica: "Os contratos recorrentes, com o valor do período, a vigência e os itens.",
     },
   ] as const;
   return (
