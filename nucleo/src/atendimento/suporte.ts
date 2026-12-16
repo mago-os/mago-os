@@ -5,6 +5,7 @@
  * pública, como o cliente no portal.
  */
 import {
+  ANEXOS_AO_SUPORTE_POR_HORA,
   descricaoDoPedido,
   MENSAGENS_AO_SUPORTE_POR_HORA,
   PEDIDOS_AO_SUPORTE_POR_HORA,
@@ -12,12 +13,14 @@ import {
   type PedidoAoSuporteAberto,
   type PedidoDeAjuda,
   type SituacaoDoChamado,
+  type TipoDeAnexoDoChamado,
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
 import { linhaDoTempoPublica } from "../portal/chamados.ts";
 import {
   criarChamado,
+  gravarAnexoDoChamado,
   mensagemDoCliente,
   pessoaQueCuidaDoAtendimento,
   RecusaDoAtendimento,
@@ -39,6 +42,7 @@ interface LinhaDoPedido {
   descricao: string;
   origem: string;
   situacao: SituacaoDoChamado;
+  contato_id: string;
   contato_nome: string;
   responsavel_pessoa_id: string;
   criado_em: Date;
@@ -61,7 +65,7 @@ async function pedidosDaPessoa(
   id: string | null = null,
 ): Promise<LinhaDoPedido[]> {
   const r = await c.query<LinhaDoPedido>(
-    `select ch.id, ch.numero, ch.titulo, ch.descricao, ch.origem, ch.situacao, k.nome as contato_nome,
+    `select ch.id, ch.numero, ch.titulo, ch.descricao, ch.origem, ch.situacao, ch.contato_id, k.nome as contato_nome,
             ch.responsavel_pessoa_id, ch.criado_em, ch.atualizado_em
        from chamados ch
        join contatos k on k.empresa_id = ch.empresa_id and k.id = ch.contato_id
@@ -178,4 +182,53 @@ export async function escreverNoPedido(
       link: `/atendimento/chamados/${l.id}`,
     });
   return feito.chamadoId;
+}
+
+/**
+ * Confere, antes de o arquivo ir ao antivírus e ao depósito, que o pedido é da pessoa, que não está encerrado e que ela
+ * não passou do limite de imagens da hora. Devolve nulo se o pedido não é dela.
+ */
+export async function podeAnexarNoPedido(c: pg.PoolClient, pessoaId: string, id: string): Promise<boolean> {
+  const l = (await pedidosDaPessoa(c, pessoaId, id))[0];
+  if (!l) return false;
+  if (l.situacao === "fechado") throw new RecusaDoAtendimento("O pedido encerrado não recebe imagens.");
+  const n = await c.query<{ n: number }>(
+    `select count(*)::int as n from anexos_de_chamado ax
+       join chamados ch on ch.id = ax.chamado_id and ch.empresa_id = ax.empresa_id
+      where ax.empresa_id = empresa_ativa() and ch.pessoa_solicitante_id = $1
+        and ax.enviado_por_contato_id = ch.contato_id and ax.enviado_em > now() - interval '1 hour'`,
+    [pessoaId],
+  );
+  if ((n.rows[0]?.n ?? 0) >= ANEXOS_AO_SUPORTE_POR_HORA)
+    throw new RecusaDoAtendimento("Você mandou muitas imagens na última hora. Tente de novo mais tarde.");
+  return true;
+}
+
+/** Grava a imagem já guardada no depósito, em nome de quem pediu (o contato dele na empresa do suporte). */
+export async function anexarNoPedido(
+  c: pg.PoolClient,
+  pessoaId: string,
+  id: string,
+  dados: { id: string; nome: string; tipo: TipoDeAnexoDoChamado; tamanho: number; caminho: string },
+): Promise<boolean> {
+  const l = (await pedidosDaPessoa(c, pessoaId, id))[0];
+  if (!l) return false;
+  await gravarAnexoDoChamado(c, { contatoId: l.contato_id }, id, dados);
+  return true;
+}
+
+/** O caminho da imagem no depósito, só de um pedido da própria pessoa. */
+export async function anexoDoPedido(
+  c: pg.PoolClient,
+  pessoaId: string,
+  id: string,
+  anexoId: string,
+): Promise<{ caminho: string; nome: string; tipo: string } | null> {
+  const l = (await pedidosDaPessoa(c, pessoaId, id))[0];
+  if (!l) return null;
+  const r = await c.query<{ caminho: string; nome: string; tipo: string }>(
+    "select caminho, nome, tipo from anexos_de_chamado where empresa_id = empresa_ativa() and chamado_id = $1 and id = $2",
+    [id, anexoId],
+  );
+  return r.rows[0] ?? null;
 }

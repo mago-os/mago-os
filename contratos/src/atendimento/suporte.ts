@@ -8,6 +8,8 @@
  *    respostas, as próprias mensagens e a mudança de situação. A empresa de onde ele pediu não vê nada disso.
  * 3. O pedido leva a tela, o número de rastreio do erro e os últimos passos (endereços das telas, sem dado digitado).
  * 4. Sem a empresa do suporte escolhida, o botão não aparece.
+ * 5. O pedido e as respostas aceitam imagens (o print colado, tirado da tela ou anexado), com os mesmos limites dos
+ *    anexos do chamado: formato conferido, antivírus e até 25 MB cada.
  */
 import { type Static, Type } from "typebox";
 import { DataHora, Id, OuNulo, Texto } from "../comum.ts";
@@ -17,6 +19,9 @@ import { SituacaoDoChamado, TAMANHO_DO_TEXTO_DO_CHAMADO } from "./chamados.ts";
 /** Pedidos ao suporte por pessoa a cada hora e mensagens por hora. */
 export const PEDIDOS_AO_SUPORTE_POR_HORA = 5;
 export const MENSAGENS_AO_SUPORTE_POR_HORA = 60;
+/** Imagens que uma pessoa manda ao suporte por hora, e de uma vez (no pedido ou numa resposta). */
+export const ANEXOS_AO_SUPORTE_POR_HORA = 20;
+export const ANEXOS_POR_ENVIO_AO_SUPORTE = 5;
 /** Quantos passos (telas visitadas) o pedido leva. */
 export const PASSOS_NO_PEDIDO = 10;
 

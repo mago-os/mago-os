@@ -79,7 +79,25 @@ test.describe("atendimento: falar com o suporte", () => {
     await lia.limpar();
   });
 
-  test("o Dono liga o suporte, a pessoa pede ajuda e acompanha a resposta", async ({ page }) => {
+  test("o Dono liga o suporte, a pessoa pede ajuda, manda o print e acompanha a resposta", async ({
+    page,
+  }) => {
+    // A captura do navegador pede licença à pessoa; aqui ela devolve um quadro desenhado.
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const tela = document.createElement("canvas");
+        tela.width = 320;
+        tela.height = 200;
+        const ctx = tela.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#c00";
+          ctx.fillRect(0, 0, 320, 200);
+        }
+        const fluxo = tela.captureStream(5);
+        setInterval(() => ctx?.fillRect(0, 0, 1, 1), 100);
+        return fluxo;
+      };
+    });
     await entrarComPasskey(page, lia.email);
     await page.goto("/plataforma/regras");
     await page.getByLabel("Empresa que atende").selectOption(lia.empresaId);
@@ -142,5 +160,69 @@ test.describe("atendimento: falar com o suporte", () => {
     await expect(page.getByRole("link", { name: /Deu erro numa tela/ })).toBeVisible();
     await page.getByRole("banner").getByRole("button", { name: "Falar com o suporte" }).click();
     await expect(page.getByRole("dialog", { name: "Falar com o suporte" })).toBeVisible();
+
+    // O pedido leva o print: colado, tirado desta tela ou anexado, conferido antes de mandar.
+    await page.goto("/tarefas");
+    await page.getByRole("banner").getByRole("button", { name: "Falar com o suporte" }).click();
+    const janelaDoPrint = page.getByRole("dialog", { name: "Falar com o suporte" });
+    await janelaDoPrint.getByLabel("Do que se trata").fill("A tela das tarefas está cortada");
+    await janelaDoPrint.getByLabel("O que aconteceu").fill("Veja o print.");
+    const imagens = janelaDoPrint.getByRole("list", { name: "Imagens que vão junto" });
+
+    // Colar (Cmd + V) um print copiado.
+    await janelaDoPrint.getByLabel("O que aconteceu").evaluate(async (campo) => {
+      const tela = document.createElement("canvas");
+      tela.width = 4;
+      tela.height = 4;
+      const blob = await new Promise<Blob | null>((r) => tela.toBlob(r, "image/png"));
+      const dados = new DataTransfer();
+      if (blob) dados.items.add(new File([blob], "image.png", { type: "image/png" }));
+      campo.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: dados, bubbles: true, cancelable: true }),
+      );
+    });
+    await expect(imagens.getByRole("img", { name: /^print-colado-/ })).toBeVisible();
+
+    // Tirar o print desta tela: o formulário some durante a captura.
+    await janelaDoPrint.getByRole("button", { name: "Tirar print desta tela" }).click();
+    await expect(imagens.getByRole("img", { name: /^print-da-tela-/ })).toBeVisible();
+
+    // Anexar uma imagem e tirar uma que não devia ir; o que não é imagem é recusado.
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    await janelaDoPrint.locator('input[type="file"]').setInputFiles([
+      { name: "tela.png", mimeType: "image/png", buffer: png },
+      { name: "notas.txt", mimeType: "text/plain", buffer: Buffer.from("oi") },
+    ]);
+    await expect(janelaDoPrint.getByText("Só dá para mandar imagens PNG, JPG ou WebP.")).toBeVisible();
+    await expect(imagens.getByRole("listitem")).toHaveCount(3);
+    await imagens.getByRole("button", { name: /^Tirar print-colado-/ }).click();
+    await expect(imagens.getByRole("listitem")).toHaveCount(2);
+
+    await janelaDoPrint.getByRole("button", { name: "Enviar ao suporte" }).click();
+    await expect(janelaDoPrint.getByText(/Pedido #\d+ enviado/)).toBeVisible();
+    await expect(janelaDoPrint.getByRole("alert")).toHaveCount(0);
+    await janelaDoPrint.getByRole("link", { name: "Acompanhar o pedido" }).click();
+    const historico = page.getByRole("list", { name: "Histórico do pedido" });
+    await expect(historico.getByRole("img", { name: "tela.png" })).toBeVisible();
+    await expect(historico.getByRole("img", { name: /^print-da-tela-/ })).toBeVisible();
+
+    // Responder só com uma imagem, sem texto.
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([{ name: "outra.png", mimeType: "image/png", buffer: png }]);
+    await page.getByRole("button", { name: "Enviar" }).click();
+    await expect(historico.getByRole("img", { name: "outra.png" })).toBeVisible();
+
+    // A equipe do suporte vê as imagens na ficha do chamado.
+    await page.goto("/atendimento/chamados");
+    await page
+      .getByRole("link", { name: /A tela das tarefas está cortada/ })
+      .first()
+      .click();
+    await expect(page.getByRole("img", { name: "tela.png" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "outra.png" })).toBeVisible();
   });
 });

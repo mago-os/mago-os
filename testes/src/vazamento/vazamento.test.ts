@@ -128,6 +128,10 @@ const FORA: Record<string, string> = {
     "só os pedidos da própria pessoa, na empresa do suporte (suporte-da-plataforma.test.ts)",
   "POST /suporte/pedidos/:id/mensagens":
     "só nos pedidos da própria pessoa, na empresa do suporte (suporte-da-plataforma.test.ts)",
+  "POST /suporte/pedidos/:id/anexos":
+    "a imagem só entra nos pedidos da própria pessoa, na empresa do suporte (suporte-da-plataforma.test.ts)",
+  "GET /suporte/pedidos/:id/anexos/:anexo":
+    "só as imagens dos pedidos da própria pessoa, na empresa do suporte (suporte-da-plataforma.test.ts)",
   "GET /plataforma/agentes/paradas": "só o Dono da plataforma",
   "POST /plataforma/agentes/parar-todos": "só o Dono da plataforma",
   "POST /plataforma/agentes/retomar-todos": "só o Dono da plataforma",

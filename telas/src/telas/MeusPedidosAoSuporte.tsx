@@ -1,6 +1,6 @@
 /**
  * Meus pedidos ao suporte (M11-13, decisão 0116): os pedidos que a pessoa fez pelo "Falar com o suporte", com a linha
- * do tempo pública (como o cliente vê no portal) e a resposta. Só os próprios pedidos.
+ * do tempo pública (como o cliente vê no portal), as imagens e a resposta. Só os próprios pedidos.
  */
 import {
   NOMES_DAS_SITUACOES_NO_PORTAL,
@@ -9,6 +9,13 @@ import {
 } from "@mago-os/contratos";
 import { ChevronLeft, LifeBuoy, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import {
+  eNomeDeImagem,
+  ImagensDoSuporte,
+  imagensColadas,
+  juntarImagens,
+  mandarImagens,
+} from "@/componentes/ImagensDoSuporte";
 import { Button } from "@/componentes/ui/button";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
@@ -85,6 +92,7 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [imagens, setImagens] = useState<File[]>([]);
 
   const carregar = useCallback(async () => {
     const r = await pedir<PedidoAoSuporteAberto>("GET", `/suporte/pedidos/${id}`);
@@ -113,13 +121,28 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
     e.preventDefault();
     setEnviando(true);
     setErro(null);
-    const r = await pedir<{ pedidoId: string }>("POST", `/suporte/pedidos/${p.id}/mensagens`, {
-      texto: texto.trim(),
-    });
+    let destino = p.id;
+    if (texto.trim()) {
+      const r = await pedir<{ pedidoId: string }>("POST", `/suporte/pedidos/${p.id}/mensagens`, {
+        texto: texto.trim(),
+      });
+      if (!r.ok || !r.dados) {
+        setEnviando(false);
+        return setErro(r.mensagem ?? "Não deu certo.");
+      }
+      destino = r.dados.pedidoId;
+      setTexto("");
+    }
+    const falhas = await mandarImagens(destino, imagens);
     setEnviando(false);
-    if (!r.ok || !r.dados) return setErro(r.mensagem ?? "Não deu certo.");
-    setTexto("");
-    if (r.dados.pedidoId !== p.id) location.href = `/suporte/pedidos/${r.dados.pedidoId}`;
+    setImagens([]);
+    if (falhas > 0)
+      setErro(
+        falhas === 1
+          ? "Uma imagem não entrou. Tente de novo."
+          : `${falhas} imagens não entraram. Tente de novo.`,
+      );
+    if (destino !== p.id) location.href = `/suporte/pedidos/${destino}`;
     else void carregar();
   }
 
@@ -166,6 +189,25 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
           ) : (
             <li key={a.id} className="text-center text-xs text-texto-2">
               {a.tipo === "abriu" && `Você pediu ajuda · ${quando(a.em)}`}
+              {a.tipo === "anexo" && a.anexo && (
+                <a
+                  className="inline-grid justify-items-center gap-1 underline-offset-2 hover:underline"
+                  href={`/api/suporte/pedidos/${p.id}/anexos/${a.anexo.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {eNomeDeImagem(a.anexo.nome) && (
+                    <img
+                      src={`/api/suporte/pedidos/${p.id}/anexos/${a.anexo.id}`}
+                      alt={a.anexo.nome}
+                      loading="lazy"
+                      className="max-h-48 max-w-full rounded-md border border-linha object-contain"
+                    />
+                  )}
+                  {a.autor.lado === "cliente" ? "Você" : `${a.autor.nome}, do suporte,`} anexou {a.anexo.nome}{" "}
+                  · {quando(a.em)}
+                </a>
+              )}
               {a.tipo === "situacao" &&
                 a.situacao &&
                 `Situação: ${NOMES_DAS_SITUACOES_NO_PORTAL[a.situacao]} · ${quando(a.em)}`}
@@ -174,21 +216,45 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
         )}
       </ol>
       <Card className="gap-3">
-        <form className="grid gap-3" onSubmit={(e) => void escrever(e)}>
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => void escrever(e)}
+          onPaste={(e) => {
+            if (encerrado) return;
+            const coladas = imagensColadas(e);
+            if (coladas.length === 0) return;
+            e.preventDefault();
+            const r = juntarImagens(imagens, coladas);
+            setImagens(r.imagens);
+            setErro(r.aviso);
+          }}
+        >
           <label htmlFor="pedido-resposta" className="text-sm font-medium">
             {encerrado ? "Escrever de novo (abrimos um pedido novo, ligado a este)" : "Responder"}
           </label>
           <textarea
             id="pedido-resposta"
-            required
+            required={encerrado || imagens.length === 0}
             maxLength={10000}
             rows={4}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             className="w-full rounded-md border border-linha bg-cartao px-3 py-2 text-base outline-none focus-visible:border-tinta"
           />
+          {!encerrado && (
+            <ImagensDoSuporte
+              imagens={imagens}
+              aoMudar={setImagens}
+              aoAvisar={setErro}
+              desligado={enviando}
+            />
+          )}
           {erro && <Aviso tipo="erro" texto={erro} />}
-          <Button type="submit" className="justify-self-start" disabled={enviando || !texto.trim()}>
+          <Button
+            type="submit"
+            className="justify-self-start"
+            disabled={enviando || (!texto.trim() && (encerrado || imagens.length === 0))}
+          >
             <Send /> Enviar
           </Button>
         </form>

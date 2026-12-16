@@ -1,7 +1,7 @@
 /**
  * "Falar com o suporte" (M11-13, decisão 0116): a janela que abre o pedido de ajuda à Mago Plataforma, de qualquer
  * tela (o botão do topo e o do aviso de erro). Leva a tela, o número de rastreio e os últimos passos, e diz isso a
- * quem pede. O botão do topo só aparece com o suporte no ar.
+ * quem pede. O botão do topo só aparece com o suporte no ar. Aceita imagens: o print colado, o desta tela e o anexado.
  */
 import { LifeBuoy, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -9,6 +9,7 @@ import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { type DetalhesDoPedido, ouvirFalarComOSuporte, suporteDisponivel, ultimosPassos } from "@/suporte";
 import { pedir } from "@/tarefas";
+import { ImagensDoSuporte, imagensColadas, juntarImagens, mandarImagens } from "./ImagensDoSuporte";
 
 export function BotaoDoSuporte({ aoAbrir }: { aoAbrir: () => void }) {
   const [disponivel, setDisponivel] = useState(false);
@@ -35,7 +36,10 @@ export function FalarComOSuporte() {
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [feito, setFeito] = useState<{ id: string; numero: number } | null>(null);
+  const [feito, setFeito] = useState<{ id: string; numero: number; falhas: number } | null>(null);
+  const [imagens, setImagens] = useState<File[]>([]);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [escondida, setEscondida] = useState(false);
 
   useEffect(
     () =>
@@ -44,6 +48,8 @@ export function FalarComOSuporte() {
         setTexto("");
         setErro(null);
         setFeito(null);
+        setImagens([]);
+        setAviso(null);
         setAberta(d);
       }),
     [],
@@ -72,13 +78,20 @@ export function FalarComOSuporte() {
       rastreio: aberta.rastreio ?? null,
       passos: ultimosPassos(),
     });
+    if (!r.ok || !r.dados) {
+      setEnviando(false);
+      return setErro(r.mensagem ?? "Não foi possível mandar agora.");
+    }
+    const falhas = await mandarImagens(r.dados.pedido.id, imagens);
     setEnviando(false);
-    if (r.ok && r.dados) setFeito(r.dados.pedido);
-    else setErro(r.mensagem ?? "Não foi possível mandar agora.");
+    setImagens([]);
+    setFeito({ ...r.dados.pedido, falhas });
   }
 
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-end p-3 sm:place-items-center">
+    <div
+      className={`fixed inset-0 z-[60] grid place-items-end p-3 sm:place-items-center ${escondida ? "invisible" : ""}`}
+    >
       <button
         type="button"
         aria-label="Fechar"
@@ -106,6 +119,12 @@ export function FalarComOSuporte() {
         {feito ? (
           <div className="grid gap-3 text-sm">
             <p>Pedido #{feito.numero} enviado. O suporte responde por aqui e por e-mail.</p>
+            {feito.falhas > 0 && (
+              <p role="alert" className="text-perigo">
+                {feito.falhas === 1 ? "Uma imagem não entrou" : `${feito.falhas} imagens não entraram`}: anexe
+                de novo em "Acompanhar o pedido".
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button asChild>
                 <a href={`/suporte/pedidos/${feito.id}`}>Acompanhar o pedido</a>
@@ -118,6 +137,14 @@ export function FalarComOSuporte() {
         ) : (
           <form
             className="grid gap-3"
+            onPaste={(e) => {
+              const coladas = imagensColadas(e);
+              if (coladas.length === 0) return;
+              e.preventDefault();
+              const r = juntarImagens(imagens, coladas);
+              setImagens(r.imagens);
+              setAviso(r.aviso);
+            }}
             onSubmit={(e) => {
               e.preventDefault();
               void enviar();
@@ -140,6 +167,14 @@ export function FalarComOSuporte() {
                 onChange={(e) => setTexto(e.target.value)}
               />
             </label>
+            <ImagensDoSuporte
+              imagens={imagens}
+              aoMudar={setImagens}
+              aoAvisar={setAviso}
+              aoEsconder={setEscondida}
+              desligado={enviando}
+            />
+            {aviso && <p className="text-sm text-perigo">{aviso}</p>}
             <p className="text-xs text-texto-2">
               Vai junto: esta tela{aberta.rastreio ? ", o número de rastreio do erro" : ""} e as últimas telas
               que você abriu (só os endereços, nada do que você digitou).
@@ -151,7 +186,11 @@ export function FalarComOSuporte() {
             )}
             <div className="flex flex-wrap items-center gap-2">
               <Button type="submit" disabled={enviando || !titulo.trim() || !texto.trim()}>
-                {enviando ? "Enviando..." : "Enviar ao suporte"}
+                {enviando
+                  ? imagens.length > 0
+                    ? "Enviando com as imagens..."
+                    : "Enviando..."
+                  : "Enviar ao suporte"}
               </Button>
               <a href="/suporte" className="text-sm text-texto-2 underline">
                 Meus pedidos ao suporte

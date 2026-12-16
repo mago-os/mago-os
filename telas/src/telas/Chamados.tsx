@@ -1451,11 +1451,19 @@ function LadoDoChamado({
           {ficha.anexos.map((a) => (
             <li key={a.id} className="min-w-0 truncate">
               <a
-                className="underline-offset-2 hover:underline"
+                className="grid justify-items-start gap-1 underline-offset-2 hover:underline"
                 href={`/api/atendimento/chamados/${ch.id}/anexos/${a.id}`}
                 target="_blank"
                 rel="noreferrer"
               >
+                {a.tipo.startsWith("image/") && (
+                  <img
+                    src={`/api/atendimento/chamados/${ch.id}/anexos/${a.id}`}
+                    alt={a.nome}
+                    loading="lazy"
+                    className="max-h-48 max-w-full rounded-md border border-linha object-contain"
+                  />
+                )}
                 {a.nome}
               </a>
             </li>
