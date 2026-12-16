@@ -608,6 +608,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       poolApp: banco.pool,
       arquivos: servicosDosAnexos,
       segredo: config.acesso.segredo,
+      urlPublica: config.acesso.urlPublica,
     });
     // O acesso do cliente ao portal (M11-07): o convite e o link por e-mail, e o código pelo WhatsApp na fila de envio.
     registrarRotasDoPortal(app, {

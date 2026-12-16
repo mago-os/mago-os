@@ -3912,7 +3912,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | --- | --- | --- | --- | --- | --- |
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
-| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato), lembrete_da_regua, envio_da_cobranca (uma pessoa mandou o link pela ficha da conta), resposta_do_chamado (M11-03) ou pesquisa_de_satisfacao (M11-11). |
+| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato), lembrete_da_regua, envio_da_cobranca (uma pessoa mandou o link pela ficha da conta), resposta_do_chamado (M11-03), pesquisa_de_satisfacao (M11-11) ou confirmacao_do_chamado (o pedido do "não achei" da central chegou). |
 | contato_id | uuid | sim |  | empresa | O contato que recebe. |
 | para | text | não |  | pessoal | O e-mail do contato no momento do envio (nulo: o contato não tinha e-mail). |
 | lancamento_ids | uuid[] | sim |  | empresa | As contas a receber do e-mail (as parcelas da venda, ou o período); vazio na resposta do chamado. |
