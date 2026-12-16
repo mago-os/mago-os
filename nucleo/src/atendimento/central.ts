@@ -542,7 +542,11 @@ export async function imagemDoArtigo(
 
 // --- A busca (página pública e agentes) ---
 
-/** Procura nos trechos dos artigos publicados: o melhor trecho de cada artigo, com bônus para o título. */
+/**
+ * Procura nos trechos dos artigos publicados: o melhor trecho de cada artigo, com bônus para o título. O título conta
+ * em todos os trechos do artigo: quando o texto começa por um subtítulo, nenhum trecho leva o título do artigo, e a
+ * busca pelas palavras dele não achava nada (teste do marco do M11).
+ */
 export async function buscarNaCentral(
   c: pg.PoolClient,
   pergunta: string,
@@ -554,13 +558,15 @@ export async function buscarNaCentral(
               plainto_tsquery(${CONFIG}, $1) as todas
      ), achados as (
        select a.id, a.tipo, a.titulo, t.texto, t.ordem,
-              ts_rank_cd(t.busca, q.ou, 32)
-              + case when t.busca @@ q.todas then 0.5 else 0 end
-              + case when to_tsvector(${CONFIG}, a.titulo) @@ q.ou then 0.3 else 0 end as nota
+              ts_rank_cd(t.busca || b.titulo, q.ou, 32)
+              + case when t.busca || b.titulo @@ q.todas then 0.5 else 0 end
+              + case when b.titulo @@ q.ou then 0.3 else 0 end as nota
          from trechos_de_artigo t
          join artigos_de_ajuda a on a.id = t.artigo_id and a.empresa_id = t.empresa_id
          cross join q
-        where t.empresa_id = empresa_ativa() and a.situacao = 'publicado' and numnode(q.ou) > 0 and t.busca @@ q.ou
+         cross join lateral (select setweight(to_tsvector(${CONFIG}, a.titulo), 'A') as titulo) b
+        where t.empresa_id = empresa_ativa() and a.situacao = 'publicado' and numnode(q.ou) > 0
+          and t.busca || b.titulo @@ q.ou
      ), numerados as (
        select *, row_number() over (partition by id order by nota desc, ordem) as n from achados
      )

@@ -210,7 +210,8 @@ describe.skipIf(!bancoDisponivel)("central de ajuda pública", () => {
     // Quem é do atendimento escreve o rascunho; publicar é de quem configura.
     const criado = await pedir("POST", "/atendimento/central/artigos", C.mia as string, {
       titulo: "Como trocar a senha",
-      texto: "## No aplicativo\n\nAbra o perfil, toque em Segurança e escolha Trocar senha.",
+      // O texto começa por um subtítulo e não repete o título: a busca por "trocar senha" acha o artigo pelo título.
+      texto: "## No aplicativo\n\nAbra o perfil e toque em **Segurança**.",
       categoriaId: K.categoria,
     });
     expect(criado.statusCode, criado.body).toBe(201);
@@ -320,7 +321,7 @@ describe.skipIf(!bancoDisponivel)("central de ajuda pública", () => {
     const inteiro = await comEmpresa(app, E.Um as string, (c) =>
       parteDoDocumento(c, K.agente as string, K.artigo as string),
     );
-    expect(inteiro?.texto).toContain("Trocar senha");
+    expect(inteiro?.texto).toContain("toque em **Segurança**");
     const procura = await executarFerramentaDoAtendimento(await contexto(), "procurar_na_central", {
       pergunta: "trocar senha",
     });
