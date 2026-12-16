@@ -155,8 +155,10 @@ test.describe("atendimento: falar com o suporte", () => {
     await page.getByRole("button", { name: "Enviar" }).click();
     await expect(page.getByText("Funcionou, obrigada.")).toBeVisible();
 
-    // O botão do topo e a lista dos pedidos.
-    await page.goto("/suporte");
+    // O menu leva aos pedidos; o botão do topo abre a janela.
+    await page.goto("/tarefas");
+    await page.getByRole("link", { name: "Meus pedidos ao suporte" }).first().click();
+    await expect(page).toHaveURL(/\/suporte$/);
     await expect(page.getByRole("link", { name: /Deu erro numa tela/ })).toBeVisible();
     await page.getByRole("banner").getByRole("button", { name: "Falar com o suporte" }).click();
     await expect(page.getByRole("dialog", { name: "Falar com o suporte" })).toBeVisible();
@@ -206,8 +208,14 @@ test.describe("atendimento: falar com o suporte", () => {
     await expect(janelaDoPrint.getByRole("alert")).toHaveCount(0);
     await janelaDoPrint.getByRole("link", { name: "Acompanhar o pedido" }).click();
     const historico = page.getByRole("list", { name: "Histórico do pedido" });
-    await expect(historico.getByRole("img", { name: "tela.png" })).toBeVisible();
-    await expect(historico.getByRole("img", { name: /^print-da-tela-/ })).toBeVisible();
+    // As imagens mandadas juntas ficam num quadro só, lado a lado e do mesmo tamanho, dizendo quem anexou.
+    const quadro = historico.getByRole("listitem").filter({ hasText: "Você anexou 2 arquivos" });
+    await expect(quadro.getByRole("img", { name: "tela.png" })).toBeVisible();
+    await expect(quadro.getByRole("img", { name: /^print-da-tela-/ })).toBeVisible();
+    const tamanhos = await quadro
+      .getByRole("img")
+      .evaluateAll((imgs) => imgs.map((i) => `${i.clientWidth}x${i.clientHeight}`));
+    expect(new Set(tamanhos).size).toBe(1);
 
     // Responder só com uma imagem, sem texto.
     await page
@@ -216,13 +224,17 @@ test.describe("atendimento: falar com o suporte", () => {
     await page.getByRole("button", { name: "Enviar" }).click();
     await expect(historico.getByRole("img", { name: "outra.png" })).toBeVisible();
 
-    // A equipe do suporte vê as imagens na ficha do chamado.
+    // A equipe do suporte vê a lista dos arquivos, com quem anexou; a imagem só abre no clique.
     await page.goto("/atendimento/chamados");
     await page
       .getByRole("link", { name: /A tela das tarefas está cortada/ })
       .first()
       .click();
-    await expect(page.getByRole("img", { name: "tela.png" })).toBeVisible();
-    await expect(page.getByRole("img", { name: "outra.png" })).toBeVisible();
+    const anexos = page.getByRole("list", { name: "Arquivos anexados" });
+    await expect(page.getByText("Anexos (3)")).toBeVisible();
+    await expect(anexos.getByRole("link", { name: "tela.png" })).toHaveAttribute("target", "_blank");
+    await expect(anexos.getByRole("link", { name: "outra.png" })).toBeVisible();
+    await expect(anexos.getByText(/Lia Loja \(cliente\)/).first()).toBeVisible();
+    await expect(anexos.getByRole("img", { name: "tela.png" })).toHaveCount(0);
   });
 });

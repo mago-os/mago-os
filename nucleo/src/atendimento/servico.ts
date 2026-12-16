@@ -1096,9 +1096,17 @@ export async function anexosDoChamado(c: pg.PoolClient, chamadoId: string): Prom
     tipo: TipoDeAnexoDoChamado;
     tamanho: string;
     enviado_em: Date;
+    pessoa_nome: string | null;
+    agente_nome: string | null;
+    contato_nome: string | null;
   }>(
-    `select id, nome, tipo, tamanho, enviado_em from anexos_de_chamado
-      where empresa_id = empresa_ativa() and chamado_id = $1 order by enviado_em, id`,
+    `select ax.id, ax.nome, ax.tipo, ax.tamanho, ax.enviado_em,
+            p.nome as pessoa_nome, a.nome as agente_nome, k.nome as contato_nome
+       from anexos_de_chamado ax
+       left join pessoas p on p.id = ax.enviado_por_pessoa_id
+       left join agentes a on a.id = ax.enviado_por_agente_id and a.empresa_id = ax.empresa_id
+       left join contatos k on k.id = ax.enviado_por_contato_id and k.empresa_id = ax.empresa_id
+      where ax.empresa_id = empresa_ativa() and ax.chamado_id = $1 order by ax.enviado_em, ax.id`,
     [chamadoId],
   );
   return r.rows.map((l) => ({
@@ -1107,6 +1115,13 @@ export async function anexosDoChamado(c: pg.PoolClient, chamadoId: string): Prom
     tipo: l.tipo,
     tamanho: Number(l.tamanho),
     enviadoEm: l.enviado_em.toISOString(),
+    enviadoPor: l.pessoa_nome
+      ? { nome: l.pessoa_nome, lado: "equipe" as const }
+      : l.agente_nome
+        ? { nome: l.agente_nome, lado: "agente" as const }
+        : l.contato_nome
+          ? { nome: l.contato_nome, lado: "contato" as const }
+          : null,
   }));
 }
 

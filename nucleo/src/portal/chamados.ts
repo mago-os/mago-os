@@ -190,7 +190,14 @@ export async function chamadoNoPortal(
 ): Promise<ChamadoAbertoNoPortal | null> {
   const l = (await chamadosDoCliente(c, cliente, { id }))[0];
   if (!l) return null;
-  const anexos: AnexoNoPortal[] = await anexosDoChamado(c, id);
+  // O portal mostra só o arquivo; quem anexou já aparece na linha do tempo.
+  const anexos: AnexoNoPortal[] = (await anexosDoChamado(c, id)).map((a) => ({
+    id: a.id,
+    nome: a.nome,
+    tipo: a.tipo,
+    tamanho: a.tamanho,
+    enviadoEm: a.enviadoEm,
+  }));
   return {
     chamado: paraChamado(l),
     descricao: l.origem === "portal" || l.origem === "central" ? l.descricao || null : null,

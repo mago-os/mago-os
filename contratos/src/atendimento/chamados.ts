@@ -415,6 +415,16 @@ export const AnexoDoChamado = Type.Object(
     tipo: TipoDeAnexoDoChamado,
     tamanho: Type.Integer(),
     enviadoEm: DataHora,
+    /** Quem anexou: a pessoa da equipe, o agente ou o contato (nulo se o registro de quem anexou já saiu). */
+    enviadoPor: OuNulo(
+      Type.Object(
+        {
+          nome: Type.String(),
+          lado: Type.Union([Type.Literal("equipe"), Type.Literal("agente"), Type.Literal("contato")]),
+        },
+        { additionalProperties: false },
+      ),
+    ),
   },
   { additionalProperties: false },
 );

@@ -221,7 +221,9 @@ describe.skipIf(!bancoDisponivel)("atendimento: o suporte da plataforma", () => 
     expect((await pedir("GET", `/suporte/pedidos/${id}/anexos/${anexo.id}`, C.lia)).statusCode).toBe(302);
     // A equipe do suporte vê na ficha do chamado.
     const ficha = (await pedir("GET", `/atendimento/chamados/${id}`, C.sandro)).json();
-    expect(JSON.stringify(ficha)).toContain("print-da-tela.png");
+    expect(ficha.anexos).toMatchObject([
+      { nome: "print-da-tela.png", enviadoPor: { nome: expect.any(String), lado: "contato" } },
+    ]);
     // Mais ninguém manda nem abre.
     for (const k of Object.keys(C).filter((k) => k !== "lia")) {
       expect((await pedir("POST", `/suporte/pedidos/${id}/anexos`, C[k], imagem)).statusCode).toBe(404);
