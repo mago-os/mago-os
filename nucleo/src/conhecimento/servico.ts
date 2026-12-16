@@ -523,7 +523,8 @@ export async function consultarBase(
   agenteId: string,
   pergunta: string,
 ): Promise<TrechoDaBase[]> {
-  // As palavras da pergunta com "ou" (qualquer uma acha), e um bônus para o trecho que tem todas e para o título.
+  // As palavras da pergunta com "ou" (qualquer uma acha), e um bônus para o trecho que tem todas e para o título. O
+  // título do documento conta em todos os trechos dele: quando o texto começa por um subtítulo, nenhum trecho o leva.
   const r = await c.query<{
     documento_id: string;
     titulo: string;
@@ -536,23 +537,27 @@ export async function consultarBase(
               plainto_tsquery(${CONFIG}, $2) as todas
      ), achados as (
        select t.documento_id, t.ordem, t.pagina, t.secao, t.texto, d.titulo,
-              ts_rank_cd(t.busca, q.ou, 32)
-              + case when t.busca @@ q.todas then 0.5 else 0 end
-              + case when to_tsvector(${CONFIG}, d.titulo) @@ q.ou then 0.3 else 0 end as nota
+              ts_rank_cd(t.busca || b.titulo, q.ou, 32)
+              + case when t.busca || b.titulo @@ q.todas then 0.5 else 0 end
+              + case when b.titulo @@ q.ou then 0.3 else 0 end as nota
          from trechos_de_conhecimento t
          join documentos_de_conhecimento d on d.id = t.documento_id and d.empresa_id = t.empresa_id
          cross join q
-        where t.empresa_id = empresa_ativa() and numnode(q.ou) > 0 and t.busca @@ q.ou and ${doAgente("$1")}
+         cross join lateral (select setweight(to_tsvector(${CONFIG}, d.titulo), 'A') as titulo) b
+        where t.empresa_id = empresa_ativa() and numnode(q.ou) > 0 and t.busca || b.titulo @@ q.ou
+          and ${doAgente("$1")}
        union all
        -- M11-06: os artigos publicados da central de ajuda (rascunho não tem trecho), para todos os agentes.
        select ta.artigo_id, ta.ordem, null::integer, ta.secao, ta.texto, 'Central de ajuda: ' || a.titulo,
-              ts_rank_cd(ta.busca, q.ou, 32)
-              + case when ta.busca @@ q.todas then 0.5 else 0 end
-              + case when to_tsvector(${CONFIG}, a.titulo) @@ q.ou then 0.3 else 0 end
+              ts_rank_cd(ta.busca || b.titulo, q.ou, 32)
+              + case when ta.busca || b.titulo @@ q.todas then 0.5 else 0 end
+              + case when b.titulo @@ q.ou then 0.3 else 0 end
          from trechos_de_artigo ta
          join artigos_de_ajuda a on a.id = ta.artigo_id and a.empresa_id = ta.empresa_id
          cross join q
-        where ta.empresa_id = empresa_ativa() and a.situacao = 'publicado' and numnode(q.ou) > 0 and ta.busca @@ q.ou
+         cross join lateral (select setweight(to_tsvector(${CONFIG}, a.titulo), 'A') as titulo) b
+        where ta.empresa_id = empresa_ativa() and a.situacao = 'publicado' and numnode(q.ou) > 0
+          and ta.busca || b.titulo @@ q.ou
      ), numerados as (
        select *, row_number() over (partition by documento_id order by nota desc, ordem) as n from achados
      )
