@@ -8,7 +8,7 @@ import {
   type PedidoAoSuporte,
   type PedidoAoSuporteAberto,
 } from "@mago-os/contratos";
-import { ChevronLeft, FileText, LifeBuoy, Send } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, LifeBuoy, Send, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   eNomeDeImagem,
@@ -59,6 +59,178 @@ function agruparImagens(lista: AcontecimentoNoPortal[]): (AcontecimentoNoPortal 
     else saida.push({ id: a.id, autor: a.autor, em: a.em, imagens: [a.anexo] });
   }
   return saida;
+}
+
+const contarArquivos = (lista: { nome: string }[]) => {
+  const tudoImagem = lista.every((x) => eNomeDeImagem(x.nome));
+  const n = lista.length;
+  return tudoImagem ? (n === 1 ? "1 imagem" : `${n} imagens`) : n === 1 ? "1 arquivo" : `${n} arquivos`;
+};
+
+interface ArquivoDoPedido {
+  id: string;
+  nome: string;
+  quem: string;
+  em: string;
+  link: string;
+}
+
+/**
+ * Todas as imagens e arquivos do pedido num quadro só, numa faixa que rola na horizontal, com quem anexou e quando.
+ * A imagem abre grande na própria tela, com setas para a próxima e a anterior; o arquivo que não é imagem abre numa
+ * aba nova.
+ */
+function ImagensDoPedido({
+  pedidoId,
+  acontecimentos,
+}: {
+  pedidoId: string;
+  acontecimentos: AcontecimentoNoPortal[];
+}) {
+  const arquivos: ArquivoDoPedido[] = acontecimentos.flatMap((a) =>
+    a.tipo === "anexo" && a.anexo
+      ? [
+          {
+            id: a.anexo.id,
+            nome: a.anexo.nome,
+            quem: a.autor.lado === "cliente" ? "Você" : `${a.autor.nome}, do suporte`,
+            em: a.em,
+            link: `/api/suporte/pedidos/${pedidoId}/anexos/${a.anexo.id}`,
+          },
+        ]
+      : [],
+  );
+  const imagens = arquivos.filter((x) => eNomeDeImagem(x.nome));
+  const [aberta, setAberta] = useState<number | null>(null);
+  const atual = aberta === null ? null : imagens[aberta];
+
+  useEffect(() => {
+    if (aberta === null) return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAberta(null);
+      if (e.key === "ArrowRight") setAberta((i) => (i === null ? i : Math.min(i + 1, imagens.length - 1)));
+      if (e.key === "ArrowLeft") setAberta((i) => (i === null ? i : Math.max(i - 1, 0)));
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [aberta, imagens.length]);
+
+  if (arquivos.length === 0) return null;
+  return (
+    <Card className="gap-2">
+      <CardDescricao>Imagens do pedido ({contarArquivos(arquivos)})</CardDescricao>
+      <ul className="flex snap-x gap-3 overflow-x-auto pb-2" aria-label="Imagens do pedido">
+        {arquivos.map((x) => {
+          const indice = imagens.indexOf(x);
+          const conteudo = (
+            <>
+              {indice >= 0 ? (
+                <img
+                  src={x.link}
+                  alt={x.nome}
+                  loading="lazy"
+                  className="h-24 w-32 rounded-md border border-linha bg-suave object-cover"
+                />
+              ) : (
+                <span className="grid h-24 w-32 place-items-center rounded-md border border-linha bg-suave">
+                  <FileText className="size-6 text-texto-2" aria-hidden />
+                </span>
+              )}
+              <span className="truncate text-xs font-medium">{x.nome}</span>
+              <span className="truncate text-xs text-texto-2">
+                {x.quem} · {quando(x.em)}
+              </span>
+            </>
+          );
+          return (
+            <li key={x.id} className="w-32 shrink-0 snap-start">
+              {indice >= 0 ? (
+                <button
+                  type="button"
+                  className="grid w-full gap-0.5 text-left"
+                  aria-label={`Ver ${x.nome}`}
+                  onClick={() => setAberta(indice)}
+                >
+                  {conteudo}
+                </button>
+              ) : (
+                <a href={x.link} target="_blank" rel="noreferrer" className="grid gap-0.5">
+                  {conteudo}
+                </a>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {atual && aberta !== null && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/80 p-3">
+          <button
+            type="button"
+            aria-label="Fechar"
+            tabIndex={-1}
+            className="absolute inset-0 cursor-default"
+            onClick={() => setAberta(null)}
+          />
+          <div
+            role="dialog"
+            aria-label={`Imagem ${aberta + 1} de ${imagens.length}`}
+            className="relative grid max-h-full w-full max-w-5xl gap-2"
+          >
+            <div className="flex items-center justify-between gap-2 text-sm text-white">
+              <span className="min-w-0 truncate">
+                {atual.nome} · {atual.quem} · {quando(atual.em)} · {aberta + 1} de {imagens.length}
+              </span>
+              <div className="flex shrink-0 gap-1">
+                <Button asChild variant="contorno" size="pequeno" className="bg-black/40 text-white">
+                  <a href={atual.link} target="_blank" rel="noreferrer">
+                    Abrir numa aba
+                  </a>
+                </Button>
+                <Button
+                  variant="contorno"
+                  size="icone"
+                  className="bg-black/40 text-white"
+                  aria-label="Fechar"
+                  onClick={() => setAberta(null)}
+                >
+                  <X />
+                </Button>
+              </div>
+            </div>
+            <div className="relative grid place-items-center">
+              <img
+                src={atual.link}
+                alt={atual.nome}
+                className="max-h-[80dvh] max-w-full rounded-md bg-white object-contain"
+              />
+              {aberta > 0 && (
+                <Button
+                  variant="contorno"
+                  size="icone"
+                  className="absolute left-2 bg-black/50 text-white"
+                  aria-label="Imagem anterior"
+                  onClick={() => setAberta(aberta - 1)}
+                >
+                  <ChevronLeft />
+                </Button>
+              )}
+              {aberta < imagens.length - 1 && (
+                <Button
+                  variant="contorno"
+                  size="icone"
+                  className="absolute right-2 bg-black/50 text-white"
+                  aria-label="Próxima imagem"
+                  onClick={() => setAberta(aberta + 1)}
+                >
+                  <ChevronRight />
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
 }
 
 function Situacao({ pedido }: { pedido: PedidoAoSuporte }) {
@@ -199,52 +371,13 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
         <CardDescricao>O que você mandou</CardDescricao>
         <p className="whitespace-pre-wrap wrap-anywhere">{ficha.descricao}</p>
       </Card>
+      <ImagensDoPedido pedidoId={p.id} acontecimentos={ficha.acontecimentos} />
       <ol className="grid gap-3" aria-label="Histórico do pedido">
         {agruparImagens(ficha.acontecimentos).map((a) =>
           "imagens" in a ? (
-            <li
-              key={a.id}
-              className={cn(
-                "grid max-w-[90%] gap-2 rounded-lg border p-3",
-                a.autor.lado === "cliente"
-                  ? "justify-self-end border-linha bg-cartao"
-                  : "justify-self-start border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50",
-              )}
-            >
-              <span className="text-xs text-texto-2">
-                {a.autor.lado === "cliente" ? "Você" : `${a.autor.nome}, do suporte,`} anexou{" "}
-                {a.imagens.length === 1 ? "1 arquivo" : `${a.imagens.length} arquivos`} · {quando(a.em)}
-              </span>
-              <ul className="flex flex-wrap gap-2" aria-label="Arquivos anexados">
-                {a.imagens.map((x) => {
-                  const link = `/api/suporte/pedidos/${p.id}/anexos/${x.id}`;
-                  return (
-                    <li key={x.id} className="w-32">
-                      <a
-                        href={link}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={`Abrir ${x.nome}`}
-                        className="grid gap-1 text-xs underline-offset-2 hover:underline"
-                      >
-                        {eNomeDeImagem(x.nome) ? (
-                          <img
-                            src={link}
-                            alt={x.nome}
-                            loading="lazy"
-                            className="h-24 w-32 rounded-md border border-linha bg-suave object-cover"
-                          />
-                        ) : (
-                          <span className="grid h-24 w-32 place-items-center rounded-md border border-linha bg-suave">
-                            <FileText className="size-6 text-texto-2" aria-hidden />
-                          </span>
-                        )}
-                        <span className="truncate">{x.nome}</span>
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
+            <li key={a.id} className="text-center text-xs text-texto-2">
+              {a.autor.lado === "cliente" ? "Você" : `${a.autor.nome}, do suporte,`} anexou{" "}
+              {contarArquivos(a.imagens)} · {quando(a.em)}
             </li>
           ) : a.tipo === "resposta" || a.tipo === "mensagem" ? (
             <li

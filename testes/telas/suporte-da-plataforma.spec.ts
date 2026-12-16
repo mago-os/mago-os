@@ -208,21 +208,40 @@ test.describe("atendimento: falar com o suporte", () => {
     await expect(janelaDoPrint.getByRole("alert")).toHaveCount(0);
     await janelaDoPrint.getByRole("link", { name: "Acompanhar o pedido" }).click();
     const historico = page.getByRole("list", { name: "Histórico do pedido" });
-    // As imagens mandadas juntas ficam num quadro só, lado a lado e do mesmo tamanho, dizendo quem anexou.
-    const quadro = historico.getByRole("listitem").filter({ hasText: "Você anexou 2 arquivos" });
-    await expect(quadro.getByRole("img", { name: "tela.png" })).toBeVisible();
-    await expect(quadro.getByRole("img", { name: /^print-da-tela-/ })).toBeVisible();
-    const tamanhos = await quadro
+    // Todas as imagens do pedido ficam num quadro só, numa faixa que rola na horizontal, do mesmo tamanho e com
+    // quem anexou; o histórico só diz quando chegaram.
+    const galeria = page.getByRole("list", { name: "Imagens do pedido" });
+    await expect(galeria.getByRole("img", { name: "tela.png" })).toBeVisible();
+    await expect(galeria.getByRole("img", { name: /^print-da-tela-/ })).toBeVisible();
+    await expect(galeria.getByText(/^Você · /).first()).toBeVisible();
+    expect(await galeria.evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto");
+    const tamanhos = await galeria
       .getByRole("img")
       .evaluateAll((imgs) => imgs.map((i) => `${i.clientWidth}x${i.clientHeight}`));
     expect(new Set(tamanhos).size).toBe(1);
+    await expect(historico.getByText(/^Você anexou 2 imagens · /)).toBeVisible();
+    await expect(historico.getByRole("img")).toHaveCount(0);
 
-    // Responder só com uma imagem, sem texto.
+    // A imagem abre grande na própria tela, com as setas e o fechar.
+    await galeria.getByRole("button", { name: "Ver tela.png" }).click();
+    const visor = page.getByRole("dialog", { name: /^Imagem \d de 2$/ });
+    await expect(visor.getByRole("img", { name: "tela.png" })).toBeVisible();
+    const lado =
+      (await visor.getByRole("button", { name: "Próxima imagem" }).count()) > 0
+        ? "Próxima imagem"
+        : "Imagem anterior";
+    await visor.getByRole("button", { name: lado }).click();
+    await expect(visor.getByRole("img", { name: /^print-da-tela-/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(visor).toHaveCount(0);
+
+    // Responder só com uma imagem, sem texto: ela entra no mesmo quadro.
     await page
       .locator('input[type="file"]')
       .setInputFiles([{ name: "outra.png", mimeType: "image/png", buffer: png }]);
     await page.getByRole("button", { name: "Enviar" }).click();
-    await expect(historico.getByRole("img", { name: "outra.png" })).toBeVisible();
+    await expect(galeria.getByRole("img", { name: "outra.png" })).toBeVisible();
+    await expect(galeria.getByRole("img")).toHaveCount(3);
 
     // A equipe do suporte vê a lista dos arquivos, com quem anexou; a imagem só abre no clique.
     await page.goto("/atendimento/chamados");

@@ -40,8 +40,10 @@ empresa no banco (decisão 0069): não existe lugar para os chamados dela.
    captura do navegador, que pede licença a cada vez e some onde não existe, como no iPhone) ou anexadas. A pessoa vê
    cada imagem antes de mandar e pode tirá-la, porque a tela pode ter dados de clientes. As imagens viram anexos do
    chamado na empresa do suporte, em nome do contato de quem pediu, com o formato conferido, o antivírus, até 25 MB
-   cada e 20 por pessoa a cada hora; só quem pediu e a equipe do suporte as abrem. Em "Meus pedidos ao suporte", os
-   arquivos mandados juntos ficam num quadro só, com miniaturas do mesmo tamanho e quem anexou. Na ficha do chamado, a
+   cada e 20 por pessoa a cada hora; só quem pediu e a equipe do suporte as abrem. Em "Meus pedidos ao suporte", todas as
+   imagens do pedido ficam num quadro só, "Imagens do pedido", numa faixa que rola na horizontal, com miniaturas do
+   mesmo tamanho, quem anexou e quando; a imagem abre grande na própria tela, com setas para a próxima e a anterior, e o
+   histórico só diz quando as imagens chegaram. Na ficha do chamado, a
    equipe vê a lista dos arquivos (nome, quem anexou, quando e o tamanho), que abrem no clique. "Meus pedidos ao
    suporte" está no menu quando o suporte está no ar.
 
