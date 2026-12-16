@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Contact,
   Handshake,
+  Headset,
   Webhook as IconeDeWebhook,
   KeyRound,
   Landmark,
@@ -39,6 +40,7 @@ import { Mago } from "./componentes/Mago";
 import { Sino } from "./componentes/Sino";
 import { Button } from "./componentes/ui/button";
 import { Card } from "./componentes/ui/card";
+import { suporteDisponivel } from "./suporte";
 import { Entrar, RecuperarSenha, RedefinirSenha } from "./telas/Acesso";
 import { Auditoria, Pessoas, RegrasDaPlataforma, Seguranca } from "./telas/Administrador";
 import { Agenda, PaginaDoEvento } from "./telas/Agenda";
@@ -168,6 +170,11 @@ export function App() {
   // M8-04: o número de conversas esperando a equipe, no menu (atualiza com o tempo real).
   const [esperandoAEquipe, setEsperandoAEquipe] = useState(0);
   const veConversas = (permissoes?.modulos.conversas?.acoes.ver ?? "nada") !== "nada";
+  // "Meus pedidos ao suporte" entra no menu quando o suporte da plataforma está no ar (depois do login completo).
+  const [suporteNoAr, setSuporteNoAr] = useState(false);
+  useEffect(() => {
+    if (permissoes) void suporteDisponivel().then(setSuporteNoAr);
+  }, [permissoes]);
 
   useEffect(() => aplicarTema(tema), [tema]);
 
@@ -404,6 +411,7 @@ export function App() {
     ...(pode("canais", "ver") ? [{ caminho: "/canais", nome: "Canais", icone: MessageCircle }] : []),
     ...(pode("seguranca", "ver") ? [{ caminho: "/seguranca", nome: "Segurança", icone: Shield }] : []),
     ...(pode("auditoria", "ver") ? [{ caminho: "/auditoria", nome: "Auditoria", icone: ScrollText }] : []),
+    ...(suporteNoAr ? [{ caminho: "/suporte", nome: "Meus pedidos ao suporte", icone: Headset }] : []),
   ];
 
   let conteudo: React.ReactNode;

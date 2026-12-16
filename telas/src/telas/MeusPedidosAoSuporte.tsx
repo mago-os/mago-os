@@ -3,11 +3,12 @@
  * do tempo pública (como o cliente vê no portal), as imagens e a resposta. Só os próprios pedidos.
  */
 import {
+  type AcontecimentoNoPortal,
   NOMES_DAS_SITUACOES_NO_PORTAL,
   type PedidoAoSuporte,
   type PedidoAoSuporteAberto,
 } from "@mago-os/contratos";
-import { ChevronLeft, LifeBuoy, Send } from "lucide-react";
+import { ChevronLeft, FileText, LifeBuoy, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   eNomeDeImagem,
@@ -30,6 +31,35 @@ const quando = (iso: string) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+
+/** Os anexos seguidos da mesma pessoa, em até 10 minutos, viram um quadro só, com as miniaturas lado a lado. */
+type GrupoDeImagens = {
+  id: string;
+  autor: AcontecimentoNoPortal["autor"];
+  em: string;
+  imagens: { id: string; nome: string }[];
+};
+
+function agruparImagens(lista: AcontecimentoNoPortal[]): (AcontecimentoNoPortal | GrupoDeImagens)[] {
+  const saida: (AcontecimentoNoPortal | GrupoDeImagens)[] = [];
+  for (const a of lista) {
+    if (a.tipo !== "anexo" || !a.anexo) {
+      saida.push(a);
+      continue;
+    }
+    const ultimo = saida.at(-1);
+    if (
+      ultimo &&
+      "imagens" in ultimo &&
+      ultimo.autor.lado === a.autor.lado &&
+      ultimo.autor.nome === a.autor.nome &&
+      new Date(a.em).getTime() - new Date(ultimo.em).getTime() < 10 * 60_000
+    )
+      ultimo.imagens.push(a.anexo);
+    else saida.push({ id: a.id, autor: a.autor, em: a.em, imagens: [a.anexo] });
+  }
+  return saida;
+}
 
 function Situacao({ pedido }: { pedido: PedidoAoSuporte }) {
   return (
@@ -170,8 +200,53 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
         <p className="whitespace-pre-wrap wrap-anywhere">{ficha.descricao}</p>
       </Card>
       <ol className="grid gap-3" aria-label="Histórico do pedido">
-        {ficha.acontecimentos.map((a) =>
-          a.tipo === "resposta" || a.tipo === "mensagem" ? (
+        {agruparImagens(ficha.acontecimentos).map((a) =>
+          "imagens" in a ? (
+            <li
+              key={a.id}
+              className={cn(
+                "grid max-w-[90%] gap-2 rounded-lg border p-3",
+                a.autor.lado === "cliente"
+                  ? "justify-self-end border-linha bg-cartao"
+                  : "justify-self-start border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50",
+              )}
+            >
+              <span className="text-xs text-texto-2">
+                {a.autor.lado === "cliente" ? "Você" : `${a.autor.nome}, do suporte,`} anexou{" "}
+                {a.imagens.length === 1 ? "1 arquivo" : `${a.imagens.length} arquivos`} · {quando(a.em)}
+              </span>
+              <ul className="flex flex-wrap gap-2" aria-label="Arquivos anexados">
+                {a.imagens.map((x) => {
+                  const link = `/api/suporte/pedidos/${p.id}/anexos/${x.id}`;
+                  return (
+                    <li key={x.id} className="w-32">
+                      <a
+                        href={link}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`Abrir ${x.nome}`}
+                        className="grid gap-1 text-xs underline-offset-2 hover:underline"
+                      >
+                        {eNomeDeImagem(x.nome) ? (
+                          <img
+                            src={link}
+                            alt={x.nome}
+                            loading="lazy"
+                            className="h-24 w-32 rounded-md border border-linha bg-suave object-cover"
+                          />
+                        ) : (
+                          <span className="grid h-24 w-32 place-items-center rounded-md border border-linha bg-suave">
+                            <FileText className="size-6 text-texto-2" aria-hidden />
+                          </span>
+                        )}
+                        <span className="truncate">{x.nome}</span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ) : a.tipo === "resposta" || a.tipo === "mensagem" ? (
             <li
               key={a.id}
               className={cn(
@@ -189,25 +264,6 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
           ) : (
             <li key={a.id} className="text-center text-xs text-texto-2">
               {a.tipo === "abriu" && `Você pediu ajuda · ${quando(a.em)}`}
-              {a.tipo === "anexo" && a.anexo && (
-                <a
-                  className="inline-grid justify-items-center gap-1 underline-offset-2 hover:underline"
-                  href={`/api/suporte/pedidos/${p.id}/anexos/${a.anexo.id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {eNomeDeImagem(a.anexo.nome) && (
-                    <img
-                      src={`/api/suporte/pedidos/${p.id}/anexos/${a.anexo.id}`}
-                      alt={a.anexo.nome}
-                      loading="lazy"
-                      className="max-h-48 max-w-full rounded-md border border-linha object-contain"
-                    />
-                  )}
-                  {a.autor.lado === "cliente" ? "Você" : `${a.autor.nome}, do suporte,`} anexou {a.anexo.nome}{" "}
-                  · {quando(a.em)}
-                </a>
-              )}
               {a.tipo === "situacao" &&
                 a.situacao &&
                 `Situação: ${NOMES_DAS_SITUACOES_NO_PORTAL[a.situacao]} · ${quando(a.em)}`}

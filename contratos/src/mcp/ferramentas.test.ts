@@ -66,7 +66,7 @@ const ASSINATURAS: Record<string, string> = {
   // M11-01: os chamados do atendimento (decisão 0102).
   listar_chamados: "295819018f010c67",
   // M11-11: a ficha do chamado ganhou a pesquisa de satisfação.
-  ver_chamado: "12484f9753e39399",
+  ver_chamado: "b3bd324acd00ae0c",
   abrir_chamado: "3c109a5a3d0f8140",
   escrever_nota_no_chamado: "0b62e5bffe902b10",
   // M11-05 (decisão 0106): responder ao cliente e a trava do "resolvido" na descrição.

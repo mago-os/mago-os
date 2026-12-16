@@ -24,7 +24,7 @@ import {
   SITUACOES_ESCOLHIDAS,
   type SituacaoDoChamado,
 } from "@mago-os/contratos";
-import { ArrowLeft, BarChart3, BookOpen, Paperclip, Plus, Settings } from "lucide-react";
+import { ArrowLeft, BarChart3, BookOpen, FileText, ImageIcon, Paperclip, Plus, Settings } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PessoaDaEmpresa } from "@/acesso";
 import { Button } from "@/componentes/ui/button";
@@ -62,6 +62,19 @@ const ENVIADA: Record<CanalDaResposta, string> = {
   email: "Resposta na fila do e-mail: sai em instantes.",
   portal: "Resposta salva no chamado: o cliente vê no portal.",
 };
+
+const quandoAnexou = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+const tamanhoDoArquivo = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 function Selo({ className, children }: { className: string; children: React.ReactNode }) {
   return (
@@ -1445,27 +1458,35 @@ function LadoDoChamado({
       </Card>
 
       <Card className="gap-2">
-        <CardTitulo>Anexos</CardTitulo>
+        <CardTitulo>Anexos{ficha.anexos.length > 0 && ` (${ficha.anexos.length})`}</CardTitulo>
         {ficha.anexos.length === 0 && <CardDescricao>Nenhum arquivo.</CardDescricao>}
-        <ul className="grid gap-1 text-sm">
+        {ficha.anexos.length > 0 && (
+          <CardDescricao>Clique no nome para abrir o arquivo numa aba nova.</CardDescricao>
+        )}
+        <ul className="grid gap-1.5 text-sm" aria-label="Arquivos anexados">
           {ficha.anexos.map((a) => (
-            <li key={a.id} className="min-w-0 truncate">
-              <a
-                className="grid justify-items-start gap-1 underline-offset-2 hover:underline"
-                href={`/api/atendimento/chamados/${ch.id}/anexos/${a.id}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {a.tipo.startsWith("image/") && (
-                  <img
-                    src={`/api/atendimento/chamados/${ch.id}/anexos/${a.id}`}
-                    alt={a.nome}
-                    loading="lazy"
-                    className="max-h-48 max-w-full rounded-md border border-linha object-contain"
-                  />
-                )}
-                {a.nome}
-              </a>
+            <li key={a.id} className="flex min-w-0 items-start gap-2">
+              {a.tipo.startsWith("image/") ? (
+                <ImageIcon className="mt-0.5 size-4 shrink-0 text-texto-2" aria-label="Imagem" />
+              ) : (
+                <FileText className="mt-0.5 size-4 shrink-0 text-texto-2" aria-label="Arquivo" />
+              )}
+              <span className="grid min-w-0">
+                <a
+                  className="truncate underline-offset-2 hover:underline"
+                  href={`/api/atendimento/chamados/${ch.id}/anexos/${a.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {a.nome}
+                </a>
+                <span className="text-xs text-texto-2">
+                  {a.enviadoPor
+                    ? `${a.enviadoPor.nome}${a.enviadoPor.lado === "contato" ? " (cliente)" : a.enviadoPor.lado === "agente" ? " (agente)" : ""}`
+                    : "Quem anexou não está mais no sistema"}{" "}
+                  · {quandoAnexou(a.enviadoEm)} · {tamanhoDoArquivo(a.tamanho)}
+                </span>
+              </span>
             </li>
           ))}
         </ul>
