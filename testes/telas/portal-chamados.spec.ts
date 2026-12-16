@@ -112,6 +112,38 @@ test.describe("atendimento: chamados no portal do cliente", () => {
     await expect(page.getByText("Oi Clara, já estamos vendo com a transportadora.")).toBeVisible();
     await expect(page.getByText("Nota interna")).toHaveCount(0);
     await expect(page.getByText("Esperando você", { exact: true })).toBeVisible();
+    // Com o aparelho no escuro (o tema automático), o texto da resposta continua legível no balão.
+    await page.emulateMedia({ colorScheme: "dark" });
+    const contraste = await page
+      .getByText("Oi Clara, já estamos vendo com a transportadora.")
+      .evaluate((p) => {
+        // As cores vêm em oklch/oklab e com transparência: o canvas converte e soma as camadas até o balão.
+        const tela = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+        const pintar = (cores: string[]) => {
+          tela.clearRect(0, 0, 1, 1);
+          for (const cor of cores) {
+            tela.fillStyle = cor;
+            tela.fillRect(0, 0, 1, 1);
+          }
+          return [...tela.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        };
+        const luz = (rgb: number[]) => {
+          const [r = 0, g = 0, b = 0] = rgb.map((v) => {
+            const x = v / 255;
+            return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const camadas: string[] = [];
+        for (let e: Element | null = p.closest("li"); e; e = e.parentElement)
+          camadas.unshift(getComputedStyle(e).backgroundColor);
+        const fundo = pintar(camadas);
+        const a = luz(pintar([...camadas, getComputedStyle(p).color]));
+        const b = luz(fundo);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+    expect(contraste).toBeGreaterThan(4.5);
+    await page.emulateMedia({ colorScheme: "light" });
 
     // No início e na lista, o chamado pede a resposta dela.
     await page.goto(`/portal/${endereco}`);

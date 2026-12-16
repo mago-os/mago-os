@@ -348,7 +348,9 @@ export function PortalDaTarefa({
                 key={c.id}
                 className={cn(
                   "grid gap-0.5 rounded-md border p-2 text-sm",
-                  c.autor.lado === "cliente" ? "border-amber-200 bg-amber-50" : "border-linha",
+                  c.autor.lado === "cliente"
+                    ? "border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-50"
+                    : "border-linha",
                 )}
               >
                 <span className="text-xs text-texto-2">

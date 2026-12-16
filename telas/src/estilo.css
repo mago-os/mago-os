@@ -6,7 +6,20 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/*
+ * O "dark:" vale no tema escuro escolhido e também no automático com o aparelho no escuro (sem data-theme). Antes só
+ * valia no escolhido, e no automático o texto claro do escuro caía sobre o fundo claro (o balão da resposta no portal).
+ */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
 
 :root {
   --bg: #fafafa;

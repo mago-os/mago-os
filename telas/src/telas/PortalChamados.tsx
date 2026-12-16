@@ -445,7 +445,7 @@ export function ChamadoDoCliente({ base, endereco, id }: { base: string; enderec
                   "grid max-w-[90%] gap-1 rounded-lg border p-3",
                   doCliente
                     ? "justify-self-end border-linha bg-cartao"
-                    : "justify-self-start border-sky-200 bg-sky-50",
+                    : "justify-self-start border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-50",
                 )}
               >
                 <span className="text-xs text-texto-2">
