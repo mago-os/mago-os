@@ -85,6 +85,10 @@ test.describe("atendimento: chamados no portal do cliente", () => {
     await page.goto(`/portal/${endereco}/entrar#${token}`);
     await expect(page.getByRole("heading", { name: "Olá, Clara!" })).toBeVisible();
     await expect(page.getByText("Nenhum chamado em andamento.")).toBeVisible();
+    // "Meus dados" é o primeiro quadro do início, antes dos chamados.
+    const topo = async (nome: string) =>
+      (await page.getByText(nome, { exact: true }).first().boundingBox())?.y ?? Number.POSITIVE_INFINITY;
+    expect(await topo("Meus dados")).toBeLessThan(await topo("Meus chamados"));
 
     // Abrir pelo início.
     await page.getByRole("link", { name: "Abrir chamado" }).click();
