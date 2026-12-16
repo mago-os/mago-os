@@ -1098,3 +1098,12 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   pelo "não achei" da central de ajuda chegou. Como a resposta do chamado, exige `chamado_id`, assunto e texto e não
   leva contas. Migração 0116, sem mudar o isolamento entre empresas.
 - Compatível com a versão anterior da API (decisão 0044). Ver decisão 0118.
+
+## 120. Apagar o anexo do chamado (16/12/2026)
+
+- `anexos_de_chamado` ganha a política de DELETE na empresa ativa e o gatilho `anexos_de_chamado_deixam_arquivo`, que
+  põe o caminho do arquivo em `arquivos_para_apagar` (a mesma função dos anexos das tarefas, seção 28). Quem pode
+  apagar (quem anexou, o administrador e o gestor do atendimento) a API confere.
+- `acontecimentos_de_chamado` aceita o tipo `apagou_anexo`, com só o id e o formato do arquivo nos detalhes.
+- Migração 0117, sem mudar o isolamento entre empresas. Compatível com a versão anterior da API (decisão 0044). Ver
+  decisão 0119.

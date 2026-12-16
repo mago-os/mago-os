@@ -2594,7 +2594,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
 | chamado_id | uuid | sim |  | sistema | Chamado. |
-| tipo | text | sim |  | sistema | criou, resposta, nota (interna), mensagem_do_cliente, mudou, ligou, desligou, reabriu, fechou_sozinho, anexou, juntou, foi_juntado, dividiu, veio_de ou criou_tarefa. |
+| tipo | text | sim |  | sistema | criou, resposta, nota (interna), mensagem_do_cliente, mudou, ligou, desligou, reabriu, fechou_sozinho, anexou, juntou, foi_juntado, dividiu, veio_de, criou_tarefa ou apagou_anexo. |
 | contato_id | uuid | não |  | sistema | O contato, quando foi ele quem escreveu. |
 | pessoa_id | uuid | não |  | sistema | Pessoa da equipe que fez, ou em nome de quem o agente agiu. |
 | agente_id | uuid | não |  | sistema | Agente que fez, se foi um agente. |

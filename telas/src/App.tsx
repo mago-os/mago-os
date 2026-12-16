@@ -573,6 +573,7 @@ export function App() {
         podeCriar={pode("atendimento", "criar")}
         podeEditar={pode("atendimento", "editar")}
         podeCriarTarefa={pode("tarefas", "criar")}
+        podeConfigurar={pode("atendimento", "aprovar")}
       />
     );
   else if (caminho === "/atendimento/central" && temEmpresaAtiva && pode("atendimento", "ver"))

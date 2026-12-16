@@ -194,6 +194,8 @@ export const TIPOS_DE_ACONTECIMENTO_DO_CHAMADO = [
   "dividiu",
   "veio_de",
   "criou_tarefa",
+  // Decisão 0119: quem anexou (ou o administrador e o gestor do atendimento) apagou um arquivo.
+  "apagou_anexo",
 ] as const;
 export const TipoDeAcontecimentoDoChamado = Type.Enum(TIPOS_DE_ACONTECIMENTO_DO_CHAMADO);
 export type TipoDeAcontecimentoDoChamado = Static<typeof TipoDeAcontecimentoDoChamado>;
@@ -419,6 +421,8 @@ export const AnexoDoChamado = Type.Object(
     enviadoPor: OuNulo(
       Type.Object(
         {
+          /** O id da pessoa, do agente ou do contato (a tela usa para saber se foi a própria pessoa). */
+          id: Id,
           nome: Type.String(),
           lado: Type.Union([Type.Literal("equipe"), Type.Literal("agente"), Type.Literal("contato")]),
         },

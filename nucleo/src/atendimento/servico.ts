@@ -1099,9 +1099,12 @@ export async function anexosDoChamado(c: pg.PoolClient, chamadoId: string): Prom
     pessoa_nome: string | null;
     agente_nome: string | null;
     contato_nome: string | null;
+    enviado_por_pessoa_id: string | null;
+    enviado_por_agente_id: string | null;
+    enviado_por_contato_id: string | null;
   }>(
-    `select ax.id, ax.nome, ax.tipo, ax.tamanho, ax.enviado_em,
-            p.nome as pessoa_nome, a.nome as agente_nome, k.nome as contato_nome
+    `select ax.id, ax.nome, ax.tipo, ax.tamanho, ax.enviado_em, ax.enviado_por_pessoa_id, ax.enviado_por_agente_id,
+            ax.enviado_por_contato_id, p.nome as pessoa_nome, a.nome as agente_nome, k.nome as contato_nome
        from anexos_de_chamado ax
        left join pessoas p on p.id = ax.enviado_por_pessoa_id
        left join agentes a on a.id = ax.enviado_por_agente_id and a.empresa_id = ax.empresa_id
@@ -1115,13 +1118,14 @@ export async function anexosDoChamado(c: pg.PoolClient, chamadoId: string): Prom
     tipo: l.tipo,
     tamanho: Number(l.tamanho),
     enviadoEm: l.enviado_em.toISOString(),
-    enviadoPor: l.pessoa_nome
-      ? { nome: l.pessoa_nome, lado: "equipe" as const }
-      : l.agente_nome
-        ? { nome: l.agente_nome, lado: "agente" as const }
-        : l.contato_nome
-          ? { nome: l.contato_nome, lado: "contato" as const }
-          : null,
+    enviadoPor:
+      l.pessoa_nome && l.enviado_por_pessoa_id
+        ? { id: l.enviado_por_pessoa_id, nome: l.pessoa_nome, lado: "equipe" as const }
+        : l.agente_nome && l.enviado_por_agente_id
+          ? { id: l.enviado_por_agente_id, nome: l.agente_nome, lado: "agente" as const }
+          : l.contato_nome && l.enviado_por_contato_id
+            ? { id: l.enviado_por_contato_id, nome: l.contato_nome, lado: "contato" as const }
+            : null,
   }));
 }
 
@@ -1264,6 +1268,47 @@ export async function gravarAnexoDoChamado(
   await c.query("update chamados set atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()", [
     chamadoId,
   ]);
+}
+
+/**
+ * Apaga o anexo do chamado (decisão 0119): quem anexou apaga o próprio arquivo; o administrador e o gestor do
+ * atendimento (`gestor`) apagam qualquer um. O registro sai, o arquivo entra na fila que apaga do depósito (gatilho no
+ * banco) e a linha do tempo ganha "apagou_anexo". Devolve falso se o anexo não é deste chamado.
+ */
+export async function apagarAnexoDoChamado(
+  c: pg.PoolClient,
+  autor: AutorDoChamado | { contatoId: string },
+  chamadoId: string,
+  anexoId: string,
+  opcoes: { gestor?: boolean } = {},
+): Promise<boolean> {
+  const r = await c.query<{
+    tipo: TipoDeAnexoDoChamado;
+    enviado_por_pessoa_id: string | null;
+    enviado_por_contato_id: string | null;
+  }>(
+    `select tipo, enviado_por_pessoa_id, enviado_por_contato_id from anexos_de_chamado
+      where empresa_id = empresa_ativa() and chamado_id = $1 and id = $2`,
+    [chamadoId, anexoId],
+  );
+  const a = r.rows[0];
+  if (!a) return false;
+  const meu =
+    "contatoId" in autor
+      ? a.enviado_por_contato_id === autor.contatoId
+      : autor.agenteId === null && a.enviado_por_pessoa_id === autor.pessoaId;
+  if (!meu && !opcoes.gestor)
+    throw new RecusaDoAtendimento(
+      "contatoId" in autor
+        ? "Só quem anexou apaga este arquivo."
+        : "Só quem anexou, o administrador ou o gestor do atendimento apagam este arquivo.",
+    );
+  await c.query("delete from anexos_de_chamado where empresa_id = empresa_ativa() and id = $1", [anexoId]);
+  await registrarNoChamado(c, chamadoId, "apagou_anexo", autor, { detalhes: { anexoId, tipo: a.tipo } });
+  await c.query("update chamados set atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()", [
+    chamadoId,
+  ]);
+  return true;
 }
 
 export async function caminhoDoAnexoDoChamado(

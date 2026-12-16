@@ -22,6 +22,7 @@ import { MINUTOS_ENTRE_AVISOS_DO_CHAMADO } from "../atendimento/conversas.ts";
 import { acertarRelogio } from "../atendimento/filas.ts";
 import {
   anexosDoChamado,
+  apagarAnexoDoChamado,
   criarChamado,
   gravarAnexoDoChamado,
   mensagemDoCliente,
@@ -114,6 +115,8 @@ export async function chamadosNoPortal(
 export async function linhaDoTempoPublica(
   c: pg.PoolClient,
   chamado: { id: string; origem: string; contato_nome: string },
+  /** O contato de quem olha: marca os anexos dele (só ele pode apagá-los). */
+  contatoQueOlha: string | null = null,
 ): Promise<AcontecimentoNoPortal[]> {
   const r = await c.query<{
     id: string;
@@ -125,9 +128,10 @@ export async function linhaDoTempoPublica(
     detalhes: Record<string, unknown>;
     criado_em: Date;
     anexo_nome: string | null;
+    anexo_contato_id: string | null;
   }>(
     `select e.id, e.tipo, k.nome as contato_nome, p.nome as pessoa_nome, a.nome as agente_nome, e.texto, e.detalhes,
-            e.criado_em, ax.nome as anexo_nome
+            e.criado_em, ax.nome as anexo_nome, ax.enviado_por_contato_id as anexo_contato_id
        from acontecimentos_de_chamado e
        left join contatos k on k.id = e.contato_id and k.empresa_id = e.empresa_id
        left join pessoas p on p.id = e.pessoa_id
@@ -135,7 +139,8 @@ export async function linhaDoTempoPublica(
        left join anexos_de_chamado ax on e.tipo = 'anexou' and ax.empresa_id = e.empresa_id
                                      and ax.chamado_id = e.chamado_id and ax.id::text = e.detalhes ->> 'anexoId'
       where e.empresa_id = empresa_ativa() and e.chamado_id = $1
-        and e.tipo in ('criou', 'resposta', 'mensagem_do_cliente', 'anexou', 'mudou', 'reabriu', 'fechou_sozinho')
+        and e.tipo in ('criou', 'resposta', 'mensagem_do_cliente', 'anexou', 'apagou_anexo', 'mudou', 'reabriu',
+                       'fechou_sozinho')
       order by e.criado_em, e.id`,
     [chamado.id],
   );
@@ -162,8 +167,13 @@ export async function linhaDoTempoPublica(
       saida.push({
         ...base,
         tipo: "anexo",
-        anexo: { id: String(l.detalhes.anexoId), nome: l.anexo_nome },
+        anexo: {
+          id: String(l.detalhes.anexoId),
+          nome: l.anexo_nome,
+          meu: contatoQueOlha !== null && l.anexo_contato_id === contatoQueOlha,
+        },
       });
+    else if (l.tipo === "apagou_anexo") saida.push({ ...base, tipo: "anexo_apagado" });
     else if (l.tipo === "fechou_sozinho")
       saida.push({
         ...base,
@@ -201,7 +211,7 @@ export async function chamadoNoPortal(
   return {
     chamado: paraChamado(l),
     descricao: l.origem === "portal" || l.origem === "central" ? l.descricao || null : null,
-    acontecimentos: await linhaDoTempoPublica(c, l),
+    acontecimentos: await linhaDoTempoPublica(c, l, cliente.contatoId),
     anexos,
   };
 }
@@ -415,4 +425,16 @@ export async function anexoNoPortal(
     [id, anexoId],
   );
   return r.rows[0] ?? null;
+}
+
+/** O cliente apaga um anexo que ele mesmo mandou, num chamado do alcance dele (decisão 0119). */
+export async function apagarNoPortal(
+  c: pg.PoolClient,
+  cliente: ClienteDaSessao,
+  id: string,
+  anexoId: string,
+): Promise<boolean> {
+  const l = (await chamadosDoCliente(c, cliente, { id }))[0];
+  if (!l) return false;
+  return apagarAnexoDoChamado(c, { contatoId: cliente.contatoId }, id, anexoId);
 }

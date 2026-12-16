@@ -136,6 +136,8 @@ export function textoDoAcontecimento(
       return "fechou o chamado, sem resposta do cliente nos dias combinados";
     case "anexou":
       return "anexou um arquivo";
+    case "apagou_anexo":
+      return "apagou um arquivo";
     case "juntou": {
       const chamados = Array.isArray(d.chamados) ? (d.chamados as { numero?: number }[]) : [];
       return chamados.length === 1

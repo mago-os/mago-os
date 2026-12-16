@@ -24,7 +24,17 @@ import {
   SITUACOES_ESCOLHIDAS,
   type SituacaoDoChamado,
 } from "@mago-os/contratos";
-import { ArrowLeft, BarChart3, BookOpen, FileText, ImageIcon, Paperclip, Plus, Settings } from "lucide-react";
+import {
+  ArrowLeft,
+  BarChart3,
+  BookOpen,
+  FileText,
+  ImageIcon,
+  Paperclip,
+  Plus,
+  Settings,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PessoaDaEmpresa } from "@/acesso";
 import { Button } from "@/componentes/ui/button";
@@ -609,12 +619,15 @@ export function PaginaDoChamado({
   podeCriar,
   podeEditar,
   podeCriarTarefa,
+  podeConfigurar = false,
 }: {
   id: string;
   euId: string;
   podeCriar: boolean;
   podeEditar: boolean;
   podeCriarTarefa: boolean;
+  /** O administrador e o gestor do atendimento apagam qualquer anexo (decisão 0119). */
+  podeConfigurar?: boolean;
 }) {
   const [ficha, setFicha] = useState<ChamadoCompleto | null | undefined>(undefined);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
@@ -797,7 +810,14 @@ export function PaginaDoChamado({
           <LinhaDoTempo ficha={ficha} pessoas={pessoas} categorias={categorias} filas={filas} />
         </div>
 
-        <LadoDoChamado ficha={ficha} podeAnexar={podeCriar && !fechado} aoAnexar={() => void carregar()} />
+        <LadoDoChamado
+          ficha={ficha}
+          podeAnexar={podeCriar && !fechado}
+          podeApagarDe={(a) =>
+            podeCriar && (podeConfigurar || (a.enviadoPor?.lado === "equipe" && a.enviadoPor.id === euId))
+          }
+          aoAnexar={() => void carregar()}
+        />
       </div>
     </main>
   );
@@ -1367,10 +1387,12 @@ const TIPOS_ACEITOS = "image/png,image/jpeg,image/webp,image/gif,application/pdf
 function LadoDoChamado({
   ficha,
   podeAnexar,
+  podeApagarDe,
   aoAnexar,
 }: {
   ficha: ChamadoCompleto;
   podeAnexar: boolean;
+  podeApagarDe: (a: AnexoDoChamado) => boolean;
   aoAnexar: () => void;
 }) {
   const ch = ficha.chamado;
@@ -1386,6 +1408,13 @@ function LadoDoChamado({
       arquivo: await arquivoEmBase64(arquivo),
     });
     setEnviando(false);
+    setErro(r.ok ? null : (r.mensagem ?? null));
+    if (r.ok) aoAnexar();
+  }
+
+  async function apagar(a: AnexoDoChamado) {
+    if (!window.confirm(`Apagar "${a.nome}"? O arquivo sai do chamado e não volta.`)) return;
+    const r = await pedir("DELETE", `/atendimento/chamados/${ch.id}/anexos/${a.id}`);
     setErro(r.ok ? null : (r.mensagem ?? null));
     if (r.ok) aoAnexar();
   }
@@ -1487,6 +1516,18 @@ function LadoDoChamado({
                   · {quandoAnexou(a.enviadoEm)} · {tamanhoDoArquivo(a.tamanho)}
                 </span>
               </span>
+              {podeApagarDe(a) && (
+                <Button
+                  variant="fantasma"
+                  size="icone"
+                  className="ml-auto size-7 shrink-0"
+                  aria-label={`Apagar ${a.nome}`}
+                  title="Apagar"
+                  onClick={() => void apagar(a)}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
             </li>
           ))}
         </ul>

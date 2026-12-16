@@ -19,6 +19,7 @@ import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
 import { linhaDoTempoPublica } from "../portal/chamados.ts";
 import {
+  apagarAnexoDoChamado,
   criarChamado,
   gravarAnexoDoChamado,
   mensagemDoCliente,
@@ -152,7 +153,11 @@ export async function meuPedido(
 ): Promise<PedidoAoSuporteAberto | null> {
   const l = (await pedidosDaPessoa(c, pessoaId, id))[0];
   if (!l) return null;
-  return { pedido: paraPedido(l), descricao: l.descricao, acontecimentos: await linhaDoTempoPublica(c, l) };
+  return {
+    pedido: paraPedido(l),
+    descricao: l.descricao,
+    acontecimentos: await linhaDoTempoPublica(c, l, l.contato_id),
+  };
 }
 
 /** Quem pediu escreve no pedido: entra na linha do tempo (resolvido reabre; fechado abre outro, que segue com ele). */
@@ -231,4 +236,16 @@ export async function anexoDoPedido(
     [id, anexoId],
   );
   return r.rows[0] ?? null;
+}
+
+/** Quem pediu apaga uma imagem que ele mesmo mandou (decisão 0119). Devolve falso se o pedido ou a imagem não é dele. */
+export async function apagarDoPedido(
+  c: pg.PoolClient,
+  pessoaId: string,
+  id: string,
+  anexoId: string,
+): Promise<boolean> {
+  const l = (await pedidosDaPessoa(c, pessoaId, id))[0];
+  if (!l) return false;
+  return apagarAnexoDoChamado(c, { contatoId: l.contato_id }, id, anexoId);
 }

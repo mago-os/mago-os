@@ -56,7 +56,7 @@ describe.skipIf(!bancoDisponivel)("atendimento: chamados", () => {
       .join("; ");
   }
 
-  const pedir = (metodo: "GET" | "POST", url: string, cookie: string, corpo?: unknown) =>
+  const pedir = (metodo: "GET" | "POST" | "DELETE", url: string, cookie: string, corpo?: unknown) =>
     api.app.inject({
       method: metodo,
       url,
@@ -381,6 +381,53 @@ describe.skipIf(!bancoDisponivel)("atendimento: chamados", () => {
       arquivo: pdf,
     });
     expect(fechado.statusCode).toBe(400);
+  });
+
+  it("apagar anexo: quem anexou apaga o seu, o administrador e o gestor apagam qualquer um, e o arquivo sai", async () => {
+    // A Mia é a responsável: o membro vê o chamado que é dele.
+    const ch = await abrir(C.gil as string, { titulo: "Print com dado errado", responsavelPessoaId: P.mia });
+    const pdf = Buffer.from("%PDF-1.4\n%%EOF").toString("base64");
+    const anexar = async (quem: string, nome: string) => {
+      const r = await pedir("POST", `/atendimento/chamados/${ch.id}/anexos`, C[quem] as string, {
+        nome,
+        tipo: "application/pdf",
+        arquivo: pdf,
+      });
+      expect(r.statusCode, r.body).toBe(201);
+      return (r.json().anexos as { id: string; nome: string }[]).find((a) => a.nome === nome)?.id as string;
+    };
+    const daMia = await anexar("mia", "da-mia.pdf");
+    const doGil = await anexar("gil", "do-gil.pdf");
+    const ficha = (await pedir("GET", `/atendimento/chamados/${ch.id}`, C.mia as string)).json();
+    expect(ficha.anexos.find((a: { id: string }) => a.id === daMia).enviadoPor).toMatchObject({
+      id: P.mia,
+      lado: "equipe",
+    });
+    const apagar = (quem: string, anexo: string) =>
+      pedir("DELETE", `/atendimento/chamados/${ch.id}/anexos/${anexo}`, C[quem] as string);
+    // O membro não apaga o do outro; a outra empresa e quem não é do atendimento, nada.
+    const recusa = await apagar("mia", doGil);
+    expect(recusa.statusCode).toBe(400);
+    expect(recusa.json().message).toContain("Só quem anexou");
+    expect((await apagar("otto", daMia)).statusCode).toBe(404);
+    expect((await apagar("vic", daMia)).statusCode).toBe(403);
+    // Quem anexou apaga o seu: some da ficha, fica na linha do tempo e o arquivo vai para a fila que apaga.
+    const caminho = (
+      await dono.query<{ caminho: string }>("select caminho from anexos_de_chamado where id = $1", [daMia])
+    ).rows[0]?.caminho;
+    const r = await apagar("mia", daMia);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().anexos.map((a: { nome: string }) => a.nome)).toEqual(["do-gil.pdf"]);
+    expect(r.json().acontecimentos.at(-1)).toMatchObject({ tipo: "apagou_anexo", autor: { tipo: "pessoa" } });
+    const fila = await dono.query("select 1 from arquivos_para_apagar where caminho = $1", [caminho]);
+    expect(fila.rowCount).toBe(1);
+    expect((await apagar("mia", daMia)).statusCode).toBe(404);
+    const auditoria = await dono.query<{ detalhes: unknown }>(
+      "select detalhes from auditoria.eventos where acao = 'chamado.apagou_anexo'",
+    );
+    expect(auditoria.rows[0]?.detalhes).toEqual({ anexoId: daMia });
+    // A administradora apaga o de outra pessoa.
+    expect((await apagar("ana", doGil)).statusCode).toBe(200);
   });
 
   it("ferramentas dos agentes: o alcance de quem pediu vale, e abrir fica com quem pediu", async () => {
