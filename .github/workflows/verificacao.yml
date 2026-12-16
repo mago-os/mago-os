@@ -1,5 +1,7 @@
 # Verificação automática (M0-07): roda em todo PR e em toda mudança na main.
 # Os nomes dos trabalhos ("Tipos, estilo e testes", "Testes de tela", "Segurança") são os que a proteção da main exige.
+# As imagens do Docker Hub vêm pela cópia do Google (mirror.gcr.io): em 16/12/2026 o Docker Hub recusou os downloads
+# dos servidores do GitHub (limite de acesso, erro 429) e travou a verificação da main.
 name: Verificação
 
 on:
@@ -24,7 +26,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        image: mirror.gcr.io/pgvector/pgvector:pg18
         env:
           POSTGRES_USER: mago
           POSTGRES_DB: mago
@@ -40,7 +42,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Mais travas no banco de teste (todas as migrações numa transação só)
         run: |
-          banco=$(docker ps -q --filter ancestor=pgvector/pgvector:pg18)
+          banco=$(docker ps -q --filter ancestor=mirror.gcr.io/pgvector/pgvector:pg18)
           docker exec "$banco" psql -U mago -d mago -c "alter system set max_locks_per_transaction = 256"
           docker restart "$banco"
           until docker exec "$banco" pg_isready -U mago -d mago; do sleep 1; done
@@ -95,7 +97,7 @@ jobs:
         parte: [1, 2, 3, 4]
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        image: mirror.gcr.io/pgvector/pgvector:pg18
         env:
           POSTGRES_USER: mago
           POSTGRES_DB: mago
@@ -108,7 +110,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Mais travas no banco de teste (todas as migrações numa transação só)
         run: |
-          banco=$(docker ps -q --filter ancestor=pgvector/pgvector:pg18)
+          banco=$(docker ps -q --filter ancestor=mirror.gcr.io/pgvector/pgvector:pg18)
           docker exec "$banco" psql -U mago -d mago -c "alter system set max_locks_per_transaction = 256"
           docker restart "$banco"
           until docker exec "$banco" pg_isready -U mago -d mago; do sleep 1; done
@@ -161,7 +163,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        image: mirror.gcr.io/pgvector/pgvector:pg18
         env:
           POSTGRES_USER: mago
           POSTGRES_DB: mago
@@ -179,7 +181,7 @@ jobs:
           fetch-depth: 0
       - name: Mais travas no banco de teste (todas as migrações numa transação só)
         run: |
-          banco=$(docker ps -q --filter ancestor=pgvector/pgvector:pg18)
+          banco=$(docker ps -q --filter ancestor=mirror.gcr.io/pgvector/pgvector:pg18)
           docker exec "$banco" psql -U mago -d mago -c "alter system set max_locks_per_transaction = 256"
           docker restart "$banco"
           until docker exec "$banco" pg_isready -U mago -d mago; do sleep 1; done
@@ -250,6 +252,6 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --no-banner --redact -v
       - name: Falhas nas bibliotecas e na configuração dos containers (Trivy, graves ou críticas)
         run: >-
-          docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.76.2 fs --quiet --scanners vuln,misconfig
+          docker run --rm -v "$PWD:/src:ro" mirror.gcr.io/aquasec/trivy:0.76.2 fs --quiet --scanners vuln,misconfig
           --severity HIGH,CRITICAL --ignore-unfixed --ignorefile /src/.trivyignore.yaml --skip-dirs /src/node_modules
           --exit-code 1 /src
