@@ -73,7 +73,7 @@ function LinhaDoChamado({ endereco, ch }: { endereco: string; ch: ChamadoNoPorta
         <span className="text-sm text-texto-2">
           {ch.categoria ? `${ch.categoria} · ` : ""}atualizado em {quando(ch.atualizadoEm)}
           {ch.precisaDeVoce && (
-            <strong className="ml-1 text-amber-800">
+            <strong className="ml-1 text-amber-800 dark:text-amber-300">
               · {ch.situacao === "resolvido" ? "confirme se resolveu" : "responda"}
             </strong>
           )}

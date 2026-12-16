@@ -74,6 +74,18 @@ test.describe("financeiro: contas a pagar", () => {
     await page.getByLabel("Parcelas (mensais)").fill("2");
     await page.getByLabel("Categoria").selectOption({ index: 1 });
     await page.getByLabel("Conta", { exact: true }).selectOption({ label: "Banco PJ" });
+    // O fornecedor, escolhido entre os contatos (o cliente, na conta a receber).
+    const banco = new pg.Client({ connectionString: BANCO_DONO });
+    await banco.connect();
+    await banco.query(
+      `insert into contatos (empresa_id, tipo, nome, criado_por)
+       select $1, 'organizacao', 'Imobiliária Centro', id from pessoas where email = $2`,
+      [admin.empresaId, admin.email],
+    );
+    await banco.end();
+    await page.getByLabel("Fornecedor (opcional)").fill("Imobil");
+    await page.getByRole("button", { name: /Imobiliária Centro/ }).click();
+    await expect(page.getByLabel("Fornecedor (opcional)")).toHaveCount(0);
     await page.getByRole("button", { name: "Lançar", exact: true }).click();
     await expect(page.getByText("Lançado em 2 parcelas.")).toBeVisible();
     await expect(page.getByRole("button", { name: /Aluguel do escritório \(1\/2\)/ })).toBeVisible();
@@ -82,6 +94,8 @@ test.describe("financeiro: contas a pagar", () => {
 
     await page.getByRole("button", { name: /Aluguel do escritório \(1\/2\)/ }).click();
     await expect(page.getByRole("heading", { name: "Parcelas" })).toBeVisible();
+    await expect(page.getByText("Fornecedor:")).toBeVisible();
+    await expect(page.getByText("Imobiliária Centro", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Registrar pagamento" }).click();
     await page.getByRole("button", { name: "Registrar pagamento" }).last().click();
     await expect(page.getByText("Pago.", { exact: true })).toBeVisible();

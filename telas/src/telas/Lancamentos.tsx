@@ -30,6 +30,7 @@ import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { centavosDoTexto } from "./Catalogo";
 import { CobrancaDoLancamento, EmailsDoLancamento } from "./Cobrancas";
+import { EscolherContato } from "./Contatos";
 import { ReguaDaConta } from "./Reguas";
 
 type Tipo = "despesa" | "receita";
@@ -129,6 +130,8 @@ function NovoLancamento({
   const [enviando, setEnviando] = useState(false);
   const [moeda, setMoeda] = useState<Moeda>("BRL");
   const [repetir, setRepetir] = useState(false);
+  // O cliente (receita) ou o fornecedor (despesa): é por ele que a cobrança, os e-mails e o portal chegam à pessoa.
+  const [contato, setContato] = useState<{ id: string; nome: string } | null>(null);
   const moedas = [...new Set<Moeda>(["BRL", ...contas.map((c) => c.moeda)])];
 
   async function enviar(e: React.FormEvent<HTMLFormElement>) {
@@ -151,6 +154,7 @@ function NovoLancamento({
       const v = String(f.get(k) ?? "").trim();
       if (v) corpo[k] = v;
     }
+    if (contato) corpo.contatoId = contato.id;
     if (repetir) corpo.repetirTodoMes = true;
     else if (parcelas > 1) corpo.parcelas = parcelas;
     setEnviando(true);
@@ -179,6 +183,24 @@ function NovoLancamento({
       <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => void enviar(e)}>
         <div className="md:col-span-2">
           <Campo id="lanc-descricao" name="descricao" rotulo="Descrição" required maxLength={200} />
+        </div>
+        <div className="md:col-span-2">
+          {contato ? (
+            <div className="grid gap-1.5">
+              <span className="text-sm font-medium">{tipo === "despesa" ? "Fornecedor" : "Cliente"}</span>
+              <span className="flex items-center gap-2 text-sm">
+                {contato.nome}
+                <Button type="button" variant="fantasma" size="pequeno" onClick={() => setContato(null)}>
+                  Trocar
+                </Button>
+              </span>
+            </div>
+          ) : (
+            <EscolherContato
+              rotulo={tipo === "despesa" ? "Fornecedor (opcional)" : "Cliente (opcional)"}
+              aoEscolher={(k) => setContato({ id: k.id, nome: k.nome })}
+            />
+          )}
         </div>
         <Campo
           id="lanc-valor"
