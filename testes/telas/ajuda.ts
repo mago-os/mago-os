@@ -4,7 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { embaralharSenha } from "@mago-os/nucleo/acesso";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 import { BANCO_DONO } from "../../playwright.config.ts";
 
@@ -163,4 +163,35 @@ export async function semPasskey(email: string) {
     email,
   ]);
   await c.end();
+}
+
+/**
+ * O contraste (WCAG) entre a cor do texto e o fundo que fica atrás dele, somando as camadas de fundo até a página. As
+ * cores vêm em oklch/oklab e com transparência: o canvas do navegador converte e soma. Legível: 4,5 ou mais.
+ */
+export function contrasteDoTexto(texto: Locator): Promise<number> {
+  return texto.evaluate((p) => {
+    const tela = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+    const pintar = (cores: string[]) => {
+      tela.clearRect(0, 0, 1, 1);
+      for (const cor of cores) {
+        tela.fillStyle = cor;
+        tela.fillRect(0, 0, 1, 1);
+      }
+      return [...tela.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const luz = (rgb: number[]) => {
+      const [r = 0, g = 0, b = 0] = rgb.map((v) => {
+        const x = v / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const camadas: string[] = [];
+    for (let e: Element | null = p; e; e = e.parentElement)
+      camadas.unshift(getComputedStyle(e).backgroundColor);
+    const a = luz(pintar([...camadas, getComputedStyle(p).color]));
+    const b = luz(pintar(camadas));
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
 }

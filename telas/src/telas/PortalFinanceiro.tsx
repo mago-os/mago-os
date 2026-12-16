@@ -102,7 +102,7 @@ export function ResumoDoFinanceiro({ base, endereco }: { base: string; endereco:
           <CardDescricao>Nenhuma fatura em aberto.</CardDescricao>
         ))}
       {f.propostas && f.propostasEsperando > 0 && (
-        <p className="text-sm font-medium text-amber-800">
+        <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
           {f.propostasEsperando === 1
             ? "1 proposta esperando a sua resposta"
             : `${f.propostasEsperando} propostas esperando a sua resposta`}

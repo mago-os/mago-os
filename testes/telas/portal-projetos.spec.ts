@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 import { BANCO_DONO } from "../../playwright.config.ts";
-import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA } from "./ajuda.ts";
+import { contrasteDoTexto, criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA } from "./ajuda.ts";
 
 /**
  * Os projetos do cliente no portal (M11-09): a equipe marca no projeto o que o cliente vê e pede a aprovação na tarefa;
@@ -202,6 +202,15 @@ test.describe("atendimento: projetos no portal do cliente", () => {
     await page.getByRole("link", { name: /Site novo/ }).click();
     await expect(page.getByRole("heading", { name: "Criação" })).toBeVisible();
     await expect(page.getByText("Orçamento interno")).toHaveCount(0);
+    // O aviso laranja da entrega continua legível com o aparelho no escuro.
+    await page.emulateMedia({ colorScheme: "dark" });
+    expect(
+      await contrasteDoTexto(page.getByText("entrega esperando a sua aprovação").first()),
+    ).toBeGreaterThan(4.5);
+    await page.emulateMedia({ colorScheme: "light" });
+    expect(
+      await contrasteDoTexto(page.getByText("entrega esperando a sua aprovação").first()),
+    ).toBeGreaterThan(4.5);
     expect(await semPassarDaTela(page)).toBe(true);
 
     await page.getByRole("link", { name: /Layout da home/ }).click();

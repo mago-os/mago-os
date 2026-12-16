@@ -340,7 +340,7 @@ export function ListaDeContatos({ podeCriar }: { podeCriar: boolean }) {
 }
 
 /** Escolher um contato pela busca (para a organização, juntar e ligar a tarefas). */
-function EscolherContato({
+export function EscolherContato({
   rotulo,
   tipo,
   semIds = [],

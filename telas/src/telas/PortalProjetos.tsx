@@ -136,7 +136,7 @@ export function ListaDeProjetos({ base, endereco }: { base: string; endereco: st
                 </span>
                 <Progresso feitas={p.concluidas} total={p.tarefas} />
                 {p.entregasParaAprovar > 0 && (
-                  <strong className="text-sm text-amber-800">
+                  <strong className="text-sm text-amber-800 dark:text-amber-300">
                     {p.entregasParaAprovar === 1
                       ? "1 entrega esperando a sua aprovação"
                       : `${p.entregasParaAprovar} entregas esperando a sua aprovação`}
@@ -222,7 +222,7 @@ export function ProjetoDoCliente({ base, endereco, id }: { base: string; enderec
                       <span className="text-sm text-texto-2">
                         {t.prazo ? `Prazo: ${dia(t.prazo)}` : ""}
                         {t.entregaParaAprovar && (
-                          <strong className="ml-1 text-amber-800">
+                          <strong className="ml-1 text-amber-800 dark:text-amber-300">
                             {t.prazo ? "· " : ""}entrega esperando a sua aprovação
                           </strong>
                         )}

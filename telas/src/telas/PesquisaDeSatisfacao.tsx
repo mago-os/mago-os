@@ -142,7 +142,7 @@ export function PesquisaPublica({ codigo }: { codigo: string }) {
         </Card>
       ) : dados.situacao === "respondida" ? (
         <Card className="flex items-center gap-3">
-          <CheckCircle2 className="size-6 shrink-0 text-emerald-700" aria-hidden />
+          <CheckCircle2 className="size-6 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden />
           <p>Obrigado! Recebemos a sua nota{dados.nota ? ` ${dados.nota} de 5` : ""}.</p>
         </Card>
       ) : (

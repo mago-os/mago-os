@@ -28,7 +28,9 @@ function Numero({ rotulo, valor, destaque }: { rotulo: string; valor: string | n
   return (
     <div className="grid gap-0.5 rounded-md border border-linha bg-cartao p-3">
       <span className="text-sm text-texto-2">{rotulo}</span>
-      <strong className={cn("text-2xl font-semibold tabular-nums", destaque && "text-red-700")}>
+      <strong
+        className={cn("text-2xl font-semibold tabular-nums", destaque && "text-red-700 dark:text-red-400")}
+      >
         {valor}
       </strong>
     </div>
