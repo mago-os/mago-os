@@ -76,6 +76,8 @@ export interface OpcoesDaCentral {
   arquivos: ServicosDosAnexos | null;
   /** O sal do resumo dos endereços de internet. */
   segredo: string;
+  /** O endereço do Mago OS, para o link do portal na confirmação do "não achei". */
+  urlPublica?: string | null;
 }
 
 export function registrarRotasDaCentral(app: FastifyInstance, o: OpcoesDaCentral): void {
@@ -374,7 +376,9 @@ export function registrarRotasDaCentral(app: FastifyInstance, o: OpcoesDaCentral
     const empresaId = await empresaDaCentral(poolApp, endereco);
     if (!empresaId) return naoEncontrado(resposta, "Central de ajuda");
     return comRecusa(resposta, async () => {
-      const feito = await comEmpresa(poolApp, empresaId, (c) => naoAchei(c, r.valor, ipHash(pedido)));
+      const feito = await comEmpresa(poolApp, empresaId, (c) =>
+        naoAchei(c, r.valor, ipHash(pedido), o.urlPublica ?? null),
+      );
       await auditar(
         poolApp,
         {

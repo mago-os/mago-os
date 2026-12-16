@@ -142,6 +142,33 @@ export async function agendarRespostaDoChamado(
   return r.rows[0]?.id ?? null;
 }
 
+/**
+ * A confirmação do pedido feito pelo "não achei" da central de ajuda (decisão 0118): texto fixo, com o número do
+ * chamado e, se o contato tiver acesso ao portal, o link dele. Nada do que o visitante escreveu vai no e-mail, para a
+ * central não servir de envio de texto a terceiros. Nulo: o contato não tem e-mail.
+ */
+export async function agendarConfirmacaoDoChamado(
+  c: pg.PoolClient,
+  d: { contatoId: string; chamadoId: string; numero: number; linkDoPortal: string | null },
+): Promise<string | null> {
+  const para = await emailDoContato(c, d.contatoId);
+  if (!para) return null;
+  const texto = [
+    `Recebemos seu pedido pela central de ajuda. O número dele é ${d.numero}.`,
+    "Nossa equipe vai responder por este e-mail.",
+    d.linkDoPortal ? `Você também pode acompanhar o pedido no portal: ${d.linkDoPortal}` : null,
+    "Se não foi você que fez este pedido, é só ignorar esta mensagem.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const r = await c.query<{ id: string }>(
+    `insert into emails_aos_contatos (empresa_id, tipo, contato_id, para, lancamento_ids, chamado_id, assunto, texto)
+     values (empresa_ativa(), 'confirmacao_do_chamado', $1, $2, '{}', $3, $4, $5) returning id`,
+    [d.contatoId, para, d.chamadoId, `Recebemos seu pedido (número ${d.numero})`, texto],
+  );
+  return r.rows[0]?.id ?? null;
+}
+
 /** Os e-mails com o assunto e o texto prontos, para o e-mail principal do contato. */
 async function agendarComTexto(
   c: pg.PoolClient,
@@ -427,8 +454,9 @@ async function montar(
         ]
       : [];
 
-  // A resposta do chamado (M11-03): sem contas; a resposta do cliente vai para o e-mail da empresa ou de quem cuida.
-  if (m.tipo === "resposta_do_chamado") {
+  // A resposta do chamado (M11-03) e a confirmação do "não achei" (decisão 0118): sem contas; a resposta do cliente vai
+  // para o e-mail da empresa ou de quem cuida do chamado.
+  if (m.tipo === "resposta_do_chamado" || m.tipo === "confirmacao_do_chamado") {
     if (!m.chamado_id || !m.assunto || !m.texto) return null;
     const ch = (
       await c.query<{ responsavel: string }>(
@@ -733,7 +761,7 @@ export async function enviarEmailsAosContatos(
             where empresa_id = empresa_ativa() and id = $1`,
           [
             id,
-            reservado.tipo === "resposta_do_chamado"
+            reservado.tipo === "resposta_do_chamado" || reservado.tipo === "confirmacao_do_chamado"
               ? "O chamado não existe mais."
               : "A venda ou o contrato não existe mais.",
           ],
@@ -777,6 +805,15 @@ export async function enviarEmailsAosContatos(
           c,
           reservado.chamado_id,
           `A resposta por e-mail para ${reservado.para} não saiu depois de ${TENTATIVAS_DO_EMAIL} tentativas. Confira o e-mail do contato e responda por outro canal.`,
+        );
+        return;
+      }
+      // A confirmação que não saiu: quem cuida do chamado fica sabendo, porque a resposta por e-mail também não sairia.
+      if (reservado.tipo === "confirmacao_do_chamado" && reservado.chamado_id) {
+        await avisarFalhaDoChamado(
+          c,
+          reservado.chamado_id,
+          `A confirmação do pedido por e-mail para ${reservado.para} não saiu depois de ${TENTATIVAS_DO_EMAIL} tentativas. Confira o e-mail do contato antes de responder.`,
         );
         return;
       }

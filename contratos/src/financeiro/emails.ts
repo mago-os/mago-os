@@ -20,11 +20,13 @@ export const TIPOS_DE_EMAIL_AO_CONTATO = [
   "envio_da_cobranca",
   "resposta_do_chamado",
   "pesquisa_de_satisfacao",
+  "confirmacao_do_chamado",
 ] as const;
 export const TipoDeEmailAoContato = Type.Enum(TIPOS_DE_EMAIL_AO_CONTATO, {
   description:
     "venda_fechada (no aceite da proposta), fatura_do_periodo (no período do contrato), lembrete_da_regua (M10-14) " +
-    "envio_da_cobranca (uma pessoa mandou o link pela ficha da conta) resposta_do_chamado (M11-03) ou pesquisa_de_satisfacao (M11-11).",
+    "envio_da_cobranca (uma pessoa mandou o link pela ficha da conta) resposta_do_chamado (M11-03), pesquisa_de_satisfacao (M11-11) " +
+    'ou confirmacao_do_chamado (o pedido do "não achei" da central de ajuda chegou).',
 });
 export type TipoDeEmailAoContato = (typeof TIPOS_DE_EMAIL_AO_CONTATO)[number];
 
@@ -42,6 +44,7 @@ export const NOMES_DOS_EMAILS_AO_CONTATO: Record<TipoDeEmailAoContato, string> =
   envio_da_cobranca: "Cobrança enviada por uma pessoa",
   resposta_do_chamado: "Resposta de um chamado",
   pesquisa_de_satisfacao: "Pesquisa de satisfação",
+  confirmacao_do_chamado: "Confirmação do pedido pela central de ajuda",
 };
 
 /** Um e-mail ao contato, como a ficha da conta a receber mostra. */

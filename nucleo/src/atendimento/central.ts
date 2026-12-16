@@ -29,6 +29,8 @@ import type pg from "pg";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { dividirEmTrechos } from "../conhecimento/trechos.ts";
+import { agendarConfirmacaoDoChamado } from "../financeiro/emails.ts";
+import { linkDoChamadoNoPortal } from "../portal/aviso.ts";
 import { destinatariosDoChamado } from "./filas.ts";
 import {
   buscarChamado,
@@ -783,12 +785,14 @@ async function contatoDoVisitante(
 
 /**
  * "Não achei, falar com a equipe": abre o chamado (origem central) com a categoria e a fila da central, para o contato
- * de quem pediu. Os limites valem por endereço de internet e por empresa. Devolve o número do chamado.
+ * de quem pediu, e põe na fila o e-mail que confirma que o pedido chegou (decisão 0118). Os limites valem por endereço
+ * de internet e por empresa, e valem também para a confirmação. Devolve o número do chamado.
  */
 export async function naoAchei(
   c: pg.PoolClient,
   p: PedidoDeNaoAchei,
   ipHash: string,
+  urlPublica: string | null = null,
 ): Promise<{ chamadoId: string; numero: number }> {
   const l = await linhaDaCentral(c);
   if (!l?.ligada) throw new RecusaDoAtendimento("A central de ajuda não está no ar.");
@@ -829,6 +833,12 @@ export async function naoAchei(
     },
     "central",
   );
+  await agendarConfirmacaoDoChamado(c, {
+    contatoId,
+    chamadoId: chamado.id,
+    numero: chamado.numero,
+    linkDoPortal: await linkDoChamadoNoPortal(c, urlPublica, chamado.id, contatoId),
+  });
   return { chamadoId: chamado.id, numero: chamado.numero };
 }
 

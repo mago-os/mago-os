@@ -1091,3 +1091,10 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   plano, o modelo fora do ar), a pessoa responsável pelo agente de suporte recebe um aviso, no máximo um por hora, e
   o chamado ganha uma nota com o motivo. Antes, a falha ficava em silêncio.
 - Compatível com a versão anterior da API (decisão 0044). Ver decisão 0117.
+
+## 119. A confirmação do "não achei" (16/12/2026)
+
+- `emails_aos_contatos` aceita o tipo `confirmacao_do_chamado`: o e-mail que confirma ao cliente que o pedido feito
+  pelo "não achei" da central de ajuda chegou. Como a resposta do chamado, exige `chamado_id`, assunto e texto e não
+  leva contas. Migração 0116, sem mudar o isolamento entre empresas.
+- Compatível com a versão anterior da API (decisão 0044). Ver decisão 0118.

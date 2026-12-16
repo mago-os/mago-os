@@ -1,7 +1,7 @@
 # 0117 Todo uso de IA aceita qualquer conta cadastrada: plano de assinatura ou chave de API
 
 - **Data:** 15/12/2026
-- **Situação:** proposta (aguarda o "ok merge" do Sandro)
+- **Situação:** aprovada pelo Sandro em 15/12/2026 (merge do PR 422)
 - **Origem:** teste do marco M11 (etapa 3). Com o agente de suporte no plano da Anthropic, a triagem não rodava e a
   falha ficava em silêncio. O Sandro pediu que os agentes possam usar os planos de assinatura ou as APIs, o que o
   administrador tiver cadastrado para a empresa.

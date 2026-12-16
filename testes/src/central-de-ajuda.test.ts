@@ -4,13 +4,14 @@
  * internet), o "não achei" (o chamado com dono, o contato achado pelo e-mail, o campo escondido e o limite) e o agente
  * que sugere artigo a partir de um chamado resolvido (rascunho e aviso a quem cuida, regra 13).
  */
-import { embaralharSenha } from "@mago-os/nucleo/acesso";
+import { type EmailDaEmpresaAoContato, embaralharSenha } from "@mago-os/nucleo/acesso";
 import { executarFerramentaDoAtendimento, quemOlhaChamados } from "@mago-os/nucleo/atendimento";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { consultarBase, parteDoDocumento } from "@mago-os/nucleo/conhecimento";
 import { modelosFalsos } from "@mago-os/nucleo/contas-de-ia";
 import { quemOlhaContatos } from "@mago-os/nucleo/contatos";
 import { comEmpresa } from "@mago-os/nucleo/empresa";
+import { enviarEmailsAosContatos } from "@mago-os/nucleo/financeiro";
 import { catalogoDeModulos, permissoesNaEmpresa } from "@mago-os/nucleo/permissoes";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -448,6 +449,36 @@ describe.skipIf(!bancoDisponivel)("central de ajuda pública", () => {
       [E.Um, chamado.rows[0]?.responsavel_pessoa_id],
     );
     expect(dono13.rowCount).toBe(1);
+    // A confirmação por e-mail (decisão 0118): uma, ligada ao chamado, para o e-mail do contato, com o número e sem
+    // nada do que o visitante escreveu.
+    const confirmacao = await dono.query<{ para: string; assunto: string; texto: string }>(
+      `select e.para, e.assunto, e.texto from emails_aos_contatos e join chamados ch on ch.id = e.chamado_id
+        where e.empresa_id = $1 and e.tipo = 'confirmacao_do_chamado' and ch.numero = $2`,
+      [E.Um, numero],
+    );
+    expect(confirmacao.rows).toHaveLength(1);
+    expect(confirmacao.rows[0]).toMatchObject({
+      para: "clara@teste.invalid",
+      assunto: `Recebemos seu pedido (número ${numero})`,
+    });
+    expect(confirmacao.rows[0]?.texto).toContain(`O número dele é ${numero}.`);
+    expect(confirmacao.rows[0]?.texto).not.toContain("trocar a senha");
+    expect(confirmacao.rows[0]?.texto).not.toContain("botão");
+    // A fila monta e manda o e-mail com a marca da empresa.
+    const enviados: EmailDaEmpresaAoContato[] = [];
+    await enviarEmailsAosContatos({
+      poolApp: app,
+      carteiro: {
+        async enviarAoContato(e: EmailDaEmpresaAoContato) {
+          enviados.push(e);
+        },
+      },
+      deposito: null,
+      linkDaProposta: (id) => `${SITE}/p/${id}`,
+    });
+    const mandado = enviados.find((e) => e.para === "clara@teste.invalid");
+    expect(mandado?.assunto).toMatch(new RegExp(`: Recebemos seu pedido \\(número ${numero}\\)$`));
+    expect(mandado?.text).toContain("Nossa equipe vai responder por este e-mail.");
 
     // Quem não é contato ainda vira contato, com o WhatsApp.
     const novo = await pedirAjuda("203.0.113.22", {
@@ -462,6 +493,13 @@ describe.skipIf(!bancoDisponivel)("central de ajuda pública", () => {
       [E.Um],
     );
     expect(contato.rows[0]).toEqual({ nome: "Duda Nova", criado_por: P.ana });
+    // Só com WhatsApp, não há e-mail para confirmar.
+    const semEmail = await dono.query(
+      `select 1 from emails_aos_contatos e join chamados ch on ch.id = e.chamado_id
+        where e.empresa_id = $1 and e.tipo = 'confirmacao_do_chamado' and ch.numero = $2`,
+      [E.Um, (novo.json() as { numero: number }).numero],
+    );
+    expect(semEmail.rowCount).toBe(0);
 
     // O limite: 3 por endereço de internet numa hora.
     for (let i = 0; i < 2; i += 1)
