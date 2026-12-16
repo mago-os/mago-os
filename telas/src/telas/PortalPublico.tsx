@@ -337,9 +337,7 @@ function Inicio({
         <p className="text-texto-2">Este é o seu espaço com {cliente.empresa}.</p>
       </div>
       {mensagem && <Aviso {...mensagem} />}
-      <ResumoDoFinanceiro base={base} endereco={endereco} />
-      <ResumoDosProjetos base={base} endereco={endereco} />
-      <ResumoDosChamados base={base} endereco={endereco} />
+      {/* Os dados do cliente vêm primeiro (pedido do Sandro, 16/12/2026), depois o financeiro, os projetos e os chamados. */}
       <Card className="gap-3">
         <CardTitulo>Meus dados</CardTitulo>
         <dl className="grid gap-1 text-sm">
@@ -407,6 +405,9 @@ function Inicio({
           </form>
         )}
       </Card>
+      <ResumoDoFinanceiro base={base} endereco={endereco} />
+      <ResumoDosProjetos base={base} endereco={endereco} />
+      <ResumoDosChamados base={base} endereco={endereco} />
       <div className="flex flex-wrap gap-2">
         <Button variant="contorno" onClick={() => void sair(false)}>
           <LogOut /> Sair
