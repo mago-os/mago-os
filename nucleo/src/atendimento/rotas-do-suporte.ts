@@ -4,6 +4,7 @@
  * - /suporte e /suporte/pedidos: qualquer pessoa com a sessão completa pede ajuda e acompanha os próprios pedidos. São
  *   rotas da própria pessoa (como /conta): não dependem do módulo de atendimento da empresa em que ela está, e o
  *   trabalho roda dentro da empresa do suporte, filtrado pela pessoa.
+ * - /suporte/pedidos/:id/anexos: as imagens do pedido (o print da tela), gravadas em nome de quem pediu.
  * - /plataforma/suporte: só o Dono escolhe a empresa que atende (o banco confere de novo).
  */
 import {
@@ -11,22 +12,39 @@ import {
   type EmpresaDoSuporte,
   MensagemAoSuporte,
   PedidoDeAjuda,
+  PedidoDeAnexoDoChamado,
   PedidoDeEmpresaDoSuporte,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
+import { limitarPedidos } from "../acesso/limite-de-pedidos.ts";
 import type { Login } from "../acesso/login.ts";
 import { origemDoPedido, type SessaoDoPedido, sessaoDoPedido } from "../acesso/rotas.ts";
+import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
-import { RecusaDoAtendimento } from "./servico.ts";
-import { escreverNoPedido, meuPedido, meusPedidos, pedirAjuda } from "./suporte.ts";
+import { guardarAnexoDoChamado, RecusaDoAtendimento } from "./servico.ts";
+import {
+  anexarNoPedido,
+  anexoDoPedido,
+  escreverNoPedido,
+  meuPedido,
+  meusPedidos,
+  pedirAjuda,
+  podeAnexarNoPedido,
+} from "./suporte.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function registrarRotasDoSuporte(
   app: FastifyInstance,
-  o: { login: Login; poolAcesso: pg.Pool; poolApp: pg.Pool },
+  o: {
+    login: Login;
+    poolAcesso: pg.Pool;
+    poolApp: pg.Pool;
+    /** O depósito e o antivírus, para as imagens do pedido (o print da tela). */
+    arquivos?: ServicosDosAnexos | null;
+  },
 ): void {
   const { login, poolAcesso, poolApp } = o;
 
@@ -140,6 +158,63 @@ export function registrarRotasDoSuporte(
     } catch (erro) {
       return recusado(resposta, erro);
     }
+  });
+
+  // As imagens do pedido: o print colado, tirado da tela ou anexado. Primeiro o alcance e o limite; o arquivo vai ao
+  // antivírus e ao depósito fora da transação, e sai de novo se a gravação não acontecer.
+  const limiteDasImagens = limitarPedidos(poolAcesso, {
+    nome: "suporte_imagem",
+    janelaEmSegundos: 60 * 60,
+    maximo: 40,
+  });
+
+  app.post(
+    "/suporte/pedidos/:id/anexos",
+    { bodyLimit: 36 * 1024 * 1024, preHandler: limiteDasImagens },
+    async (pedido, resposta) => {
+      const sessao = await exigirCompleta(pedido, resposta);
+      if (!sessao) return resposta;
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeAnexoDoChamado, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const suporte = await empresaDoSuporte();
+      if (!suporte || !UUID.test(id)) return naoEncontrado(resposta);
+      let guardado: { id: string; caminho: string; tamanho: number };
+      try {
+        if (!(await comEmpresa(poolApp, suporte, (c) => podeAnexarNoPedido(c, sessao.pessoa.id, id))))
+          return naoEncontrado(resposta);
+        guardado = await guardarAnexoDoChamado(o.arquivos ?? null, suporte, r.valor.tipo, r.valor.arquivo);
+      } catch (erro) {
+        return recusado(resposta, erro);
+      }
+      let gravou = false;
+      try {
+        gravou = await comEmpresa(poolApp, suporte, (c) =>
+          anexarNoPedido(c, sessao.pessoa.id, id, { ...guardado, nome: r.valor.nome, tipo: r.valor.tipo }),
+        );
+        if (!gravou) return naoEncontrado(resposta);
+        return resposta.code(201).send({ anexo: { id: guardado.id, nome: r.valor.nome.trim() } });
+      } catch (erro) {
+        return recusado(resposta, erro);
+      } finally {
+        if (!gravou) await o.arquivos?.deposito.apagar(guardado.caminho).catch(() => {});
+      }
+    },
+  );
+
+  // A imagem: um link curto do depósito, só de um pedido da própria pessoa.
+  app.get("/suporte/pedidos/:id/anexos/:anexo", async (pedido, resposta) => {
+    const sessao = await exigirCompleta(pedido, resposta);
+    if (!sessao) return resposta;
+    const { id, anexo } = pedido.params as { id: string; anexo: string };
+    const suporte = await empresaDoSuporte();
+    if (!suporte || !UUID.test(id) || !UUID.test(anexo)) return naoEncontrado(resposta);
+    const arquivos = o.arquivos;
+    if (!arquivos)
+      return resposta.code(503).send({ code: "SEM_ARQUIVOS", message: "Os arquivos não estão ligados." });
+    const a = await comEmpresa(poolApp, suporte, (c) => anexoDoPedido(c, sessao.pessoa.id, id, anexo));
+    if (!a) return naoEncontrado(resposta);
+    return resposta.redirect(arquivos.deposito.linkDeDownload(a.caminho, a.nome, a.tipo, 300).url, 302);
   });
 
   // --- A Mago Plataforma: a empresa que atende ---------------------------------------------------------------------

@@ -35,6 +35,12 @@ empresa no banco (decisão 0069): não existe lugar para os chamados dela.
    pessoa a cada hora.
 7. **Sem ferramenta nova para os agentes:** o chamado é um chamado comum da empresa do suporte, e os agentes dela já
    leem e respondem chamados. Abrir pedido de ajuda é coisa de pessoa.
+8. **O print da tela vai junto** (acrescentado em 16/12/2026, a pedido do Sandro): o pedido e as respostas aceitam até 5
+   imagens de cada vez, coladas (Cmd + V ou Ctrl + V), tiradas da própria aba pelo botão "Tirar print desta tela" (a
+   captura do navegador, que pede licença a cada vez e some onde não existe, como no iPhone) ou anexadas. A pessoa vê
+   cada imagem antes de mandar e pode tirá-la, porque a tela pode ter dados de clientes. As imagens viram anexos do
+   chamado na empresa do suporte, em nome do contato de quem pediu, com o formato conferido, o antivírus, até 25 MB
+   cada e 20 por pessoa a cada hora; só quem pediu e a equipe do suporte as abrem.
 
 ## Consequências
 

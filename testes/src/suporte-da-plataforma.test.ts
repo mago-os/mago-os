@@ -7,6 +7,8 @@ import { bancoDisponivel } from "./preparar-banco.ts";
 import { type ApiDeTeste, montarApiDeTeste, SITE } from "./vazamento/montar-api.ts";
 
 const SENHA = "uma frase longa e boa para entrar";
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 describe.skipIf(!bancoDisponivel)("atendimento: o suporte da plataforma", () => {
   let banco: BancoTemporario;
@@ -195,5 +197,50 @@ describe.skipIf(!bancoDisponivel)("atendimento: o suporte da plataforma", () => 
     );
     expect(aviso.rowCount).toBe(1);
     expect((await pedir("POST", "/suporte/pedidos", C.lia, { titulo: "x" })).statusCode).toBe(400);
+  });
+
+  it("quem pediu manda o print da tela; a equipe vê, e mais ninguém", async () => {
+    const imagem = { nome: "print-da-tela.png", tipo: "image/png", arquivo: PNG };
+    const r = await pedir("POST", `/suporte/pedidos/${id}/anexos`, C.lia, imagem);
+    expect(r.statusCode, r.body).toBe(201);
+    const anexo = r.json().anexo as { id: string; nome: string };
+    expect(anexo.nome).toBe("print-da-tela.png");
+    // Fica no chamado da empresa do suporte, em nome do contato de quem pediu.
+    const gravado = await dono.query<{ empresa_id: string; enviado_por_contato_id: string | null }>(
+      "select empresa_id, enviado_por_contato_id from anexos_de_chamado where id = $1",
+      [anexo.id],
+    );
+    expect(gravado.rows[0]?.empresa_id).toBe(E.Nolask);
+    expect(gravado.rows[0]?.enviado_por_contato_id).not.toBeNull();
+    // Quem pediu vê na linha do tempo e abre a imagem.
+    const aberto = (await pedir("GET", `/suporte/pedidos/${id}`, C.lia)).json();
+    expect(aberto.acontecimentos.at(-1)).toMatchObject({
+      tipo: "anexo",
+      anexo: { nome: "print-da-tela.png" },
+    });
+    expect((await pedir("GET", `/suporte/pedidos/${id}/anexos/${anexo.id}`, C.lia)).statusCode).toBe(302);
+    // A equipe do suporte vê na ficha do chamado.
+    const ficha = (await pedir("GET", `/atendimento/chamados/${id}`, C.sandro)).json();
+    expect(JSON.stringify(ficha)).toContain("print-da-tela.png");
+    // Mais ninguém manda nem abre.
+    for (const k of Object.keys(C).filter((k) => k !== "lia")) {
+      expect((await pedir("POST", `/suporte/pedidos/${id}/anexos`, C[k], imagem)).statusCode).toBe(404);
+      expect((await pedir("GET", `/suporte/pedidos/${id}/anexos/${anexo.id}`, C[k])).statusCode).toBe(404);
+    }
+    // Sem sessão, nada; o arquivo que não é PNG de verdade é recusado.
+    expect((await pedir("POST", `/suporte/pedidos/${id}/anexos`, undefined, imagem)).statusCode).toBe(401);
+    const falso = await pedir("POST", `/suporte/pedidos/${id}/anexos`, C.lia, {
+      ...imagem,
+      arquivo: "YWJjZA==",
+    });
+    expect(falso.statusCode).toBe(400);
+    // O pedido encerrado não recebe imagem.
+    await dono.query(
+      "update chamados set situacao = 'fechado', fechado_em = now(), resolvido_em = coalesce(resolvido_em, now()) where id = $1",
+      [id],
+    );
+    const fechado = await pedir("POST", `/suporte/pedidos/${id}/anexos`, C.lia, imagem);
+    expect(fechado.statusCode).toBe(400);
+    expect(fechado.json().message).toContain("encerrado");
   });
 });
