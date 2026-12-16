@@ -2,7 +2,7 @@
 # Montada pelo GitHub a cada mudança aprovada e guardada de forma privada em ghcr.io/mago-os/mago-os.
 # Na VPS, a API roda desta imagem e o Caddy serve a tela, copiada de /app/telas (ver infra/vps02/bin/publicar.sh).
 
-FROM node:26-slim AS base
+FROM mirror.gcr.io/library/node:26-slim AS base
 ENV CI=true
 RUN npm install -g pnpm@11.22.0 --no-fund --no-audit
 WORKDIR /app
@@ -25,7 +25,7 @@ RUN pnpm install --frozen-lockfile --prod --filter "@mago-os/nucleo..."
 COPY contratos/ contratos/
 COPY nucleo/ nucleo/
 
-FROM node:26-slim
+FROM mirror.gcr.io/library/node:26-slim
 ARG MAGO_VERSAO=desconhecida
 ENV NODE_ENV=production MAGO_VERSAO=$MAGO_VERSAO PORTA=3000 HOST=0.0.0.0
 LABEL org.opencontainers.image.source="https://github.com/mago-os/mago-os" \

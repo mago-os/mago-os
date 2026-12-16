@@ -56,7 +56,7 @@ jobs:
       - name: Conferir a imagem (Trivy, críticas)
         run: >-
           docker run --rm -v "$HOME/.docker:/root/.docker:ro"
-          aquasec/trivy:0.76.2 image --quiet --severity CRITICAL --ignore-unfixed --exit-code 1
+          mirror.gcr.io/aquasec/trivy:0.76.2 image --quiet --severity CRITICAL --ignore-unfixed --exit-code 1
           "$IMAGEM:$VERSAO"
 
       - name: Marcar a imagem conferida como a do teste
