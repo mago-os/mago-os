@@ -73,6 +73,7 @@ import {
   abrirChamadoNoPortal,
   anexarNoPortal,
   anexoNoPortal,
+  apagarNoPortal,
   categoriasNoPortal,
   chamadoNoPortal,
   chamadosNoPortal,
@@ -871,6 +872,20 @@ export function registrarRotasDoPortal(app: FastifyInstance, o: OpcoesDoPortal):
       }
     },
   );
+
+  // Apagar o anexo que o próprio cliente mandou (decisão 0119); o arquivo sai do depósito pela fila.
+  app.delete("/publico/portal/:endereco/chamados/:id/anexos/:anexo", async (pedido, resposta) => {
+    const { id, anexo } = pedido.params as { id: string; anexo: string };
+    if (!UUID.test(id) || !UUID.test(anexo)) return naoEncontrado(resposta, "Anexo");
+    return comCliente(pedido, resposta, async (c, cliente, empresaId) => {
+      if (!(await apagarNoPortal(c, cliente, id, anexo))) return naoEncontrado(resposta, "Anexo");
+      await registrarDoCliente(empresaId, pedido, "portal.apagou_anexo", cliente.contatoId, {
+        chamadoId: id,
+        anexoId: anexo,
+      });
+      return chamadoNoPortal(c, cliente, id);
+    });
+  });
 
   // O anexo: um link curto do depósito, só do chamado no alcance do cliente.
   app.get("/publico/portal/:endereco/chamados/:id/anexos/:anexo", async (pedido, resposta) => {

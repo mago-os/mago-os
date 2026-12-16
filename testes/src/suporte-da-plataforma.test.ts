@@ -45,7 +45,12 @@ describe.skipIf(!bancoDisponivel)("atendimento: o suporte da plataforma", () => 
       .join("; ");
   }
 
-  const pedir = (metodo: "GET" | "POST" | "PUT", url: string, cookie: string | undefined, corpo?: unknown) =>
+  const pedir = (
+    metodo: "GET" | "POST" | "PUT" | "DELETE",
+    url: string,
+    cookie: string | undefined,
+    corpo?: unknown,
+  ) =>
     api.app.inject({
       method: metodo,
       url,
@@ -244,5 +249,44 @@ describe.skipIf(!bancoDisponivel)("atendimento: o suporte da plataforma", () => 
     const fechado = await pedir("POST", `/suporte/pedidos/${id}/anexos`, C.lia, imagem);
     expect(fechado.statusCode).toBe(400);
     expect(fechado.json().message).toContain("encerrado");
+  });
+
+  it("quem pediu apaga a própria imagem, e só ela; a do suporte fica", async () => {
+    // O teste anterior encerrou o pedido: abre de novo para anexar.
+    await dono.query(
+      "update chamados set situacao = 'aberto', fechado_em = null, resolvido_em = null where id = $1",
+      [id],
+    );
+    const imagem = { nome: "com-dado.png", tipo: "image/png", arquivo: PNG };
+    const minha = (await pedir("POST", `/suporte/pedidos/${id}/anexos`, C.lia, imagem)).json().anexo
+      .id as string;
+    // Na linha do tempo, a imagem dela vem marcada como dela.
+    const antes = (await pedir("GET", `/suporte/pedidos/${id}`, C.lia)).json();
+    const evento = antes.acontecimentos.find((a: { anexo: { id: string } | null }) => a.anexo?.id === minha);
+    expect(evento.anexo.meu).toBe(true);
+    // O suporte anexa uma também: ela não pode apagar essa.
+    const doSuporte = (
+      await pedir("POST", `/atendimento/chamados/${id}/anexos`, C.sandro, {
+        ...imagem,
+        nome: "do-suporte.png",
+      })
+    )
+      .json()
+      .anexos.find((a: { nome: string }) => a.nome === "do-suporte.png").id as string;
+    const recusa = await pedir("DELETE", `/suporte/pedidos/${id}/anexos/${doSuporte}`, C.lia);
+    expect(recusa.statusCode).toBe(400);
+    for (const k of ["rui", "otto", "sandro"])
+      expect((await pedir("DELETE", `/suporte/pedidos/${id}/anexos/${minha}`, C[k])).statusCode).toBe(404);
+    expect((await pedir("DELETE", `/suporte/pedidos/${id}/anexos/${minha}`, undefined)).statusCode).toBe(401);
+    // Ela apaga a dela: some da ficha da equipe e a linha do tempo diz que foi apagada.
+    expect((await pedir("DELETE", `/suporte/pedidos/${id}/anexos/${minha}`, C.lia)).statusCode).toBe(204);
+    const depois = (await pedir("GET", `/suporte/pedidos/${id}`, C.lia)).json();
+    expect(depois.acontecimentos.at(-1)).toMatchObject({ tipo: "anexo_apagado", autor: { lado: "cliente" } });
+    expect(depois.acontecimentos.some((a: { anexo: { id: string } | null }) => a.anexo?.id === minha)).toBe(
+      false,
+    );
+    const ficha = (await pedir("GET", `/atendimento/chamados/${id}`, C.sandro)).json();
+    expect(ficha.anexos.some((a: { id: string }) => a.id === minha)).toBe(false);
+    expect(ficha.anexos.some((a: { id: string }) => a.id === doSuporte)).toBe(true);
   });
 });

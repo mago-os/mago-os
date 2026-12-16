@@ -27,6 +27,7 @@ import { guardarAnexoDoChamado, RecusaDoAtendimento } from "./servico.ts";
 import {
   anexarNoPedido,
   anexoDoPedido,
+  apagarDoPedido,
   escreverNoPedido,
   meuPedido,
   meusPedidos,
@@ -201,6 +202,37 @@ export function registrarRotasDoSuporte(
       }
     },
   );
+
+  // Apagar uma imagem que a própria pessoa mandou (decisão 0119); o arquivo sai do depósito pela fila.
+  app.delete("/suporte/pedidos/:id/anexos/:anexo", async (pedido, resposta) => {
+    const sessao = await exigirCompleta(pedido, resposta);
+    if (!sessao) return resposta;
+    const { id, anexo } = pedido.params as { id: string; anexo: string };
+    const suporte = await empresaDoSuporte();
+    if (!suporte || !UUID.test(id) || !UUID.test(anexo)) return naoEncontrado(resposta);
+    try {
+      const apagou = await comEmpresa(poolApp, suporte, (c) =>
+        apagarDoPedido(c, sessao.pessoa.id, id, anexo),
+      );
+      if (!apagou) return naoEncontrado(resposta);
+      await auditar(
+        poolApp,
+        {
+          empresaId: suporte,
+          ator: { tipo: "pessoa", pessoaId: sessao.pessoa.id },
+          acao: "suporte.apagou_anexo",
+          alvo: { tipo: "chamado", id },
+          origem: origemDoPedido(pedido),
+          rastreio: pedido.id,
+          detalhes: { anexoId: anexo },
+        },
+        pedido.log,
+      );
+      return resposta.code(204).send();
+    } catch (erro) {
+      return recusado(resposta, erro);
+    }
+  });
 
   // A imagem: um link curto do depósito, só de um pedido da própria pessoa.
   app.get("/suporte/pedidos/:id/anexos/:anexo", async (pedido, resposta) => {

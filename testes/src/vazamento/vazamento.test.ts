@@ -56,6 +56,8 @@ const FORA: Record<string, string> = {
     "redireciona para o link do depósito (não JSON); financeiro-lancamentos.test.ts confere que a outra empresa recebe 404",
   "GET /atendimento/chamados/:id/anexos/:anexo":
     "redireciona para o link do depósito (não JSON); atendimento-chamados.test.ts confere que a outra empresa recebe 404",
+  "DELETE /atendimento/chamados/:id/anexos/:anexo":
+    "apaga o anexo (não lista nada); atendimento-chamados.test.ts confere que a outra empresa recebe 404",
   "GET /vendas/midias/:id/arquivo":
     "redireciona para o link do depósito (não JSON); midias.test.ts confere que a outra empresa recebe 404",
   "GET /conhecimento/:id/arquivo":
@@ -132,6 +134,8 @@ const FORA: Record<string, string> = {
     "a imagem só entra nos pedidos da própria pessoa, na empresa do suporte (suporte-da-plataforma.test.ts)",
   "GET /suporte/pedidos/:id/anexos/:anexo":
     "só as imagens dos pedidos da própria pessoa, na empresa do suporte (suporte-da-plataforma.test.ts)",
+  "DELETE /suporte/pedidos/:id/anexos/:anexo":
+    "só as imagens que a própria pessoa mandou, nos pedidos dela (suporte-da-plataforma.test.ts)",
   "GET /plataforma/agentes/paradas": "só o Dono da plataforma",
   "POST /plataforma/agentes/parar-todos": "só o Dono da plataforma",
   "POST /plataforma/agentes/retomar-todos": "só o Dono da plataforma",
@@ -183,6 +187,8 @@ const FORA: Record<string, string> = {
     "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
   "GET /publico/portal/:endereco/chamados/:id/anexos/:anexo":
     "sessão do cliente, no alcance dele (portal-chamados.test.ts)",
+  "DELETE /publico/portal/:endereco/chamados/:id/anexos/:anexo":
+    "sessão do cliente, só o anexo que ele mandou (portal-chamados.test.ts)",
   "GET /publico/portal/:endereco/projetos": "sessão do cliente, no alcance dele (portal-projetos.test.ts)",
   "GET /publico/portal/:endereco/projetos/:id":
     "sessão do cliente, no alcance dele (portal-projetos.test.ts)",

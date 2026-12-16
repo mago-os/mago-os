@@ -12,7 +12,7 @@ import {
   NOMES_DAS_SITUACOES_NO_PORTAL,
   type SituacaoDoChamado,
 } from "@mago-os/contratos";
-import { ChevronLeft, FileText, LifeBuoy, Paperclip, Plus, Send } from "lucide-react";
+import { ChevronLeft, FileText, LifeBuoy, Paperclip, Plus, Send, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
@@ -394,6 +394,15 @@ export function ChamadoDoCliente({ base, endereco, id }: { base: string; enderec
     depois(r, "Anexo enviado.");
   }
 
+  async function apagar(anexo: { id: string; nome: string }) {
+    if (!window.confirm(`Apagar "${anexo.nome}"? O arquivo sai do chamado e não volta.`)) return;
+    setEnviando(true);
+    depois(
+      await pedir<ChamadoAbertoNoPortal>("DELETE", `${base}/chamados/${ch.id}/anexos/${anexo.id}`),
+      "Arquivo apagado.",
+    );
+  }
+
   async function encerrar() {
     setEnviando(true);
     depois(
@@ -461,15 +470,29 @@ export function ChamadoDoCliente({ base, endereco, id }: { base: string; enderec
                 a.situacao &&
                 `Situação: ${NOMES_DAS_SITUACOES_NO_PORTAL[a.situacao]} · ${quando(a.em)}`}
               {a.tipo === "anexo" && a.anexo && (
-                <a
-                  className="inline-flex items-center gap-1 underline underline-offset-2"
-                  href={`/api${base}/chamados/${ch.id}/anexos/${a.anexo.id}`}
-                  target="_blank"
-                  rel="noopener"
-                >
-                  <FileText className="size-3.5" /> {a.autor.nome} anexou {a.anexo.nome} · {quando(a.em)}
-                </a>
+                <span className="inline-flex flex-wrap items-center justify-center gap-2">
+                  <a
+                    className="inline-flex items-center gap-1 underline underline-offset-2"
+                    href={`/api${base}/chamados/${ch.id}/anexos/${a.anexo.id}`}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <FileText className="size-3.5" /> {a.autor.nome} anexou {a.anexo.nome} · {quando(a.em)}
+                  </a>
+                  {a.anexo.meu && (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-red-700 underline-offset-2 hover:underline dark:text-red-400"
+                      aria-label={`Apagar ${a.anexo.nome}`}
+                      disabled={enviando}
+                      onClick={() => a.anexo && void apagar(a.anexo)}
+                    >
+                      <Trash2 className="size-3.5" /> Apagar
+                    </button>
+                  )}
+                </span>
               )}
+              {a.tipo === "anexo_apagado" && `${a.autor.nome} apagou um arquivo · ${quando(a.em)}`}
             </li>
           );
         })}

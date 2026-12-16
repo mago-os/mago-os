@@ -58,7 +58,14 @@ export const ChamadoNoPortal = Type.Object(
 );
 export type ChamadoNoPortal = Static<typeof ChamadoNoPortal>;
 
-export const TIPOS_NO_PORTAL = ["abriu", "resposta", "mensagem", "situacao", "anexo"] as const;
+export const TIPOS_NO_PORTAL = [
+  "abriu",
+  "resposta",
+  "mensagem",
+  "situacao",
+  "anexo",
+  "anexo_apagado",
+] as const;
 
 export const AcontecimentoNoPortal = Type.Object(
   {
@@ -72,8 +79,13 @@ export const AcontecimentoNoPortal = Type.Object(
     texto: OuNulo(Type.String()),
     /** Na mudança de situação, a situação nova. */
     situacao: OuNulo(SituacaoDoChamado),
-    /** No anexo, o id (para abrir) e o nome. */
-    anexo: OuNulo(Type.Object({ id: Id, nome: Type.String() }, { additionalProperties: false })),
+    /** No anexo, o id (para abrir), o nome e se foi quem olha que anexou (só ele pode apagar). */
+    anexo: OuNulo(
+      Type.Object(
+        { id: Id, nome: Type.String(), meu: Type.Optional(Type.Boolean()) },
+        { additionalProperties: false },
+      ),
+    ),
     em: DataHora,
   },
   { additionalProperties: false },

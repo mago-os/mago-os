@@ -8,7 +8,7 @@ import {
   type PedidoAoSuporte,
   type PedidoAoSuporteAberto,
 } from "@mago-os/contratos";
-import { ChevronLeft, ChevronRight, FileText, LifeBuoy, Send, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, LifeBuoy, Send, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   eNomeDeImagem,
@@ -71,6 +71,8 @@ interface ArquivoDoPedido {
   id: string;
   nome: string;
   quem: string;
+  /** Foi a própria pessoa que anexou: só ela apaga (decisão 0119). */
+  meu: boolean;
   em: string;
   link: string;
 }
@@ -83,9 +85,13 @@ interface ArquivoDoPedido {
 function ImagensDoPedido({
   pedidoId,
   acontecimentos,
+  aoApagar,
+  aoErrar,
 }: {
   pedidoId: string;
   acontecimentos: AcontecimentoNoPortal[];
+  aoApagar: () => void;
+  aoErrar: (mensagem: string | null) => void;
 }) {
   const arquivos: ArquivoDoPedido[] = acontecimentos.flatMap((a) =>
     a.tipo === "anexo" && a.anexo
@@ -94,6 +100,7 @@ function ImagensDoPedido({
             id: a.anexo.id,
             nome: a.anexo.nome,
             quem: a.autor.lado === "cliente" ? "Você" : `${a.autor.nome}, do suporte`,
+            meu: a.anexo.meu === true,
             em: a.em,
             link: `/api/suporte/pedidos/${pedidoId}/anexos/${a.anexo.id}`,
           },
@@ -103,6 +110,15 @@ function ImagensDoPedido({
   const imagens = arquivos.filter((x) => eNomeDeImagem(x.nome));
   const [aberta, setAberta] = useState<number | null>(null);
   const atual = aberta === null ? null : imagens[aberta];
+
+  async function apagar(x: ArquivoDoPedido) {
+    if (!window.confirm(`Apagar "${x.nome}"? O arquivo sai do pedido e não volta.`)) return;
+    const r = await pedir("DELETE", `/suporte/pedidos/${pedidoId}/anexos/${x.id}`);
+    if (!r.ok) return aoErrar(r.mensagem ?? "Não deu para apagar o arquivo.");
+    aoErrar(null);
+    setAberta(null);
+    aoApagar();
+  }
 
   useEffect(() => {
     if (aberta === null) return;
@@ -142,6 +158,16 @@ function ImagensDoPedido({
               </span>
             </>
           );
+          const botaoApagar = x.meu && (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 justify-self-start text-xs text-red-700 underline-offset-2 hover:underline dark:text-red-400"
+              aria-label={`Apagar ${x.nome}`}
+              onClick={() => void apagar(x)}
+            >
+              <Trash2 className="size-3.5" aria-hidden /> Apagar
+            </button>
+          );
           return (
             <li key={x.id} className="w-32 shrink-0 snap-start">
               {indice >= 0 ? (
@@ -158,6 +184,7 @@ function ImagensDoPedido({
                   {conteudo}
                 </a>
               )}
+              {botaoApagar}
             </li>
           );
         })}
@@ -181,6 +208,16 @@ function ImagensDoPedido({
                 {atual.nome} · {atual.quem} · {quando(atual.em)} · {aberta + 1} de {imagens.length}
               </span>
               <div className="flex shrink-0 gap-1">
+                {atual.meu && (
+                  <Button
+                    variant="contorno"
+                    size="pequeno"
+                    className="bg-black/40 text-white"
+                    onClick={() => void apagar(atual)}
+                  >
+                    <Trash2 /> Apagar
+                  </Button>
+                )}
                 <Button asChild variant="contorno" size="pequeno" className="bg-black/40 text-white">
                   <a href={atual.link} target="_blank" rel="noreferrer">
                     Abrir numa aba
@@ -371,7 +408,12 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
         <CardDescricao>O que você mandou</CardDescricao>
         <p className="whitespace-pre-wrap wrap-anywhere">{ficha.descricao}</p>
       </Card>
-      <ImagensDoPedido pedidoId={p.id} acontecimentos={ficha.acontecimentos} />
+      <ImagensDoPedido
+        pedidoId={p.id}
+        acontecimentos={ficha.acontecimentos}
+        aoApagar={() => void carregar()}
+        aoErrar={setErro}
+      />
       <ol className="grid gap-3" aria-label="Histórico do pedido">
         {agruparImagens(ficha.acontecimentos).map((a) =>
           "imagens" in a ? (
@@ -397,6 +439,8 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
           ) : (
             <li key={a.id} className="text-center text-xs text-texto-2">
               {a.tipo === "abriu" && `Você pediu ajuda · ${quando(a.em)}`}
+              {a.tipo === "anexo_apagado" &&
+                `${a.autor.lado === "cliente" ? "Você" : `${a.autor.nome}, do suporte,`} apagou um arquivo · ${quando(a.em)}`}
               {a.tipo === "situacao" &&
                 a.situacao &&
                 `Situação: ${NOMES_DAS_SITUACOES_NO_PORTAL[a.situacao]} · ${quando(a.em)}`}

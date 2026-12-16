@@ -56,7 +56,7 @@ describe.skipIf(!bancoDisponivel)("chamados do cliente no portal", () => {
       .join("; ");
   }
 
-  const pedir = (metodo: "GET" | "POST", url: string, cookie: string, corpo?: unknown) =>
+  const pedir = (metodo: "GET" | "POST" | "DELETE", url: string, cookie: string, corpo?: unknown) =>
     api.app.inject({
       method: metodo,
       url,
@@ -65,7 +65,7 @@ describe.skipIf(!bancoDisponivel)("chamados do cliente no portal", () => {
     });
 
   const doCliente = (
-    metodo: "GET" | "POST",
+    metodo: "GET" | "POST" | "DELETE",
     url: string,
     cookie: string | undefined,
     corpo?: unknown,
@@ -439,6 +439,45 @@ describe.skipIf(!bancoDisponivel)("chamados do cliente no portal", () => {
       arquivo: PNG,
     });
     expect(fechado.statusCode).toBe(400);
+  });
+
+  it("o cliente apaga só o anexo que ele mandou; o da equipe fica", async () => {
+    const id = K.novo as string;
+    const base = `/publico/portal/loja-um/chamados/${id}`;
+    const mandado = await doCliente("POST", `${base}/anexos`, S.clara, {
+      nome: "apagar.png",
+      tipo: "image/png",
+      arquivo: PNG,
+    });
+    const minha = (mandado.json().anexos as { id: string; nome: string }[]).find(
+      (a) => a.nome === "apagar.png",
+    )?.id as string;
+    expect(
+      (mandado.json().acontecimentos as { anexo: { id: string; meu?: boolean } | null }[]).find(
+        (a) => a.anexo?.id === minha,
+      )?.anexo?.meu,
+    ).toBe(true);
+    const daEquipe = (
+      await pedir("POST", `/atendimento/chamados/${id}/anexos`, C.ana as string, {
+        nome: "da-equipe.png",
+        tipo: "image/png",
+        arquivo: PNG,
+      })
+    )
+      .json()
+      .anexos.find((a: { nome: string }) => a.nome === "da-equipe.png").id as string;
+    const recusa = await doCliente("DELETE", `${base}/anexos/${daEquipe}`, S.clara);
+    expect(recusa.statusCode, recusa.body).toBe(400);
+    expect((await doCliente("DELETE", `${base}/anexos/${minha}`, S.bruno)).statusCode).toBe(404);
+    // A sessão do portal de outra empresa não vale aqui.
+    expect((await doCliente("DELETE", `${base}/anexos/${minha}`, S.dora)).statusCode).toBe(401);
+    expect((await doCliente("DELETE", `${base}/anexos/${minha}`, undefined)).statusCode).toBe(401);
+    const r = await doCliente("DELETE", `${base}/anexos/${minha}`, S.clara);
+    expect(r.statusCode, r.body).toBe(200);
+    const feito = r.json() as { anexos: { id: string }[]; acontecimentos: { tipo: string }[] };
+    expect(feito.anexos.some((a) => a.id === minha)).toBe(false);
+    expect(feito.anexos.some((a) => a.id === daEquipe)).toBe(true);
+    expect(feito.acontecimentos.at(-1)).toMatchObject({ tipo: "anexo_apagado" });
   });
 
   it("avisa pelo WhatsApp quem tem conversa, uma vez a cada 30 minutos; a resposta por e-mail não avisa de novo", async () => {

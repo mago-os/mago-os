@@ -243,6 +243,12 @@ test.describe("atendimento: falar com o suporte", () => {
     await expect(galeria.getByRole("img", { name: "outra.png" })).toBeVisible();
     await expect(galeria.getByRole("img")).toHaveCount(3);
 
+    // Quem anexou apaga a própria imagem, depois de confirmar: ela sai do quadro e o histórico registra.
+    page.once("dialog", (d) => void d.accept());
+    await galeria.getByRole("button", { name: "Apagar outra.png" }).click();
+    await expect(galeria.getByRole("img")).toHaveCount(2);
+    await expect(historico.getByText(/^Você apagou um arquivo · /)).toBeVisible();
+
     // A equipe do suporte vê a lista dos arquivos, com quem anexou; a imagem só abre no clique.
     await page.goto("/atendimento/chamados");
     await page
@@ -250,10 +256,14 @@ test.describe("atendimento: falar com o suporte", () => {
       .first()
       .click();
     const anexos = page.getByRole("list", { name: "Arquivos anexados" });
-    await expect(page.getByText("Anexos (3)")).toBeVisible();
+    await expect(page.getByText("Anexos (2)")).toBeVisible();
     await expect(anexos.getByRole("link", { name: "tela.png" })).toHaveAttribute("target", "_blank");
-    await expect(anexos.getByRole("link", { name: "outra.png" })).toBeVisible();
+    await expect(anexos.getByRole("link", { name: "outra.png" })).toHaveCount(0);
     await expect(anexos.getByText(/Lia Loja \(cliente\)/).first()).toBeVisible();
     await expect(anexos.getByRole("img", { name: "tela.png" })).toHaveCount(0);
+    // A administradora do suporte apaga qualquer anexo (por exemplo, um print com dado de cliente).
+    page.once("dialog", (d) => void d.accept());
+    await anexos.getByRole("button", { name: "Apagar tela.png" }).click();
+    await expect(page.getByText("Anexos (1)")).toBeVisible();
   });
 });

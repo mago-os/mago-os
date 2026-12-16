@@ -33,6 +33,7 @@ import { registrarRotasDasAcoes } from "./rotas-das-acoes.ts";
 import { registrarRotasDasFilas } from "./rotas-das-filas.ts";
 import {
   type AcaoNoAtendimento,
+  apagarAnexoDoChamado,
   buscarChamado,
   caminhoDoAnexoDoChamado,
   chamadoCompleto,
@@ -386,6 +387,29 @@ export function registrarRotasDoAtendimento(
         await registrar(pedido, "chamado.anexou", id, { anexoId: guardado.id, tipo: r.valor.tipo });
         const completo = await naEmpresa(pedido, (c) => chamadoCompleto(c, [olha(pedido, "ver")], id));
         return resposta.code(201).send(completo);
+      });
+    },
+  );
+
+  // Apagar o anexo (decisão 0119): quem anexou, ou quem configura o atendimento (o administrador e o gestor da área),
+  // num chamado que a pessoa vê. O arquivo sai do depósito pela fila.
+  app.delete(
+    "/atendimento/chamados/:id/anexos/:anexo",
+    { preHandler: verificador.exigir("atendimento", "criar") },
+    async (pedido, resposta) => {
+      const { id, anexo } = pedido.params as { id: string; anexo: string };
+      if (!UUID.test(id) || !UUID.test(anexo)) return naoEncontrado(resposta);
+      const { permissoes } = acessoDo(pedido);
+      const gestor = (permissoes.modulos.get("atendimento")?.acoes.aprovar ?? "nada") !== "nada";
+      return comRecusa(resposta, async () => {
+        const apagou = await naEmpresa(pedido, async (c) =>
+          (await buscarChamado(c, [olha(pedido, "ver")], id))
+            ? apagarAnexoDoChamado(c, autor(pedido), id, anexo, { gestor })
+            : false,
+        );
+        if (!apagou) return naoEncontrado(resposta);
+        await registrar(pedido, "chamado.apagou_anexo", id, { anexoId: anexo });
+        return naEmpresa(pedido, (c) => chamadoCompleto(c, [olha(pedido, "ver")], id));
       });
     },
   );
