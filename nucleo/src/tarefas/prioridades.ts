@@ -172,10 +172,10 @@ export async function listarPrioridades(
 
   // Avisos de agentes não lidos, as rotinas da pessoa que falharam (M5-05), os clientes que o agente passou para a
   // equipe ou que esperam além do prazo (M8-06), os leads quentes (M9-06) e os chamados na fila, perto do prazo ou
-  // estourados (M11-02).
+  // estourados (M11-02); a memória que espera aprovação e o resumo semanal da memória (M12-01).
   const avisos = await c.query<{ id: string; texto: string; link: string; criado_em: Date }>(
     `select id, texto, link, criado_em from avisos
-      where empresa_id = empresa_ativa() and pessoa_id = $1 and (tipo like 'agente\\_%' or tipo in ('rotina_falhou', 'conversa_precisa_de_pessoa', 'conversa_passou_do_prazo', 'lead_quente', 'chamado_na_fila', 'prazo_do_chamado_perto', 'prazo_do_chamado_estourado'))
+      where empresa_id = empresa_ativa() and pessoa_id = $1 and (tipo like 'agente\\_%' or tipo in ('rotina_falhou', 'conversa_precisa_de_pessoa', 'conversa_passou_do_prazo', 'lead_quente', 'chamado_na_fila', 'prazo_do_chamado_perto', 'prazo_do_chamado_estourado', 'memoria_para_aprovar', 'resumo_da_memoria'))
         and lido_em is null
       order by criado_em limit 100`,
     [eu],

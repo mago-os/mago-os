@@ -16,6 +16,7 @@ import {
   type FerramentaDaMemoria,
   memoriasDoContexto,
   RecusaDaMemoria,
+  resumirMemorias,
   textoDasMemorias,
 } from "@mago-os/nucleo/memorias";
 import { catalogoDeModulos, permissoesNaEmpresa } from "@mago-os/nucleo/permissoes";
@@ -416,6 +417,31 @@ describe.skipIf(!bancoDisponivel)("memória dos agentes", () => {
     await dono.query("update memorias set apagada_em = now() - interval '31 days' where id = $1", [alvo]);
     await api.poolApp.query("select apagar_memorias_de_vez()");
     expect((await dono.query("select 1 from memorias where id = $1", [alvo])).rows).toEqual([]);
+  });
+
+  it("resumo semanal: só na segunda a partir das 8h, uma vez, ao administrador e ao gestor da área", async () => {
+    const quinta = new Date("2026-12-17T15:00:00Z");
+    expect(await resumirMemorias(api.poolApp, quinta)).toBe(0);
+    const segundaCedo = new Date("2026-12-21T09:00:00Z"); // 6h em São Paulo
+    expect(await resumirMemorias(api.poolApp, segundaCedo)).toBe(0);
+    const segunda = new Date("2026-12-21T13:00:00Z"); // 10h em São Paulo
+    expect(await resumirMemorias(api.poolApp, segunda)).toBe(1);
+    const avisos = await dono.query<{ pessoa_id: string; texto: string; link: string }>(
+      "select pessoa_id, texto, link from avisos where empresa_id = $1 and tipo = 'resumo_da_memoria' order by texto",
+      [ids.um],
+    );
+    expect(avisos.rows.map((a) => a.pessoa_id).sort()).toEqual([ids.ana, ids.gil].sort());
+    expect(avisos.rows.find((a) => a.pessoa_id === ids.gil)?.texto).toContain("da área comercial");
+    expect(avisos.rows.every((a) => a.link === "/agentes/memoria")).toBe(true);
+    // Na mesma semana, não repete; a outra empresa (sem memória) não recebe.
+    expect(await resumirMemorias(api.poolApp, new Date("2026-12-21T18:00:00Z"))).toBe(0);
+    expect(
+      (
+        await dono.query("select 1 from avisos where empresa_id = $1 and tipo = 'resumo_da_memoria'", [
+          ids.dois,
+        ])
+      ).rows,
+    ).toEqual([]);
   });
 
   it("sem conta de IA: a da equipe entra sem conferência; a do cliente espera", async () => {

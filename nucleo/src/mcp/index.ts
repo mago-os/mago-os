@@ -55,6 +55,12 @@ import { executarFerramentaDoFinanceiro } from "../financeiro/ferramentas.ts";
 import { RecusaDoFinanceiro } from "../financeiro/servico.ts";
 import { idsForaDaEmpresa, NAO_ENCONTRADO_NA_EMPRESA, uuidsDe } from "../ids-da-empresa.ts";
 import { montarInstrucoes, skillsDoAgente } from "../instrucoes/servico.ts";
+import {
+  areasDaPessoa,
+  INSTRUCAO_DA_MEMORIA,
+  memoriasDoContexto,
+  textoDasMemorias,
+} from "../memorias/contexto.ts";
 import { executarFerramentaDaMemoria } from "../memorias/ferramentas.ts";
 import { RecusaDaMemoria } from "../memorias/servico.ts";
 import { catalogoDeModulos } from "../permissoes/modulos.ts";
@@ -647,7 +653,20 @@ export async function executar(
       return naEmpresa(async (c) => {
         const tarefa = e.tarefaId ? await buscarTarefa(c, { ...quem, comoGerente: true }, e.tarefaId) : null;
         if (e.tarefaId && !tarefa) throw naoAchou();
-        return montarInstrucoes(c, agente.agenteId, tarefa?.id ?? null);
+        const montadas = await montarInstrucoes(c, agente.agenteId, tarefa?.id ?? null);
+        // M12-01: a memória do agente, da empresa e das áreas do responsável, e como usar a memória.
+        const resp = await c.query<{ responsavel_id: string }>(
+          "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
+          [agente.agenteId],
+        );
+        const memorias = await memoriasDoContexto(c, {
+          agenteId: agente.agenteId,
+          pessoaId: null,
+          contatoId: null,
+          areas: await areasDaPessoa(c, resp.rows[0]?.responsavel_id ?? null),
+        });
+        const texto = [montadas.texto, textoDasMemorias(memorias) || INSTRUCAO_DA_MEMORIA].join("\n\n");
+        return { ...montadas, texto, caracteres: texto.length };
       });
     }
     case "listar_skills": {

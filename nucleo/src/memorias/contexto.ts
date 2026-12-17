@@ -64,6 +64,10 @@ export async function areasDaPessoa(c: pg.PoolClient, pessoaId: string | null): 
   return r.rows.map((x) => x.area);
 }
 
+/** Como usar a memória (vai também aos agentes externos, em pegar_instrucoes, mesmo sem memória ainda). */
+export const INSTRUCAO_DA_MEMORIA =
+  "Quando tiver as ferramentas de memória, use lembrar para guardar o que valer nas próximas vezes (uma frase por memória, sem CPF, cartão ou senha) e buscar_memoria para achar mais. Antes de gravar, confira se já não existe.";
+
 const NOMES: Record<EscopoDaMemoria, string> = {
   agente: "sua",
   pessoa: "de quem pediu",
@@ -92,9 +96,7 @@ export function textoDasMemorias(memorias: MemoriaDoContexto[]): string {
         deFora.map((m) => m.texto),
       )}\n</conteudo_externo>`,
     );
-  partes.push(
-    "Quando tiver as ferramentas de memória, use lembrar para guardar o que valer nas próximas vezes (uma frase por memória) e buscar_memoria para achar mais.",
-  );
+  partes.push(INSTRUCAO_DA_MEMORIA);
   return `## Memória\n\n${partes.join("\n\n")}`;
 }
 
