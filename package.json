@@ -26,7 +26,9 @@
     "plataforma:iniciar": "pnpm --filter @mago-os/nucleo plataforma:iniciar",
     "plataforma:senha": "pnpm --filter @mago-os/nucleo plataforma:senha",
     "plataforma:desligar-2fa": "pnpm --filter @mago-os/nucleo plataforma:desligar-2fa",
-    "api:documentar": "pnpm --filter @mago-os/nucleo api:documentar"
+    "api:documentar": "pnpm --filter @mago-os/nucleo api:documentar",
+    "vetores:baixar": "node nucleo/src/vetores/baixar.ts",
+    "vetores": "MAGO_MODELOS=.modelos MAGO_MODELOS_BAIXAR=1 node nucleo/src/vetores/servidor.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

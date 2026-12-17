@@ -17,7 +17,9 @@ import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { condicaoDosContatos, quemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
 import type { PermissoesNaEmpresa } from "../permissoes/verificar.ts";
+import { acharPeriodo } from "../vetores/datas.ts";
 import { areasDaPessoa } from "./contexto.ts";
+import { ligadosDoContato } from "./ligacoes.ts";
 import {
   type AlcanceDasMemorias,
   apagarMemoria,
@@ -220,27 +222,41 @@ export async function executarFerramentaDaMemoria(
     }
     case "buscar_memoria": {
       const e = entrada as EntradaDeBuscarMemoria;
-      const memorias = await comEmpresa(ctx.poolApp, ctx.empresaId, async (c) => {
+      const { memorias, ligados } = await comEmpresa(ctx.poolApp, ctx.empresaId, async (c) => {
         const alcance = await alcanceDoAgente(c, ctx);
-        return listarMemorias(
+        // M12-02: o período na pergunta filtra pela data; a busca por palavras segue sem ele.
+        const fuso = await c.query<{ fuso_horario: string }>(
+          "select fuso_horario from empresas where id = empresa_ativa()",
+        );
+        const periodo = e.pergunta ? acharPeriodo(e.pergunta, new Date(), fuso.rows[0]?.fuso_horario) : null;
+        const texto = periodo ? periodo.resto : e.pergunta;
+        const achadas = await listarMemorias(
           c,
           alcance,
           {
             situacao: "ativa",
-            ...(e.pergunta ? { texto: e.pergunta } : {}),
+            ...(texto ? { texto } : {}),
+            ...(periodo ? { periodo: { de: periodo.de, ate: periodo.ate } } : {}),
             ...(e.escopo ? { escopo: e.escopo } : {}),
             ...(e.contatoId ? { contatoId: e.contatoId } : {}),
           },
           MEMORIAS_NA_BUSCA * 2,
         );
+        // M12-02: as ligações do contato pedido (ou do da memória mais próxima). No atendimento, não: o cliente
+        // não vê negócios nem chamados de dentro da empresa.
+        const contatoId = e.contatoId ?? achadas.find((m) => m.contatoId)?.contatoId ?? null;
+        const ligados =
+          contatoId && !ctx.atendimento ? await ligadosDoContato(c, contatoId, ctx.permissoes) : [];
+        return { memorias: achadas, ligados };
       });
       const achadas = memorias
         .filter((m) => !m.vencida)
         .slice(0, MEMORIAS_NA_BUSCA)
         .map(paraAchada);
+      const comLigados = ligados.length > 0 ? { ligados } : {};
       return achadas.length > 0
-        ? { memorias: achadas }
-        : { memorias: achadas, mensagem: "Nada na memória sobre isso. Não invente." };
+        ? { memorias: achadas, ...comLigados }
+        : { memorias: achadas, ...comLigados, mensagem: "Nada na memória sobre isso. Não invente." };
     }
     case "esquecer": {
       if (ctx.atendimento) throw new RecusaDaMemoria("No atendimento, quem apaga memórias é a equipe.");

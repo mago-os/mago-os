@@ -52,6 +52,13 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # M12-02 (decisão 0121): o modelo da busca por significado, para o teste do modelo de verdade (guardado em cache).
+      - uses: actions/cache@v6
+        with:
+          path: .modelos
+          key: modelos-multilingual-e5-small-q8
+      - name: Modelo da busca por significado
+        run: pnpm vetores:baixar
       - name: Tipos
         run: pnpm tipos
       - name: Estilo

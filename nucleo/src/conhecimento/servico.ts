@@ -21,6 +21,8 @@ import {
 import type pg from "pg";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { comEmpresa, comPessoa } from "../empresa.ts";
+import { CANDIDATOS_POR_BUSCA, juntarPorRrf, vetorDaPergunta } from "../vetores/cliente.ts";
+import { type VetorGuardado, vetoresHerdados } from "../vetores/rotina.ts";
 import { RecusaDoArquivo, semCaracteresDeControle, textoDoArquivo } from "./extrair.ts";
 import { dividirEmTrechos, fonteDoTrecho, type PaginaDeTexto } from "./trechos.ts";
 
@@ -171,22 +173,28 @@ async function gravarEtiquetas(c: pg.PoolClient, id: string, etiquetas: string[]
 
 /** Refaz os trechos do documento (troca todos, na transação de quem chamou). */
 export async function gravarTrechos(c: pg.PoolClient, id: string, paginas: PaginaDeTexto[]): Promise<number> {
-  await c.query(
-    "delete from trechos_de_conhecimento where documento_id = $1 and empresa_id = empresa_ativa()",
+  const velhos = await c.query<VetorGuardado>(
+    `delete from trechos_de_conhecimento where documento_id = $1 and empresa_id = empresa_ativa()
+     returning secao, texto, vetor::text as vetor, vetor_modelo`,
     [id],
   );
   const trechos = dividirEmTrechos(paginas);
+  // M12-02: o trecho igual ao de antes herda o vetor; só os novos esperam a rotina.
+  const herdados = vetoresHerdados(velhos.rows, trechos);
   if (trechos.length)
     await c.query(
-      `insert into trechos_de_conhecimento (empresa_id, documento_id, ordem, pagina, secao, texto)
-       select empresa_ativa(), $1, t.ordem, t.pagina, t.secao, t.texto
-         from unnest($2::int[], $3::int[], $4::text[], $5::text[]) as t (ordem, pagina, secao, texto)`,
+      `insert into trechos_de_conhecimento (empresa_id, documento_id, ordem, pagina, secao, texto, vetor, vetor_modelo)
+       select empresa_ativa(), $1, t.ordem, t.pagina, t.secao, t.texto, t.vetor::vector, t.modelo
+         from unnest($2::int[], $3::int[], $4::text[], $5::text[], $6::text[], $7::text[])
+           as t (ordem, pagina, secao, texto, vetor, modelo)`,
       [
         id,
         trechos.map((t) => t.ordem),
         trechos.map((t) => t.pagina),
         trechos.map((t) => t.secao),
         trechos.map((t) => t.texto),
+        herdados.vetores,
+        herdados.modelos,
       ],
     );
   return trechos.length;
@@ -523,15 +531,17 @@ export async function consultarBase(
   agenteId: string,
   pergunta: string,
 ): Promise<TrechoDaBase[]> {
-  // As palavras da pergunta com "ou" (qualquer uma acha), e um bônus para o trecho que tem todas e para o título. O
-  // título do documento conta em todos os trechos dele: quando o texto começa por um subtítulo, nenhum trecho o leva.
-  const r = await c.query<{
+  type Achado = {
     documento_id: string;
+    ordem: number;
     titulo: string;
     pagina: number | null;
     secao: string | null;
     texto: string;
-  }>(
+  };
+  // Por palavras: as da pergunta com "ou" (qualquer uma acha), e um bônus para o trecho que tem todas e para o título. O
+  // título do documento conta em todos os trechos dele: quando o texto começa por um subtítulo, nenhum trecho o leva.
+  const palavras = await c.query<Achado>(
     `with q as (
        select cast(replace(plainto_tsquery(${CONFIG}, $2)::text, '&', '|') as tsquery) as ou,
               plainto_tsquery(${CONFIG}, $2) as todas
@@ -558,14 +568,41 @@ export async function consultarBase(
          cross join lateral (select setweight(to_tsvector(${CONFIG}, a.titulo), 'A') as titulo) b
         where ta.empresa_id = empresa_ativa() and a.situacao = 'publicado' and numnode(q.ou) > 0
           and ta.busca || b.titulo @@ q.ou
-     ), numerados as (
-       select *, row_number() over (partition by documento_id order by nota desc, ordem) as n from achados
      )
-     select documento_id, titulo, pagina, secao, texto from numerados where n <= 2
-      order by nota desc, documento_id, ordem limit $3`,
-    [agenteId, pergunta, TRECHOS_NA_CONSULTA],
+     select documento_id, ordem, titulo, pagina, secao, texto from achados order by nota desc, documento_id, ordem
+      limit $3`,
+    [agenteId, pergunta, CANDIDATOS_POR_BUSCA],
   );
-  return r.rows.map((l) => ({
+  // M12-02 (decisão 0121): pelo significado, com os mesmos filtros, e as duas listas juntas por RRF.
+  const vetor = await vetorDaPergunta(pergunta);
+  const significado = vetor
+    ? await c.query<Achado>(
+        `select * from (
+           (select t.documento_id, t.ordem, d.titulo, t.pagina, t.secao, t.texto, t.vetor <=> $2::vector as distancia
+              from trechos_de_conhecimento t
+              join documentos_de_conhecimento d on d.id = t.documento_id and d.empresa_id = t.empresa_id
+             where t.empresa_id = empresa_ativa() and t.vetor is not null and ${doAgente("$1")}
+             order by distancia limit $3)
+           union all
+           (select ta.artigo_id, ta.ordem, 'Central de ajuda: ' || a.titulo, null::integer, ta.secao, ta.texto,
+                   ta.vetor <=> $2::vector
+              from trechos_de_artigo ta
+              join artigos_de_ajuda a on a.id = ta.artigo_id and a.empresa_id = ta.empresa_id
+             where ta.empresa_id = empresa_ativa() and a.situacao = 'publicado' and ta.vetor is not null
+             order by 7 limit $3)
+         ) x order by distancia limit $3`,
+        [agenteId, vetor, CANDIDATOS_POR_BUSCA],
+      )
+    : { rows: [] as Achado[] };
+  const juntos = juntarPorRrf([palavras.rows, significado.rows], (l) => `${l.documento_id}:${l.ordem}`);
+  // Até 2 trechos por documento.
+  const porDocumento = new Map<string, number>();
+  const escolhidos = juntos.filter((l) => {
+    const n = (porDocumento.get(l.documento_id) ?? 0) + 1;
+    porDocumento.set(l.documento_id, n);
+    return n <= 2;
+  });
+  return escolhidos.slice(0, TRECHOS_NA_CONSULTA).map((l) => ({
     documentoId: l.documento_id,
     documento: l.titulo,
     fonte: fonteDoTrecho(l.titulo, l.pagina, l.secao),

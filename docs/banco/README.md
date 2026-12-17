@@ -1473,6 +1473,8 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
     tsvector busca
+    vector vetor
+    text vetor_modelo
   }
   memorias_usadas {
     uuid empresa_id FK
@@ -2102,6 +2104,8 @@ erDiagram
     text secao
     text texto
     tsvector busca
+    vector vetor
+    text vetor_modelo
   }
   trechos_de_conhecimento {
     uuid id PK
@@ -2112,6 +2116,8 @@ erDiagram
     text secao
     text texto
     tsvector busca
+    vector vetor
+    text vetor_modelo
   }
   versoes_da_memoria {
     uuid id PK
@@ -4806,6 +4812,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi gravada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança (com 12 meses sem mudar, aparece em "revisar"). |
 | busca | tsvector | sim | `to_tsvector('portugues_sem_acento'::regconfig, texto)` | sistema | As palavras da memória para a busca (gerada pelo banco). |
+| vetor | vector(384) | não |  | sistema | O significado da memória para a busca por significado. |
+| vetor_modelo | text | não |  | sistema | O modelo que fez o vetor. |
 
 ### memorias_usadas
 
@@ -5785,6 +5793,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | secao | text | não |  | empresa | O título do artigo ou da seção em que o trecho está. |
 | texto | text | sim |  | empresa | O texto do trecho. |
 | busca | tsvector | sim | `(setweight(to_tsvector('portugues_sem_acento'::regconfig, COALESCE(secao, ''::text)), 'A'::"char") \|\| setweight(to_tsvector('portugues_sem_acento'::regconfig, texto), 'B'::"char"))` | sistema | As palavras do trecho para a busca (gerada pelo banco). |
+| vetor | vector(384) | não |  | sistema | O significado do trecho (título, seção e texto) para a busca por significado. |
+| vetor_modelo | text | não |  | sistema | O modelo que fez o vetor. |
 
 ### trechos_de_conhecimento
 
@@ -5802,6 +5812,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | secao | text | não |  | empresa | Título da seção em que o trecho está. |
 | texto | text | sim |  | empresa | O texto do trecho. |
 | busca | tsvector | sim | `(setweight(to_tsvector('portugues_sem_acento'::regconfig, COALESCE(secao, ''::text)), 'A'::"char") \|\| setweight(to_tsvector('portugues_sem_acento'::regconfig, texto), 'B'::"char"))` | sistema | As palavras do trecho para a busca (gerada pelo banco). |
+| vetor | vector(384) | não |  | sistema | O significado do trecho (título, seção e texto) para a busca por significado. |
+| vetor_modelo | text | não |  | sistema | O modelo que fez o vetor. |
 
 ### versoes_da_memoria
 

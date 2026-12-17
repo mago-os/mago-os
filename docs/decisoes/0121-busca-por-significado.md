@@ -1,7 +1,7 @@
 # 0121 Busca por significado: vetores, busca híbrida, data e ligações
 
 - **Data:** 17/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a E)
+- **Situação:** aceita (aprovada pelo Sandro em 17/12/2026, com as opções recomendadas nas perguntas A a E)
 - **Tarefa:** M12-02, cartão #439
 
 ## Contexto
@@ -22,7 +22,7 @@ Rodei o modelo com a biblioteca `@huggingface/transformers` 4.3.2 (ONNX, pesos d
 - O modelo ocupa 118 MB no disco; o processo ficou entre 460 e 650 MB de memória com ele carregado.
 - Vetores de 384 números.
 
-## Decisão (proposta)
+## Decisão
 
 1. **Onde o modelo roda (pergunta A):** num serviço pequeno à parte, o `vetores`, da mesma imagem do Mago OS
    (`node nucleo/src/vetores/servidor.ts`), um por ambiente (teste e produção), só na rede interna dos containers,
@@ -47,7 +47,9 @@ Rodei o modelo com a biblioteca `@huggingface/transformers` 4.3.2 (ONNX, pesos d
    registro no log.
 6. **Busca por data (pergunta D):** sem IA, por regras: "em junho", "em junho de 2026", "em 2026", "ontem", "hoje",
    "semana passada", "mês passado", "nos últimos 30 dias", "de março a maio" e datas como 15/06. O período, no fuso da
-   empresa, filtra a data da memória (quando foi dita) e a data do documento. Sem período reconhecido, não filtra.
+   empresa, filtra a data da memória (quando foi dita). Sem período reconhecido, não filtra. Ajuste na codificação
+   (17/12/2026): o período não filtra os documentos da base nem os artigos da central, porque uma política antiga
+   continua valendo e sumiria da resposta; lá a pergunta segue pelo significado e pelas palavras.
 7. **Ligações (pergunta E):** quando a memória achada é de um contato, a busca traz junto, numa lista curta à parte
    (até 5 itens), o que está ligado a ele pelo banco: a organização, os negócios e os chamados abertos e a última
    conversa. Quando é de uma organização, traz os contatos dela e os negócios e chamados abertos. Só o que quem pediu

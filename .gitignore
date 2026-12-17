@@ -11,3 +11,6 @@ coverage/
 *.tsbuildinfo
 playwright-report/
 test-results/
+
+# Modelo da busca por significado (M12-02), baixado por pnpm vetores:baixar
+.modelos/

@@ -61,6 +61,8 @@ catalog:
   pdf-lib: 1.17.1
   # M9-14 (decisão 0081): ler o texto dos PDFs da base de conhecimento (a leitura de PDF do Firefox para servidor, MIT).
   unpdf: 2.2.3
+  # M12-02 (decisão 0121): o modelo de busca por significado (multilingual-e5-small) no serviço vetores (Apache 2.0).
+  "@huggingface/transformers": 4.3.2
 
 # Só instala versões publicadas há pelo menos 1 dia (protege contra pacote adulterado recém-publicado).
 minimumReleaseAge: 1440
@@ -69,6 +71,8 @@ minimumReleaseAge: 1440
 # protobufjs: o script dele só mostra um aviso; não precisa rodar.
 allowBuilds:
   protobufjs: false
+  # onnxruntime-node: os binários de CPU já vêm no pacote; o script só baixa os de placa de vídeo (CUDA), que não usamos.
+  onnxruntime-node: false
 
 # Versões forçadas em dependências de outras bibliotecas, sempre com motivo e quando tirar.
 overrides:

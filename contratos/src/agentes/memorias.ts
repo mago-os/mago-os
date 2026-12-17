@@ -273,3 +273,20 @@ export const MemoriaAchada = Type.Object(
   { additionalProperties: false },
 );
 export type MemoriaAchada = Static<typeof MemoriaAchada>;
+
+/** M12-02 (decisão 0121): quantos itens ligados buscar_memoria devolve junto. */
+export const LIGADOS_NA_BUSCA = 5;
+export const TIPOS_DE_ITEM_LIGADO = ["organizacao", "contato", "negocio", "chamado", "conversa"] as const;
+
+/** Um item ligado ao contato (ou à organização) da busca, pelo que já existe no banco. */
+export const ItemLigado = Type.Object(
+  {
+    tipo: Type.Enum(TIPOS_DE_ITEM_LIGADO),
+    id: Id,
+    /** O nome do contato ou da organização, o título do negócio ou do chamado, ou o canal da conversa. */
+    titulo: Type.String(),
+    situacao: OuNulo(Type.String()),
+  },
+  { additionalProperties: false },
+);
+export type ItemLigado = Static<typeof ItemLigado>;

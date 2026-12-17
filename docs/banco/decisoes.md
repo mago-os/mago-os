@@ -1136,3 +1136,16 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - A rotina do sistema manda o resumo da empresa aos administradores e o de cada área ao gestor dela; os dois tipos de
   aviso da memória entram também na central de prioridades. Está na lista conferida de `regras-do-banco.test.ts`.
 - Migração 0119, compatível com a versão anterior da API (decisão 0044): só uma função nova. Ver decisão 0120.
+
+## 123. A busca por significado (17/12/2026)
+
+- A extensão `vector` (pgvector, que já vinha na imagem do banco) e, em `trechos_de_conhecimento`,
+  `trechos_de_artigo` e `memorias`, as colunas `vetor vector(384)` e `vetor_modelo` (as duas juntas ou nenhuma), com
+  índice HNSW por distância de cosseno. Nenhuma tabela nova: as linhas continuam com a empresa e a mesma RLS.
+- Ao refazer os trechos de um documento ou artigo, o trecho igual ao de antes (mesma seção e texto) herda o vetor;
+  mudar o texto de uma memória limpa o vetor dela (gatilho `memorias_limpar_vetor`).
+- `vetores_pendentes(modelo, limite)` (SECURITY DEFINER, só ids) acha, em todas as empresas, o que não tem vetor do
+  modelo atual; a rotina do sistema grava os vetores pelo serviço vetores. Está na lista conferida de
+  `regras-do-banco.test.ts`.
+- Migração 0120, compatível com a versão anterior da API (decisão 0044): colunas que aceitam nulo, uma função e um
+  gatilho. Ver decisão 0121.

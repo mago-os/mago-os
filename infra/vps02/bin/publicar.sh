@@ -25,6 +25,8 @@ TELAS=${TELAS:-/srv/mago-os/telas}
 CADDY=${CADDY:-/etc/caddy/mago-os.caddy}
 REDE_BANCO=${PROJETO}_mago_db
 REDE_BORDA=${PROJETO}-borda
+# Busca por significado (M12-02, decisão 0121): o serviço vetores, só nesta rede interna, com o nome "vetores".
+REDE_VETORES=${PROJETO}-vetores
 # Produção: backup antes de publicar; enquanto não há DNS, o Caddy usa certificado próprio (curl -k na conferência).
 BACKUP_ANTES_DE_PUBLICAR=${BACKUP_ANTES_DE_PUBLICAR:-0}
 CURL_EXTRA=${CURL_EXTRA:-}
@@ -70,11 +72,20 @@ done
 cor_atual=$(cat "$ESTADO/cor" 2>/dev/null || echo verde)
 if [ "$cor_atual" = azul ]; then cor=verde; porta=$PORTA_VERDE; else cor=azul; porta=$PORTA_AZUL; fi
 docker network inspect "$REDE_BORDA" >/dev/null 2>&1 || docker network create "$REDE_BORDA" >/dev/null
+docker network inspect "$REDE_VETORES" >/dev/null 2>&1 || docker network create --internal "$REDE_VETORES" >/dev/null
+# O serviço vetores da mesma versão (M12-02), ao lado do antigo: os dois respondem por "vetores" até a troca. Sem ele no
+# ar, a API busca só pelas palavras; por isso ele não segura a publicação.
+docker rm -f "$PROJETO-vetores-$cor" >/dev/null 2>&1 || true
+docker run -d --name "$PROJETO-vetores-$cor" --restart unless-stopped \
+  --network "$REDE_VETORES" --network-alias vetores \
+  --memory 768m --cpus 0.5 --log-opt max-size=10m --log-opt max-file=3 "$alvo" node src/vetores/servidor.ts >/dev/null
 docker rm -f "$PROJETO-api-$cor" >/dev/null 2>&1 || true
 docker run -d --name "$PROJETO-api-$cor" --restart unless-stopped \
   --network "$REDE_BORDA" -p "127.0.0.1:$porta:3000" --env-file "$BASE/api.env" \
+  -e MAGO_VETORES_URL=http://vetores:3100 \
   --memory 768m --cpus 1 --log-opt max-size=10m --log-opt max-file=3 "$alvo" >/dev/null
 docker network connect "$REDE_BANCO" "$PROJETO-api-$cor"
+docker network connect "$REDE_VETORES" "$PROJETO-api-$cor"
 # Antivírus dos anexos (M3-08), quando o container existir.
 if docker network inspect "${PROJETO}_mago_antivirus" >/dev/null 2>&1; then
   docker network connect "${PROJETO}_mago_antivirus" "$PROJETO-api-$cor"
@@ -88,7 +99,7 @@ fi
 desistir() {
   log "FALHOU: $1. A versão anterior continua no ar."
   docker logs --tail 30 "$PROJETO-api-$cor" 2>&1 | sed 's/^/  api> /' || true
-  docker rm -f "$PROJETO-api-$cor" >/dev/null 2>&1 || true
+  docker rm -f "$PROJETO-api-$cor" "$PROJETO-vetores-$cor" >/dev/null 2>&1 || true
   exit 1
 }
 
@@ -129,6 +140,11 @@ fi
 # 8. Desliga a antiga (depois de 10 segundos, para terminar os pedidos em andamento) e guarda o estado.
 if docker inspect "$PROJETO-api-$cor_atual" >/dev/null 2>&1; then
   sleep 10; docker rm -f "$PROJETO-api-$cor_atual" >/dev/null 2>&1 || true
+fi
+docker rm -f "$PROJETO-vetores-$cor_atual" >/dev/null 2>&1 || true
+# O serviço vetores novo: só avisa se não subiu (a busca segue pelas palavras até ele subir).
+if ! docker exec "$PROJETO-vetores-$cor" node -e "fetch('http://127.0.0.1:3100/saude').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" 2>/dev/null; then
+  log "Aviso: o serviço vetores ainda não respondeu; a busca usa só as palavras até ele subir."
 fi
 if [ -n "$atual" ] && [ "$atual" != "$alvo" ]; then echo "$atual" > "$ESTADO/anterior"; fi
 echo "$alvo" > "$ESTADO/atual"; echo "$cor" > "$ESTADO/cor"; echo "$versao" > "$ESTADO/versao"
