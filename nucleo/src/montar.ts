@@ -93,6 +93,8 @@ import {
 import { registrarRotasDasInstrucoes } from "./instrucoes/index.ts";
 import { registrarRotasDosLayouts } from "./layouts/index.ts";
 import { registrarServidorMcp } from "./mcp/index.ts";
+import { conferirMemorias } from "./memorias/conferencia.ts";
+import { registrarRotasDaMemoria } from "./memorias/rotas.ts";
 import { catalogoDeModulos } from "./permissoes/modulos.ts";
 import {
   registrarRotaDaAuditoria,
@@ -672,6 +674,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     });
     registrarRotasDasMidias(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDaBase(app, verificador, banco.pool, servicosDosAnexos);
+    registrarRotasDaMemoria(app, verificador, banco.pool);
     // As propostas (M9-08, decisão 0076): na empresa e a página pública do link (sem login).
     registrarRotasDasPropostas(app, {
       verificador,
@@ -1065,6 +1068,17 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
             claudeCode: opcoesDoMotor.claudeCode ?? null,
             log: app.log,
           }).catch((erro) => app.log.error({ erro }, "Triagem dos chamados falhou"));
+          // M12-01: a conferência das memórias novas pelo modelo da empresa, e as apagadas há 30 dias somem de vez.
+          await conferirMemorias({
+            poolApp: banco.pool,
+            cofre,
+            modelos: opcoesDoMotor.modelos,
+            claudeCode: opcoesDoMotor.claudeCode ?? null,
+            log: app.log,
+          }).catch((erro) => app.log.error({ erro }, "Conferência das memórias falhou"));
+          await banco.pool
+            .query("select apagar_memorias_de_vez()")
+            .catch((erro) => app.log.error({ erro }, "Memórias apagadas: a limpeza falhou"));
           await gerarContratos(banco.pool, new Date(), {
             pagamentos: cofre
               ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade }

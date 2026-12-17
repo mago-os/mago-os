@@ -38,6 +38,7 @@ export const AREAS_DAS_ACOES = [
   "agenda",
   "rotinas",
   "conhecimento",
+  "memoria",
   "geral",
 ] as const;
 export const AreaDaAcao = Type.Enum(AREAS_DAS_ACOES, { description: "A área da ação no quadro de regras." });
@@ -51,6 +52,7 @@ export const NOMES_DAS_AREAS_DAS_ACOES: Record<AreaDaAcao, string> = {
   agenda: "Agenda",
   rotinas: "Rotinas",
   conhecimento: "Base de conhecimento",
+  memoria: "Memória",
   geral: "Geral (busca, arquivos, instruções e perguntas)",
 };
 
@@ -387,6 +389,32 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     mudaDados: true,
     padraoInterno: "pede_aprovacao",
     padraoExterno: null,
+  },
+  // Memórias (M12-01, decisão 0120): as três executam por padrão. A memória que precisa de uma pessoa (os 4 casos da
+  // decisão C) fica pendente na própria memória, sem prazo, e não passa pelas aprovações das ações.
+  {
+    acao: "lembrar",
+    area: "memoria",
+    nome: "Gravar uma memória",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "buscar_memoria",
+    area: "memoria",
+    nome: "Buscar nas memórias",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "esquecer",
+    area: "memoria",
+    nome: "Apagar uma memória",
+    mudaDados: true,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
   },
   // Cadências (M9-09, decisão 0077): listar executa; pôr um negócio numa cadência faz mensagens saírem sozinhas e pede
   // aprovação por padrão; o agente de atendimento põe o cliente da própria conversa.

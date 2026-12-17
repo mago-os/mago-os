@@ -63,6 +63,7 @@ const PADRAO_DO_NUCLEO: Record<
     contatos: { ver: "tudo", criar: "tudo", editar: "tudo", aprovar: "tudo" },
     catalogo: { ver: "tudo" },
     conhecimento: { ver: "tudo" },
+    memoria: { ver: "equipe", editar: "equipe" },
     vendas: { ver: "tudo", criar: "tudo", editar: "tudo" },
     conversas: { ver: "tudo", criar: "tudo", editar: "tudo" },
   },

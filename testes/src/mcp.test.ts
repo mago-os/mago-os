@@ -97,7 +97,7 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
     await banco?.apagar();
   });
 
-  it("lista as cinquenta e três ferramentas, com descrição e esquema de entrada", async () => {
+  it("lista as cinquenta e seis ferramentas, com descrição e esquema de entrada", async () => {
     const cliente = await conectar(chaves.Um?.chave ?? "");
     const { tools } = await cliente.listTools();
     expect(tools.map((t) => t.name)).toEqual([
@@ -160,6 +160,9 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
       "escrever_nota_na_conversa",
       "atribuir_conversa",
       "resolver_conversa",
+      "lembrar",
+      "buscar_memoria",
+      "esquecer",
     ]);
     expect(tools.every((t) => (t.description ?? "").length > 20 && t.inputSchema.type === "object")).toBe(
       true,

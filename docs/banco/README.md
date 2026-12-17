@@ -1444,6 +1444,41 @@ erDiagram
     uuid agente_id
     timestamp_with_time_zone criado_em
   }
+  memorias {
+    uuid id PK
+    uuid empresa_id FK
+    text texto
+    text escopo
+    text area
+    uuid pessoa_id
+    uuid agente_id
+    uuid contato_id
+    uuid autor_pessoa_id
+    uuid autor_agente_id
+    uuid pedida_por
+    text origem
+    uuid origem_id
+    boolean nao_verificada
+    boolean nao_conferida
+    date valida_ate
+    text situacao
+    text motivo_da_aprovacao
+    text motivo_da_recusa
+    text aprovador_area
+    uuid decidida_por
+    timestamp_with_time_zone decidida_em
+    timestamp_with_time_zone tentou_conferir_em
+    uuid apagada_por
+    timestamp_with_time_zone apagada_em
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone atualizada_em
+    tsvector busca
+  }
+  memorias_usadas {
+    uuid empresa_id FK
+    uuid execucao_id PK
+    uuid memoria_id PK
+  }
   mencoes_de_comentario {
     uuid id PK
     uuid empresa_id FK
@@ -2078,6 +2113,16 @@ erDiagram
     text texto
     tsvector busca
   }
+  versoes_da_memoria {
+    uuid id PK
+    uuid empresa_id FK
+    uuid memoria_id
+    text texto
+    date valida_ate
+    uuid mudada_por
+    uuid mudada_por_agente_id
+    timestamp_with_time_zone criada_em
+  }
   versoes_de_instrucoes {
     uuid id PK
     uuid empresa_id FK
@@ -2447,6 +2492,8 @@ erDiagram
   empresas ||--o{ marcas_de_criterio : "empresa_id"
   empresas ||--o{ membros_da_fila : "empresa_id"
   empresas ||--o{ membros_de_projeto : "empresa_id"
+  empresas ||--o{ memorias : "empresa_id"
+  empresas ||--o{ memorias_usadas : "empresa_id"
   empresas ||--o{ mencoes_de_comentario : "empresa_id"
   comentarios_de_tarefa ||--o{ mencoes_de_comentario : "comentario_id"
   empresas ||--o{ mensagens_com_contatos : "empresa_id"
@@ -2500,6 +2547,7 @@ erDiagram
   empresas ||--o{ transferencias_financeiras : "empresa_id"
   empresas ||--o{ trechos_de_artigo : "empresa_id"
   empresas ||--o{ trechos_de_conhecimento : "empresa_id"
+  empresas ||--o{ versoes_da_memoria : "empresa_id"
   empresas ||--o{ versoes_de_instrucoes : "empresa_id"
   empresas ||--o{ versoes_de_skills : "empresa_id"
   empresas ||--o{ vinculos : "empresa_id"
@@ -4722,6 +4770,55 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | agente_id | uuid | não |  | sistema | Agente membro, quando é um agente. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando entrou no projeto. |
 
+### memorias
+
+Memórias dos agentes (M12-01): frases curtas que valem num escopo (empresa, área, pessoa, agente ou contato).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da memória. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona da memória. Aponta para empresas.id. |
+| texto | text | sim |  | pessoal | A memória, em até 500 caracteres (CPF, cartão e senhas já mascarados). |
+| escopo | text | sim |  | sistema | Onde vale: empresa, area, pessoa, agente ou contato. |
+| area | text | não |  | empresa | A área em que vale (escopo area), como no vínculo e no canal. |
+| pessoa_id | uuid | não |  | sistema | A pessoa da equipe de quem é a memória (escopo pessoa). |
+| agente_id | uuid | não |  | sistema | O agente para quem vale (escopo agente). |
+| contato_id | uuid | não |  | sistema | O contato de quem é a memória (escopo contato). |
+| autor_pessoa_id | uuid | não |  | sistema | A pessoa que gravou (na tela). |
+| autor_agente_id | uuid | não |  | sistema | O agente que gravou (com lembrar). |
+| pedida_por | uuid | não |  | sistema | A pessoa que pediu ao agente (quando houve uma). |
+| origem | text | sim |  | sistema | De onde veio: tela, conversa, tarefa, atendimento, chamado, correção, negócios ou importação. |
+| origem_id | uuid | não |  | sistema | O id da conversa, tarefa, chamado ou execução de origem. |
+| nao_verificada | boolean | sim | `false` | sistema | Veio do que o cliente ou um texto de fora disse: só dado, nunca orientação. |
+| nao_conferida | boolean | sim | `false` | sistema | Entrou sem a conferência do modelo (a empresa estava sem conta de IA). |
+| valida_ate | date | não |  | empresa | Até quando vale; depois sai do contexto sozinha. |
+| situacao | text | sim | `'conferindo'::text` | sistema | conferindo, ativa, aguardando_aprovacao, recusada ou apagada. |
+| motivo_da_aprovacao | text | não |  | sistema | Por que pediu aprovação: dinheiro_ou_promessa, contradicao, aprendizado ou importacao. |
+| motivo_da_recusa | text | não |  | sistema | Por que a conferência ou quem aprova recusou (sem o texto da memória). |
+| aprovador_area | text | não |  | empresa | A área cujo gestor aprova (sem gestor, os administradores). |
+| decidida_por | uuid | não |  | sistema | Quem aprovou ou recusou. |
+| decidida_em | timestamp with time zone | não |  | sistema | Quando foi aprovada ou recusada. |
+| tentou_conferir_em | timestamp with time zone | não |  | sistema | A última vez que a conferência não rodou (sem conta de IA); tenta de novo de hora em hora. |
+| apagada_por | uuid | não |  | sistema | Quem apagou (pessoa); some de vez 30 dias depois. |
+| apagada_em | timestamp with time zone | não |  | sistema | Quando foi apagada. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi gravada. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança (com 12 meses sem mudar, aparece em "revisar"). |
+| busca | tsvector | sim | `to_tsvector('portugues_sem_acento'::regconfig, texto)` | sistema | As palavras da memória para a busca (gerada pelo banco). |
+
+### memorias_usadas
+
+O recibo: quais memórias foram para o contexto de cada execução de agente.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma da execução e da memória). Aponta para empresas.id. |
+| execucao_id | uuid | sim |  | sistema | A execução do agente. Chave primária. |
+| memoria_id | uuid | sim |  | sistema | A memória que foi para o contexto. Chave primária. |
+
 ### mencoes_de_comentario
 
 Quem foi mencionado com @ em cada comentário (pessoa ou agente da empresa).
@@ -5705,6 +5802,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | secao | text | não |  | empresa | Título da seção em que o trecho está. |
 | texto | text | sim |  | empresa | O texto do trecho. |
 | busca | tsvector | sim | `(setweight(to_tsvector('portugues_sem_acento'::regconfig, COALESCE(secao, ''::text)), 'A'::"char") \|\| setweight(to_tsvector('portugues_sem_acento'::regconfig, texto), 'B'::"char"))` | sistema | As palavras do trecho para a busca (gerada pelo banco). |
+
+### versoes_da_memoria
+
+O texto anterior a cada mudança de uma memória, para o desfazer.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da versão. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma da memória). Aponta para empresas.id. |
+| memoria_id | uuid | sim |  | sistema | A memória. |
+| texto | text | sim |  | pessoal | O texto antes da mudança. |
+| valida_ate | date | não |  | empresa | A validade antes da mudança. |
+| mudada_por | uuid | não |  | sistema | A pessoa que fez a mudança. |
+| mudada_por_agente_id | uuid | não |  | sistema | O agente que fez a mudança. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a mudança aconteceu. |
 
 ### versoes_de_instrucoes
 
