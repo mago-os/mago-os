@@ -1,7 +1,9 @@
 # Spec da Fase 2: M12 Agentes mais fortes
 
-Sexto marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: **proposta, esperando a aprovação do Sandro**
-do escopo, da ordem e das 8 decisões do fim deste arquivo (escrita em 17/12/2026). Nada é codificado antes do "aprovado".
+Sexto marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: escrita em 17/12/2026; no mesmo dia o Sandro
+aprovou as decisões A, B, D, E, F e G (E com voz em inglês, F só com a transcrição paga) e a regra 14 ganhou as exceções
+da voz em tempo real e da transcrição. **Faltam a C (memória 100% automática, com as travas descritas) e a H.** Nada é
+codificado antes do "aprovado".
 
 O M12 deixa os agentes que já existem mais espertos e mais confiáveis, em quatro frentes, como diz o plano:
 
@@ -65,8 +67,8 @@ continua esperando a Meta e entra em qualquer ponto da fila. Os cartões no quad
 
 - **Qualquer conta de IA** (regra 14, decisão 0117): todo uso novo de IA (extração de fatos, ficha viva, correções,
   prova, leitura de imagem) passa pelo motor dos agentes ou pelo `pedirComFerramenta`, e funciona com plano de
-  assinatura ou chave de API. As exceções, onde nenhum plano de assinatura oferece o serviço (voz em tempo real), estão
-  nas decisões D e E e sempre têm uma opção grátis ao lado.
+  assinatura ou chave de API. As exceções, onde nenhum plano de assinatura oferece o serviço (voz em tempo real e
+  transcrição), estão nas decisões D e F e na regra 14; nelas a funcionalidade nunca para sem a chave.
 - **Custo visível e com teto:** os trabalhos de fundo (extração, ficha viva, manutenção de madrugada, prova) entram nos
   tetos de gasto da M4-06, com o modelo barato da empresa quando houver, e param sozinhos no teto, com aviso.
 - **Memória é dado, nunca ordem:** memórias, fatos e fichas chegam ao modelo marcados como dado (como o
@@ -110,18 +112,22 @@ Precisa da aprovação do Sandro (estrutura do banco, contratos das ferramentas 
 - [ ] **Ferramentas dos agentes** (internos e MCP): `lembrar`, `buscar_memoria` e `esquecer` (só o que o próprio agente
   gravou ou o que a pessoa que pediu pode apagar). Antes de gravar, o núcleo procura memórias parecidas e devolve "já
   existe uma parecida: atualizar?" em vez de duplicar
-- [ ] **Aprovação** (decisão C): memória da empresa toda e memória "não verificada" que vale além de um contato pedem
-  aprovação (central de prioridades, como as aprovações da M4-03); memórias da pessoa e do agente entram direto
+- [ ] **Gestão 100% automática, sem pedido de aprovação** (decisão C), com as travas: o que o cliente fala só vale
+  para aquele contato e nunca vira memória da empresa sozinho; memória da empresa toda só nasce do que a equipe diz ou
+  corrige, ou de um motivo que se repete em pelo menos 3 negócios; antes de gravar, um modelo barato confere se a
+  memória contradiz as regras da empresa ou parece manipulação, e nesse caso não grava; CPF, cartão, senhas e dados de
+  saúde nunca viram memória
+- [ ] **Resumo semanal** ao administrador com o que mudou na memória (só aviso, nada para aprovar), e "desfazer" na tela
 - [ ] **Contexto:** o motor põe as memórias que valem para aquela pessoa, contato e agente no contexto, dentro de um
   limite de tokens, marcadas como dado; cada execução guarda o **recibo** de quais memórias usou (visto nos passos da
   M4-07)
 - [ ] **Validade:** memória vencida sai do contexto e vai para revisão; a tela sugere revisar as que têm mais de 6 meses
 - [ ] **Tela Agentes › Memória:** lista com busca e filtros (escopo, autor, situação, não verificadas), quem gravou e
-  quando, editar, apagar e aprovar. A pessoa vê as memórias dela; o administrador vê as da empresa, dos agentes e dos
+  quando, editar, apagar e desfazer. A pessoa vê as memórias dela; o administrador vê as da empresa, dos agentes e dos
   contatos (com a permissão de contatos)
 - [ ] **Memória local dos agentes externos:** a instrução da plataforma passa a dizer que o que vale para a empresa vai
   para o núcleo pelas ferramentas, e a memória local é só apoio (regra do plano de 13/11/2026)
-- [ ] Testes: escopo (memória de um contato não aparece em outro), aprovação, parecida em vez de duplicada, vencida fora
+- [ ] Testes: escopo (memória de um contato não aparece em outro), cada trava da decisão C, parecida em vez de duplicada, vencida fora
   do contexto, recibo, isolamento e nada sem dono
 
 ### M12-02 Busca por significado
@@ -150,13 +156,13 @@ Precisa da aprovação do Sandro (estrutura do banco e o que a IA tira das conve
   "válido desde" e "válido até", e fica preso ao contato. Fato que mudou não é apagado: o antigo ganha data de fim e o
   novo entra. Fatos vindos do que o cliente falou são "não verificados"
 - [ ] **Aprendizado com os negócios ganhos e perdidos** (o que a decisão 0074 deixou para cá): o motivo da perda e o
-  que funcionou viram fatos do contato e, com aprovação, uma memória da empresa para o SDR ("clientes de clínica
-  desistem pelo preço da implantação")
+  que funcionou viram fatos do contato e, quando o mesmo motivo se repete em pelo menos 3 negócios, uma memória da
+  empresa para o SDR ("clientes de clínica desistem pelo preço da implantação")
 - [ ] **Uso pelos agentes:** antes de responder um lead ou um cliente (atendimento, SDR, suporte), o agente recebe o
   resumo do que se sabe daquela pessoa, dentro do limite de tokens, com o recibo
 - [ ] Nada é extraído das conversas internas da equipe com o coordenador para a memória de contatos
 - [ ] Testes com o provedor falso: o fato novo, o fato que mudou (o antigo com data de fim), o recibo, a perda virando
-  aprendizado só com aprovação, o apagamento do contato levando os fatos, e isolamento
+  aprendizado só a partir de 3 negócios, o apagamento do contato levando os fatos, e isolamento
 
 ### M12-04 Ficha viva do contato e "o que está faltando"
 
@@ -194,13 +200,13 @@ Precisa da aprovação do Sandro (estrutura do banco e o que a IA tira das conve
 
 - [ ] Em toda resposta de agente (conversa com o coordenador, sugestão no atendimento, entrega de tarefa), 👍 e 👎; no
   👎, a pessoa escreve a correção ou a resposta certa
-- [ ] A correção vira **exemplo de boa resposta** do agente ou **memória** (a pessoa escolhe), com aprovação quando
-  vale para a empresa toda (decisão C)
+- [ ] A correção vira **exemplo de boa resposta** do agente ou **memória** (a pessoa escolhe), automaticamente, com as
+  travas da decisão C
 - [ ] 👍 "bom exemplo" guarda a resposta como exemplo. Os exemplos entram no contexto do agente com limite (os mais
   parecidos com o pedido, pela busca da M12-02)
-- [ ] Tela de exemplos e correções por agente, com aprovar, editar e apagar
+- [ ] Tela de exemplos e correções por agente, com editar e apagar
 - [ ] Números por agente: 👍, 👎 e correções no mês, na página do agente
-- [ ] Testes: a correção só vale depois de aprovada, o exemplo entra no contexto, e nada sem dono
+- [ ] Testes: a correção passa pelas travas, o exemplo entra no contexto, e nada sem dono
 
 ### M12-08 Área de testes
 
@@ -290,8 +296,14 @@ Precisa da aprovação do Sandro (mensagens para fora e serviço de voz).
 - [ ] Quando o canal permite áudio (WhatsApp pela Evolution e, quando sair, o oficial dentro da janela de 24 horas), o
   agente pode responder em áudio. Padrão: responde em áudio só quando o cliente mandou áudio; o canal pode escolher
   "sempre texto" ou "áudio quando o cliente mandar" (decisão E)
-- [ ] **Voz:** a voz grátis no servidor e, como opção, uma voz paga da conta da empresa (decisão E), com a voz escolhida
-  na configuração do agente
+- [ ] **Voz grátis no servidor** (Piper), com vozes em português do Brasil e em inglês, escolhida pelo idioma da
+  conversa (decisão E)
+- [ ] **Voz paga, opcional:** conta de voz em Agentes › Contas de IA (OpenAI gpt-4o-mini-tts ou ElevenLabs); na página
+  do agente, a voz (com "ouvir amostra") e a velocidade; o custo entra na execução e no teto do agente; se a chave
+  falhar ou o teto acabar, usa a voz grátis e, sem ela, responde por escrito
+- [ ] **Transcrição só pela conta paga** (decisão F): sem conta de transcrição, o áudio fica na conversa, ela passa para
+  uma pessoa com a nota "áudio sem transcrição", o agente responde ao cliente que recebeu o áudio sem inventar o
+  conteúdo, quem cuida recebe o aviso e Contas de IA mostra "cadastre uma conta de transcrição" (exceção da regra 14)
 - [ ] Listas, links, valores e códigos vão também por escrito, logo depois do áudio
 - [ ] A transcrição do áudio enviado fica guardada, para busca, memória e auditoria (como a do recebido, M8-08)
 - [ ] Testes: a regra do canal, o texto junto do áudio, a transcrição guardada e o custo
@@ -346,42 +358,28 @@ Precisa da aprovação do Sandro (serviço pago e a exceção da regra 14, decis
 - [ ] Aparece na conversa falada e no chat com o coordenador, nunca nas telas de trabalho
 - [ ] Testes: os estados, a pausa fora da tela e a preferência de desligar
 
-## Decisões para o Sandro (com a minha recomendação)
+## Decisões do Sandro (17/12/2026)
 
-1. **A. Como a busca por significado funciona.** Recomendado: um **modelo pequeno e aberto no próprio servidor**
-   (multilingual-e5-small, cerca de 120 MB, bom em português), grátis, sem conta de IA e sem mandar texto para fora, e
-   que funciona com qualquer conta (regra 14). Alternativas: o bge-m3 que o plano citava (melhor, mas pesa cerca de 2 GB
-   e fica lento nos 2 núcleos da VPS02, que é dividida com a Ratoeira, o teste e a produção); ou embeddings pagos pela
-   conta da empresa (os planos de assinatura e a Anthropic não oferecem embeddings, então só funcionaria com chave de
-   API da OpenAI ou parecida, o que fere a regra 14).
-2. **B. Teste contra o Honcho e o Hindsight.** Recomendado: fazer **no fim do bloco de memória**, com conversas de teste
-   escritas em português e sem dados reais (a regra do projeto proíbe tirar dados de clientes da produção), em
-   containers temporários fora da produção. O plano falava em "conversas reais"; com conversas de teste, o resultado é
-   um pouco menos fiel, mas seguro. Alternativa: pular o teste e ficar com a nossa memória.
-3. **C. O que precisa de aprovação para virar memória.** Recomendado: **memórias da pessoa e do agente entram direto**;
-   **fatos de um contato entram direto, marcados como "não verificados"** quando vieram do que o cliente falou; **memória
-   que vale para a empresa toda sempre pede aprovação**, inclusive as que nascem de correções (👎) e do aprendizado com
-   negócios perdidos. Alternativa: tudo com aprovação (mais seguro, mas a fila de aprovações cresce todo dia).
-4. **D. Conversa falada com o coordenador.** Recomendado: a **opção do aparelho (grátis) sempre disponível** e a
-   **voz em tempo real como opção paga**, com uma chave de API de voz da empresa (OpenAI Realtime primeiro; o
-   gpt-realtime-2.1-mini fica perto de US$ 0,13 por minuto sem cache, segundo estimativas de terceiros). Isso é uma
-   **exceção à regra 14**: nenhum plano de assinatura (Claude ou ChatGPT) oferece voz em tempo real para outros
-   sistemas. A exceção fica escrita na decisão, e a funcionalidade nunca depende dela, porque a opção grátis está
-   sempre ali. Alternativa: só a opção do aparelho no M12, e a paga depois.
-5. **E. A voz do agente no WhatsApp.** Recomendado: **uma voz grátis no servidor** (Piper, voz em português do Brasil,
-   leve, roda nos 2 núcleos sem pesar) como padrão, e **uma voz paga como opção** (OpenAI ou ElevenLabs, com a chave da
-   empresa, mais natural). Padrão do canal: **responder em áudio só quando o cliente mandou áudio**. A voz grátis é
-   mais robótica; vale ouvir uma amostra antes. Alternativa: só a voz paga (aí o áudio só funciona para quem tem chave).
-6. **F. Transcrição de áudio sem conta OpenAI.** Hoje a transcrição dos áudios recebidos (M8-08) só funciona com uma
-   conta "compatível com OpenAI", o que já fere a regra 14 para quem só tem o plano da Anthropic. Recomendado:
-   **incluir no M12 (dentro da M12-14) uma transcrição grátis no servidor** (whisper.cpp com um modelo pequeno, para
-   áudios de até 2 minutos, um por vez), e a conta paga continua como primeira opção quando existir. Isso não estava
-   pedido: só entra se o Sandro quiser. Alternativa: deixar como está.
-7. **G. Área de testes e prova.** Recomendado: na simulação, **as ferramentas de leitura leem os dados de verdade** que
-   quem testa pode ver e **as de ação não gravam nada**; a prova roda **sempre que mudam o modelo, as instruções ou
-   uma skill**, e a **prova semanal fica desligada por padrão** (o administrador liga, porque custa tokens). Alternativa:
-   prova semanal ligada para todos os agentes.
-8. **H. Tamanho do bloco de voz.** Recomendado: entram o **áudio no WhatsApp, a conversa pelo aparelho, a voz em tempo
-   real, a navegação por voz e o rosto com a galeria pronta**; ficam fora o personagem criado pela descrição ou por
-   imagem própria, a ligação telefônica e a chamada de voz no WhatsApp com o coordenador. Alternativa: deixar a
-   navegação por voz e o rosto para o M14, e o M12 ficar com 16 tarefas.
+1. **A. Busca por significado:** aprovado o modelo pequeno e aberto no servidor (multilingual-e5-small), grátis, sem
+   conta de IA e sem mandar texto para fora. O bge-m3 pesa demais para a VPS02 e os embeddings pagos ferem a regra 14.
+   A camada fica trocável.
+2. **B. Nossa memória e o teste:** a memória é a nossa, no PostgreSQL do núcleo (decisão do plano de 15/11/2026):
+   episódios que não mudam, fatos com origem e validade, ficha viva por cima. O Honcho e o Hindsight são só comparados,
+   no fim do bloco de memória, com conversas de teste escritas em português, sem dados reais. Se um deles ganhar com
+   folga, o Sandro decide se vira o motor por trás das nossas telas.
+3. **C. Memória 100% automática (proposta, esperando o "ok"):** o Sandro não quer pedidos de aprovação na memória.
+   Proposto: tudo automático, com as travas da M12-01 (o que o cliente fala vale só para ele; memória da empresa só do
+   que a equipe diz ou corrige, ou de um motivo repetido em 3 negócios; conferência de contradição e manipulação antes
+   de gravar; nada de CPF, cartão, senha ou saúde; tudo visível, com desfazer e resumo semanal ao administrador).
+4. **D. Conversa falada:** aprovado. A voz do aparelho é grátis e sempre disponível; a voz em tempo real é opção paga,
+   com chave de API. A regra 14 ganhou essa exceção por escrito.
+5. **E. Voz do agente no WhatsApp:** aprovado, com a voz grátis no servidor (Piper) em português do Brasil **e em
+   inglês**, e a voz paga opcional (OpenAI ou ElevenLabs). Responde em áudio só quando o cliente mandou áudio.
+6. **F. Transcrição:** só a paga, sem a opção grátis no servidor. Sem conta de transcrição, o áudio vai para uma pessoa,
+   com aviso (segunda exceção da regra 14).
+7. **G. Área de testes e prova:** aprovado. Na simulação, a leitura usa dados de verdade e as ações não gravam; a prova
+   roda ao mudar modelo, instruções ou skill, e a semanal começa desligada.
+8. **H. Bloco de voz (esperando o "ok"):** entram áudio no WhatsApp, conversa pelo aparelho, tempo real, navegação por
+   voz e o rosto com a galeria. Ficam fora, com destino proposto: personagem por descrição ou imagem própria (M14, com o
+   kit de marca); ligação telefônica e chamada de voz no WhatsApp com o coordenador (Fase 3, com o módulo de ligações,
+   ou M15 se o Sandro quiser antes).
