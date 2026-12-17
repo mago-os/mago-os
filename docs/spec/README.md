@@ -18,7 +18,7 @@ Escrita em 15/11/2026 por Sandro Nolasco e Claude. Passou para cá em 16/11/2026
 | [M9-vendas.md](M9-vendas.md) | M9 Vendas (Mago Plataforma, marca no canto, catálogo, funis e negócios, mídias, agente SDR, especialista, propostas, cadência e o WhatsApp oficial das empresas) | Aprovado em 02/12/2026 |
 | [M10-financeiro.md](M10-financeiro.md) | M10 Financeiro do dia a dia (plano de contas, contas bancárias, contas a pagar e a receber, fluxo de caixa, cobranças pelo Asaas, cobrança do aceite da proposta, contratos e régua de cobrança) | Aprovado em 10/12/2026, concluído em 12/12/2026 |
 | [M11-atendimento.md](M11-atendimento.md) | M11 Atendimento (service desk com prazos, central de ajuda, portal do cliente com chamados, entregas, faturas e propostas, pesquisa de satisfação e o suporte da plataforma) | Aprovado em 13/12/2026 |
-| [M12-agentes-mais-fortes.md](M12-agentes-mais-fortes.md) | M12 Agentes mais fortes (memória, busca por significado, memória de relacionamento e ficha viva, teste contra Honcho e Hindsight, qualidade dos agentes, leitura de imagens, agentes externos completos e voz) | Proposta em 17/12/2026, esperando a aprovação do Sandro |
+| [M12-agentes-mais-fortes.md](M12-agentes-mais-fortes.md) | M12 Agentes mais fortes (memória, busca por significado, memória de relacionamento e ficha viva, teste contra Honcho e Hindsight, qualidade dos agentes, leitura de imagens, agentes externos completos e voz) | Aprovado em 17/12/2026 |
 
 ## Como ler esta spec
 

@@ -2,8 +2,9 @@
 
 Sexto marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: escrita em 17/12/2026; no mesmo dia o Sandro
 aprovou as decisões A, B, D, E, F e G (E com voz em inglês, F só com a transcrição paga) e a regra 14 ganhou as exceções
-da voz em tempo real e da transcrição. Depois aprovou a H. **Falta a C (memória 100% automática), em discussão.** Nada é
-codificado antes do "aprovado".
+da voz em tempo real e da transcrição. Depois aprovou a H e, por fim, a C (memória automática, com aprovação só em 4 casos e
+sem prazo para caducar). **Escopo, ordem e as 8 decisões aprovados pelo Sandro em 17/12/2026.** As subtarefas detalham o
+escopo aprovado; mudança de escopo continua precisando da aprovação dele.
 
 O M12 deixa os agentes que já existem mais espertos e mais confiáveis, em quatro frentes, como diz o plano:
 
@@ -112,22 +113,33 @@ Precisa da aprovação do Sandro (estrutura do banco, contratos das ferramentas 
 - [ ] **Ferramentas dos agentes** (internos e MCP): `lembrar`, `buscar_memoria` e `esquecer` (só o que o próprio agente
   gravou ou o que a pessoa que pediu pode apagar). Antes de gravar, o núcleo procura memórias parecidas e devolve "já
   existe uma parecida: atualizar?" em vez de duplicar
-- [ ] **Gestão 100% automática, sem pedido de aprovação** (decisão C), com as travas: o que o cliente fala só vale
-  para aquele contato e nunca vira memória da empresa sozinho; memória da empresa toda só nasce do que a equipe diz ou
-  corrige, ou de um motivo que se repete em pelo menos 3 negócios; antes de gravar, um modelo barato confere se a
-  memória contradiz as regras da empresa ou parece manipulação, e nesse caso não grava; CPF, cartão, senhas e dados de
-  saúde nunca viram memória
-- [ ] **Resumo semanal** ao administrador com o que mudou na memória (só aviso, nada para aprovar), e "desfazer" na tela
+- [ ] **Gestão automática** (decisão C), com as travas: o que o cliente fala só vale para aquele contato e nunca vira
+  memória da empresa sozinho; memória da empresa toda só nasce do que a equipe diz ou corrige, ou de um motivo que se
+  repete em pelo menos 3 negócios nos últimos 6 meses; antes de gravar, um modelo barato confere se a memória contradiz
+  as regras da empresa ou parece manipulação; CPF, cartão, senhas e dados de saúde nunca viram memória (o agente pode
+  usar o dado na hora, sem gravar)
+- [ ] **Aprovação só em 4 casos** (decisão C): (1) aprendizado dos negócios que fala de dinheiro ou promessa ao cliente
+  (preço, desconto, prazo, forma de pagamento, garantia ou reembolso); (2) regra de dinheiro ou promessa dita por quem
+  não é administrador nem gestor da área; (3) memória vinda da equipe que contradiz uma regra da empresa (a manipulação
+  vinda de cliente é descartada direto); (4) a importação de um agente, numa revisão só (M12-13). O pedido vai ao
+  gestor da área do assunto e, sem ele, aos administradores (nada sem dono), aparece na central de prioridades com a
+  origem e **não caduca**: fica pendente até alguém tratar, e o resumo semanal lembra as pendentes. Enquanto espera, os
+  agentes seguem sem a regra nova. (Diferente das aprovações de ações da M4-03, que vencem em 24 horas.)
+- [ ] **Resumo semanal** no sino e na central de prioridades, só na semana em que algo mudou (memórias novas, as da
+  empresa toda e as pendentes), com o link para a tela Memória; e "desfazer" na tela
 - [ ] **Contexto:** o motor põe as memórias que valem para aquela pessoa, contato e agente no contexto, dentro de um
   limite de tokens, marcadas como dado; cada execução guarda o **recibo** de quais memórias usou (visto nos passos da
   M4-07)
-- [ ] **Validade:** memória vencida sai do contexto e vai para revisão; a tela sugere revisar as que têm mais de 6 meses
+- [ ] **Validade:** a memória vale até alguém mudar; a que traz uma data ("de férias até 10/01") vence sozinha nessa data
+  e sai do contexto; depois de 12 meses, a memória aparece na lista "revisar" da tela, mas continua valendo
 - [ ] **Tela Agentes › Memória:** lista com busca e filtros (escopo, autor, situação, não verificadas), quem gravou e
-  quando, editar, apagar e desfazer. A pessoa vê as memórias dela; o administrador vê as da empresa, dos agentes e dos
+  quando, editar, apagar e desfazer. Cada pessoa vê, corrige e apaga as memórias sobre ela (preferências e o que os
+  agentes anotaram dela); o administrador vê as da empresa, dos agentes e dos
   contatos (com a permissão de contatos)
 - [ ] **Memória local dos agentes externos:** a instrução da plataforma passa a dizer que o que vale para a empresa vai
   para o núcleo pelas ferramentas, e a memória local é só apoio (regra do plano de 13/11/2026)
-- [ ] Testes: escopo (memória de um contato não aparece em outro), cada trava da decisão C, parecida em vez de duplicada, vencida fora
+- [ ] Testes: escopo (memória de um contato não aparece em outro), cada trava e cada caso de aprovação da decisão C (inclusive a pendência
+  sem prazo), parecida em vez de duplicada, vencida fora
   do contexto, recibo, isolamento e nada sem dono
 
 ### M12-02 Busca por significado
@@ -367,10 +379,12 @@ Precisa da aprovação do Sandro (serviço pago e a exceção da regra 14, decis
    episódios que não mudam, fatos com origem e validade, ficha viva por cima. O Honcho e o Hindsight são só comparados,
    no fim do bloco de memória, com conversas de teste escritas em português, sem dados reais. Se um deles ganhar com
    folga, o Sandro decide se vira o motor por trás das nossas telas.
-3. **C. Memória 100% automática (proposta, esperando o "ok"):** o Sandro não quer pedidos de aprovação na memória.
-   Proposto: tudo automático, com as travas da M12-01 (o que o cliente fala vale só para ele; memória da empresa só do
-   que a equipe diz ou corrige, ou de um motivo repetido em 3 negócios; conferência de contradição e manipulação antes
-   de gravar; nada de CPF, cartão, senha ou saúde; tudo visível, com desfazer e resumo semanal ao administrador).
+3. **C. Memória automática:** aprovado, para não sobrecarregar quem aprova. Tudo entra sozinho, com as travas da
+   M12-01, e só 4 casos pedem aprovação (aprendizado dos negócios sobre dinheiro ou promessa; regra de dinheiro ou
+   promessa dita por quem não é gestor; memória da equipe que contradiz uma regra; importação de agente). O pedido não
+   caduca: fica pendente até o responsável tratar. Também aprovado: 3 negócios em 6 meses para virar aprendizado;
+   resumo semanal só no sino, quando algo mudar; memória vale até mudar, com revisão aos 12 meses, e a que traz data
+   vence nela; cada pessoa vê e corrige as memórias sobre ela.
 4. **D. Conversa falada:** aprovado. A voz do aparelho é grátis e sempre disponível; a voz em tempo real é opção paga,
    com chave de API. A regra 14 ganhou essa exceção por escrito.
 5. **E. Voz do agente no WhatsApp:** aprovado, com a voz grátis no servidor (Piper) em português do Brasil **e em
