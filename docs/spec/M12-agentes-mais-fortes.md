@@ -62,7 +62,7 @@ A ordem da tabela é a de construção: primeiro a memória (M12-01 a M12-06), p
 apoiam nela; depois a qualidade e as imagens (M12-07 a M12-10), os agentes externos (M12-11 a M12-13) e por fim a voz
 (M12-14 a M12-18). Os blocos de agentes externos e de voz não dependem da memória para começar e podem subir na fila se
 o Sandro preferir. Cada tarefa G é quebrada em dois PRs quando passar de um dia. A M9-10 (WhatsApp oficial das empresas)
-continua esperando a Meta e entra em qualquer ponto da fila. Os cartões no quadro são criados depois da aprovação.
+continua esperando a Meta e entra em qualquer ponto da fila. Cartões no quadro: issues #438 (M12-01) a #455 (M12-18).
 
 **Vale para todas as tarefas do M12:**
 
