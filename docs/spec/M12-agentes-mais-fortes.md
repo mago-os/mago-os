@@ -3,14 +3,14 @@
 Sexto marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: escrita em 17/12/2026; no mesmo dia o Sandro
 aprovou as decisões A, B, D, E, F e G (E com voz em inglês, F só com a transcrição paga) e a regra 14 ganhou as exceções
 da voz em tempo real e da transcrição. Depois aprovou a H e, por fim, a C (memória automática, com aprovação só em 4 casos e
-sem prazo para caducar). **Escopo, ordem e as 8 decisões aprovados pelo Sandro em 17/12/2026.** As subtarefas detalham o
+sem prazo para caducar). **Escopo, ordem e as 9 decisões aprovados pelo Sandro em 17/12/2026.** As subtarefas detalham o
 escopo aprovado; mudança de escopo continua precisando da aprovação dele.
 
 O M12 deixa os agentes que já existem mais espertos e mais confiáveis, em quatro frentes, como diz o plano:
 
 1. **Memória:** os agentes lembram do que importa (memórias da empresa, da pessoa e do agente), sabem o que se sabe de
-   cada contato (memória de relacionamento e ficha viva) e acham as coisas pelo significado, não só pelas palavras. No
-   fim do bloco, o teste da nossa memória contra o Hindsight.
+   cada contato (memória de relacionamento e ficha viva) e acham as coisas pelo significado, não só pelas palavras. O teste
+   contra o Hindsight fica adiado: primeiro a nossa memória roda por um tempo (decisão do Sandro em 17/12/2026).
 2. **Qualidade:** 👍 e 👎 com correção que vira aprendizado, área de testes para conversar com o agente antes de ligar,
    prova periódica e testes de golpe, e os agentes lendo as imagens que recebem.
 3. **Agentes externos completos:** "descobrir ações" e "executar ação" no MCP, limite de leitura por hora, custo
@@ -44,7 +44,7 @@ preenchido.
 | M12-03 | Memória de relacionamento: fatos tirados das conversas, chamados e negócios, com validade | M12-01 | G |
 | M12-04 | Ficha viva do contato e "o que está faltando" | M12-03 | M |
 | M12-05 | Manutenção de madrugada da memória e ligações sem IA | M12-04 | M |
-| M12-06 | Teste da memória contra o Hindsight | M12-04 | M |
+| M12-06 | Teste da memória contra o Hindsight (**adiada**: só quando o Sandro pedir) | M12-04 | M |
 | M12-07 | 👍 e 👎 com correção que vira exemplo ou memória | M12-01 | M |
 | M12-08 | Área de testes: conversar com o agente em simulação | M12-07 | G |
 | M12-09 | Prova periódica, testes de golpe e comparação de modelos | M12-08 | M |
@@ -58,7 +58,7 @@ preenchido.
 | M12-17 | Navegação por voz: abrir telas, filtros e formulários preenchidos | M12-15 | M |
 | M12-18 | Rosto animado do mago e a galeria de personagens | M12-15 | M |
 
-A ordem da tabela é a de construção: primeiro a memória (M12-01 a M12-06), porque a qualidade, a importação e a voz se
+A ordem da tabela é a de construção: primeiro a memória (M12-01 a M12-05; a M12-06 está adiada), porque a qualidade, a importação e a voz se
 apoiam nela; depois a qualidade e as imagens (M12-07 a M12-10), os agentes externos (M12-11 a M12-13) e por fim a voz
 (M12-14 a M12-18). Os blocos de agentes externos e de voz não dependem da memória para começar e podem subir na fila se
 o Sandro preferir. Cada tarefa G é quebrada em dois PRs quando passar de um dia. A M9-10 (WhatsApp oficial das empresas)
@@ -107,7 +107,8 @@ personagem criado pela descrição ou por imagem própria (depois da galeria, de
 Precisa da aprovação do Sandro (estrutura do banco, contratos das ferramentas e o que os agentes gravam).
 
 - [ ] **Banco:** tabela `memorias` com texto, escopo (`empresa`, `contato`, `pessoa` ou `agente`, com o id do dono do
-  escopo), autor (pessoa ou agente), origem (conversa, tarefa, chamado, correção, importação), "não verificada" quando
+  escopo, mais `area` para a memória de uma área como vendas, suporte ou financeiro, que só chega aos agentes e às
+  pessoas daquela área), autor (pessoa ou agente), origem (conversa, tarefa, chamado, correção, importação), "não verificada" quando
   veio de conteúdo de fora, validade opcional, situação (ativa, aguardando aprovação, vencida, recusada) e a data. Tudo
   com `empresa_id`, RLS e marcas (`[pessoal]` no texto)
 - [ ] **Ferramentas dos agentes** (internos e MCP): `lembrar`, `buscar_memoria` e `esquecer` (só o que o próprio agente
@@ -118,6 +119,10 @@ Precisa da aprovação do Sandro (estrutura do banco, contratos das ferramentas 
   repete em pelo menos 3 negócios nos últimos 6 meses; antes de gravar, um modelo barato confere se a memória contradiz
   as regras da empresa ou parece manipulação; CPF, cartão, senhas e dados de saúde nunca viram memória (o agente pode
   usar o dado na hora, sem gravar)
+- [ ] **Filtro de dados sensíveis por padrão** (ideia do Hindsight), antes de qualquer IA e sem custo: CPF (com o dígito
+  verificador), cartão (com o algoritmo de Luhn), senhas, tokens e chaves de API são reconhecidos e só aquele trecho é
+  mascarado ("[CPF removido]"), sem descartar o resto da memória. Dado de saúde continua com a conferência do modelo
+  barato. Vale para memórias, fatos e episódios
 - [ ] **Aprovação só em 4 casos** (decisão C): (1) aprendizado dos negócios que fala de dinheiro ou promessa ao cliente
   (preço, desconto, prazo, forma de pagamento, garantia ou reembolso); (2) regra de dinheiro ou promessa dita por quem
   não é administrador nem gestor da área; (3) memória vinda da equipe que contradiz uma regra da empresa (a manipulação
@@ -138,7 +143,8 @@ Precisa da aprovação do Sandro (estrutura do banco, contratos das ferramentas 
   contatos (com a permissão de contatos)
 - [ ] **Memória local dos agentes externos:** a instrução da plataforma passa a dizer que o que vale para a empresa vai
   para o núcleo pelas ferramentas, e a memória local é só apoio (regra do plano de 13/11/2026)
-- [ ] Testes: escopo (memória de um contato não aparece em outro), cada trava e cada caso de aprovação da decisão C (inclusive a pendência
+- [ ] Testes: escopo (memória de um contato não aparece em outro, memória de vendas não chega ao agente do suporte),
+  o filtro por padrão (CPF válido mascarado, número parecido que não é CPF mantido), cada trava e cada caso de aprovação da decisão C (inclusive a pendência
   sem prazo), parecida em vez de duplicada, vencida fora
   do contexto, recibo, isolamento e nada sem dono
 
@@ -154,8 +160,12 @@ Precisa da aprovação do Sandro (serviço novo no servidor e coluna de vetores)
 - [ ] **Busca híbrida:** a busca por palavras de hoje mais a por significado, juntas por RRF, filtradas por empresa e
   pelas permissões de quem pediu. As ferramentas de hoje (`procurar_na_central`, a busca da base e `buscar_memoria`)
   passam a usar a híbrida sem mudar de nome nem de contrato
+- [ ] **Busca por data e por ligações** (ideia do Hindsight): quando a pergunta traz um período ("o que aconteceu com
+  a Clínica Sorriso em junho?"), a busca filtra pela data; e ela segue as ligações que já existem no banco (contato,
+  organização, negócio, chamado, conversa) para trazer o que está ligado ao que foi achado, sem IA e sem banco de grafo
 - [ ] Processar o que já existe numa rotina de fundo, aos poucos, sem travar o servidor (a VPS02 é dividida)
-- [ ] Testes: "quanto tempo demora" acha "prazo de entrega"; um trecho de outra empresa nunca aparece; sem o modelo no
+- [ ] Testes: "quanto tempo demora" acha "prazo de entrega"; "em junho" só traz o que é de junho; a busca pela
+  organização traz os negócios e chamados ligados a ela; um trecho de outra empresa nunca aparece; sem o modelo no
   ar, a busca cai para a de palavras sem erro
 
 ### M12-03 Memória de relacionamento
@@ -167,19 +177,37 @@ Precisa da aprovação do Sandro (estrutura do banco e o que a IA tira das conve
 - [ ] **Extração dos fatos** pela fila, com o modelo da empresa: cada fato tem texto, confiança, origem (qual episódio),
   "válido desde" e "válido até", e fica preso ao contato. Fato que mudou não é apagado: o antigo ganha data de fim e o
   novo entra. Fatos vindos do que o cliente falou são "não verificados"
+- [ ] **Citação e contagem de provas** (ideia do Hindsight): cada fato guarda a frase exata de onde saiu e quantas vezes
+  foi confirmado, com a data da última confirmação ("orçamento de R$ 12 mil, dito 3 vezes, última em 10/12"). Fato
+  confirmado de novo não vira outro fato: a contagem sobe. Mais provas, mais peso no resumo e na ficha
+- [ ] **Quem disse e compromissos** (ideia do Honcho): cada fato diz quem falou, o contato ou o nosso lado (pessoa ou
+  agente). Promessa do nosso lado ("retorno até sexta", "10% de desconto na implantação") vira **compromisso**, visto na
+  ficha; compromisso com prazo vira tarefa com responsável (o dono da conversa, pela ordem de quem cuida, regra 13).
+  Antes de responder, o agente recebe os compromissos em aberto com aquele contato, para não desdizer o colega
+- [ ] **Resumo corrido de conversas longas** (ideia do Honcho): numa conversa com mais de 40 mensagens, o agente recebe
+  um resumo do começo e as últimas mensagens, em vez de tudo. O resumo é refeito pela fila a cada 20 mensagens novas,
+  com o modelo barato da empresa e dentro do teto de gasto
+- [ ] **Apagar a origem apaga o que veio dela** (ideia do Hindsight e lição de um defeito do Honcho): apagar uma
+  conversa, um chamado, um negócio ou um contato apaga os episódios, os fatos, os compromissos e os resumos tirados
+  dele, e a ficha é refeita. Nada tirado de um dado apagado continua aparecendo em busca nenhuma (LGPD)
 - [ ] **Aprendizado com os negócios ganhos e perdidos** (o que a decisão 0074 deixou para cá): o motivo da perda e o
   que funcionou viram fatos do contato e, quando o mesmo motivo se repete em pelo menos 3 negócios, uma memória da
   empresa para o SDR ("clientes de clínica desistem pelo preço da implantação")
 - [ ] **Uso pelos agentes:** antes de responder um lead ou um cliente (atendimento, SDR, suporte), o agente recebe o
   resumo do que se sabe daquela pessoa, dentro do limite de tokens, com o recibo
 - [ ] Nada é extraído das conversas internas da equipe com o coordenador para a memória de contatos
-- [ ] Testes com o provedor falso: o fato novo, o fato que mudou (o antigo com data de fim), o recibo, a perda virando
+- [ ] Testes com o provedor falso: o fato novo, o fato que mudou (o antigo com data de fim), a contagem de provas, o
+  compromisso que vira tarefa com responsável, o resumo corrido, o apagamento da origem levando tudo o que veio dela,
+  o recibo, a perda virando
   aprendizado só a partir de 3 negócios, o apagamento do contato levando os fatos, e isolamento
 
 ### M12-04 Ficha viva do contato e "o que está faltando"
 
 - [ ] **Ficha viva:** um resumo atual de cada contato e organização ("o que sabemos hoje"), refeito quando entra fato
   novo, com a linha do tempo dos fatos embaixo. O agente lê a ficha em vez de juntar fatos soltos
+- [ ] **Cartão curto do contato** (ideia do Honcho): umas 5 linhas (quem é, em que pé está, compromissos em aberto e o
+  que mais importa) que sempre vão para o agente; a ficha completa só quando ele pede, pela ferramenta. Gasta menos e
+  responde mais rápido. O cartão é refeito junto com a ficha
 - [ ] Na tela do contato, a ficha com cada fato, de onde veio (link para a conversa, o chamado ou o negócio), desde
   quando vale e quem confirmou; a equipe pode corrigir ou apagar um fato (a correção da equipe vale mais que a extração)
 - [ ] **"O que está faltando":** junto da ficha, o que está velho, sem fonte ou contraditório ("nada novo sobre esse
@@ -198,7 +226,11 @@ Precisa da aprovação do Sandro (estrutura do banco e o que a IA tira das conve
   como aviso, nunca muda nada sozinho
 - [ ] Testes: o teto para a rotina, a sugestão sem mudança automática, e nada sem dono
 
-### M12-06 Teste da memória contra o Hindsight
+### M12-06 Teste da memória contra o Hindsight (adiada)
+
+**Adiada por decisão do Sandro em 17/12/2026:** primeiro a nossa memória roda por um tempo de verdade; depois, se ele
+achar necessário, este teste é feito. Não entra na ordem do M12. Quando voltar, entra também a reordenação local dos
+resultados e o modelo de busca do Hindsight (ideia 9 da revisão), medidos contra os nossos.
 
 - [ ] Um conjunto de conversas de teste **escritas em português, sem dados reais** (decisão B): leads, clientes que
   mudam de ideia, fatos que deixam de valer, perguntas sobre o que foi dito semanas antes
@@ -378,9 +410,9 @@ Precisa da aprovação do Sandro (serviço pago e a exceção da regra 14, decis
    conta de IA e sem mandar texto para fora. O bge-m3 pesa demais para a VPS02 e os embeddings pagos ferem a regra 14.
    A camada fica trocável.
 2. **B. Nossa memória e o teste:** a memória é a nossa, no PostgreSQL do núcleo (decisão do plano de 15/11/2026):
-   episódios que não mudam, fatos com origem e validade, ficha viva por cima. Só o Hindsight é comparado (escolha
-   do Sandro em 17/12/2026; o Honcho fica para depois, se precisar), no fim do bloco de memória, com conversas de teste
-   escritas em português, sem dados reais. Se ele ganhar com folga, o Sandro decide se vira o motor por trás das nossas
+   episódios que não mudam, fatos com origem e validade, ficha viva por cima. Só o Hindsight será comparado (escolha
+   do Sandro em 17/12/2026; o Honcho fica para depois, se precisar), com conversas de teste escritas em português, sem
+   dados reais, e só depois de a nossa memória rodar por um tempo (decisão I). Se ele ganhar com folga, o Sandro decide se vira o motor por trás das nossas
    telas.
 3. **C. Memória automática:** aprovado, para não sobrecarregar quem aprova. Tudo entra sozinho, com as travas da
    M12-01, e só 4 casos pedem aprovação (aprendizado dos negócios sobre dinheiro ou promessa; regra de dinheiro ou
@@ -400,3 +432,10 @@ Precisa da aprovação do Sandro (serviço pago e a exceção da regra 14, decis
    voz e o rosto com a galeria. Ficam fora, com destino proposto: personagem por descrição ou imagem própria (M14, com o
    kit de marca); ligação telefônica e chamada de voz no WhatsApp com o coordenador (Fase 3, com o módulo de ligações,
    ou M15 se o Sandro quiser antes).
+9. **I. Ideias do Hindsight e do Honcho (17/12/2026):** depois de comparar os dois, o Sandro aprovou 8 ideias para a
+   nossa memória: citação e contagem de provas nos fatos, filtro de dados sensíveis por padrão, apagar a origem apaga o
+   que veio dela, cartão curto do contato, escopo de área, quem disse e compromissos (que viram tarefa com
+   responsável), busca por data e por ligações e o resumo corrido de conversas longas. Ficaram de fora as
+   "experiências" do agente (já vêm pelo 👍 e 👎), os perfis de personalidade da memória e as páginas livres de
+   conhecimento (wiki viva, Fase 3). O teste contra o Hindsight (M12-06) fica **adiado**: a nossa memória roda por um
+   tempo e só depois, se o Sandro achar necessário, compara-se com ele, junto com a reordenação local dos resultados.
