@@ -15,6 +15,7 @@ import {
 import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
 import { condicaoDosContatos, type QuemOlhaContatos } from "../contatos/servico.ts";
+import { CANDIDATOS_POR_BUSCA, juntarPorRrf, vetorDaPergunta } from "../vetores/cliente.ts";
 import { falaDeDinheiroOuPromessa, filtrarSensiveis } from "./filtro.ts";
 
 /** Uma recusa que a pessoa ou o agente entende (vira 400 na rota e mensagem na ferramenta). */
@@ -478,9 +479,11 @@ export interface FiltroDaLista {
   naoVerificadas?: boolean;
   vencidas?: boolean;
   revisar?: boolean;
+  /** M12-02: só as gravadas nesse período ("AAAA-MM-DD", inclusive), no fuso da empresa. */
+  periodo?: { de: string; ate: string };
 }
 
-/** A lista da tela e da busca dos agentes, no alcance de quem lê. */
+/** A lista da tela e da busca dos agentes, no alcance de quem lê. Com texto, a busca híbrida (M12-02). */
 export async function listarMemorias(
   c: pg.PoolClient,
   alcance: AlcanceDasMemorias,
@@ -504,15 +507,38 @@ export async function listarMemorias(
   if (f.naoVerificadas) onde.push("m.nao_verificada");
   if (f.vencidas) onde.push("m.valida_ate < current_date");
   if (f.revisar) onde.push(`m.atualizada_em < now() - make_interval(months => ${MESES_ATE_REVISAR})`);
-  let ordem = "m.situacao = 'aguardando_aprovacao' desc, m.atualizada_em desc";
-  if (f.texto?.trim()) {
-    const t = p(f.texto.trim());
-    onde.push(`m.busca @@ websearch_to_tsquery('public.portugues_sem_acento'::regconfig, ${t})`);
-    ordem = `ts_rank(m.busca, websearch_to_tsquery('public.portugues_sem_acento'::regconfig, ${t})) desc, ${ordem}`;
+  if (f.periodo)
+    onde.push(`(m.criada_em at time zone (select fuso_horario from empresas where id = empresa_ativa()))::date
+               between ${p(f.periodo.de)}::date and ${p(f.periodo.ate)}::date`);
+  const ordem = "m.situacao = 'aguardando_aprovacao' desc, m.atualizada_em desc";
+  const texto = f.texto?.trim();
+  if (!texto) {
+    const r = await c.query<Linha>(
+      `select ${COLUNAS} from memorias m where ${onde.join(" and ")} order by ${ordem} limit ${p(limite)}`,
+      valores,
+    );
+    return r.rows.map(paraMemoria);
   }
-  const r = await c.query<Linha>(
-    `select ${COLUNAS} from memorias m where ${onde.join(" and ")} order by ${ordem} limit ${p(limite)}`,
-    valores,
+  // Por palavras: qualquer palavra acha (com "ou"), e a que tem mais delas sobe.
+  const filtro = onde.join(" and ");
+  const quantos = Math.max(limite, CANDIDATOS_POR_BUSCA);
+  const comTexto = [...valores, texto];
+  const q = `cast(replace(plainto_tsquery('public.portugues_sem_acento'::regconfig, $${comTexto.length})::text, '&', '|') as tsquery)`;
+  const palavras = await c.query<Linha>(
+    `select ${COLUNAS} from memorias m where ${filtro} and numnode(${q}) > 0 and m.busca @@ ${q}
+      order by ts_rank_cd(m.busca, ${q}, 32) desc, ${ordem} limit ${quantos}`,
+    comTexto,
   );
-  return r.rows.map(paraMemoria);
+  // M12-02 (decisão 0121): pelo significado, com os mesmos filtros, e as duas listas juntas por RRF.
+  const vetor = await vetorDaPergunta(texto);
+  const significado = vetor
+    ? await c.query<Linha>(
+        `select ${COLUNAS} from memorias m where ${filtro} and m.vetor is not null
+          order by m.vetor <=> $${valores.length + 1}::vector limit ${CANDIDATOS_POR_BUSCA}`,
+        [...valores, vetor],
+      )
+    : { rows: [] as Linha[] };
+  return juntarPorRrf([palavras.rows, significado.rows], (l) => l.id)
+    .slice(0, limite)
+    .map(paraMemoria);
 }

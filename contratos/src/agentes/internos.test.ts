@@ -92,7 +92,7 @@ const ASSINATURAS: Record<string, string> = {
   lancar_despesa: "7c47d0b339daef32",
   lancar_receita: "e628db9ef2fc6003",
   lembrar: "bcd2aeb5b0518427",
-  buscar_memoria: "a367c60bbce2418c",
+  buscar_memoria: "c4c320d4ad2280ed",
   esquecer: "5958b2384c40ea39",
   ver_cobranca: "0c2c0ca3b29f21cb",
   criar_cobranca: "1e27eed4960b7728",

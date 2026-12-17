@@ -24,10 +24,12 @@ FROM base AS nucleo
 RUN pnpm install --frozen-lockfile --prod --filter "@mago-os/nucleo..."
 COPY contratos/ contratos/
 COPY nucleo/ nucleo/
+# Busca por significado (M12-02, decisão 0121): o modelo vai dentro da imagem; a VPS nunca baixa nada.
+RUN cd nucleo && MAGO_MODELOS=/app/modelos node src/vetores/baixar.ts
 
 FROM mirror.gcr.io/library/node:26-slim
 ARG MAGO_VERSAO=desconhecida
-ENV NODE_ENV=production MAGO_VERSAO=$MAGO_VERSAO PORTA=3000 HOST=0.0.0.0
+ENV NODE_ENV=production MAGO_VERSAO=$MAGO_VERSAO PORTA=3000 HOST=0.0.0.0 MAGO_MODELOS=/app/modelos
 LABEL org.opencontainers.image.source="https://github.com/mago-os/mago-os" \
       org.opencontainers.image.description="Mago OS: API e tela" \
       org.opencontainers.image.revision=$MAGO_VERSAO

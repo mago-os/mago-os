@@ -136,6 +136,8 @@ import { registrarRotasDasCadencias } from "./vendas/rotas-das-cadencias.ts";
 import { registrarRotasDasPropostas } from "./vendas/rotas-das-propostas.ts";
 import { registrarRotasDosTimes } from "./vendas/rotas-dos-times.ts";
 import { cuidarDosResumosSemHumano } from "./vendas/venda-sem-humano.ts";
+import { definirVetorizador, vetorizadorPorHttp } from "./vetores/cliente.ts";
+import { vetorizarPendentes } from "./vetores/rotina.ts";
 import {
   cuidarDosWebhooks,
   type Enviar,
@@ -242,6 +244,8 @@ export interface ApiMontada {
 
 export async function montarApi(config: Config, deps: DependenciasDaApi): Promise<ApiMontada> {
   const { banco, fila, poolDoLogin } = deps;
+  // M12-02: o serviço vetores, quando configurado (os testes trocam pelo falso com definirVetorizador).
+  if (config.vetores) definirVetorizador(vetorizadorPorHttp(config.vetores));
   const app = criarServidor(
     config,
     banco,
@@ -1082,6 +1086,10 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
             .catch((erro) => app.log.error({ erro }, "Memórias apagadas: a limpeza falhou"));
           await resumirMemorias(banco.pool).catch((erro) =>
             app.log.error({ erro }, "Resumo da memória falhou"),
+          );
+          // M12-02: os trechos e as memórias sem vetor, aos poucos.
+          await vetorizarPendentes(banco.pool, app.log).catch((erro) =>
+            app.log.error({ erro }, "Vetores pendentes falharam"),
           );
           await gerarContratos(banco.pool, new Date(), {
             pagamentos: cofre

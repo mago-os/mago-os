@@ -49,6 +49,11 @@ export interface Config {
    * Sem elas, o WhatsApp da equipe fica desligado. MAGO_META_EMPRESA (opcional, M8-13): o id da única empresa que
    * fala pelo número do Mago OS (a da Nolask); sem ela, o número não vincula ninguém.
    */
+  /**
+   * Busca por significado (M12-02, decisão 0121). Variável MAGO_VETORES_URL: onde a API alcança o serviço vetores, pela
+   * rede interna (ex.: http://vetores:3100). Sem ela, a busca usa só as palavras.
+   */
+  vetores?: string | null;
   meta?: {
     token: string;
     numeroId: string;
@@ -139,6 +144,9 @@ export function lerConfig(env: Record<string, string | undefined> = process.env)
   const telegram = lerTelegram(env, problemas);
   const evolution = lerEvolution(env, problemas);
   const meta = lerMeta(env, problemas);
+  const vetores = env.MAGO_VETORES_URL?.trim() || null;
+  if (vetores && !/^https?:\/\/[^\s]+$/.test(vetores))
+    problemas.push("MAGO_VETORES_URL precisa começar com http://");
 
   if (problemas.length > 0) {
     throw new ErroDeConfig(`Configuração inválida:\n- ${problemas.join("\n- ")}`);
@@ -157,6 +165,7 @@ export function lerConfig(env: Record<string, string | undefined> = process.env)
     telegram,
     evolution,
     meta,
+    vetores,
   };
 }
 

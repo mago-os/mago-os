@@ -31,6 +31,8 @@ import { criarAviso } from "../avisos/index.ts";
 import { dividirEmTrechos } from "../conhecimento/trechos.ts";
 import { agendarConfirmacaoDoChamado } from "../financeiro/emails.ts";
 import { linkDoChamadoNoPortal } from "../portal/aviso.ts";
+import { CANDIDATOS_POR_BUSCA, juntarPorRrf, vetorDaPergunta } from "../vetores/cliente.ts";
+import { type VetorGuardado, vetoresHerdados } from "../vetores/rotina.ts";
 import { destinatariosDoChamado } from "./filas.ts";
 import {
   buscarChamado,
@@ -350,19 +352,29 @@ async function conferirCategoriaDaAjuda(c: pg.PoolClient, id: string | null | un
 
 /** Os trechos do artigo publicado (o título e as seções do texto), com a mesma divisão da base de conhecimento. */
 async function gravarTrechosDoArtigo(c: pg.PoolClient, id: string) {
-  await c.query("delete from trechos_de_artigo where artigo_id = $1 and empresa_id = empresa_ativa()", [id]);
+  const velhos = await c.query<VetorGuardado>(
+    `delete from trechos_de_artigo where artigo_id = $1 and empresa_id = empresa_ativa()
+     returning secao, texto, vetor::text as vetor, vetor_modelo`,
+    [id],
+  );
   const r = await c.query<{ titulo: string; texto: string; situacao: SituacaoDoArtigo }>(
     "select titulo, texto, situacao from artigos_de_ajuda where id = $1 and empresa_id = empresa_ativa()",
     [id],
   );
   const a = r.rows[0];
   if (!a || a.situacao !== "publicado") return;
-  const trechos = dividirEmTrechos([{ pagina: null, texto: `# ${a.titulo}\n\n${a.texto}` }]);
-  for (const t of trechos)
+  const trechos = dividirEmTrechos([{ pagina: null, texto: `# ${a.titulo}\n\n${a.texto}` }]).map((t) => ({
+    ordem: t.ordem,
+    secao: (t.secao ?? a.titulo).slice(0, 200),
+    texto: t.texto.slice(0, 4000),
+  }));
+  // M12-02: o trecho igual ao de antes herda o vetor; só os novos esperam a rotina.
+  const herdados = vetoresHerdados(velhos.rows, trechos);
+  for (const [i, t] of trechos.entries())
     await c.query(
-      `insert into trechos_de_artigo (empresa_id, artigo_id, ordem, secao, texto)
-       values (empresa_ativa(), $1, $2, $3, $4)`,
-      [id, t.ordem, (t.secao ?? a.titulo).slice(0, 200), t.texto.slice(0, 4000)],
+      `insert into trechos_de_artigo (empresa_id, artigo_id, ordem, secao, texto, vetor, vetor_modelo)
+       values (empresa_ativa(), $1, $2, $3, $4, $5::vector, $6)`,
+      [id, t.ordem, t.secao, t.texto, herdados.vetores[i], herdados.modelos[i]],
     );
 }
 
@@ -554,7 +566,9 @@ export async function buscarNaCentral(
   pergunta: string,
   limite = 10,
 ): Promise<AchadoNaCentral[]> {
-  const r = await c.query<{ id: string; tipo: TipoDeArtigo; titulo: string; texto: string }>(
+  type Achado = { id: string; tipo: TipoDeArtigo; titulo: string; texto: string };
+  const quantos = Math.min(Math.max(limite, 1), 20);
+  const palavras = await c.query<Achado>(
     `with q as (
        select cast(replace(plainto_tsquery(${CONFIG}, $1)::text, '&', '|') as tsquery) as ou,
               plainto_tsquery(${CONFIG}, $1) as todas
@@ -573,9 +587,25 @@ export async function buscarNaCentral(
        select *, row_number() over (partition by id order by nota desc, ordem) as n from achados
      )
      select id, tipo, titulo, texto from numerados where n = 1 order by nota desc, id limit $2`,
-    [pergunta.slice(0, 300), Math.min(Math.max(limite, 1), 20)],
+    [pergunta.slice(0, 300), CANDIDATOS_POR_BUSCA],
   );
-  return r.rows.map((l) => ({ id: l.id, tipo: l.tipo, titulo: l.titulo, trecho: resumoDoTrecho(l.texto) }));
+  // M12-02 (decisão 0121): pelo significado, o melhor trecho de cada artigo, e as duas listas juntas por RRF.
+  const vetor = await vetorDaPergunta(pergunta.slice(0, 300));
+  const significado = vetor
+    ? await c.query<Achado>(
+        `select id, tipo, titulo, texto from (
+           select distinct on (a.id) a.id, a.tipo, a.titulo, t.texto, t.vetor <=> $1::vector as distancia
+             from trechos_de_artigo t
+             join artigos_de_ajuda a on a.id = t.artigo_id and a.empresa_id = t.empresa_id
+            where t.empresa_id = empresa_ativa() and a.situacao = 'publicado' and t.vetor is not null
+            order by a.id, distancia
+         ) x order by distancia limit $2`,
+        [vetor, CANDIDATOS_POR_BUSCA],
+      )
+    : { rows: [] as Achado[] };
+  return juntarPorRrf([palavras.rows, significado.rows], (l) => l.id)
+    .slice(0, quantos)
+    .map((l) => ({ id: l.id, tipo: l.tipo, titulo: l.titulo, trecho: resumoDoTrecho(l.texto) }));
 }
 
 /** Até 300 caracteres do trecho, sem as marcas do Markdown (títulos, negrito, imagens). */

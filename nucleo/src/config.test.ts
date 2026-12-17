@@ -23,7 +23,17 @@ describe("configuração", () => {
       telegram: null,
       evolution: null,
       meta: null,
+      vetores: null,
     });
+  });
+
+  it("vetores: o endereço do serviço pela rede interna", () => {
+    expect(lerConfig({ DATABASE_URL: URL, MAGO_VETORES_URL: "http://vetores:3100" }).vetores).toBe(
+      "http://vetores:3100",
+    );
+    expect(() => lerConfig({ DATABASE_URL: URL, MAGO_VETORES_URL: "vetores:3100" })).toThrow(
+      /MAGO_VETORES_URL/,
+    );
   });
 
   it("evolution: as quatro variáveis juntas, com endereço, chave e segredo nos formatos certos", () => {
