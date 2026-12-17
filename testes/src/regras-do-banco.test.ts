@@ -140,6 +140,10 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.entregas_sem_resposta":
     "entregas pendentes do portal que passaram do prazo do cliente, sem aviso ainda (só ids)",
   "public.chamados_para_triar": "chamados novos que esperam a triagem do agente de suporte (só ids)",
+  "public.memorias_para_conferir":
+    "memórias que esperam a conferência do modelo, de todas as empresas (só ids)",
+  "public.apagar_memorias_de_vez":
+    "apaga as memórias apagadas há mais de 30 dias, de todas as empresas (LGPD)",
   "public.central_do_endereco":
     "a empresa da central de ajuda no ar pelo endereço público (só o id; a página pública ainda não tem empresa ativa)",
   "public.endereco_da_central_livre":

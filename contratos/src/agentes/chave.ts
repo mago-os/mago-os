@@ -230,6 +230,10 @@ export const TIPOS_DE_AVISO = [
   // Decisão 0117: a triagem do chamado não rodou (a conta de IA, o limite do plano ou o modelo); vai à pessoa responsável
   // pelo agente de suporte, no máximo um por hora.
   "triagem_falhou",
+  // M12-01: uma memória espera quem aprova (o gestor da área; sem ele, os administradores), sem prazo; e o resumo
+  // semanal das memórias, só na semana em que algo mudou.
+  "memoria_para_aprovar",
+  "resumo_da_memoria",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

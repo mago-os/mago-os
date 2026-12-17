@@ -1492,6 +1492,26 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/agentes/${ids.coordenador}/conhecimento`, { etiquetas: [ids.etiqueta] });
     await usar(x, func, "GET", `/agentes/${ids.coordenador}/conhecimento`);
 
+    // Memória dos agentes (M12-01): gravar, listar, ver, mudar, apagar, desfazer e decidir a pendente.
+    ids.memoria = (
+      await usar(x, admin, "POST", "/memorias", { texto: `Reuniões por vídeo ${M}`, escopo: "empresa" })
+    ).memoria.id;
+    await usar(x, func, "POST", "/memorias", {
+      texto: `Prefiro relatórios às sextas ${M}`,
+      escopo: "pessoa",
+      pessoaId: func.id,
+    });
+    await usar(x, func, "GET", `/memorias?texto=${M}`);
+    await usar(x, admin, "GET", `/memorias/${ids.memoria}`);
+    await usar(x, admin, "PATCH", `/memorias/${ids.memoria}`, { texto: `Reuniões sempre por vídeo ${M}` });
+    await usar(x, admin, "DELETE", `/memorias/${ids.memoria}`);
+    await usar(x, admin, "POST", `/memorias/${ids.memoria}/desfazer`);
+    await dono.query(
+      "update memorias set situacao = 'aguardando_aprovacao', motivo_da_aprovacao = 'contradicao' where id = $1",
+      [ids.memoria],
+    );
+    await usar(x, admin, "POST", `/memorias/${ids.memoria}/decisao`, { decisao: "aprovar" });
+
     // Funis e negócios (M9-04): o funil, os motivos, o negócio com item do catálogo, mover, perder e a opção do canal.
     const funis = (await usar(x, func, "GET", "/vendas/funis")).funis;
     ids.funil = funis[0].id;
@@ -1869,6 +1889,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     );
     ids.execucao = execucao.rows[0]?.id as string;
     await usar(x, admin, "GET", `/execucoes/${ids.execucao}`);
+    await usar(x, admin, "GET", `/execucoes/${ids.execucao}/memorias`);
     await usar(x, admin, "GET", `/tarefas/${ids.tarefa}/execucoes`);
     await usar(x, admin, "GET", `/agentes/${ids.coordenador}/execucoes`);
 

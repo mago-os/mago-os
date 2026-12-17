@@ -55,6 +55,8 @@ import { executarFerramentaDoFinanceiro } from "../financeiro/ferramentas.ts";
 import { RecusaDoFinanceiro } from "../financeiro/servico.ts";
 import { idsForaDaEmpresa, NAO_ENCONTRADO_NA_EMPRESA, uuidsDe } from "../ids-da-empresa.ts";
 import { montarInstrucoes, skillsDoAgente } from "../instrucoes/servico.ts";
+import { executarFerramentaDaMemoria } from "../memorias/ferramentas.ts";
+import { RecusaDaMemoria } from "../memorias/servico.ts";
 import { catalogoDeModulos } from "../permissoes/modulos.ts";
 import { permissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { buscarItem, editarItem, listarChecklist } from "../tarefas/checklist.ts";
@@ -982,6 +984,51 @@ export async function executar(
         return feito;
       } catch (e) {
         if (e instanceof RecusaDasConversas) throw new RecusaDaFerramenta(e.message);
+        throw e;
+      }
+    }
+    // Memória (M12-01, decisão 0120): o agente externo grava em nome da pessoa responsável por ele, sempre com a
+    // conferência; o que é regra da empresa e fala de dinheiro ou promessa espera aprovação.
+    case "lembrar":
+    case "buscar_memoria":
+    case "esquecer": {
+      const r = await naEmpresa((c) =>
+        c.query<{ responsavel_id: string }>(
+          "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
+          [agente.agenteId],
+        ),
+      );
+      const responsavelId = r.rows[0]?.responsavel_id;
+      const permissoes = responsavelId
+        ? await permissoesNaEmpresa(o.poolApp, responsavelId, agente.empresaId, catalogoDeModulos())
+        : null;
+      if (!responsavelId || !permissoes)
+        throw new RecusaDaFerramenta("A pessoa responsável por você não está mais ativa na empresa.");
+      try {
+        return await executarFerramentaDaMemoria(
+          {
+            poolApp: o.poolApp,
+            empresaId: agente.empresaId,
+            agenteId: agente.agenteId,
+            atendimento: null,
+            pedidaPor: null,
+            leuTextoDeOutros: false,
+            externo: true,
+            permissoes: [{ pessoaId: responsavelId, permissoes }],
+            origem: "tarefa",
+            origemId: null,
+            auditoria: {
+              origem: o.origem,
+              rastreio: o.rastreio ?? null,
+              detalhes: { pedidoPor: responsavelId },
+            },
+            log: o.log,
+          },
+          nome,
+          entrada as Record<string, unknown>,
+        );
+      } catch (e) {
+        if (e instanceof RecusaDaMemoria) throw new RecusaDaFerramenta(e.message);
         throw e;
       }
     }

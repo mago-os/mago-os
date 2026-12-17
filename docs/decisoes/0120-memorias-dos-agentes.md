@@ -1,7 +1,7 @@
 # 0120 Memórias dos agentes: lembrar, buscar e esquecer
 
 - **Data:** 17/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a E)
+- **Situação:** aceita (aprovada pelo Sandro em 17/12/2026, com as opções recomendadas nas perguntas A a E)
 - **Tarefa:** M12-01, cartão #438
 
 ## Contexto
@@ -98,7 +98,7 @@ padrão e o escopo de área. Esta decisão diz como isso vira banco, ferramentas
 - `versoes_da_memoria`: o texto anterior a cada mudança, para o desfazer (some com a memória).
 - `memorias_usadas`: o recibo (execução e memória), apagado junto com a execução ou a memória.
 
-## Perguntas para o Sandro (com a recomendada)
+## Perguntas para o Sandro (respondidas: as cinco recomendadas)
 
 - **A. A memória da equipe vale como orientação?** (recomendada) **Sim**, como a base de conhecimento: o que a equipe
   ensinou o agente segue, sempre abaixo das regras fixas e das instruções da empresa; o que veio do cliente é só
