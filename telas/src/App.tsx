@@ -73,6 +73,7 @@ import { FluxoDeCaixa } from "./telas/FluxoDeCaixa";
 import { Instrucoes } from "./telas/Instrucoes";
 import { Lancamentos } from "./telas/Lancamentos";
 import { LinksDePagamento } from "./telas/LinksDePagamento";
+import { MemoriaDosAgentes } from "./telas/MemoriaDosAgentes";
 import { MeuFinanceiro, Reembolsos } from "./telas/MeuFinanceiro";
 import { MeusPedidosAoSuporte, PedidoAoSuporteDaPessoa } from "./telas/MeusPedidosAoSuporte";
 import { NovaConta } from "./telas/NovaConta";
@@ -417,6 +418,7 @@ export function App() {
   let conteudo: React.ReactNode;
   const tarefaAberta = /^\/tarefas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const agenteAberto = /^\/agentes\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
+  const memoriaAberta = /^\/agentes\/memoria\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const projetoAberto = /^\/projetos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const aprovacaoAberta = /^\/aprovacoes\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const execucaoAberta = /^\/execucoes\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
@@ -462,6 +464,11 @@ export function App() {
         podeCriar={pode("conhecimento", "criar")}
         podeEditar={pode("conhecimento", "editar")}
       />
+    );
+  // M12-01: a memória dos agentes (cada pessoa vê ao menos a própria; o alcance vem da API).
+  else if ((caminho === "/agentes/memoria" || memoriaAberta) && temEmpresaAtiva)
+    conteudo = (
+      <MemoriaDosAgentes euId={sessao.pessoa.id} {...(memoriaAberta ? { aberta: memoriaAberta } : {})} />
     );
   else if (caminho === "/agentes/skills" && pode("instrucoes", "ver"))
     conteudo = <Skills podeCriar={pode("instrucoes", "criar")} />;

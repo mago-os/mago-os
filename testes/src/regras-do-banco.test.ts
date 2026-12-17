@@ -144,6 +144,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
     "memórias que esperam a conferência do modelo, de todas as empresas (só ids)",
   "public.apagar_memorias_de_vez":
     "apaga as memórias apagadas há mais de 30 dias, de todas as empresas (LGPD)",
+  "public.empresas_para_o_resumo_da_memoria":
+    "empresas na hora do resumo semanal da memória dos agentes (só ids)",
   "public.central_do_endereco":
     "a empresa da central de ajuda no ar pelo endereço público (só o id; a página pública ainda não tem empresa ativa)",
   "public.endereco_da_central_livre":

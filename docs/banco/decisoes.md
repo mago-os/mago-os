@@ -1127,3 +1127,12 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `avisos` aceita `memoria_para_aprovar` (a memória espera quem aprova, sem prazo) e `resumo_da_memoria`.
 - As três tabelas levam a empresa, com RLS por `empresa_ativa()` (ENABLE e FORCE). Migração 0118, compatível com a
   versão anterior da API (decisão 0044): tabelas novas, duas funções e dois tipos de aviso. Ver decisão 0120.
+
+## 122. O resumo semanal da memória dos agentes (17/12/2026)
+
+- `empresas_para_o_resumo_da_memoria(agora)` (SECURITY DEFINER, só ids) acha as empresas em que é segunda-feira a
+  partir das 8h no fuso da empresa, a memória mudou nos últimos 7 dias ou há memória esperando aprovação, e ninguém
+  recebeu o aviso `resumo_da_memoria` nos últimos 6 dias. O próprio aviso marca o envio: nenhuma coluna nova.
+- A rotina do sistema manda o resumo da empresa aos administradores e o de cada área ao gestor dela; os dois tipos de
+  aviso da memória entram também na central de prioridades. Está na lista conferida de `regras-do-banco.test.ts`.
+- Migração 0119, compatível com a versão anterior da API (decisão 0044): só uma função nova. Ver decisão 0120.

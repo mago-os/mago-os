@@ -1503,7 +1503,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     });
     await usar(x, func, "GET", `/memorias?texto=${M}`);
     await usar(x, admin, "GET", `/memorias/${ids.memoria}`);
-    await usar(x, admin, "PATCH", `/memorias/${ids.memoria}`, { texto: `Reuniões sempre por vídeo ${M}` });
+    await usar(x, admin, "POST", `/memorias/${ids.memoria}`, { texto: `Reuniões sempre por vídeo ${M}` });
     await usar(x, admin, "DELETE", `/memorias/${ids.memoria}`);
     await usar(x, admin, "POST", `/memorias/${ids.memoria}/desfazer`);
     await dono.query(

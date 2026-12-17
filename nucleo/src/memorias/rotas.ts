@@ -237,7 +237,7 @@ export function registrarRotasDaMemoria(
     });
   });
 
-  app.patch("/memorias/:id", logado, async (pedido, resposta) => {
+  app.post("/memorias/:id", logado, async (pedido, resposta) => {
     const { id } = pedido.params as { id: string };
     if (!UUID.test(id)) return naoEncontrada(resposta);
     const r = conferirPedidoDeMudarMemoria(pedido.body);

@@ -94,6 +94,7 @@ import { registrarRotasDasInstrucoes } from "./instrucoes/index.ts";
 import { registrarRotasDosLayouts } from "./layouts/index.ts";
 import { registrarServidorMcp } from "./mcp/index.ts";
 import { conferirMemorias } from "./memorias/conferencia.ts";
+import { resumirMemorias } from "./memorias/resumo.ts";
 import { registrarRotasDaMemoria } from "./memorias/rotas.ts";
 import { catalogoDeModulos } from "./permissoes/modulos.ts";
 import {
@@ -1079,6 +1080,9 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           await banco.pool
             .query("select apagar_memorias_de_vez()")
             .catch((erro) => app.log.error({ erro }, "Memórias apagadas: a limpeza falhou"));
+          await resumirMemorias(banco.pool).catch((erro) =>
+            app.log.error({ erro }, "Resumo da memória falhou"),
+          );
           await gerarContratos(banco.pool, new Date(), {
             pagamentos: cofre
               ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade }
