@@ -59,6 +59,51 @@ import { NegociosDoContato } from "./Vendas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 
+const VELOCIDADES = [0.5, 1, 1.5, 2] as const;
+
+/** O áudio da mensagem com a escolha da velocidade (0,5x, 1x, 1,5x e 2x). */
+function AudioComVelocidade({ link }: { link: string }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [velocidade, setVelocidade] = useState<number>(1);
+  // O navegador volta para 1x ao carregar o arquivo de novo: a escolha é aplicada de novo.
+  const aplicar = useCallback(() => {
+    if (audio.current) audio.current.playbackRate = velocidade;
+  }, [velocidade]);
+  useEffect(aplicar, [aplicar]);
+  return (
+    <span className="grid gap-1">
+      {/* biome-ignore lint/a11y/useMediaCaption: o áudio do WhatsApp não tem legenda; a transcrição vem logo abaixo. */}
+      <audio
+        ref={audio}
+        controls
+        src={link}
+        className="max-w-full"
+        aria-label="Áudio da mensagem"
+        onLoadedMetadata={aplicar}
+      />
+      <fieldset
+        className="flex w-fit overflow-hidden rounded-md border border-linha text-xs"
+        aria-label="Velocidade"
+      >
+        {VELOCIDADES.map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={velocidade === v}
+            onClick={() => setVelocidade(v)}
+            className={cn(
+              "px-2 py-0.5",
+              velocidade === v ? "bg-tinta text-sobre-tinta" : "bg-cartao hover:bg-suave",
+            )}
+          >
+            {`${String(v).replace(".", ",")}x`}
+          </button>
+        ))}
+      </fieldset>
+    </span>
+  );
+}
+
 const NOMES_DAS_SITUACOES: Record<SituacaoDeConversa, string> = {
   aberta: "Aberta",
   esperando_cliente: "Esperando o cliente",
@@ -773,10 +818,7 @@ function Bolha({
       data-lado={lado}
     >
       {m.tipo === "foto" && link && <img src={link} alt="Foto da mensagem" className="max-h-64 rounded" />}
-      {m.tipo === "audio" && disponivel && link && (
-        // biome-ignore lint/a11y/useMediaCaption: o áudio do WhatsApp não tem legenda; a transcrição vem logo abaixo.
-        <audio controls src={link} className="max-w-full" aria-label="Áudio da mensagem" />
-      )}
+      {m.tipo === "audio" && disponivel && link && <AudioComVelocidade link={link} />}
       {m.arquivo && m.tipo !== "foto" && m.tipo !== "audio" && disponivel && link && (
         <a className="underline" href={link} target="_blank" rel="noreferrer">
           {m.arquivo.nome}
