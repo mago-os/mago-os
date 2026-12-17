@@ -2,7 +2,7 @@
 
 Sexto marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: escrita em 17/12/2026; no mesmo dia o Sandro
 aprovou as decisões A, B, D, E, F e G (E com voz em inglês, F só com a transcrição paga) e a regra 14 ganhou as exceções
-da voz em tempo real e da transcrição. **Faltam a C (memória 100% automática, com as travas descritas) e a H.** Nada é
+da voz em tempo real e da transcrição. Depois aprovou a H. **Falta a C (memória 100% automática), em discussão.** Nada é
 codificado antes do "aprovado".
 
 O M12 deixa os agentes que já existem mais espertos e mais confiáveis, em quatro frentes, como diz o plano:
@@ -379,7 +379,7 @@ Precisa da aprovação do Sandro (serviço pago e a exceção da regra 14, decis
    com aviso (segunda exceção da regra 14).
 7. **G. Área de testes e prova:** aprovado. Na simulação, a leitura usa dados de verdade e as ações não gravam; a prova
    roda ao mudar modelo, instruções ou skill, e a semanal começa desligada.
-8. **H. Bloco de voz (esperando o "ok"):** entram áudio no WhatsApp, conversa pelo aparelho, tempo real, navegação por
+8. **H. Bloco de voz (aprovado):** entram áudio no WhatsApp, conversa pelo aparelho, tempo real, navegação por
    voz e o rosto com a galeria. Ficam fora, com destino proposto: personagem por descrição ou imagem própria (M14, com o
    kit de marca); ligação telefônica e chamada de voz no WhatsApp com o coordenador (Fase 3, com o módulo de ligações,
    ou M15 se o Sandro quiser antes).
