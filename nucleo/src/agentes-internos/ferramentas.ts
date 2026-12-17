@@ -74,6 +74,8 @@ import { RecusaDoFinanceiro } from "../financeiro/servico.ts";
 import { idsForaDaEmpresa, NAO_ENCONTRADO_NA_EMPRESA, uuidsDe } from "../ids-da-empresa.ts";
 import { skillsDoAgente } from "../instrucoes/servico.ts";
 import { type AcaoDeTarefa, executar, RecusaDaFerramenta } from "../mcp/index.ts";
+import { eFerramentaDaMemoria, executarFerramentaDaMemoria } from "../memorias/ferramentas.ts";
+import { RecusaDaMemoria } from "../memorias/servico.ts";
 import { filtroDaAcao, type PermissoesNaEmpresa, permissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { buscarProjeto, listarProjetos } from "../projetos/servico.ts";
 import {
@@ -300,6 +302,15 @@ function fontesDaFerramenta(
     case "enviar_midia":
     case "enviar_midia_ao_cliente":
       return null;
+    // Memória (M12-01, decisão 0120): lembrar e esquecer devolvem só ids e situação; a busca marca quando trouxe o
+    // que veio de um cliente (não verificado), e o resto é o que a equipe ensinou (passou pela conferência).
+    case "lembrar":
+    case "esquecer":
+      return null;
+    case "buscar_memoria": {
+      const achadas = (conteudo as { memorias?: { naoVerificada?: boolean }[] } | null)?.memorias ?? [];
+      return achadas.some((m) => m.naoVerificada) ? { textoDeFora: true } : null;
+    }
     // Base de conhecimento (M9-14, decisão 0081): texto da empresa, posto pelo administrador e por quem ele liberou
     // (o que um agente escreve passa por aprovação). Vale como instrução, não como texto de outros.
     case "consultar_base_de_conhecimento":
@@ -923,6 +934,66 @@ async function executarSemMarca(
         return { conteudo };
       } catch (erro) {
         if (erro instanceof RecusaDaBase) throw new RecusaDaFerramenta(erro.message);
+        throw erro;
+      }
+    }
+    // Memória (M12-01, decisão 0120): as travas de escopo ficam em memorias/ferramentas.ts. O atendimento só mexe no
+    // cliente da conversa.
+    case "lembrar":
+    case "buscar_memoria":
+    case "esquecer": {
+      if (!eFerramentaDaMemoria(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
+      let atendimento: { contatoId: string } | null = null;
+      if (ctx.agente.papel === "atendimento") {
+        const conversaId = ctx.execucao.conversaComContatoId;
+        if (!conversaId)
+          throw new RecusaDaFerramenta("Esta ferramenta é só do atendimento, numa conversa com cliente.");
+        const tipo = await naEmpresa((c) => tipoDoAtendimento(c, ctx.execucao.id));
+        if (!FERRAMENTAS_DO_ATENDIMENTO[tipo].includes(nome))
+          throw new RecusaDaFerramenta(
+            "Esta ferramenta não vale agora: uma pessoa da equipe cuida da conversa.",
+          );
+        const contatoId = await naEmpresa(async (c) => {
+          const r = await c.query<{ contato_id: string }>(
+            "select contato_id from conversas_com_contatos where id = $1 and empresa_id = empresa_ativa()",
+            [conversaId],
+          );
+          return r.rows[0]?.contato_id ?? null;
+        });
+        if (!contatoId) throw new RecusaDaFerramenta("A conversa não tem mais um contato.");
+        atendimento = { contatoId };
+      }
+      try {
+        const conteudo = await executarFerramentaDaMemoria(
+          {
+            poolApp: ctx.poolApp,
+            empresaId: ctx.empresaId,
+            agenteId: ctx.agente.id,
+            atendimento,
+            pedidaPor: atendimento ? null : pessoaId,
+            leuTextoDeOutros: ctx.execucao.leuTextoDeOutros,
+            externo: false,
+            permissoes: [
+              { pessoaId, permissoes: ctx.permissoes },
+              ...(responsavel
+                ? [{ pessoaId: responsavel.pessoaId, permissoes: responsavel.permissoes }]
+                : []),
+            ],
+            origem: atendimento ? "atendimento" : ctx.execucao.tarefaId ? "tarefa" : "conversa",
+            origemId: (atendimento ? ctx.execucao.conversaComContatoId : ctx.execucao.tarefaId) ?? null,
+            auditoria: {
+              origem: ctx.opcoesMcp.origem,
+              rastreio: null,
+              detalhes: { execucaoId, pedidoPor: pessoaId },
+            },
+            log: ctx.log,
+          },
+          nome,
+          entrada,
+        );
+        return { conteudo };
+      } catch (erro) {
+        if (erro instanceof RecusaDaMemoria) throw new RecusaDaFerramenta(erro.message);
         throw erro;
       }
     }

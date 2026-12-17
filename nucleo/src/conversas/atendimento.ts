@@ -73,6 +73,9 @@ export const FERRAMENTAS_DO_ATENDIMENTO: Record<TipoDeAtendimento, readonly stri
     "colocar_cliente_na_cadencia",
     // M9-14: a base de conhecimento (só as etiquetas do agente).
     "consultar_base_de_conhecimento",
+    // M12-01: a memória do cliente da conversa (o que ele disse fica "não verificado").
+    "lembrar",
+    "buscar_memoria",
   ],
   // Com uma pessoa na conversa, o agente só lê (o negócio e os horários ajudam a sugerir).
   sugerir: [
@@ -85,6 +88,7 @@ export const FERRAMENTAS_DO_ATENDIMENTO: Record<TipoDeAtendimento, readonly stri
     "ver_negocio_do_cliente",
     "horarios_livres",
     "consultar_base_de_conhecimento",
+    "buscar_memoria",
   ],
   resumir: ["ver_ficha_do_cliente", "passar_para_uma_pessoa"],
   // M9-09: o follow-up só lê o que ajuda a escrever e manda a mensagem.

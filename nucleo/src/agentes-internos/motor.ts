@@ -58,6 +58,12 @@ import { conferirTetos, registrarConsumo } from "../custos/servico.ts";
 import { comEmpresa, comoRotina } from "../empresa.ts";
 import { montarInstrucoes, skillsDoAgente } from "../instrucoes/servico.ts";
 import { RecusaDaFerramenta } from "../mcp/index.ts";
+import {
+  guardarRecibo,
+  memoriasDoContexto,
+  paraQuemNaExecucao,
+  textoDasMemorias,
+} from "../memorias/contexto.ts";
 import { permissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { listarChecklist } from "../tarefas/checklist.ts";
 import {
@@ -652,11 +658,29 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     const temConsulta =
       execucao.origem !== "atendimento" ||
       FERRAMENTAS_DO_ATENDIMENTO[tipoNoAtendimento].includes("consultar_base_de_conhecimento");
-    const { instrucoes, skills, base } = await naEmpresa(async (c) => ({
-      instrucoes: await montarInstrucoes(c, agente.id, execucao.tarefaId),
-      skills: await skillsDoAgente(c, agente.id),
-      base: temConsulta ? await baseNasInstrucoes(c, agente.id) : "",
-    }));
+    // M12-01 (decisão 0120): as memórias que valem para esta execução, com o recibo de quais foram.
+    const { instrucoes, skills, base, memoria } = await naEmpresa(async (c) => {
+      const memorias = await memoriasDoContexto(
+        c,
+        await paraQuemNaExecucao(c, {
+          agenteId: agente.id,
+          pedidoPor: execucao.pedidoPor,
+          atendimento: execucao.origem === "atendimento",
+          conversaComContatoId: execucao.conversaComContatoId ?? null,
+        }),
+      );
+      await guardarRecibo(
+        c,
+        execucao.id,
+        memorias.map((m) => m.id),
+      );
+      return {
+        instrucoes: await montarInstrucoes(c, agente.id, execucao.tarefaId),
+        skills: await skillsDoAgente(c, agente.id),
+        base: temConsulta ? await baseNasInstrucoes(c, agente.id) : "",
+        memoria: textoDasMemorias(memorias),
+      };
+    });
     const sistema = [
       instrucoes.texto,
       `# Seu papel\n\n${
@@ -683,6 +707,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
           ]
         : []),
       ...(base ? [base] : []),
+      ...(memoria ? [memoria] : []),
     ].join("\n\n");
     const ferramentas =
       execucao.origem === "atendimento"

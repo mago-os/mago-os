@@ -1107,3 +1107,23 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `acontecimentos_de_chamado` aceita o tipo `apagou_anexo`, com só o id e o formato do arquivo nos detalhes.
 - Migração 0117, sem mudar o isolamento entre empresas. Compatível com a versão anterior da API (decisão 0044). Ver
   decisão 0119.
+
+## 121. As memórias dos agentes (17/12/2026)
+
+- `memorias`: frases de até 500 caracteres num escopo (`empresa`, `area`, `pessoa`, `agente` ou `contato`), com o dono
+  do escopo conferido pelo banco (`memorias_dono_do_escopo`), quem gravou (pessoa ou agente), a pessoa que pediu, a
+  origem, "não verificada" (só no escopo `contato`, `memorias_de_fora_so_no_contato`), "não conferida", a validade e a
+  situação (`conferindo`, `ativa`, `aguardando_aprovacao`, `recusada` ou `apagada`). O texto é `[pessoal]` e chega ao
+  banco já com CPF, cartão e senhas mascarados pela API. Uma coluna de busca de texto gerada pelo banco (a mesma
+  configuração `portugues_sem_acento` da base de conhecimento, seção 83).
+- A memória do contato, da pessoa (pelo vínculo) e do agente some junto com o dono (ON DELETE CASCADE): apagar um
+  contato leva as memórias dele na hora (LGPD). A apagada pela tela fica 30 dias e depois uma rotina apaga de vez.
+- `versoes_da_memoria`: o texto e a validade anteriores a cada mudança, para o desfazer.
+- `memorias_usadas`: o recibo de quais memórias foram para o contexto de cada execução.
+- Duas funções da rotina do sistema passam por cima do isolamento, como a da triagem (seção 118):
+  `memorias_para_conferir` devolve só os ids das memórias que esperam a conferência do modelo (a que não conseguiu
+  conferir espera uma hora, em `tentou_conferir_em`), e `apagar_memorias_de_vez` apaga as apagadas há mais de 30 dias.
+  As duas estão na lista conferida de `regras-do-banco.test.ts`.
+- `avisos` aceita `memoria_para_aprovar` (a memória espera quem aprova, sem prazo) e `resumo_da_memoria`.
+- As três tabelas levam a empresa, com RLS por `empresa_ativa()` (ENABLE e FORCE). Migração 0118, compatível com a
+  versão anterior da API (decisão 0044): tabelas novas, duas funções e dois tipos de aviso. Ver decisão 0120.

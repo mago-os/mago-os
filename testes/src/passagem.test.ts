@@ -422,6 +422,8 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
         "horarios_livres",
         // M9-14: a base de conhecimento.
         "consultar_base_de_conhecimento",
+        // M12-01: a memória do cliente (só buscar, com uma pessoa na conversa).
+        "buscar_memoria",
       ].sort(),
     );
     expect(pedidos.at(-1)?.sistema).toMatch(/Uma pessoa da equipe está atendendo/);

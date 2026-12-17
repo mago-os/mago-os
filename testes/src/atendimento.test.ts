@@ -365,6 +365,9 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
         // M9-11: a venda sem humano (recusam com a opção desligada).
         "enviar_proposta_ao_cliente",
         "marcar_perdido_do_cliente",
+        // M12-01: a memória do cliente da conversa.
+        "lembrar",
+        "buscar_memoria",
       ].sort(),
     );
     const parte = ultimo.partes[0];

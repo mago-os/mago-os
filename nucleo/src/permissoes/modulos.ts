@@ -143,6 +143,16 @@ export const MODULOS_DO_NUCLEO: readonly DeclaracaoDeModulo[] = [
     temDadosSensiveis: false,
     area: null,
   },
+  // Memória dos agentes (M12-01, decisão 0120): ver e editar (mudar, apagar, desfazer, aprovar e recusar). O
+  // administrador vê todas; o gestor, as das áreas dele ("equipe"). Sem a permissão, cada pessoa ainda vê, corrige e
+  // apaga as memórias sobre ela, e quem é responsável por um agente, as daquele agente.
+  {
+    id: "memoria",
+    nome: "Memória dos agentes",
+    acoes: ["ver", "editar"],
+    temDadosSensiveis: false,
+    area: null,
+  },
   // Conversas com contatos (M8-01, decisão 0051): ver; criar (responder e nota interna); editar (assumir, passar,
   // devolver, resolver, reabrir e trocar o contato); excluir (apagar, só o administrador). O administrador e o gestor
   // veem todas; o funcionário, as dos canais da área dele, as dos canais sem equipe e as de que é dono.

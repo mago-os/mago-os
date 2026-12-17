@@ -28,6 +28,7 @@
     "./financeiro": "./src/financeiro/index.ts",
     "./atendimento": "./src/atendimento/index.ts",
     "./conhecimento": "./src/conhecimento/index.ts",
+    "./memorias": "./src/memorias/index.ts",
     "./contatos": "./src/contatos/index.ts",
     "./vendas": "./src/vendas/index.ts",
     "./conversas": "./src/conversas/index.ts",
