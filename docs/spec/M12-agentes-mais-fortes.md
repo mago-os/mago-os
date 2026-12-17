@@ -10,7 +10,7 @@ O M12 deixa os agentes que já existem mais espertos e mais confiáveis, em quat
 
 1. **Memória:** os agentes lembram do que importa (memórias da empresa, da pessoa e do agente), sabem o que se sabe de
    cada contato (memória de relacionamento e ficha viva) e acham as coisas pelo significado, não só pelas palavras. No
-   fim do bloco, o teste da nossa memória contra o Honcho e o Hindsight.
+   fim do bloco, o teste da nossa memória contra o Hindsight.
 2. **Qualidade:** 👍 e 👎 com correção que vira aprendizado, área de testes para conversar com o agente antes de ligar,
    prova periódica e testes de golpe, e os agentes lendo as imagens que recebem.
 3. **Agentes externos completos:** "descobrir ações" e "executar ação" no MCP, limite de leitura por hora, custo
@@ -44,7 +44,7 @@ preenchido.
 | M12-03 | Memória de relacionamento: fatos tirados das conversas, chamados e negócios, com validade | M12-01 | G |
 | M12-04 | Ficha viva do contato e "o que está faltando" | M12-03 | M |
 | M12-05 | Manutenção de madrugada da memória e ligações sem IA | M12-04 | M |
-| M12-06 | Teste da memória contra o Honcho e o Hindsight | M12-04 | M |
+| M12-06 | Teste da memória contra o Hindsight | M12-04 | M |
 | M12-07 | 👍 e 👎 com correção que vira exemplo ou memória | M12-01 | M |
 | M12-08 | Área de testes: conversar com o agente em simulação | M12-07 | G |
 | M12-09 | Prova periódica, testes de golpe e comparação de modelos | M12-08 | M |
@@ -198,14 +198,16 @@ Precisa da aprovação do Sandro (estrutura do banco e o que a IA tira das conve
   como aviso, nunca muda nada sozinho
 - [ ] Testes: o teto para a rotina, a sugestão sem mudança automática, e nada sem dono
 
-### M12-06 Teste da memória contra o Honcho e o Hindsight
+### M12-06 Teste da memória contra o Hindsight
 
 - [ ] Um conjunto de conversas de teste **escritas em português, sem dados reais** (decisão B): leads, clientes que
   mudam de ideia, fatos que deixam de valer, perguntas sobre o que foi dito semanas antes
-- [ ] Rodar a nossa memória, o Honcho (AGPL-3.0) e o Hindsight (MIT) em containers temporários fora da produção, com o
-  mesmo modelo, e medir: acerto nas respostas, fatos que mudaram, custo de IA por conversa, velocidade e facilidade de
+- [ ] Rodar a nossa memória e o Hindsight (MIT) em containers temporários fora da produção, com o mesmo modelo, e medir: acerto nas respostas, fatos que mudaram, custo de IA por conversa, velocidade e facilidade de
   apagar os dados de uma pessoa
-- [ ] Relatório em `docs/decisoes/` com o resultado. Se um dos dois ganhar com folga, o Sandro decide se ele passa a ser
+- [ ] Só o Hindsight entra (decidido pelo Sandro em 17/12/2026): o Honcho encaixa bem em conversas e isola as empresas
+  com RLS como o nosso, mas hoje não apaga um participante (pedidos abertos #997 e #998 no projeto dele), o que falha na
+  LGPD. Fica para uma comparação futura, se precisar
+- [ ] Relatório em `docs/decisoes/` com o resultado. Se o Hindsight ganhar com folga, o Sandro decide se ele passa a ser
   o motor por trás da nossa camada (sem mudar telas, API nem permissões); se não, fica a nossa
 
 ### M12-07 👍 e 👎 com correção que vira aprendizado
@@ -376,9 +378,10 @@ Precisa da aprovação do Sandro (serviço pago e a exceção da regra 14, decis
    conta de IA e sem mandar texto para fora. O bge-m3 pesa demais para a VPS02 e os embeddings pagos ferem a regra 14.
    A camada fica trocável.
 2. **B. Nossa memória e o teste:** a memória é a nossa, no PostgreSQL do núcleo (decisão do plano de 15/11/2026):
-   episódios que não mudam, fatos com origem e validade, ficha viva por cima. O Honcho e o Hindsight são só comparados,
-   no fim do bloco de memória, com conversas de teste escritas em português, sem dados reais. Se um deles ganhar com
-   folga, o Sandro decide se vira o motor por trás das nossas telas.
+   episódios que não mudam, fatos com origem e validade, ficha viva por cima. Só o Hindsight é comparado (escolha
+   do Sandro em 17/12/2026; o Honcho fica para depois, se precisar), no fim do bloco de memória, com conversas de teste
+   escritas em português, sem dados reais. Se ele ganhar com folga, o Sandro decide se vira o motor por trás das nossas
+   telas.
 3. **C. Memória automática:** aprovado, para não sobrecarregar quem aprova. Tudo entra sozinho, com as travas da
    M12-01, e só 4 casos pedem aprovação (aprendizado dos negócios sobre dinheiro ou promessa; regra de dinheiro ou
    promessa dita por quem não é gestor; memória da equipe que contradiz uma regra; importação de agente). O pedido não
