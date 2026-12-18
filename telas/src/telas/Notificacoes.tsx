@@ -91,6 +91,10 @@ const NOMES: Record<TipoDeAviso, string> = {
   memoria_para_aprovar: "Memória dos agentes para aprovar",
   resumo_da_memoria: "Resumo semanal das memórias",
   achados_da_memoria: "Achados da manutenção da memória",
+  agente_prova_passou: "Mudança aprovada na prova",
+  agente_prova_barrou: "Mudança barrada na prova",
+  agente_prova_caiu: "Nota da prova caiu",
+  agente_prova_sem_rodar: "Prova não rodou",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

@@ -482,6 +482,21 @@ export function PaginaDoAgente({
             </a>
           </Card>
         )}
+      {agente.tipo === "interno" &&
+        !desligado &&
+        !editando &&
+        (podeEditar || agente.responsavelId === euId) && (
+          <Card className="gap-2">
+            <CardTitulo>Prova do agente</CardTitulo>
+            <CardDescricao>
+              A nota de 0 a 10 dos casos de prova e a bateria de golpe. Uma mudança nas instruções, no modelo
+              ou numa skill só entra no ar se o agente passar.
+            </CardDescricao>
+            <a href={`/agentes/${agente.id}/prova`} className="w-fit text-sm underline">
+              Ver a prova
+            </a>
+          </Card>
+        )}
       {agente.tipo === "interno" && (
         <AvaliacoesDoAgente
           agenteId={agente.id}

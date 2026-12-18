@@ -154,6 +154,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
     "conversas longas que pedem o resumo corrido, de todas as empresas (só ids)",
   "public.fichas_para_refazer": "contatos com fato mais novo que a ficha viva, de todas as empresas (só ids)",
   "public.empresas_para_a_manutencao": "empresas na hora da manutenção de madrugada da memória (só ids)",
+  "public.provas_abertas": "as provas dos agentes ainda rodando, para a rotina corrigir e fechar (só ids)",
+  "public.agentes_para_a_prova_semanal": "os agentes com a prova semanal ligada na hora dela (só ids)",
   "public.empresas_com_indicios":
     "empresas com tarefa, comentário ou mensagem nova para ligar contatos e projetos citados (só ids)",
   "public.motivos_para_aprender":

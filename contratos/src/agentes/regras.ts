@@ -735,6 +735,14 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoExterno: "executa",
   },
   {
+    acao: "ver_prova_do_agente",
+    area: "geral",
+    nome: "Ver a prova de um agente",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
     acao: "ver_ficha_do_contato",
     area: "contatos",
     nome: "Ver a ficha viva de um contato",

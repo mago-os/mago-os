@@ -1,7 +1,7 @@
 # 0127 Prova dos agentes: nota por caso, testes de golpe que barram a mudança e comparação de modelos
 
 - **Data:** 18/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a F)
+- **Situação:** aceita (aprovada pelo Sandro em 18/12/2026, com as opções recomendadas nas perguntas A a F)
 - **Tarefa:** M12-09, cartão #446
 
 ## Contexto
@@ -90,6 +90,21 @@ O que já existe e ajuda:
   publicar mesmo assim fica só para pessoas.
 - Avisos novos: `prova_passou`, `prova_barrou`, `prova_caiu` e `prova_sem_rodar`, sempre para o responsável pelo agente
   (que é uma pessoa ativa, regra 13), e o "publicar mesmo assim" também para os administradores.
+
+### Ajustes na codificação (18/12/2026)
+
+- Os casos rodam com a origem `teste` (a da área de testes, M12-08), e não com uma origem nova `prova`: a conversa de
+  teste ganha `prova_id`, que a esconde da lista e liga a execução à prova. A simulação é a mesma, sem código novo no
+  motor.
+- Os avisos levam o prefixo `agente_` (`agente_prova_passou`, `agente_prova_barrou`, `agente_prova_caiu` e
+  `agente_prova_sem_rodar`), para entrarem sozinhos na central de prioridades, como os outros avisos de agente.
+- Agente ainda sem modelo não responde nada: a primeira escolha de modelo (e as instruções de antes dela) entram
+  direto, sem prova. A skill vai à prova só pelos agentes ativos que a usam e têm modelo (até 5).
+- A queda de nota compara com a prova anterior do que estava no ar (a manual, a semanal ou a de uma mudança que
+  entrou); a prova de uma mudança barrada não conta.
+- Salvar outro rascunho de uma skill descarta a publicação dela que ainda esperava a prova (a prova era de outro
+  texto). Uma mudança nova do mesmo tipo descarta a anterior que ainda estava em prova.
+- A prova espera as respostas por até 30 minutos; se mais da metade dos casos ficar sem resposta, ela "não rodou".
 
 ## Perguntas para o Sandro
 

@@ -30,8 +30,8 @@ export interface ModeloPronto {
   agenteId: string;
   /** Pede ao modelo, fora de transação (a resposta pode demorar). */
   pedir(p: Omit<PedidoComFerramenta, "modelo">): Promise<{ entrada: unknown; tokens: Tokens }>;
-  /** Registra o consumo no agente (na transação de quem grava o resultado). */
-  registrar(c: pg.PoolClient, tokens: Tokens): Promise<void>;
+  /** Registra o consumo no agente (na transação de quem grava o resultado). Devolve o id do consumo. */
+  registrar(c: pg.PoolClient, tokens: Tokens): Promise<string>;
 }
 
 /** Prepara o modelo do agente preferido (ativo) ou, sem ele, do coordenador (dentro de uma transação da empresa). */
@@ -77,7 +77,7 @@ export async function prepararModelo(
       return { entrada: resposta.entrada, tokens: resposta.tokens };
     },
     async registrar(cx, tokens) {
-      await registrarConsumo(cx, {
+      return registrarConsumo(cx, {
         execucaoId: null,
         agenteId: agente.id,
         contaId: m.contaId,

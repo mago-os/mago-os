@@ -1979,6 +1979,28 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "DELETE", `/casos-de-prova/${outroCaso}`);
     const outroTeste = (await usar(x, admin, "POST", `/agentes/${ids.coordenador}/testes`, {})).id;
     await usar(x, admin, "DELETE", `/testes/${outroTeste}`);
+    // M12-09: a prova (Provar agora), a semanal, a comparação e as mudanças que esperam a prova.
+    ids.prova = (await usar(x, admin, "POST", `/agentes/${ids.coordenador}/provas`, {})).provaId;
+    await usar(x, admin, "GET", `/agentes/${ids.coordenador}/prova`);
+    await usar(x, admin, "GET", `/provas/${ids.prova}`);
+    await usar(x, admin, "POST", `/agentes/${ids.coordenador}/prova-semanal`, { ligada: false });
+    ids.comparacao = (
+      await usar(x, admin, "POST", `/agentes/${ids.coordenador}/comparacoes`, {
+        modelos: [
+          { contaId: ids.conta, modelo: "modelo-bom" },
+          { contaId: ids.conta, modelo: "modelo-bom" },
+        ],
+      })
+    ).comparacaoId;
+    await usar(x, admin, "GET", `/comparacoes/${ids.comparacao}`);
+    const descartada = (
+      await usar(x, admin, "POST", `/instrucoes/agente/${ids.coordenador}`, { texto: `Em prova ${M}` })
+    ).mudanca.id;
+    await usar(x, admin, "POST", `/mudancas-em-prova/${descartada}/descartar`, {});
+    const publicada = (
+      await usar(x, admin, "POST", `/instrucoes/agente/${ids.coordenador}`, { texto: `Publicada ${M}` })
+    ).mudanca.id;
+    await usar(x, admin, "POST", `/mudancas-em-prova/${publicada}/publicar`, {});
     await usar(x, admin, "GET", `/tarefas/${ids.tarefa}/execucoes`);
     await usar(x, admin, "GET", `/agentes/${ids.coordenador}/execucoes`);
 

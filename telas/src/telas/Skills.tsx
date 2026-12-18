@@ -2,7 +2,12 @@
  * Agentes › Skills (M4-05): a biblioteca (as da plataforma e as da empresa), criar, editar o rascunho, publicar e
  * escolher os agentes que recebem cada uma. Uma skill é só texto e não dá permissão nenhuma.
  */
-import { CARACTERES_DA_SKILL, type Skill, type VersaoDeSkill } from "@mago-os/contratos";
+import {
+  CARACTERES_DA_SKILL,
+  type MudancaEsperandoProva,
+  type Skill,
+  type VersaoDeSkill,
+} from "@mago-os/contratos";
 import { ArrowLeft, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { type AgenteNaLista, listarAgentes } from "@/agentes";
@@ -10,6 +15,7 @@ import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
+import { textoDaMudancaEmProva } from "@/telas/ProvaDoAgente";
 import { Aviso } from "./Acesso";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -117,10 +123,19 @@ function DetalheDaSkill({
     void aoMudar();
   }
   async function publicar() {
-    const r = await pedir<{ versao: number }>("POST", `/skills/${encodeURIComponent(skill.id)}/publicar`, {});
+    const r = await pedir<{ versao?: number } & Partial<MudancaEsperandoProva>>(
+      "POST",
+      `/skills/${encodeURIComponent(skill.id)}/publicar`,
+      {},
+    );
     setMensagem(
       r.ok
-        ? { tipo: "ok", texto: `Versão ${r.dados?.versao} publicada.` }
+        ? {
+            tipo: "ok",
+            texto: r.dados?.mudanca
+              ? textoDaMudancaEmProva(r.dados.mudanca)
+              : `Versão ${r.dados?.versao} publicada.`,
+          }
         : { tipo: "erro", texto: r.mensagem ?? "" },
     );
     void carregar();

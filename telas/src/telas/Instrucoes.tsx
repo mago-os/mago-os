@@ -7,6 +7,7 @@ import {
   CARACTERES_RECOMENDADOS,
   type CamadaDaEmpresa,
   type InstrucoesMontadas,
+  type MudancaEsperandoProva,
   type VersaoDeInstrucoes,
 } from "@mago-os/contratos";
 import { ArrowLeft } from "lucide-react";
@@ -17,6 +18,7 @@ import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
 import { listarProjetos } from "@/projetos";
 import { pedir } from "@/tarefas";
+import { textoDaMudancaEmProva } from "@/telas/ProvaDoAgente";
 import { Aviso } from "./Acesso";
 
 /** Diferença linha a linha (LCS), para comparar duas versões. */
@@ -97,18 +99,27 @@ function EditorDaCamada({
   }, [carregar]);
 
   async function salvar() {
-    const r = await pedir<VersaoDeInstrucoes>("POST", caminho, { texto });
+    const r = await pedir<VersaoDeInstrucoes & Partial<MudancaEsperandoProva>>("POST", caminho, { texto });
     if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
-    setMensagem({ tipo: "ok", texto: `Salvo como versão ${r.dados?.versao}.` });
+    setMensagem({
+      tipo: "ok",
+      texto: r.dados?.mudanca
+        ? textoDaMudancaEmProva(r.dados.mudanca)
+        : `Salvo como versão ${r.dados?.versao}.`,
+    });
     aoSalvar?.();
     void carregar();
   }
   async function voltar(versao: number) {
-    const r = await pedir<VersaoDeInstrucoes>("POST", `${caminho}/voltar`, { versao });
+    const r = await pedir<VersaoDeInstrucoes & Partial<MudancaEsperandoProva>>("POST", `${caminho}/voltar`, {
+      versao,
+    });
     if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
     setMensagem({
       tipo: "ok",
-      texto: `Voltou para a versão ${versao} (salva como versão ${r.dados?.versao}).`,
+      texto: r.dados?.mudanca
+        ? textoDaMudancaEmProva(r.dados.mudanca)
+        : `Voltou para a versão ${versao} (salva como versão ${r.dados?.versao}).`,
     });
     aoSalvar?.();
     setComparando(null);

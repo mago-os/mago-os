@@ -2,11 +2,12 @@
  * Modelo de IA de um agente interno (M4-01 e M4-02): o principal e o reserva, entre os modelos liberados nas contas
  * de IA. Sem modelo, o agente não liga.
  */
-import type { ModeloEscolhido, ModelosDoAgente } from "@mago-os/contratos";
+import type { ModeloEscolhido, ModelosDoAgente, MudancaEsperandoProva } from "@mago-os/contratos";
 import { useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
+import { textoDaMudancaEmProva } from "@/telas/ProvaDoAgente";
 import { Aviso } from "./Acesso";
 
 interface ModeloLiberado {
@@ -51,7 +52,7 @@ export function ModeloDoAgente({
 
   async function salvar() {
     const p = deChave(principal);
-    const r = await pedir<{ modelos: ModelosDoAgente | null }>(
+    const r = await pedir<{ modelos?: ModelosDoAgente | null } & Partial<MudancaEsperandoProva>>(
       "POST",
       `/agentes/${encodeURIComponent(agenteId)}/modelos`,
       { modelos: p ? { principal: p, reserva: deChave(reserva) } : null },
@@ -60,8 +61,9 @@ export function ModeloDoAgente({
       r.ok
         ? {
             tipo: "ok",
-            texto:
-              pausado && p
+            texto: r.dados?.mudanca
+              ? textoDaMudancaEmProva(r.dados.mudanca)
+              : pausado && p
                 ? "Modelo salvo. Agora clique em Retomar, no fim da página, para ligar o agente."
                 : "Modelo salvo.",
           }

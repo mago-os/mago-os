@@ -15,6 +15,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
+import { descartarPublicacaoDaSkill, pedirMudanca, precisaDeProva } from "../agentes-internos/provas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { FORMATO_UUID } from "../comum.ts";
 import { comPessoa } from "../empresa.ts";
@@ -42,6 +43,8 @@ export function registrarRotasDasInstrucoes(
   app: FastifyInstance,
   verificador: Verificador,
   poolApp: pg.Pool,
+  /** Acorda as execuções da prova (M12-09). Sem ele (nos testes antigos), a prova espera a fila. */
+  acordar: (empresaId: string, execucaoId: string) => void = () => {},
 ): void {
   function naEmpresa<T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) {
     const { sessao } = acessoDo(pedido);
@@ -140,6 +143,18 @@ export function registrarRotasDasInstrucoes(
         texto = alvo.texto;
         voltouDe = versao;
       } else texto = (r.valor as { texto: string }).texto;
+      // M12-09: as instruções próprias de um agente ativo esperam a prova antes de entrar no ar.
+      if (conferida.camada === "agente" && conferida.alvoId) {
+        const pedidoDeMudanca = {
+          tipo: "instrucoes" as const,
+          agenteId: conferida.alvoId,
+          texto,
+          voltouDe,
+          pedidaPor: sessao.pessoa.id,
+        };
+        if (await precisaDeProva(c, pedidoDeMudanca))
+          return { prova: await pedirMudanca(c, pedidoDeMudanca) };
+      }
       return {
         versao: await salvarInstrucoes(
           c,
@@ -156,6 +171,16 @@ export function registrarRotasDasInstrucoes(
       return resposta
         .code(403)
         .send({ code: "SEM_PERMISSAO", message: "Você não pode editar as instruções desta camada." });
+    }
+    if ("prova" in feito) {
+      for (const e of feito.prova.execucoes) acordar(sessao.empresaId, e);
+      await registrar(
+        pedido,
+        "instrucoes.pediu_prova",
+        { tipo: "mudanca_em_prova", id: feito.prova.mudanca.id },
+        { camada, alvoId, situacao: feito.prova.mudanca.situacao },
+      );
+      return resposta.code(202).send({ emProva: true, mudanca: feito.prova.mudanca });
     }
     await registrar(
       pedido,
@@ -226,6 +251,7 @@ export function registrarRotasDasInstrucoes(
         if (!atual) return { erro: 404 as const };
         if (atual.nome !== r.valor.nome) return { erro: 400 as const };
         await salvarRascunho(c, id, r.valor, sessao.pessoa.id);
+        await descartarPublicacaoDaSkill(c, id);
         return { ok: true as const };
       });
       if ("erro" in feito) {
@@ -242,7 +268,26 @@ export function registrarRotasDasInstrucoes(
     { preHandler: verificador.exigir("instrucoes", "aprovar") },
     async (pedido, resposta) => {
       const { id } = pedido.params as { id: string };
-      const versao = await naEmpresa(pedido, (c) => publicarSkill(c, id));
+      const { sessao } = acessoDo(pedido);
+      // M12-09: a skill usada por um agente ativo espera a prova antes de entrar no ar.
+      const versao = await naEmpresa(pedido, async (c) => {
+        const tem = await c.query<{ rascunho: boolean }>(
+          `select exists (select 1 from versoes_de_skills v where v.skill_id = s.id and v.empresa_id = s.empresa_id
+                            and v.situacao = 'rascunho') as rascunho
+             from skills s where s.id = $1 and s.empresa_id = empresa_ativa()`,
+          [FORMATO_UUID.test(id) ? id : null],
+        );
+        if (tem.rows[0]?.rascunho) {
+          const p = { tipo: "skill" as const, skillId: id, pedidaPor: sessao.pessoa.id };
+          if (await precisaDeProva(c, p)) return pedirMudanca(c, p);
+        }
+        return publicarSkill(c, id);
+      });
+      if (typeof versao === "object" && versao !== null) {
+        for (const e of versao.execucoes) acordar(sessao.empresaId, e);
+        await registrar(pedido, "skill.pediu_prova", { tipo: "skill", id }, { mudancaId: versao.mudanca.id });
+        return resposta.code(202).send({ emProva: true, mudanca: versao.mudanca });
+      }
       if (versao === "nao_existe") return naoEncontrado(resposta, "Skill");
       if (!versao)
         return resposta
