@@ -368,7 +368,8 @@ async function gravarItem(
   if (item.acao === "muda" && item.fatoId)
     await c.query(
       `update fatos_de_contato set valido_ate = greatest(valido_desde, $2::date), substituido_por = $3, atualizado_em = now()
-        where id = $1 and empresa_id = empresa_ativa() and valido_ate is null`,
+        where id = $1 and empresa_id = empresa_ativa() and valido_ate is null
+          and corrigido_em is null`,
       [item.fatoId, item.validoDesde, fatoId],
     );
   if (item.tipo === "compromisso" && item.prazo)

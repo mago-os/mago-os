@@ -349,6 +349,7 @@ function fontesDaFerramenta(
     case "decidir_reembolso":
       return { reembolsos: typeof entrada.reembolsoId === "string" ? [entrada.reembolsoId] : [] };
     case "ver_contato":
+    case "ver_ficha_do_contato":
       return typeof entrada.contatoId === "string" ? { contatos: [entrada.contatoId] } : null;
     // O histórico (M8-01, decisão 0101) não traz o texto das mensagens nem das observações: só os títulos das
     // tarefas, que outras pessoas escreveram.
@@ -1225,6 +1226,7 @@ async function executarSemMarca(
     case "listar_contatos":
     case "ver_contato":
     case "ver_historico_do_contato":
+    case "ver_ficha_do_contato":
     case "criar_contato":
     case "atualizar_contato":
     case "ligar_contato": {

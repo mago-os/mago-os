@@ -982,6 +982,18 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, func, "GET", `/contatos?texto=${encodeURIComponent(M)}&organizacao=${ids.organizacao}`);
     await usar(x, admin, "GET", `/contatos/${ids.organizacao}`);
     await usar(x, admin, "GET", `/contatos/${ids.organizacao}/historico`);
+    // A ficha viva (M12-04): ver, acrescentar, corrigir e apagar um fato.
+    await usar(x, admin, "GET", `/contatos/${ids.organizacao}/ficha`);
+    ids.fato = (
+      await usar(x, admin, "POST", `/contatos/${ids.organizacao}/fatos`, {
+        texto: `Prefere e-mail ${M}`,
+        tipo: "fato",
+      })
+    ).ficha.fatos[0].id;
+    await usar(x, admin, "POST", `/contatos/${ids.organizacao}/fatos/${ids.fato}`, {
+      texto: `Prefere WhatsApp ${M}`,
+    });
+    await usar(x, admin, "DELETE", `/contatos/${ids.organizacao}/fatos/${ids.fato}`);
     await usar(x, admin, "POST", `/contatos/${ids.contato}`, {
       observacoes: `Mudou ${M}`,
       etiquetas: [ids.etiqueta],
@@ -1890,6 +1902,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     ids.execucao = execucao.rows[0]?.id as string;
     await usar(x, admin, "GET", `/execucoes/${ids.execucao}`);
     await usar(x, admin, "GET", `/execucoes/${ids.execucao}/memorias`);
+    await usar(x, admin, "GET", `/execucoes/${ids.execucao}/fatos`);
     await usar(x, admin, "GET", `/tarefas/${ids.tarefa}/execucoes`);
     await usar(x, admin, "GET", `/agentes/${ids.coordenador}/execucoes`);
 

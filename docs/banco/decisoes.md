@@ -1175,3 +1175,14 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `conversas_para_resumir(limite)` e `motivos_para_aprender(limite)` (SECURITY DEFINER, só ids), na lista conferida de
   `regras-do-banco.test.ts`.
 - Migração 0122, compatível com a versão anterior da API (decisão 0044).
+
+## 126. A ficha viva do contato (18/12/2026)
+
+- `fichas_de_contato` (com a empresa e a mesma RLS): uma por contato, com o cartão curto (até 600 caracteres), a ficha
+  (até 4.000), os pontos de atenção e os fatos que entraram. Cai em cascata com o contato.
+- `fatos_de_contato.corrigido_por` e `corrigido_em`: o fato que a equipe corrigiu ou acrescentou vale mais, e a extração
+  não o encerra. Um fato corrigido nunca fica "não verificado".
+- Apagar um fato deixa a ficha velha (gatilho `fatos_de_contato_envelhecem_a_ficha`); sem fato nenhum, a ficha some.
+- `contatos.ficha_tentou_em`: a ficha que falhou espera uma hora.
+- `fichas_para_refazer(limite)` (SECURITY DEFINER, só ids), na lista conferida de `regras-do-banco.test.ts`.
+- Migração 0123, compatível com a versão anterior da API (decisão 0044). Ver decisão 0123.

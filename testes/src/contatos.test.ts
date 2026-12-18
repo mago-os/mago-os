@@ -405,4 +405,64 @@ describe.skipIf(!bancoDisponivel)("contatos", () => {
     const l = await pedir("POST", `/tarefas/${t.json().id}/contatos`, olga, { contatos: [ids.acme] });
     expect(l.statusCode).toBe(400);
   });
+
+  it("a ficha viva: quem vê lê; quem edita acrescenta, corrige e apaga fatos, com auditoria e sem CPF", async () => {
+    const ana = await como("ana@teste.invalid");
+    const { contato: carla } = await criar("rita@teste.invalid", { tipo: "pessoa", nome: "Carla Ficha" });
+    // Sem fatos ainda: a ficha vem vazia, e o administrador pode editar.
+    const vazia = await pedir("GET", `/contatos/${carla.id}/ficha`, ana);
+    expect(vazia.statusCode, vazia.body).toBe(200);
+    expect(vazia.json().ficha).toMatchObject({ cartao: null, fatos: [], podeEditar: true });
+    // Acrescenta um fato (o CPF sai antes de guardar) e um compromisso com prazo.
+    const fato = await pedir("POST", `/contatos/${carla.id}/fatos`, ana, {
+      texto: "Prefere falar por e-mail; CPF 123.456.789-09",
+      tipo: "fato",
+    });
+    expect(fato.statusCode, fato.body).toBe(200);
+    const [f] = fato.json().ficha.fatos;
+    expect(f.texto).not.toContain("123.456.789-09");
+    expect(f).toMatchObject({
+      ditoPor: "pessoa",
+      naoVerificado: false,
+      confianca: "alta",
+      corrigidoPor: ids.ana,
+    });
+    expect(
+      (
+        await pedir("POST", `/contatos/${carla.id}/fatos`, ana, {
+          texto: "Prazo só em fato",
+          tipo: "fato",
+          prazo: "2030-01-01",
+        })
+      ).statusCode,
+    ).toBe(400);
+    // Corrige o texto.
+    const corrigido = await pedir("POST", `/contatos/${carla.id}/fatos/${f.id}`, ana, {
+      texto: "Prefere falar por WhatsApp",
+    });
+    expect(corrigido.statusCode, corrigido.body).toBe(200);
+    expect(corrigido.json().ficha.fatos[0].texto).toBe("Prefere falar por WhatsApp");
+    // A Flora não vê a Bia: nem a ficha nem os fatos.
+    const flora = await como("flora@teste.invalid");
+    expect((await pedir("GET", `/contatos/${carla.id}/ficha`, flora)).statusCode).toBe(404);
+    expect(
+      (await pedir("POST", `/contatos/${carla.id}/fatos/${f.id}`, flora, { texto: "Mudado por quem não vê" }))
+        .statusCode,
+    ).toBe(404);
+    // A outra empresa também não.
+    expect(
+      (await pedir("GET", `/contatos/${carla.id}/ficha`, await como("olga@teste.invalid"))).statusCode,
+    ).toBe(404);
+    // Apaga.
+    const apagado = await pedir("DELETE", `/contatos/${carla.id}/fatos/${f.id}`, ana);
+    expect(apagado.statusCode, apagado.body).toBe(200);
+    expect(apagado.json().ficha.fatos).toEqual([]);
+    expect((await pedir("DELETE", `/contatos/${carla.id}/fatos/${f.id}`, ana)).statusCode).toBe(404);
+    // A auditoria registra as três ações, sem o texto do fato.
+    const eventos = await dono.query<{ acao: string; detalhes: Record<string, unknown> }>(
+      "select acao, detalhes from auditoria.eventos where acao like 'fato.%' order by sequencia",
+    );
+    expect(eventos.rows.map((e) => e.acao)).toEqual(["fato.acrescentou", "fato.corrigiu", "fato.apagou"]);
+    expect(JSON.stringify(eventos.rows)).not.toContain("WhatsApp");
+  });
 });

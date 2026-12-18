@@ -30,6 +30,7 @@ import { ChamadosLigados } from "./Chamados";
 import { ContratosDoContato } from "./Contratos";
 import { ConversasDoContato } from "./ConversasDoContato";
 import { ConfirmarSegundoFator } from "./DoisFatores";
+import { FichaDoContato } from "./FichaDoContato";
 import { HistoricoDoContato } from "./HistoricoDoContato";
 import { LancamentosLigados } from "./Lancamentos";
 import { PortalDoContato } from "./PortalDoContato";
@@ -1038,6 +1039,8 @@ export function PaginaDoContato({ id }: { id: string }) {
       )}
 
       {contato.tipo === "pessoa" && <PortalDoContato contatoId={contato.id} podeEditar={ficha.pode.editar} />}
+
+      <FichaDoContato contatoId={contato.id} />
 
       <HistoricoDoContato contatoId={contato.id} />
 

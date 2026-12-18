@@ -157,6 +157,7 @@ export function PaginaDaExecucao({ id }: { id: string }) {
         )}
         {e.resumo && <p className="whitespace-pre-wrap break-words text-sm">{e.resumo}</p>}
       </Card>
+      <ReciboDaMemoria id={e.id} />
       <Card className="gap-3">
         <CardTitulo>Passo a passo</CardTitulo>
         {!d.comDetalhes && (
@@ -180,6 +181,59 @@ export function PaginaDaExecucao({ id }: { id: string }) {
         )}
       </Card>
     </main>
+  );
+}
+
+/** O recibo (M12-01 e M12-04): as memórias e os fatos de contato que foram para o agente nesta execução. */
+function ReciboDaMemoria({ id }: { id: string }) {
+  const [memorias, setMemorias] = useState<{ id: string; texto: string }[]>([]);
+  const [fatos, setFatos] = useState<{ id: string; contatoId: string; tipo: string; texto: string }[]>([]);
+  useEffect(() => {
+    const alvo = encodeURIComponent(id);
+    void pedir<{ memorias: { id: string; texto: string }[] }>("GET", `/execucoes/${alvo}/memorias`).then(
+      (r) => {
+        if (r.ok && r.dados) setMemorias(r.dados.memorias);
+      },
+    );
+    void pedir<{ fatos: { id: string; contatoId: string; tipo: string; texto: string }[] }>(
+      "GET",
+      `/execucoes/${alvo}/fatos`,
+    ).then((r) => {
+      if (r.ok && r.dados) setFatos(r.dados.fatos);
+    });
+  }, [id]);
+  if (memorias.length === 0 && fatos.length === 0) return null;
+  return (
+    <Card className="gap-2" aria-label="O que o agente lembrou">
+      <CardTitulo>O que o agente lembrou</CardTitulo>
+      {memorias.length > 0 && (
+        <div className="grid gap-1">
+          <CardDescricao>Memórias</CardDescricao>
+          <ul className="grid gap-1 text-sm">
+            {memorias.map((m) => (
+              <li key={m.id} className="break-words">
+                {m.texto}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {fatos.length > 0 && (
+        <div className="grid gap-1">
+          <CardDescricao>Do contato</CardDescricao>
+          <ul className="grid gap-1 text-sm">
+            {fatos.map((f) => (
+              <li key={f.id} className="break-words">
+                <a href={`/contatos/${f.contatoId}`} className="hover:underline">
+                  {f.tipo === "compromisso" ? "Compromisso: " : ""}
+                  {f.texto}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Card>
   );
 }
 

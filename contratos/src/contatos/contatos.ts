@@ -348,5 +348,9 @@ export const ACOES_CONTATOS = [
   "contato.apagou",
   "contato.ligou_tarefa",
   "contato.ligou_projeto",
+  // M12-04 (decisão 0123): a equipe mexendo nos fatos da memória de relacionamento (só ids nos detalhes).
+  "fato.acrescentou",
+  "fato.corrigiu",
+  "fato.apagou",
 ] as const;
 export type AcaoDosContatos = (typeof ACOES_CONTATOS)[number];

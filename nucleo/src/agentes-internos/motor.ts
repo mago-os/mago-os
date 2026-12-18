@@ -67,9 +67,8 @@ import {
 import { permissoesNaEmpresa } from "../permissoes/verificar.ts";
 import {
   contatoDaExecucao,
-  fatosDoContexto,
   guardarReciboDosFatos,
-  textoDosFatos,
+  historicoParaOAgente,
 } from "../relacionamento/contexto.ts";
 import { listarChecklist } from "../tarefas/checklist.ts";
 import {
@@ -681,20 +680,16 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
         execucao.id,
         memorias.map((m) => m.id),
       );
-      const fatos = await fatosDoContexto(
+      const historico = await historicoParaOAgente(
         c,
         await contatoDaExecucao(c, {
           conversaComContatoId: execucao.conversaComContatoId ?? null,
           tarefaId: execucao.tarefaId ?? null,
         }),
       );
-      await guardarReciboDosFatos(
-        c,
-        execucao.id,
-        fatos.map((f) => f.id),
-      );
+      await guardarReciboDosFatos(c, execucao.id, historico.fatoIds);
       return {
-        historico: textoDosFatos(fatos),
+        historico: historico.texto,
         instrucoes: await montarInstrucoes(c, agente.id, execucao.tarefaId),
         skills: await skillsDoAgente(c, agente.id),
         base: temConsulta ? await baseNasInstrucoes(c, agente.id) : "",

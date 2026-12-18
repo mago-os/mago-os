@@ -6,12 +6,14 @@
 import {
   type AcaoDosContatos,
   type Contato,
+  CorrecaoDeFato,
   conferir,
   conferirPedidoDeContato,
   conferirPedidoDeEditarContato,
   conferirPedidoDeJuntar,
   FiltroDeContatos,
   PedidoDeContatosLigados,
+  PedidoDeFato,
   PedidoDeHistorico,
   PedidoDeVisaoDeContatos,
   type Problema,
@@ -30,6 +32,14 @@ import {
   type Verificador,
 } from "../permissoes/verificar.ts";
 import { type AlcanceDeProjeto, buscarProjeto } from "../projetos/servico.ts";
+import {
+  acrescentarFato,
+  apagarFato,
+  corrigirFato,
+  fatosDaExecucao,
+  lerFicha,
+  RecusaDaFicha,
+} from "../relacionamento/ficha.ts";
 import { quemDoPedido } from "../tarefas/rotas.ts";
 import { buscarTarefa, listarTarefas, type Quem } from "../tarefas/servico.ts";
 import { historicoDoContato } from "./historico.ts";
@@ -168,7 +178,7 @@ export function registrarRotasDosContatos(
     try {
       return await trabalho();
     } catch (erro) {
-      if (erro instanceof RecusaDosContatos)
+      if (erro instanceof RecusaDosContatos || erro instanceof RecusaDaFicha)
         return resposta.code(400).send({ code: "CONTATO_RECUSADO", message: erro.message });
       throw erro;
     }
@@ -334,6 +344,114 @@ export function registrarRotasDosContatos(
       if (!feito) return naoEncontrado(resposta);
       await registrar(pedido, "contato.apagou", { tipo: "contato", id });
       return { ok: true };
+    },
+  );
+
+  // A ficha viva e os fatos (M12-04, decisão 0123) -------------------------------------------------------------
+
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  app.get(
+    "/contatos/:id/ficha",
+    { preHandler: verificador.exigir("contatos", "ver") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      if (!UUID.test(id)) return naoEncontrado(resposta);
+      const feito = await naEmpresa(pedido, async (c) => {
+        const contato = await buscarContato(c, [olha(pedido, "ver")], id);
+        if (!contato || contato.situacao === "juntado") return null;
+        const podeEditar =
+          olha(pedido, "editar").alcance !== "nada" &&
+          !!(await buscarContato(c, [olha(pedido, "editar")], id, true));
+        return { ficha: await lerFicha(c, id, podeEditar) };
+      });
+      if (!feito) return naoEncontrado(resposta);
+      return feito;
+    },
+  );
+
+  /** O contato que a pessoa pode editar (para mexer nos fatos), ou nulo. */
+  const paraEditar = async (pedido: FastifyRequest, c: pg.PoolClient, id: string) =>
+    UUID.test(id) && olha(pedido, "editar").alcance !== "nada"
+      ? buscarContato(c, [olha(pedido, "editar")], id, true)
+      : null;
+
+  app.post(
+    "/contatos/:id/fatos",
+    { preHandler: verificador.exigir("contatos", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeFato, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const { sessao } = acessoDo(pedido);
+      return tratar(resposta, async () => {
+        const feito = await naEmpresa(pedido, async (c) => {
+          if (!(await paraEditar(pedido, c, id))) return null;
+          const fatoId = await acrescentarFato(c, sessao.pessoa.id, id, r.valor);
+          return { fatoId, ficha: await lerFicha(c, id, true) };
+        });
+        if (!feito) return naoEncontrado(resposta);
+        await registrar(pedido, "fato.acrescentou", { tipo: "contato", id }, { fatoId: feito.fatoId });
+        return { ficha: feito.ficha };
+      });
+    },
+  );
+
+  app.post(
+    "/contatos/:id/fatos/:fatoId",
+    { preHandler: verificador.exigir("contatos", "editar") },
+    async (pedido, resposta) => {
+      const { id, fatoId } = pedido.params as { id: string; fatoId: string };
+      const r = conferir(CorrecaoDeFato, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      if (!UUID.test(fatoId)) return naoEncontrado(resposta);
+      const { sessao } = acessoDo(pedido);
+      return tratar(resposta, async () => {
+        const feito = await naEmpresa(pedido, async (c) => {
+          if (!(await paraEditar(pedido, c, id))) return null;
+          if (!(await corrigirFato(c, sessao.pessoa.id, id, fatoId, r.valor))) return null;
+          return { ficha: await lerFicha(c, id, true) };
+        });
+        if (!feito) return naoEncontrado(resposta);
+        await registrar(pedido, "fato.corrigiu", { tipo: "contato", id }, { fatoId });
+        return feito;
+      });
+    },
+  );
+
+  app.delete(
+    "/contatos/:id/fatos/:fatoId",
+    { preHandler: verificador.exigir("contatos", "editar") },
+    async (pedido, resposta) => {
+      const { id, fatoId } = pedido.params as { id: string; fatoId: string };
+      if (!UUID.test(fatoId)) return naoEncontrado(resposta);
+      const feito = await naEmpresa(pedido, async (c) => {
+        if (!(await paraEditar(pedido, c, id))) return null;
+        if (!(await apagarFato(c, id, fatoId))) return null;
+        return { ficha: await lerFicha(c, id, true) };
+      });
+      if (!feito) return naoEncontrado(resposta);
+      await registrar(pedido, "fato.apagou", { tipo: "contato", id }, { fatoId });
+      return feito;
+    },
+  );
+
+  // O recibo de uma execução: os fatos de contato que foram, só dos contatos que a pessoa vê.
+  app.get(
+    "/execucoes/:id/fatos",
+    { preHandler: verificador.exigir("agentes", "ver") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      if (!UUID.test(id)) return naoEncontrado(resposta);
+      return {
+        fatos: await naEmpresa(pedido, (c) =>
+          fatosDaExecucao(c, id, async (ids) =>
+            olha(pedido, "ver").alcance === "nada"
+              ? new Set<string>()
+              : new Set((await resumosDe(c, [olha(pedido, "ver")], ids)).map((k) => k.id)),
+          ),
+        ),
+      };
     },
   );
 

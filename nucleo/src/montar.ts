@@ -110,6 +110,7 @@ import { continuarRastreio, levarRastreio, type RastreioLevado } from "./rastrei
 import { aprenderComOsNegocios } from "./relacionamento/aprendizado.ts";
 import { criarEpisodios } from "./relacionamento/episodios.ts";
 import { extrairFatos } from "./relacionamento/extracao.ts";
+import { refazerFichas } from "./relacionamento/ficha.ts";
 import { resumirConversasLongas } from "./relacionamento/resumo.ts";
 import {
   cuidarDaExecucao,
@@ -1118,6 +1119,10 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           );
           await aprenderComOsNegocios(opcoesDoRelacionamento).catch((erro) =>
             app.log.error({ erro }, "Aprendizado com os negócios falhou"),
+          );
+          // M12-04: a ficha viva dos contatos com fato novo.
+          await refazerFichas(opcoesDoRelacionamento).catch((erro) =>
+            app.log.error({ erro }, "Ficha viva dos contatos falhou"),
           );
           await gerarContratos(banco.pool, new Date(), {
             pagamentos: cofre

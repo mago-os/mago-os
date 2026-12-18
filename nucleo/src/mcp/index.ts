@@ -902,6 +902,7 @@ export async function executar(
     case "listar_contatos":
     case "ver_contato":
     case "ver_historico_do_contato":
+    case "ver_ficha_do_contato":
     case "criar_contato":
     case "atualizar_contato":
     case "ligar_contato": {
@@ -940,7 +941,7 @@ export async function executar(
         );
         if (nome === "listar_contatos")
           await ler(Math.max(1, (feito.contatos as unknown[] | undefined)?.length ?? 0));
-        else if (nome === "ver_contato") await ler(1);
+        else if (nome === "ver_contato" || nome === "ver_ficha_do_contato") await ler(1);
         else if (nome === "ver_historico_do_contato")
           await ler(Math.max(1, (feito.itens as unknown[] | undefined)?.length ?? 0));
         return feito;

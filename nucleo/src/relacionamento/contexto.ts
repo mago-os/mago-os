@@ -6,6 +6,7 @@
  */
 import { CARACTERES_DE_FATOS_NO_CONTEXTO, type TipoDeFato } from "@mago-os/contratos";
 import type pg from "pg";
+import { cartaoParaOAgente } from "./ficha.ts";
 
 export interface FatoDoContexto {
   id: string;
@@ -116,4 +117,19 @@ export async function guardarReciboDosFatos(
      select empresa_ativa(), $1, unnest($2::uuid[]) on conflict do nothing`,
     [execucaoId, ids],
   );
+}
+
+/**
+ * O histórico que vai para o agente (decisão 0123, item 4): com a ficha viva pronta, o cartão, os compromissos e "o
+ * que está faltando"; sem ela, a lista de fatos da M12-03. Devolve o texto e os fatos do recibo.
+ */
+export async function historicoParaOAgente(
+  c: pg.PoolClient,
+  contatoId: string | null,
+): Promise<{ texto: string; fatoIds: string[] }> {
+  if (!contatoId) return { texto: "", fatoIds: [] };
+  const cartao = await cartaoParaOAgente(c, contatoId);
+  if (cartao) return cartao;
+  const fatos = await fatosDoContexto(c, contatoId);
+  return { texto: textoDosFatos(fatos), fatoIds: fatos.map((f) => f.id) };
 }
