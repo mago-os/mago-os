@@ -18,7 +18,7 @@ import {
   type TipoDeContato,
   type VisaoDeContatos,
 } from "@mago-os/contratos";
-import { ArrowLeft, Building2, Plus, Trash2, TriangleAlert, User, X } from "lucide-react";
+import { ArrowLeft, Building2, Check, Plus, Trash2, TriangleAlert, User, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
@@ -1184,11 +1184,17 @@ export function ContatosLigados({
   podeMudar: boolean;
 }) {
   const [contatos, setContatos] = useState<ResumoDoContato[] | null>(null);
+  // M12-05: os que entraram por indício (o nome foi citado), com a marca e o confirmar.
+  const [indicios, setIndicios] = useState<string[]>([]);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const caminho = `/${alvo.tipo}/${alvo.id}/contatos`;
   const carregar = useCallback(async () => {
-    const r = await pedir<{ contatos: ResumoDoContato[]; podeVer: boolean }>("GET", caminho);
+    const r = await pedir<{ contatos: ResumoDoContato[]; podeVer: boolean; indicios?: string[] }>(
+      "GET",
+      caminho,
+    );
     setContatos(r.ok && r.dados?.podeVer ? r.dados.contatos : null);
+    setIndicios(r.dados?.indicios ?? []);
   }, [caminho]);
   useEffect(() => {
     void carregar();
@@ -1199,6 +1205,13 @@ export function ContatosLigados({
     if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
     setMensagem(null);
     setContatos(r.dados?.contatos ?? []);
+    setIndicios((atuais) => atuais.filter((id) => ids.includes(id)));
+  }
+
+  async function confirmar(contatoId: string) {
+    const r = await pedir("POST", `${caminho}/${contatoId}/confirmar`, {});
+    if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    setIndicios((atuais) => atuais.filter((id) => id !== contatoId));
   }
 
   // Sem permissão para ver contatos, a parte não aparece.
@@ -1218,6 +1231,24 @@ export function ContatosLigados({
             <a className="hover:underline" href={`/contatos/${k.id}`}>
               {k.nome}
             </a>
+            {indicios.includes(k.id) && (
+              <span
+                className="rounded-full bg-alerta/15 px-1.5 text-xs text-texto-2"
+                title="Ligado pelo sistema porque o nome foi citado. Confirme ou tire."
+              >
+                indício
+              </span>
+            )}
+            {podeMudar && indicios.includes(k.id) && (
+              <button
+                type="button"
+                aria-label={`Confirmar ${k.nome}`}
+                className="text-texto-2 hover:text-ok"
+                onClick={() => void confirmar(k.id)}
+              >
+                <Check className="size-3.5" />
+              </button>
+            )}
             {podeMudar && (
               <button
                 type="button"

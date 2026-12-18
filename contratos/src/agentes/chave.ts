@@ -234,6 +234,8 @@ export const TIPOS_DE_AVISO = [
   // semanal das memórias, só na semana em que algo mudou.
   "memoria_para_aprovar",
   "resumo_da_memoria",
+  // M12-05: os achados da manutenção de madrugada da memória, só nas noites em que achou algo.
+  "achados_da_memoria",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

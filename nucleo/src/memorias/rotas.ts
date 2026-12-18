@@ -13,6 +13,7 @@ import {
   conferirPedidoDeMudarMemoria,
   FiltroDeMemorias,
   type Memoria,
+  PedidoDoResponsavelPelaMemoria,
   type Problema,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -22,6 +23,7 @@ import { auditar } from "../auditoria/registrar.ts";
 import { condicaoDosContatos, quemOlhaContatos } from "../contatos/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { type AcessoDoPedido, acessoDo, areasDaAcao, type Verificador } from "../permissoes/verificar.ts";
+import { achadosDaMemoria } from "../relacionamento/manutencao.ts";
 import { reciboDaExecucao } from "./contexto.ts";
 import {
   type AlcanceDasMemorias,
@@ -324,6 +326,81 @@ export function registrarRotasDaMemoria(
   });
 
   // O recibo de uma execução (quais memórias foram para o contexto), para os passos do agente.
+  // M12-05 (decisão 0124): os achados da manutenção de madrugada. Ver: quem edita a memória da empresa toda (o
+  // administrador e quem ele deu "tudo"); decidir o responsável: só o administrador.
+  const daEmpresaToda = (pedido: FastifyRequest) => {
+    const a = acessoDo(pedido);
+    return (
+      a.permissoes.perfil === "administrador" || a.permissoes.modulos.get("memoria")?.acoes.editar === "tudo"
+    );
+  };
+  app.get("/memorias/achados", logado, async (pedido, resposta) => {
+    if (!daEmpresaToda(pedido))
+      return resposta
+        .code(403)
+        .send({ code: "SEM_PERMISSAO", message: "Só quem cuida da memória da empresa." });
+    return naEmpresa(pedido, (c) => achadosDaMemoria(c));
+  });
+  app.post("/memorias/achados/repetidos/:id/descartar", logado, async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!daEmpresaToda(pedido))
+      return resposta
+        .code(403)
+        .send({ code: "SEM_PERMISSAO", message: "Só quem cuida da memória da empresa." });
+    if (!UUID.test(id))
+      return resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Sugestão não encontrada." });
+    const feita = await naEmpresa(pedido, async (c) => {
+      const r = await c.query(
+        `update sugestoes_de_juntar set situacao = 'descartada', decidida_por = $2, decidida_em = now()
+          where empresa_id = empresa_ativa() and id = $1 and situacao = 'pendente'`,
+        [id, acessoDo(pedido).sessao.pessoa.id],
+      );
+      return (r.rowCount ?? 0) > 0;
+    });
+    if (!feita)
+      return resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Sugestão não encontrada." });
+    const { sessao } = acessoDo(pedido);
+    await auditar(
+      poolApp,
+      {
+        empresaId: sessao.empresaId,
+        ator: { tipo: "pessoa", pessoaId: sessao.pessoa.id },
+        acao: "contato.descartou_repetido",
+        alvo: { tipo: "contato", id },
+        origem: origemDoPedido(pedido),
+        rastreio: pedido.id,
+        detalhes: {},
+      },
+      pedido.log,
+    );
+    return { ok: true };
+  });
+  app.post("/memorias/responsavel", logado, async (pedido, resposta) => {
+    const a = acessoDo(pedido);
+    if (a.permissoes.perfil !== "administrador")
+      return resposta.code(403).send({ code: "SEM_PERMISSAO", message: "Só o administrador escolhe." });
+    const r = conferir(PedidoDoResponsavelPelaMemoria, pedido.body);
+    if (!r.ok) return invalido(resposta, r.problemas);
+    const pessoaId = r.valor.pessoaId;
+    const ok = await naEmpresa(pedido, async (c) => {
+      if (pessoaId) {
+        const v = await c.query(
+          "select 1 from vinculos where empresa_id = empresa_ativa() and pessoa_id = $1 and situacao = 'ativo'",
+          [pessoaId],
+        );
+        if (v.rows.length === 0) return false;
+      }
+      await c.query("update empresas set responsavel_pela_memoria = $1 where id = empresa_ativa()", [
+        pessoaId,
+      ]);
+      return true;
+    });
+    if (!ok)
+      return resposta.code(400).send({ code: "RECUSADO", message: "Escolha uma pessoa ativa da empresa." });
+    await registrar(pedido, "memoria.escolheu_responsavel", a.sessao.empresaId, { pessoaId });
+    return { responsavelId: pessoaId };
+  });
+
   app.get(
     "/execucoes/:id/memorias",
     { preHandler: verificador.exigir("agentes", "ver") },

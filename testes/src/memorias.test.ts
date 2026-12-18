@@ -472,4 +472,33 @@ describe.skipIf(!bancoDisponivel)("memória dos agentes", () => {
       [],
     );
   });
+
+  it("os achados da madrugada: só quem cuida da memória da empresa vê, e o responsável é uma pessoa ativa da empresa", async () => {
+    expect((await pedir("GET", "/memorias/achados", "fabio@mem.invalid")).statusCode).toBe(403);
+    expect((await pedir("GET", "/memorias/achados", "gil@mem.invalid")).statusCode).toBe(403);
+    const a = await pedir("GET", "/memorias/achados", "ana@mem.invalid");
+    expect(a.statusCode, a.body).toBe(200);
+    expect(a.json()).toMatchObject({ repetidos: [], responsavelId: null });
+    // Só o administrador escolhe; uma pessoa de outra empresa é recusada.
+    expect(
+      (await pedir("POST", "/memorias/responsavel", "gil@mem.invalid", { pessoaId: ids.gil })).statusCode,
+    ).toBe(403);
+    expect(
+      (await pedir("POST", "/memorias/responsavel", "ana@mem.invalid", { pessoaId: ids.otto })).statusCode,
+    ).toBe(400);
+    const ok = await pedir("POST", "/memorias/responsavel", "ana@mem.invalid", { pessoaId: ids.gil });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect((await pedir("GET", "/memorias/achados", "ana@mem.invalid")).json().responsavelId).toBe(ids.gil);
+    // Descartar uma sugestão de outra empresa: não encontrada.
+    expect(
+      (
+        await pedir(
+          "POST",
+          `/memorias/achados/repetidos/${crypto.randomUUID()}/descartar`,
+          "ana@mem.invalid",
+          {},
+        )
+      ).statusCode,
+    ).toBe(404);
+  });
 });

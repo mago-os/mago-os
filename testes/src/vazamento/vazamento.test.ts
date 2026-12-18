@@ -1022,6 +1022,17 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "GET", `/tarefas/${ids.tarefa}/contatos`);
     await usar(x, admin, "POST", `/projetos/${ids.projeto}/contatos`, { contatos: [ids.organizacao] });
     await usar(x, admin, "GET", `/projetos/${ids.projeto}/contatos`);
+    // M12-05: confirmar o contato que entrou por indício, na tarefa e no projeto.
+    await dono.query(
+      "update contatos_de_tarefa set origem = 'indicio' where tarefa_id = $1 and contato_id = $2",
+      [ids.tarefa, ids.organizacao],
+    );
+    await usar(x, admin, "POST", `/tarefas/${ids.tarefa}/contatos/${ids.organizacao}/confirmar`, {});
+    await dono.query(
+      "update contatos_de_projeto set origem = 'indicio' where projeto_id = $1 and contato_id = $2",
+      [ids.projeto, ids.organizacao],
+    );
+    await usar(x, admin, "POST", `/projetos/${ids.projeto}/contatos/${ids.organizacao}/confirmar`, {});
     ids.visaoDeContatos = (
       await usar(x, admin, "POST", "/contatos-visoes", {
         nome: `Visão ${M}`,
@@ -1523,6 +1534,17 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       [ids.memoria],
     );
     await usar(x, admin, "POST", `/memorias/${ids.memoria}/decisao`, { decisao: "aprovar" });
+    // M12-05: os achados da madrugada, descartar um repetido e o responsável pela memória.
+    ids.sugestao = (
+      await dono.query<{ id: string }>(
+        `insert into sugestoes_de_juntar (empresa_id, contato_a, contato_b, motivo)
+         values ($1, least($2::uuid, $3::uuid), greatest($2::uuid, $3::uuid), 'identificador') returning id`,
+        [x.id, ids.contato, ids.organizacao],
+      )
+    ).rows[0]?.id as string;
+    await usar(x, admin, "GET", "/memorias/achados");
+    await usar(x, admin, "POST", `/memorias/achados/repetidos/${ids.sugestao}/descartar`, {});
+    await usar(x, admin, "POST", "/memorias/responsavel", { pessoaId: null });
 
     // Funis e negócios (M9-04): o funil, os motivos, o negócio com item do catálogo, mover, perder e a opção do canal.
     const funis = (await usar(x, func, "GET", "/vendas/funis")).funis;

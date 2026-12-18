@@ -192,3 +192,58 @@ export const CorrecaoDeFato = Type.Object(
   { additionalProperties: false },
 );
 export type CorrecaoDeFato = Static<typeof CorrecaoDeFato>;
+
+// M12-05 (decisão 0124): a manutenção de madrugada da memória e as ligações por indício. --------------------------
+
+/** Por que dois contatos parecem o mesmo: e-mail ou telefone igual, ou nome quase igual com mais uma pista. */
+export const MotivoDoRepetido = Type.Union([Type.Literal("identificador"), Type.Literal("nome_e_pista")]);
+export type MotivoDoRepetido = Static<typeof MotivoDoRepetido>;
+
+/** Um par de contatos que parece o mesmo. Quem junta é sempre uma pessoa (com o juntar dos contatos). */
+export const SugestaoDeJuntar = Type.Object(
+  {
+    id: Id,
+    motivo: MotivoDoRepetido,
+    contatos: Type.Array(Type.Object({ id: Id, nome: Type.String() }, { additionalProperties: false }), {
+      minItems: 2,
+      maxItems: 2,
+    }),
+    criadaEm: DataHora,
+  },
+  { additionalProperties: false },
+);
+export type SugestaoDeJuntar = Static<typeof SugestaoDeJuntar>;
+
+/** Um ponto de um contato no relatório (uma contradição da ficha viva ou um compromisso vencido). */
+export const PontoDoContato = Type.Object(
+  { contatoId: Id, nome: Type.String(), texto: Type.String({ maxLength: 300 }) },
+  { additionalProperties: false },
+);
+export type PontoDoContato = Static<typeof PontoDoContato>;
+
+/** Os achados da manutenção de madrugada: nada muda sozinho, cada item tem o caminho para uma pessoa decidir. */
+export const AchadosDaMemoria = Type.Object(
+  {
+    repetidos: Type.Array(SugestaoDeJuntar, { maxItems: 50 }),
+    contradicoes: Type.Array(PontoDoContato, { maxItems: 50 }),
+    compromissosVencidos: Type.Array(PontoDoContato, { maxItems: 50 }),
+    /** Memórias dos agentes esperando aprovação por contradizer outra (M12-01). */
+    memoriasEmContradicao: Type.Integer({ minimum: 0 }),
+    /** Memórias que entraram na lista "revisar" (mais de 12 meses sem mudar). */
+    memoriasParaRevisar: Type.Integer({ minimum: 0 }),
+    memoriasVencidas: Type.Integer({ minimum: 0 }),
+    /** Quem recebe o aviso; nulo: os administradores. */
+    responsavelId: OuNulo(Id),
+    /** O dia em que a manutenção rodou pela última vez (AAAA-MM-DD). */
+    ultimaManutencao: OuNulo(Dia),
+  },
+  { additionalProperties: false },
+);
+export type AchadosDaMemoria = Static<typeof AchadosDaMemoria>;
+
+/** Escolher o responsável pela memória (nulo volta para os administradores). */
+export const PedidoDoResponsavelPelaMemoria = Type.Object(
+  { pessoaId: OuNulo(Id) },
+  { additionalProperties: false },
+);
+export type PedidoDoResponsavelPelaMemoria = Static<typeof PedidoDoResponsavelPelaMemoria>;

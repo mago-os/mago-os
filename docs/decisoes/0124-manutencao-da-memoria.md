@@ -1,7 +1,7 @@
 # 0124 Manutenção de madrugada da memória e ligações sem IA
 
 - **Data:** 18/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a F)
+- **Situação:** aceita (aprovada pelo Sandro em 18/12/2026, com as opções recomendadas nas perguntas A a F)
 - **Tarefa:** M12-05, cartão #442
 
 ## Contexto

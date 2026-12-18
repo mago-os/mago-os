@@ -19,6 +19,7 @@ import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { AchadosDaMemoria } from "./AchadosDaMemoria";
 import { usePessoas } from "./Tarefas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -106,7 +107,15 @@ function Marcas({ m }: { m: Memoria }) {
 }
 
 /** Agentes › Memória. `aberta`: a memória que o aviso mandou abrir. */
-export function MemoriaDosAgentes({ euId, aberta }: { euId: string; aberta?: string }) {
+export function MemoriaDosAgentes({
+  euId,
+  aberta,
+  ehAdministrador = false,
+}: {
+  euId: string;
+  aberta?: string;
+  ehAdministrador?: boolean;
+}) {
   const nomes = useNomes();
   const [memorias, setMemorias] = useState<Memoria[] | null>(null);
   const [pendentes, setPendentes] = useState<Memoria[]>([]);
@@ -192,6 +201,8 @@ export function MemoriaDosAgentes({ euId, aberta }: { euId: string; aberta?: str
           </ul>
         </section>
       )}
+
+      <AchadosDaMemoria ehAdministrador={ehAdministrador} />
 
       {!nova && (
         <div>

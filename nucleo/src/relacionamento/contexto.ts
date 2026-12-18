@@ -56,7 +56,7 @@ export async function fatosDoContexto(c: pg.PoolClient, contatoId: string | null
        from fatos_de_contato f
       where f.empresa_id = empresa_ativa() and f.contato_id = $1 and f.valido_ate is null
         and (f.tipo <> 'compromisso' or f.situacao_do_compromisso = 'aberto')
-      order by (f.tipo = 'compromisso') desc, provas desc, f.atualizado_em desc
+      order by (f.tipo = 'compromisso') desc, f.importancia desc, provas desc, f.atualizado_em desc
       limit 100`,
     [contatoId],
   );
