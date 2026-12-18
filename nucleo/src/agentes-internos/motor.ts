@@ -65,6 +65,12 @@ import {
   textoDasMemorias,
 } from "../memorias/contexto.ts";
 import { permissoesNaEmpresa } from "../permissoes/verificar.ts";
+import {
+  contatoDaExecucao,
+  fatosDoContexto,
+  guardarReciboDosFatos,
+  textoDosFatos,
+} from "../relacionamento/contexto.ts";
 import { listarChecklist } from "../tarefas/checklist.ts";
 import {
   buscarTarefa,
@@ -659,7 +665,8 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
       execucao.origem !== "atendimento" ||
       FERRAMENTAS_DO_ATENDIMENTO[tipoNoAtendimento].includes("consultar_base_de_conhecimento");
     // M12-01 (decisão 0120): as memórias que valem para esta execução, com o recibo de quais foram.
-    const { instrucoes, skills, base, memoria } = await naEmpresa(async (c) => {
+    // M12-03 (decisão 0122): os compromissos e os fatos do contato da conversa ou da tarefa, com o recibo.
+    const { instrucoes, skills, base, memoria, historico } = await naEmpresa(async (c) => {
       const memorias = await memoriasDoContexto(
         c,
         await paraQuemNaExecucao(c, {
@@ -674,7 +681,20 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
         execucao.id,
         memorias.map((m) => m.id),
       );
+      const fatos = await fatosDoContexto(
+        c,
+        await contatoDaExecucao(c, {
+          conversaComContatoId: execucao.conversaComContatoId ?? null,
+          tarefaId: execucao.tarefaId ?? null,
+        }),
+      );
+      await guardarReciboDosFatos(
+        c,
+        execucao.id,
+        fatos.map((f) => f.id),
+      );
       return {
+        historico: textoDosFatos(fatos),
         instrucoes: await montarInstrucoes(c, agente.id, execucao.tarefaId),
         skills: await skillsDoAgente(c, agente.id),
         base: temConsulta ? await baseNasInstrucoes(c, agente.id) : "",
@@ -708,6 +728,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
         : []),
       ...(base ? [base] : []),
       ...(memoria ? [memoria] : []),
+      ...(historico ? [historico] : []),
     ].join("\n\n");
     const ferramentas =
       execucao.origem === "atendimento"

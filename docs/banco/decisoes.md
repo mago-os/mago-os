@@ -1164,3 +1164,14 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   em todas as empresas. Estão na lista conferida de `regras-do-banco.test.ts`.
 - Migração 0121, compatível com a versão anterior da API (decisão 0044): tabelas novas, uma coluna com padrão e
   funções. Ver decisão 0122.
+
+## 125. A memória de relacionamento, parte 2 (18/12/2026)
+
+- O gatilho `tarefas_cumprem_compromissos`: concluir a tarefa de um compromisso o cumpre; cancelar, cancela.
+- `aprendizados_de_perda` (com a empresa e a mesma RLS): no máximo uma memória da empresa por motivo de perda. Se a
+  equipe apagar a memória, o registro fica e o motivo não volta a gerar outra. Apagar um contato não apaga o
+  aprendizado (decisão 0122, pergunta E).
+- `conversas_com_contatos.resumo_tentou_em`: o resumo corrido sem modelo espera uma hora.
+- `conversas_para_resumir(limite)` e `motivos_para_aprender(limite)` (SECURITY DEFINER, só ids), na lista conferida de
+  `regras-do-banco.test.ts`.
+- Migração 0122, compatível com a versão anterior da API (decisão 0044).
