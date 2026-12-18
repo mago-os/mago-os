@@ -466,6 +466,22 @@ export function PaginaDoAgente({
           )}
         </Card>
       )}
+      {/* M12-08: a área de testes, para quem pode editar o agente e o responsável. */}
+      {agente.tipo === "interno" &&
+        !desligado &&
+        !editando &&
+        (podeEditar || agente.responsavelId === euId) && (
+          <Card className="gap-2">
+            <CardTitulo>Testar o agente</CardTitulo>
+            <CardDescricao>
+              Converse com o agente sem tocar em nada de verdade, com papéis de cliente prontos e um rascunho
+              que vale só no teste.
+            </CardDescricao>
+            <a href={`/agentes/${agente.id}/testar`} className="w-fit text-sm underline">
+              Abrir a área de testes
+            </a>
+          </Card>
+        )}
       {agente.tipo === "interno" && (
         <AvaliacoesDoAgente
           agenteId={agente.id}

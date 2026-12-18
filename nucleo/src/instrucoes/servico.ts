@@ -121,6 +121,8 @@ export async function montarInstrucoes(
   c: pg.PoolClient,
   agenteId: string,
   tarefaId: string | null,
+  /** Na área de testes (M12-08): as instruções do agente em rascunho, no lugar das dele (nulo: as de sempre). */
+  doAgenteEmRascunho: string | null = null,
 ): Promise<InstrucoesMontadas> {
   const agente = await c.query<{ nome: string }>(
     "select nome from agentes where id = $1 and empresa_id = empresa_ativa()",
@@ -170,7 +172,10 @@ export async function montarInstrucoes(
         doProjeto.texto,
       );
   }
-  const doAgente = await textoAtual(c, "agente", agenteId);
+  const doAgente =
+    doAgenteEmRascunho !== null
+      ? { versao: null, texto: doAgenteEmRascunho }
+      : await textoAtual(c, "agente", agenteId);
   const nomeDoAgente = agente.rows[0]?.nome ?? "Agente";
   if (doAgente)
     juntar("agente", nomeDoAgente, `Instruções para você (${nomeDoAgente})`, doAgente.versao, doAgente.texto);
@@ -371,6 +376,8 @@ export async function publicarSkill(
 export async function skillsDoAgente(
   c: pg.PoolClient,
   agenteId: string,
+  /** Na área de testes (M12-08): a versão em rascunho, quando a skill tem uma. */
+  comRascunho = false,
 ): Promise<{ id: string; nome: string; descricao: string; versao: number; texto: string }[]> {
   const r = await c.query<{
     skill_id: string | null;
@@ -384,11 +391,12 @@ export async function skillsDoAgente(
        from skills_do_agente a
        left join lateral (
          select s.nome, v.descricao, v.versao, v.texto from skills s
-           join versoes_de_skills v on v.skill_id = s.id and v.empresa_id = s.empresa_id and v.situacao = 'publicada'
+           join versoes_de_skills v on v.skill_id = s.id and v.empresa_id = s.empresa_id
+                and (v.situacao = 'publicada' or ($2 and v.situacao = 'rascunho'))
           where s.id = a.skill_id and s.empresa_id = a.empresa_id order by v.versao desc limit 1
        ) p on true
       where a.agente_id = $1 and a.empresa_id = empresa_ativa()`,
-    [agenteId],
+    [agenteId, comRascunho],
   );
   const lista: { id: string; nome: string; descricao: string; versao: number; texto: string }[] = [];
   for (const a of r.rows) {

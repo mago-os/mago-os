@@ -197,7 +197,8 @@ export function conferirPedidoDeMensagem(valor: unknown) {
 // delegação). O custo e os tokens entram na M4-06; o passo a passo, na M4-07.
 
 /** De onde veio o trabalho. */
-export const ORIGENS_DA_EXECUCAO = ["conversa", "tarefa", "delegacao", "atendimento"] as const;
+/** teste: a área de testes do agente (M12-08), com as ações simuladas. */
+export const ORIGENS_DA_EXECUCAO = ["conversa", "tarefa", "delegacao", "atendimento", "teste"] as const;
 export const OrigemDaExecucao = Type.Enum(ORIGENS_DA_EXECUCAO);
 export type OrigemDaExecucao = Static<typeof OrigemDaExecucao>;
 
@@ -223,6 +224,8 @@ export const ExecucaoDeAgente = Type.Object(
     execucaoMaeId: OuNulo(Id),
     /** No atendimento (M8-05): a conversa com o contato. */
     conversaComContatoId: Type.Optional(OuNulo(Id)),
+    /** Na área de testes (M12-08): a conversa de teste. */
+    conversaDeTesteId: Type.Optional(OuNulo(Id)),
     situacao: SituacaoDaExecucao,
     /**
      * Leu texto de outra pessoa (que não quem pediu) ou de um agente externo: daí em diante, o que muda dados pede

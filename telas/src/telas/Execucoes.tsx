@@ -28,6 +28,8 @@ const NOME_DA_ORIGEM: Record<string, string> = {
   conversa: "Conversa",
   tarefa: "Tarefa atribuída",
   delegacao: "Delegação",
+  atendimento: "Atendimento",
+  teste: "Teste (simulado)",
 };
 
 const quando = (iso: string) =>
@@ -74,6 +76,7 @@ function Passo({ p }: { p: PassoDaExecucao }) {
               : "Aviso do sistema"}
         </span>
         {p.erro && <span className="rounded-full bg-perigo/10 px-2 text-xs text-perigo">recusou</span>}
+        {p.simulado && <span className="rounded-full bg-suave px-2 text-xs">simulado, não foi feito</span>}
         {p.aprovacaoId && (
           <a href={`/aprovacoes/${p.aprovacaoId}`} className="text-xs underline">
             pedido de aprovação

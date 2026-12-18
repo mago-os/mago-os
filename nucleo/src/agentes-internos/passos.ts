@@ -62,6 +62,8 @@ export async function registrarPasso(
     erro?: boolean;
     consumoId?: string | null;
     aprovacaoId?: string | null;
+    /** Na área de testes (M12-08): a ação não rodou. */
+    simulado?: boolean;
   },
 ): Promise<void> {
   const entrada = caber(d.entrada);
@@ -70,11 +72,11 @@ export async function registrarPasso(
   const tarefa = d.tarefaId && FORMATO_UUID.test(d.tarefaId) ? d.tarefaId : null;
   await c.query(
     `insert into passos_de_execucao (empresa_id, execucao_id, agente_id, tarefa_id, tipo, duracao_ms, modelo, texto,
-       ferramenta, entrada, resultado, erro, cortado, consumo_id, aprovacao_id)
+       ferramenta, entrada, resultado, erro, cortado, consumo_id, aprovacao_id, simulado)
      values (empresa_ativa(), $1, $2,
              (select id from tarefas where id = $3 and empresa_id = empresa_ativa()),
              $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13,
-             (select id from aprovacoes where id = $14 and empresa_id = empresa_ativa()))`,
+             (select id from aprovacoes where id = $14 and empresa_id = empresa_ativa()), $15)`,
     [
       d.execucaoId,
       d.agenteId,
@@ -90,6 +92,7 @@ export async function registrarPasso(
       entrada.cortado || resultado.cortado || (texto !== null && texto.length > CARACTERES_POR_PASSO),
       d.consumoId ?? null,
       d.aprovacaoId && FORMATO_UUID.test(d.aprovacaoId) ? d.aprovacaoId : null,
+      d.simulado ?? false,
     ],
   );
 }
@@ -107,6 +110,7 @@ interface LinhaDoPasso {
   erro: boolean;
   cortado: boolean;
   aprovacao_id: string | null;
+  simulado: boolean;
   tokens_entrada: number | null;
   tokens_saida: number | null;
   tokens_cache: number | null;
@@ -134,11 +138,12 @@ function paraPasso(l: LinhaDoPasso, numero: number, comDetalhes: boolean): Passo
       : null,
     custo: l.custo_micros === null ? null : Number(l.custo_micros),
     aprovacaoId: comDetalhes ? l.aprovacao_id : null,
+    simulado: l.simulado,
   };
 }
 
 const COLUNAS_DO_PASSO = `p.id, p.tipo, p.criado_em, p.duracao_ms, p.modelo, p.texto, p.ferramenta, p.entrada,
-  p.resultado, p.erro, p.cortado, p.aprovacao_id, k.tokens_entrada, k.tokens_saida, k.tokens_cache, k.custo_micros`;
+  p.resultado, p.erro, p.cortado, p.aprovacao_id, p.simulado, k.tokens_entrada, k.tokens_saida, k.tokens_cache, k.custo_micros`;
 
 /** Quem vê os detalhes de um agente: quem pediu, o responsável por ele e o administrador. */
 async function veDetalhes(
