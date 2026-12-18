@@ -15,6 +15,7 @@ import {
 import type pg from "pg";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
 import { comEmpresa } from "../empresa.ts";
+import { lerFicha } from "../relacionamento/ficha.ts";
 import { historicoDoContato, type OlharDoHistorico } from "./historico.ts";
 import {
   buscarContato,
@@ -32,6 +33,7 @@ export const FERRAMENTAS_DE_CONTATOS = [
   "listar_contatos",
   "ver_contato",
   "ver_historico_do_contato",
+  "ver_ficha_do_contato",
   "criar_contato",
   "atualizar_contato",
   "ligar_contato",
@@ -125,6 +127,17 @@ export async function executarFerramentaDeContatos(
             tarefas: (cc) => ctx.tarefasDoContato(cc, id),
           },
         );
+      });
+      if (!feito) throw new RecusaDosContatos("Contato não encontrado entre os que você alcança.");
+      return feito;
+    }
+    // M12-04 (decisão 0123): a ficha viva, com o alcance de ver o contato.
+    case "ver_ficha_do_contato": {
+      const id = entrada.contatoId as string;
+      const feito = await naEmpresa(async (c) => {
+        const contato = await buscarContato(c, ver, id);
+        if (!contato || contato.situacao === "juntado") return null;
+        return { ficha: await lerFicha(c, id, false) };
       });
       if (!feito) throw new RecusaDosContatos("Contato não encontrado entre os que você alcança.");
       return feito;

@@ -787,6 +787,7 @@ erDiagram
     boolean identificado
     uuid origem_canal_id
     timestamp_with_time_zone sem_mensagens_automaticas_em
+    timestamp_with_time_zone ficha_tentou_em
   }
   contatos_de_projeto {
     uuid empresa_id FK
@@ -1229,6 +1230,8 @@ erDiagram
     uuid tarefa_id
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
+    uuid corrigido_por
+    timestamp_with_time_zone corrigido_em
   }
   fatos_usados {
     uuid empresa_id FK
@@ -1240,6 +1243,18 @@ erDiagram
     uuid empresa_id FK
     date dia
     text nome
+  }
+  fichas_de_contato {
+    uuid contato_id PK
+    uuid empresa_id FK
+    text cartao
+    text ficha
+    jsonb atencao
+    uuid[] fatos
+    timestamp_with_time_zone ate
+    boolean sem_ia
+    uuid agente_id
+    timestamp_with_time_zone feita_em
   }
   filas_de_atendimento {
     uuid id PK
@@ -2547,6 +2562,7 @@ erDiagram
   empresas ||--o{ fatos_de_contato : "empresa_id"
   empresas ||--o{ fatos_usados : "empresa_id"
   empresas ||--o{ feriados_do_atendimento : "empresa_id"
+  empresas ||--o{ fichas_de_contato : "empresa_id"
   empresas ||--o{ filas_de_atendimento : "empresa_id"
   empresas ||--o{ funis : "empresa_id"
   empresas ||--o{ identificadores_de_contato : "empresa_id"
@@ -3827,6 +3843,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | identificado | boolean | sim | `true` | sistema | Falso no contato criado sozinho por uma conversa, até alguém confirmar o nome (M8-01). |
 | origem_canal_id | uuid | não |  | sistema | O canal da conversa que criou o contato, se foi assim. |
 | sem_mensagens_automaticas_em | timestamp with time zone | não |  | sistema | Quando o contato pediu para não receber mensagens automáticas (as cadências não mandam mais nada). |
+| ficha_tentou_em | timestamp with time zone | não |  | sistema | A última vez que a ficha viva falhou (a fila tenta de novo depois de uma hora, M12-04). |
 
 ### contatos_de_projeto
 
@@ -4507,6 +4524,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tarefa_id | uuid | não |  | sistema | A tarefa do compromisso com prazo (concluída, cumpre o compromisso). |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o fato entrou. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança (confirmação, fim da validade ou compromisso). |
+| corrigido_por | uuid | não |  | sistema | A pessoa da equipe que corrigiu ou acrescentou o fato (a extração não o encerra mais). |
+| corrigido_em | timestamp with time zone | não |  | sistema | Quando a equipe corrigiu ou acrescentou o fato. |
 
 ### fatos_usados
 
@@ -4532,6 +4551,25 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
 | dia | date | sim |  | empresa | O dia. |
 | nome | text | sim |  | empresa | Nome do feriado. |
+
+### fichas_de_contato
+
+A ficha viva (o que sabemos hoje) e o cartão curto de cada contato, feitos a partir dos fatos que valem (M12-04).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| contato_id | uuid | sim |  | sistema | O contato. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| cartao | text | sim |  | pessoal | O cartão curto (até 5 linhas), que sempre vai para o agente. |
+| ficha | text | sim |  | pessoal | A ficha completa: o que sabemos hoje do contato. |
+| atencao | jsonb | sim | `'[]'::jsonb` | pessoal | Os pontos de atenção que o modelo achou (como uma contradição). |
+| fatos | uuid[] | sim | `'{}'::uuid[]` | sistema | Os fatos que entraram na ficha (para o recibo das execuções). |
+| ate | timestamp with time zone | sim |  | sistema | A última mudança de fato que a ficha cobre. |
+| sem_ia | boolean | sim | `false` | sistema | Feita sem IA (sem conta ou sem modelo disponível). |
+| agente_id | uuid | não |  | sistema | O agente cujo modelo fez a ficha. |
+| feita_em | timestamp with time zone | sim | `now()` | sistema | Quando a ficha foi feita. |
 
 ### filas_de_atendimento
 

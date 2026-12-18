@@ -26,6 +26,7 @@ const ASSINATURAS: Record<string, string> = {
   ver_contato: "ed18599fc82d2b8a",
   // M8-01 (ajuste de 13/12/2026, decisão 0101): o histórico do contato.
   ver_historico_do_contato: "6927784b52562cc0",
+  ver_ficha_do_contato: "772c94214c2c31b0",
   criar_contato: "464682cd2677d4cf",
   atualizar_contato: "6deb10eb2e47fba9",
   ligar_contato: "be8ebcd543a4477e",
@@ -91,7 +92,7 @@ function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {
 }
 
 describe("ferramentas do MCP", () => {
-  it("são as cinquenta e nove da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, três da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05, duas da M10-01, quatro da M10-02, uma da M10-03, duas da M10-05, duas da M10-07 cinco da M11-01, uma da M11-02, uma da M11-05, uma da M11-11 e três da M12-01), com nomes únicos e descrição", () => {
+  it("são as sessenta da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, três da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05, duas da M10-01, quatro da M10-02, uma da M10-03, duas da M10-05, duas da M10-07 cinco da M11-01, uma da M11-02, uma da M11-05, uma da M11-11 três da M12-01 e uma da M12-04), com nomes únicos e descrição", () => {
     expect(FERRAMENTAS_MCP.map((f) => f.nome)).toEqual([
       "minhas_tarefas",
       "ver_tarefa",
@@ -142,6 +143,7 @@ describe("ferramentas do MCP", () => {
       "sugerir_artigo",
       "listar_contatos",
       "ver_contato",
+      "ver_ficha_do_contato",
       "ver_historico_do_contato",
       "criar_contato",
       "atualizar_contato",

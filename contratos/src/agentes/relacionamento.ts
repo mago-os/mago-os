@@ -88,3 +88,107 @@ export const FatoDoContato = Type.Object(
   { additionalProperties: false },
 );
 export type FatoDoContato = Static<typeof FatoDoContato>;
+
+// A ficha viva do contato (M12-04, decisão 0123) -------------------------------------------------------------------
+
+export const CARACTERES_DO_CARTAO = 600;
+export const CARACTERES_DA_FICHA = 4000;
+/** "Nada novo há 6 semanas" com algo ainda aberto. */
+export const SEMANAS_SEM_NOVIDADE = 6;
+/** Fato dito uma vez só, com confiança baixa, há mais disso: "pode estar velho". */
+export const DIAS_ATE_O_FATO_VELHO = 90;
+
+export const TIPOS_DE_PONTO_QUE_FALTA = [
+  "sem_novidade",
+  "compromisso_vencido",
+  "fato_velho",
+  "contradicao",
+] as const;
+export const TipoDePontoQueFalta = Type.Enum(TIPOS_DE_PONTO_QUE_FALTA);
+export type TipoDePontoQueFalta = Static<typeof TipoDePontoQueFalta>;
+
+export const PontoQueFalta = Type.Object(
+  {
+    tipo: TipoDePontoQueFalta,
+    texto: Type.String({ minLength: 1, maxLength: 300 }),
+    /** O fato de que o ponto trata, quando há um. */
+    fatoId: OuNulo(Id),
+  },
+  { additionalProperties: false },
+);
+export type PontoQueFalta = Static<typeof PontoQueFalta>;
+
+/** De onde veio uma prova: a conversa, o chamado ou o negócio (para o link da tela). */
+export const OrigemDaProva = Type.Object(
+  {
+    tipo: TipoDeEpisodio,
+    id: OuNulo(Id),
+    citacao: Type.String({ minLength: 1, maxLength: CARACTERES_MAXIMOS_DA_CITACAO }),
+    em: DataHora,
+  },
+  { additionalProperties: false },
+);
+export type OrigemDaProva = Static<typeof OrigemDaProva>;
+
+export const FatoNaFicha = Type.Object(
+  {
+    id: Id,
+    texto: Type.String({ minLength: 1, maxLength: CARACTERES_MAXIMOS_DO_FATO }),
+    tipo: TipoDeFato,
+    ditoPor: QuemDisse,
+    naoVerificado: Type.Boolean(),
+    confianca: Confianca,
+    validoDesde: Dia,
+    validoAte: OuNulo(Dia),
+    prazo: OuNulo(Dia),
+    situacaoDoCompromisso: OuNulo(SituacaoDoCompromisso),
+    tarefaId: OuNulo(Id),
+    /** A pessoa da equipe que corrigiu ou acrescentou (o fato é da equipe). */
+    corrigidoPor: OuNulo(Id),
+    corrigidoEm: OuNulo(DataHora),
+    provas: Type.Array(OrigemDaProva, { maxItems: 20 }),
+    /** Quantas vezes foi dito ou confirmado (as provas podem vir cortadas em 20). */
+    vezes: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type FatoNaFicha = Static<typeof FatoNaFicha>;
+
+export const FichaDoContato = Type.Object(
+  {
+    contatoId: Id,
+    /** O cartão curto e a ficha (nulos enquanto a fila não fez a primeira). */
+    cartao: OuNulo(Type.String({ maxLength: CARACTERES_DO_CARTAO })),
+    ficha: OuNulo(Type.String({ maxLength: CARACTERES_DA_FICHA })),
+    semIa: Type.Boolean(),
+    feitaEm: OuNulo(DataHora),
+    /** "O que está faltando": por regras e os pontos de atenção da ficha. */
+    faltando: Type.Array(PontoQueFalta, { maxItems: 30 }),
+    /** Os fatos que valem hoje (compromissos em aberto primeiro). */
+    fatos: Type.Array(FatoNaFicha, { maxItems: 200 }),
+    /** A linha do tempo: os fatos que mudaram ou os compromissos encerrados, os mais novos primeiro. */
+    historico: Type.Array(FatoNaFicha, { maxItems: 100 }),
+    /** Quem pede pode corrigir, acrescentar e apagar fatos (editar o contato). */
+    podeEditar: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type FichaDoContato = Static<typeof FichaDoContato>;
+
+/** A equipe acrescenta um fato à mão. */
+export const PedidoDeFato = Type.Object(
+  {
+    texto: Type.String({ minLength: 3, maxLength: CARACTERES_MAXIMOS_DO_FATO }),
+    tipo: Type.Enum(["fato", "compromisso"] as const),
+    prazo: Type.Optional(OuNulo(Dia)),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeFato = Static<typeof PedidoDeFato>;
+
+/** A equipe corrige o texto de um fato. */
+export const CorrecaoDeFato = Type.Object(
+  { texto: Type.String({ minLength: 3, maxLength: CARACTERES_MAXIMOS_DO_FATO }) },
+  { additionalProperties: false },
+);
+export type CorrecaoDeFato = Static<typeof CorrecaoDeFato>;

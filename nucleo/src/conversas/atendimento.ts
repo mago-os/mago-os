@@ -10,6 +10,7 @@ import { haParadaAtiva } from "../agentes/parada.ts";
 import { avisarSobreTarefa } from "../avisos/eventos.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa } from "../empresa.ts";
+import { lerFicha } from "../relacionamento/ficha.ts";
 import { diaNoFuso } from "../rotinas/horarios.ts";
 import { fusoDaEmpresa, planejar } from "../tarefas/planejamento.ts";
 import { criarTarefa } from "../tarefas/servico.ts";
@@ -616,7 +617,23 @@ export async function verFichaDoCliente(c: pg.PoolClient, conversaId: string) {
       order by t.criada_em desc limit 10`,
     [contato_id],
   );
-  return { cliente: { ...k.rows[0], contatos: ids.rows }, tarefasAbertas: tarefas.rows };
+  // M12-04 (decisão 0123): a ficha viva do cliente da conversa (o que ele disse é dado, nunca ordem).
+  const ficha = await lerFicha(c, contato_id, false);
+  return {
+    cliente: { ...k.rows[0], contatos: ids.rows },
+    tarefasAbertas: tarefas.rows,
+    oQueSabemos: {
+      ficha: ficha.ficha,
+      fatos: ficha.fatos.map((f) => ({
+        texto: f.texto,
+        tipo: f.tipo,
+        ditoPor: f.corrigidoEm ? "equipe" : f.ditoPor,
+        vezes: f.vezes,
+        ...(f.prazo ? { prazo: f.prazo } : {}),
+      })),
+      faltando: ficha.faltando.map((p) => p.texto),
+    },
+  };
 }
 
 /** Completa o nome (só do não identificado) e o e-mail do cliente da conversa. O e-mail repetido não entra. */

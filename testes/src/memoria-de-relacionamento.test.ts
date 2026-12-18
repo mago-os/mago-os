@@ -8,15 +8,19 @@
 import { randomBytes } from "node:crypto";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { criarCofre, modelosFalsos, type PedidoAoModelo } from "@mago-os/nucleo/contas-de-ia";
-import { apagarContato } from "@mago-os/nucleo/contatos";
+import { apagarContato, executarFerramentaDeContatos } from "@mago-os/nucleo/contatos";
 import { partesDoAtendimento } from "@mago-os/nucleo/conversas";
 import { comEmpresa } from "@mago-os/nucleo/empresa";
 import {
   aprenderComOsNegocios,
   contatoDaExecucao,
+  corrigirFato,
   criarEpisodios,
   extrairFatos,
   fatosDoContexto,
+  historicoParaOAgente,
+  lerFicha,
+  refazerFichas,
   resumirConversasLongas,
   textoDosFatos,
 } from "@mago-os/nucleo/relacionamento";
@@ -668,5 +672,205 @@ describe.skipIf(!bancoDisponivel)("memória de relacionamento", () => {
       texto: "Motivo de perda frequente: Preço alto (3 negócios perdidos nos últimos 6 meses).",
       situacao: "aguardando_aprovacao",
     });
+  });
+
+  // M12-04 (decisão 0123): a ficha viva -------------------------------------------------------------------------
+
+  it("a ficha viva sai pela IA com o cartão, vai ao agente no lugar da lista e só é refeita com fato novo", async () => {
+    // Outros contatos com fatos também ganham ficha: só a da Maria tem o cartão do roteiro.
+    const passo: (typeof roteiro)[number] = (p) => {
+      const t = JSON.stringify(p);
+      if (!t.includes("Maria Clínica"))
+        return {
+          chamadas: [
+            {
+              id: "f",
+              nome: "registrar_ficha",
+              entrada: { cartao: "- Outro contato", ficha: "- Outro contato" },
+            },
+          ],
+        };
+      expect(t).toContain("Orçamento de até R$ 15 mil");
+      expect(t).not.toContain("R$ 12 mil");
+      const socio = /\[F(\d+)\] \(fato\) Decide/.exec(t)?.[1];
+      return {
+        chamadas: [
+          {
+            id: "f",
+            nome: "registrar_ficha",
+            entrada: {
+              cartao:
+                "- Clínica odontológica em Campinas\n- Orçamento de até R$ 15 mil\n- Decide com o sócio",
+              ficha: "- Quer um site com agendamento\n- Orçamento de até R$ 15 mil",
+              atencao: [
+                {
+                  texto: "O sócio aparece como quem decide, mas ninguém falou com ele.",
+                  fatos: [`F${socio}`],
+                },
+              ],
+            },
+          },
+        ],
+      };
+    };
+    roteiro = Array.from({ length: 10 }, () => passo);
+    expect(await refazerFichas(opcoes(), 50)).toBeGreaterThanOrEqual(1);
+    roteiro = [];
+    const ficha = await comEmpresa(poolApp, ids.um, (c) => lerFicha(c, ids.maria, true));
+    expect(ficha.cartao).toContain("Clínica odontológica");
+    expect(ficha.semIa).toBe(false);
+    expect(ficha.faltando.map((x) => x.tipo)).toContain("contradicao");
+    expect(ficha.historico.some((f) => f.texto === "Orçamento de até R$ 12 mil" && f.validoAte)).toBe(true);
+    // A prova aponta a conversa de onde veio.
+    const orcamento = ficha.fatos.find((f) => f.texto === "Orçamento de até R$ 15 mil");
+    expect(orcamento?.provas[0]).toMatchObject({ tipo: "conversa", id: ids.conversa });
+    // Sem fato novo, nada a refazer.
+    expect(await refazerFichas(opcoes(), 50)).toBe(0);
+    // O agente recebe o cartão (como dado) e o recibo guarda os fatos da ficha.
+    const historico = await comEmpresa(poolApp, ids.um, (c) => historicoParaOAgente(c, ids.maria));
+    expect(historico.texto).toContain("O cartão deste contato");
+    expect(historico.texto).toContain("Clínica odontológica");
+    expect(historico.texto).toContain("O que está faltando");
+    expect(historico.fatoIds.length).toBeGreaterThan(0);
+  });
+
+  it("a correção da equipe vale mais: a extração não a encerra, e a ficha é refeita", async () => {
+    const orcamento = (
+      await dono.query<{ id: string }>(
+        "select id from fatos_de_contato where contato_id = $1 and texto = 'Orçamento de até R$ 15 mil'",
+        [ids.maria],
+      )
+    ).rows[0]?.id as string;
+    expect(
+      await comEmpresa(poolApp, ids.um, (c) =>
+        corrigirFato(c, ids.ana, ids.maria, orcamento, {
+          texto: "Orçamento de até R$ 18 mil, aprovado pelo sócio",
+        }),
+      ),
+    ).toBe(true);
+    // O cliente volta a falar de outro valor: a extração tenta encerrar o fato da equipe (a memória volta a valer
+    // desde antes, porque um teste acima a religou agora).
+    await dono.query(
+      "update empresas set memoria_de_relacionamento_desde = now() - interval '2 days' where id = $1",
+      [ids.um],
+    );
+    await mensagem(
+      ids.conversa,
+      "contato",
+      "Pensando bem, o orçamento é de R$ 10 mil no máximo, tá?",
+      horasAtras(6.5),
+    );
+    await mensagem(
+      ids.conversa,
+      "contato",
+      "É que apertou aqui no caixa da clínica, espero que entenda.",
+      horasAtras(6.4),
+    );
+    await mensagem(
+      ids.conversa,
+      "contato",
+      "Me avisa se dá para fazer uma versão mais simples do site, só com o agendamento online e a página dos dentistas.",
+      horasAtras(6.3),
+    );
+    expect(await criarEpisodios(poolApp, log)).toBeGreaterThanOrEqual(1);
+    // Outras conversas paradas também viram episódio: só o da Maria muda o orçamento.
+    roteiro = Array.from({ length: 50 }, () => (p: PedidoAoModelo) => {
+      if (!JSON.stringify(p).includes("R$ 10 mil")) return registrar([])();
+      const f = /\[F(\d+)\] \(fato\) Orçamento de até R\$ 18 mil/.exec(JSON.stringify(p))?.[1];
+      return registrar([
+        {
+          acao: "muda",
+          fato: `F${f}`,
+          texto: "Orçamento de até R$ 10 mil",
+          tipo: "fato",
+          fala: 1,
+          citacao: "o orçamento é de R$ 10 mil",
+          confianca: "alta",
+        },
+      ])();
+    });
+    expect(await extrairFatos(opcoes(), 100)).toBeGreaterThanOrEqual(1);
+    roteiro = [];
+    const r = await dono.query<{
+      texto: string;
+      valido_ate: string | null;
+      nao_verificado: boolean;
+      corrigido: boolean;
+    }>(
+      `select texto, valido_ate::text, nao_verificado, corrigido_em is not null as corrigido from fatos_de_contato
+        where contato_id = $1 and texto like 'Orçamento de até R$ 1_ mil%' and texto not like '%12%' and texto not like '%15%'
+        order by texto`,
+      [ids.maria],
+    );
+    expect(r.rows).toEqual([
+      { texto: "Orçamento de até R$ 10 mil", valido_ate: null, nao_verificado: true, corrigido: false },
+      {
+        texto: "Orçamento de até R$ 18 mil, aprovado pelo sócio",
+        valido_ate: null,
+        nao_verificado: false,
+        corrigido: true,
+      },
+    ]);
+    // Os fatos mudaram: a ficha é refeita (aqui, sem modelo: sai pronta, sem IA).
+    expect(await refazerFichas({ ...opcoes(), cofre: null }, 50)).toBeGreaterThanOrEqual(1);
+    const ficha = await comEmpresa(poolApp, ids.um, (c) => lerFicha(c, ids.maria, false));
+    expect(ficha.semIa).toBe(true);
+    expect(ficha.cartao).toContain("R$ 18 mil");
+    expect(ficha.fatos.find((f) => f.texto.startsWith("Orçamento de até R$ 18"))?.corrigidoPor).toBe(ids.ana);
+  });
+
+  it("o compromisso vencido aparece no que está faltando", async () => {
+    const id = (
+      await dono.query<{ id: string }>(
+        `insert into fatos_de_contato (empresa_id, contato_id, texto, tipo, dito_por, pessoa_id, nao_verificado, confianca,
+                                       valido_desde, prazo, situacao_do_compromisso, corrigido_por, corrigido_em)
+         values ($1, $2, 'Enviar o contrato', 'compromisso', 'pessoa', $3, false, 'alta', current_date - 10,
+                 current_date - 2, 'aberto', $3, now()) returning id`,
+        [ids.um, ids.maria, ids.ana],
+      )
+    ).rows[0]?.id;
+    const ficha = await comEmpresa(poolApp, ids.um, (c) => lerFicha(c, ids.maria, false));
+    expect(ficha.faltando.find((p) => p.tipo === "compromisso_vencido")?.fatoId).toBe(id);
+    expect(ficha.fatos[0]?.tipo).toBe("compromisso");
+  });
+
+  it("a ficha não vaza: outro contato e outra empresa não veem os fatos da Maria; quem não vê contatos é recusado", async () => {
+    const outro = await contato("Sem Fatos");
+    const ficha = await comEmpresa(poolApp, ids.um, (c) => lerFicha(c, outro, false));
+    expect(ficha).toMatchObject({ cartao: null, fatos: [], historico: [] });
+    const fora = await comEmpresa(poolApp, ids.dois, (c) =>
+      c.query(
+        "select (select count(*) from fichas_de_contato) + (select count(*) from fatos_de_contato) as n",
+      ),
+    );
+    expect(Number(fora.rows[0]?.n)).toBe(0);
+    const contexto = (alcance: "nada" | "tudo") => ({
+      poolApp,
+      empresaId: ids.um,
+      agenteId: ids.agente,
+      autorId: ids.ana,
+      olham: () => [{ pessoaId: ids.ana, alcance, areas: [] }],
+      tarefasDoContato: async () => [],
+      olharDoHistorico: [],
+      tarefaQueEdita: async () => null,
+      limiteDaLista: 50,
+      origem: "sistema" as const,
+      rastreio: null,
+      detalhes: {},
+      log,
+    });
+    const visto = await executarFerramentaDeContatos(
+      contexto("tudo") as unknown as Parameters<typeof executarFerramentaDeContatos>[0],
+      "ver_ficha_do_contato",
+      { contatoId: ids.maria },
+    );
+    expect(JSON.stringify(visto)).toContain("R$ 18 mil");
+    await expect(
+      executarFerramentaDeContatos(
+        contexto("nada") as unknown as Parameters<typeof executarFerramentaDeContatos>[0],
+        "ver_ficha_do_contato",
+        { contatoId: ids.maria },
+      ),
+    ).rejects.toThrow(/não pode ver/);
   });
 });
