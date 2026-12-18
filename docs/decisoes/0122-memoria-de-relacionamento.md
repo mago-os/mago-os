@@ -62,13 +62,20 @@ provas, quem disse, compromissos, resumo corrido de conversas longas e "apagar a
    implantação") e ela entra como memória da empresa, origem "negócios", pelo caminho da M12-01. Se falar de dinheiro
    ou promessa, vai para aprovação (caso 1). Cada motivo gera no máximo uma memória: as próximas perdas pelo mesmo
    motivo confirmam a mesma. Apagar um contato não apaga esse aprendizado (pergunta E).
+   - Ajuste na codificação (18/12/2026): sem conta de IA, a memória nasce com uma frase pronta, sem IA ("Motivo de
+     perda frequente: Preço (3 negócios perdidos nos últimos 6 meses)"), para nada parar (regra 14). A tabela
+     `aprendizados_de_perda` guarda qual memória nasceu de cada motivo: se a equipe apagar, o motivo não gera outra.
 8. **Resumo corrido de conversas longas:** numa conversa com mais de 40 mensagens, o agente recebe o resumo do começo
    e as últimas 30 mensagens, em vez de só as 30. A fila refaz o resumo a cada 20 mensagens novas, com o mesmo modelo
    e os mesmos tetos. Sem resumo pronto, o agente segue com as últimas 30, como hoje.
+   - O resumo cobre as mensagens que saíram da janela das últimas 30, sem as notas internas, e é feito pelo modelo do
+     agente do canal (sem ele, o coordenador).
 9. **O que vai para o agente:** antes de responder um lead ou cliente (atendimento, SDR, suporte) e quando uma tarefa
    é sobre um contato, o agente recebe os compromissos em aberto e os fatos que valem hoje daquele contato, os de mais
    provas e mais novos primeiro, até **2 mil caracteres**, separados da memória da equipe. Os não verificados vão como
    `<conteudo_externo>`. Cada execução guarda o recibo de quais fatos foram, como na M12-01.
+   - Na tarefa, o contato é o primeiro citado nela. O recibo fica guardado (`fatos_usados`); mostrá-lo nos passos da
+     execução entra com a ficha dos fatos, na M12-04.
 10. **Isolamento e auditoria:** todas as tabelas novas levam a empresa, com RLS por `empresa_ativa()`. As rotinas
     acham o trabalho pendente de todas as empresas por funções que devolvem só ids (na lista conferida de
     `regras-do-banco.test.ts`). Extração, mudança de fato e compromisso cumprido aparecem nos passos da execução; não

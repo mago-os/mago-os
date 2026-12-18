@@ -9,8 +9,17 @@ import { randomBytes } from "node:crypto";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { criarCofre, modelosFalsos, type PedidoAoModelo } from "@mago-os/nucleo/contas-de-ia";
 import { apagarContato } from "@mago-os/nucleo/contatos";
+import { partesDoAtendimento } from "@mago-os/nucleo/conversas";
 import { comEmpresa } from "@mago-os/nucleo/empresa";
-import { criarEpisodios, extrairFatos } from "@mago-os/nucleo/relacionamento";
+import {
+  aprenderComOsNegocios,
+  contatoDaExecucao,
+  criarEpisodios,
+  extrairFatos,
+  fatosDoContexto,
+  resumirConversasLongas,
+  textoDosFatos,
+} from "@mago-os/nucleo/relacionamento";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bancoDisponivel } from "./preparar-banco.ts";
@@ -495,5 +504,169 @@ describe.skipIf(!bancoDisponivel)("memória de relacionamento", () => {
       horasAtras(10),
     );
     expect(await criarEpisodios(poolApp, log)).toBe(0);
+  });
+
+  it("o agente recebe os compromissos em aberto e os fatos do contato, e concluir a tarefa cumpre o compromisso", async () => {
+    const texto = await comEmpresa(poolApp, ids.um, async (c) => {
+      const contato = await contatoDaExecucao(c, { conversaComContatoId: ids.conversa, tarefaId: null });
+      expect(contato).toBe(ids.maria);
+      return textoDosFatos(await fatosDoContexto(c, contato));
+    });
+    expect(texto.indexOf("Compromissos em aberto")).toBeLessThan(texto.indexOf("Mandar a proposta") + 1);
+    expect(texto).toContain("Mandar a proposta");
+    // O fato que mudou não vai; o atual vai como dado, com quantas vezes foi dito.
+    expect(texto).toContain("Orçamento de até R$ 15 mil");
+    expect(texto).not.toContain("R$ 12 mil");
+    expect(texto).toContain("Decide com o sócio, Dr. Paulo (dito 2 vezes)");
+    expect(texto).toContain("<conteudo_externo>");
+
+    const tarefa = (
+      await dono.query<{ tarefa_id: string }>(
+        "select tarefa_id from fatos_de_contato where contato_id = $1 and tipo = 'compromisso'",
+        [ids.maria],
+      )
+    ).rows[0]?.tarefa_id as string;
+    // A tarefa é sobre a Maria: o contato da execução de uma tarefa é o primeiro citado nela.
+    expect(
+      await comEmpresa(poolApp, ids.um, (c) =>
+        contatoDaExecucao(c, { conversaComContatoId: null, tarefaId: tarefa }),
+      ),
+    ).toBe(ids.maria);
+    await dono.query("update tarefas set status = 'concluida', encerrada_em = now() where id = $1", [tarefa]);
+    const depois = await dono.query<{ situacao_do_compromisso: string }>(
+      "select situacao_do_compromisso from fatos_de_contato where tarefa_id = $1",
+      [tarefa],
+    );
+    expect(depois.rows[0]?.situacao_do_compromisso).toBe("cumprido");
+    const semCompromisso = await comEmpresa(poolApp, ids.um, async (c) =>
+      textoDosFatos(await fatosDoContexto(c, ids.maria)),
+    );
+    expect(semCompromisso).not.toContain("Mandar a proposta");
+  });
+
+  it("a conversa longa ganha o resumo corrido, que vai ao agente, e só é refeito a cada 20 mensagens", async () => {
+    const longa = await conversa(await contato("Conversa Longa"), "5511900000009");
+    for (let i = 0; i < 45; i += 1)
+      await mensagem(
+        longa,
+        i % 2 === 0 ? "contato" : "agente",
+        i === 0 ? "Quero um site para a minha padaria em Santos." : `Mensagem número ${i} da conversa.`,
+        horasAtras(48 - i / 10),
+      );
+    await mensagem(longa, "nota", "Nota secreta da equipe.", horasAtras(40));
+    roteiro = [
+      (p) => {
+        expect(JSON.stringify(p)).toContain("padaria em Santos");
+        expect(JSON.stringify(p)).not.toContain("Nota secreta");
+        // Só o que saiu da janela das últimas 30 (as 15 primeiras).
+        expect(JSON.stringify(p)).not.toContain("número 44");
+        return {
+          chamadas: [
+            {
+              id: "r",
+              nome: "registrar_resumo",
+              entrada: { resumo: "- Cliente tem uma padaria em Santos e quer um site." },
+            },
+          ],
+        };
+      },
+    ];
+    expect(await resumirConversasLongas(opcoes())).toBe(1);
+    expect(await resumirConversasLongas(opcoes())).toBe(0);
+    const r = await dono.query<{ mensagens: number }>(
+      "select mensagens from resumos_de_conversa where conversa_id = $1",
+      [longa],
+    );
+    expect(r.rows[0]?.mensagens).toBe(45);
+    const partes = await comEmpresa(poolApp, ids.um, (c) => partesDoAtendimento(c, longa));
+    expect(partes[0]?.texto).toContain("padaria em Santos e quer um site");
+  });
+
+  it("o mesmo motivo de perda em 3 negócios vira uma memória da empresa, uma só vez", async () => {
+    const base = (
+      await dono.query<{ funil_id: string; etapa_id: string; motivo_da_perda_id: string }>(
+        "select funil_id, etapa_id, motivo_da_perda_id from negocios where empresa_id = $1 limit 1",
+        [ids.um],
+      )
+    ).rows[0] as { funil_id: string; etapa_id: string; motivo_da_perda_id: string };
+    // Com 1 negócio, ainda não.
+    expect(await aprenderComOsNegocios(opcoes())).toBe(0);
+    // O aprendizado sai pelo modelo do coordenador.
+    await dono.query(
+      `insert into agentes (empresa_id, nome, tipo, papel, responsavel_id, situacao, modelo_principal_conta_id,
+                            modelo_principal)
+       values ($1, 'Coordenador', 'interno', 'coordenador', $2, 'ativo', $3, 'modelo-bom')`,
+      [ids.um, ids.ana, ids.conta],
+    );
+    for (const titulo of ["Site da padaria", "Site do petshop"])
+      await dono.query(
+        `insert into negocios (empresa_id, titulo, contato_id, funil_id, etapa_id, situacao, origem, motivo_da_perda_id,
+                               observacao_da_perda, fechado_em)
+         values ($1, $2, $3, $4, $5, 'perdido', 'manual', $6, 'Achou a implantação cara.', now())`,
+        [ids.um, titulo, ids.maria, base.funil_id, base.etapa_id, base.motivo_da_perda_id],
+      );
+    roteiro = [
+      (p) => {
+        expect(JSON.stringify(p)).toContain("Preço");
+        expect(JSON.stringify(p)).not.toContain("Maria");
+        return {
+          chamadas: [
+            {
+              id: "a",
+              nome: "registrar_aprendizado",
+              entrada: { frase: "Clientes pequenos desistem quando a implantação parece demorada." },
+            },
+          ],
+        };
+      },
+    ];
+    expect(await aprenderComOsNegocios(opcoes())).toBe(1);
+    expect(await aprenderComOsNegocios(opcoes())).toBe(0);
+    const m = await dono.query<{ texto: string; escopo: string; origem: string; situacao: string }>(
+      "select texto, escopo, origem, situacao from memorias where empresa_id = $1 and origem = 'negocios'",
+      [ids.um],
+    );
+    expect(m.rows).toEqual([
+      {
+        texto: "Clientes pequenos desistem quando a implantação parece demorada.",
+        escopo: "empresa",
+        origem: "negocios",
+        // A frase do agente passa pela conferência da M12-01, como toda memória que um agente grava.
+        situacao: "conferindo",
+      },
+    ]);
+    expect(
+      (await dono.query("select 1 from aprendizados_de_perda where empresa_id = $1", [ids.um])).rowCount,
+    ).toBe(1);
+  });
+
+  it("sem modelo, o aprendizado sai como frase pronta; e o que fala de preço espera a aprovação", async () => {
+    const motivo = (
+      await dono.query<{ id: string }>(
+        "insert into motivos_de_perda (empresa_id, nome) values ($1, 'Preço alto') returning id",
+        [ids.um],
+      )
+    ).rows[0]?.id as string;
+    const base = (
+      await dono.query<{ funil_id: string; etapa_id: string }>(
+        "select funil_id, etapa_id from negocios where empresa_id = $1 limit 1",
+        [ids.um],
+      )
+    ).rows[0] as { funil_id: string; etapa_id: string };
+    for (const titulo of ["A", "B", "C"])
+      await dono.query(
+        `insert into negocios (empresa_id, titulo, contato_id, funil_id, etapa_id, situacao, origem, motivo_da_perda_id, fechado_em)
+         values ($1, $2, $3, $4, $5, 'perdido', 'manual', $6, now())`,
+        [ids.um, titulo, ids.maria, base.funil_id, base.etapa_id, motivo],
+      );
+    expect(await aprenderComOsNegocios({ ...opcoes(), cofre: null })).toBe(1);
+    const m = await dono.query<{ texto: string; situacao: string }>(
+      "select texto, situacao from memorias where empresa_id = $1 and origem = 'negocios' and origem_id = $2",
+      [ids.um, motivo],
+    );
+    expect(m.rows[0]).toEqual({
+      texto: "Motivo de perda frequente: Preço alto (3 negócios perdidos nos últimos 6 meses).",
+      situacao: "aguardando_aprovacao",
+    });
   });
 });

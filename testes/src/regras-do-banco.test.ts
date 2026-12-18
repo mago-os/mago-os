@@ -150,6 +150,10 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.episodios_a_criar":
     "conversas, chamados e negócios que viraram episódio da memória de relacionamento, de todas as empresas (só ids)",
   "public.episodios_para_extrair": "episódios esperando a extração dos fatos, de todas as empresas (só ids)",
+  "public.conversas_para_resumir":
+    "conversas longas que pedem o resumo corrido, de todas as empresas (só ids)",
+  "public.motivos_para_aprender":
+    "motivos de perda repetidos que ainda não viraram memória, de todas as empresas (só ids)",
   "public.central_do_endereco":
     "a empresa da central de ajuda no ar pelo endereço público (só o id; a página pública ainda não tem empresa ativa)",
   "public.endereco_da_central_livre":

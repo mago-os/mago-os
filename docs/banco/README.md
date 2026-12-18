@@ -151,6 +151,13 @@ erDiagram
     uuid enviado_por_contato_id
     timestamp_with_time_zone enviado_em
   }
+  aprendizados_de_perda {
+    uuid motivo_id PK
+    uuid empresa_id FK
+    uuid memoria_id
+    integer negocios
+    timestamp_with_time_zone criado_em
+  }
   aprovacoes {
     uuid id PK
     uuid empresa_id FK
@@ -879,6 +886,7 @@ erDiagram
     uuid pode_ser_contato_id
     uuid agente_atual_id
     smallint passagens_entre_agentes
+    timestamp_with_time_zone resumo_tentou_em
   }
   conversas_de_chamado {
     uuid empresa_id FK
@@ -2455,6 +2463,7 @@ erDiagram
   empresas ||--o{ alertas_de_evento : "empresa_id"
   empresas ||--o{ anexos : "empresa_id"
   empresas ||--o{ anexos_de_chamado : "empresa_id"
+  empresas ||--o{ aprendizados_de_perda : "empresa_id"
   empresas ||--o{ aprovacoes : "empresa_id"
   empresas ||--o{ aprovacoes_no_telegram : "empresa_id"
   empresas ||--o{ aprovacoes_no_whatsapp : "empresa_id"
@@ -2880,6 +2889,20 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | enviado_por_agente_id | uuid | não |  | sistema | Agente que anexou. |
 | enviado_por_contato_id | uuid | não |  | sistema | Contato que anexou (pelo portal). |
 | enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi anexado. |
+
+### aprendizados_de_perda
+
+O motivo de perda repetido que já virou memória da empresa (M12-03): no máximo uma por motivo.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| motivo_id | uuid | sim |  | empresa | O motivo da perda. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| memoria_id | uuid | não |  | sistema | A memória da empresa (nula: a equipe apagou, ou já existia uma parecida). |
+| negocios | integer | sim |  | sistema | Quantos negócios perdidos pelo motivo havia quando a memória nasceu. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando. |
 
 ### aprovacoes
 
@@ -3945,6 +3968,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | pode_ser_contato_id | uuid | não |  | sistema | O contato que já tem o e-mail ou o telefone que o cliente deixou: a equipe confere e troca (nunca junta sozinho). |
 | agente_atual_id | uuid | não |  | sistema | O especialista que atende agora (vazio: o agente geral do canal). |
 | passagens_entre_agentes | smallint | sim | `0` | sistema | Passagens seguidas entre agentes sem uma resposta ao cliente (na quarta, vai para uma pessoa). |
+| resumo_tentou_em | timestamp with time zone | não |  | sistema | A última tentativa do resumo corrido sem modelo disponível (M12-03). |
 
 ### conversas_de_chamado
 
@@ -4922,7 +4946,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | autor_agente_id | uuid | não |  | sistema | O agente que gravou (com lembrar). |
 | pedida_por | uuid | não |  | sistema | A pessoa que pediu ao agente (quando houve uma). |
 | origem | text | sim |  | sistema | De onde veio: tela, conversa, tarefa, atendimento, chamado, correção, negócios ou importação. |
-| origem_id | uuid | não |  | sistema | O id da conversa, tarefa, chamado ou execução de origem. |
+| origem_id | uuid | não |  | sistema | O id da conversa, tarefa, chamado ou execução de origem; nas de origem negócios, o motivo da perda. |
 | nao_verificada | boolean | sim | `false` | sistema | Veio do que o cliente ou um texto de fora disse: só dado, nunca orientação. |
 | nao_conferida | boolean | sim | `false` | sistema | Entrou sem a conferência do modelo (a empresa estava sem conta de IA). |
 | valida_ate | date | não |  | empresa | Até quando vale; depois sai do contexto sozinha. |
@@ -5680,7 +5704,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | empresa_id | uuid | sim |  | sistema | Empresa (a mesma da conversa). Aponta para empresas.id. |
 | texto | text | sim |  | pessoal | O resumo das mensagens até ate_mensagem_em. |
 | ate_mensagem_em | timestamp with time zone | sim |  | sistema | A última mensagem que o resumo cobre. |
-| mensagens | integer | sim |  | sistema | Quantas mensagens o resumo cobre (refeito a cada 20 novas). |
+| mensagens | integer | sim |  | sistema | Quantas mensagens a conversa tinha quando o resumo foi feito (refeito a cada 20 novas). |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Quando o resumo foi feito. |
 
 ### rotinas

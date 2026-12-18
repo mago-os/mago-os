@@ -107,8 +107,10 @@ import { avisarEntregasSemResposta } from "./portal/projetos.ts";
 import { registrarRotasDoPortal } from "./portal/rotas.ts";
 import { registrarRotasDosProjetos } from "./projetos/rotas.ts";
 import { continuarRastreio, levarRastreio, type RastreioLevado } from "./rastreio-dos-trabalhos.ts";
+import { aprenderComOsNegocios } from "./relacionamento/aprendizado.ts";
 import { criarEpisodios } from "./relacionamento/episodios.ts";
 import { extrairFatos } from "./relacionamento/extracao.ts";
+import { resumirConversasLongas } from "./relacionamento/resumo.ts";
 import {
   cuidarDaExecucao,
   cuidarDasRotinas,
@@ -1104,6 +1106,19 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
             claudeCode: opcoesDoMotor.claudeCode ?? null,
             log: app.log,
           }).catch((erro) => app.log.error({ erro }, "Extração dos fatos falhou"));
+          const opcoesDoRelacionamento = {
+            poolApp: banco.pool,
+            cofre,
+            modelos: opcoesDoMotor.modelos,
+            claudeCode: opcoesDoMotor.claudeCode ?? null,
+            log: app.log,
+          };
+          await resumirConversasLongas(opcoesDoRelacionamento).catch((erro) =>
+            app.log.error({ erro }, "Resumo corrido das conversas falhou"),
+          );
+          await aprenderComOsNegocios(opcoesDoRelacionamento).catch((erro) =>
+            app.log.error({ erro }, "Aprendizado com os negócios falhou"),
+          );
           await gerarContratos(banco.pool, new Date(), {
             pagamentos: cofre
               ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade }

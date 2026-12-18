@@ -531,8 +531,11 @@ export async function partesDoAtendimento(
     conversaId,
   );
   if (!conversa) throw new RecusaDasConversas("A conversa não existe mais.");
+  // M12-03 (decisão 0122, item 8): o resumo corrido do começo da conversa longa, quando já existe.
   const resumo = await c.query<{ resumo: string | null }>(
-    "select resumo from conversas_com_contatos where id = $1 and empresa_id = empresa_ativa()",
+    `select coalesce(r.texto, cv.resumo) as resumo from conversas_com_contatos cv
+       left join resumos_de_conversa r on r.conversa_id = cv.id and r.empresa_id = cv.empresa_id
+      where cv.id = $1 and cv.empresa_id = empresa_ativa()`,
     [conversaId],
   );
   const mensagens = await mensagensDaConversa(c, conversaId, MENSAGENS_PARA_O_AGENTE);
