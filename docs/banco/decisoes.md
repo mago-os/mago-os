@@ -1258,3 +1258,11 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   nulo. A chave estrangeira é composta (empresa e arquivo), por isso `arquivos_recebidos` ganha a unicidade
   `(empresa_id, id)`.
 - Migração 0128, compatível com a versão anterior da API (decisão 0044). Ver decisão 0128.
+
+## 132. O MCP completo (18/12/2026)
+
+- `agentes.lista_de_ferramentas`: o que o servidor MCP lista para o agente externo, "essenciais" (tarefas, instruções,
+  memória, aprovações, descobrir e executar) ou "todas". Qualquer ferramenta continua respondendo pelo nome, nas duas.
+  Os agentes que já existiam ficaram em "todas" (a coluna nasce com esse padrão e depois o padrão vira "essenciais"),
+  para nada mudar para os agentes externos ligados hoje.
+- Migração 0129, compatível com a versão anterior da API (decisão 0044). Ver decisão 0129.

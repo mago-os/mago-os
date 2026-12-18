@@ -172,6 +172,7 @@ const externo = {
   situacao: "ativo",
   minutosSemSinal: 15,
   canais: "os_dois",
+  listaDeFerramentas: "essenciais",
   ultimoSinalEm: null,
   criadoEm: AGORA,
   atualizadoEm: AGORA,

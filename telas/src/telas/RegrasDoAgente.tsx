@@ -30,7 +30,7 @@ function paraBuscar(texto: string): string {
   return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
-export function RegrasDoAgente({ agenteId }: { agenteId: string }) {
+export function RegrasDoAgente({ agenteId, externo = false }: { agenteId: string; externo?: boolean }) {
   const [dados, setDados] = useState<{
     regras: RegraDeAgente[];
     podeMudar: "tudo" | "restringir" | "nada";
@@ -110,7 +110,7 @@ export function RegrasDoAgente({ agenteId }: { agenteId: string }) {
   const campo = "h-9 min-w-0 rounded-md border border-linha bg-cartao px-2 text-sm";
   return (
     <Card className="gap-3">
-      <CardTitulo>Regras</CardTitulo>
+      <CardTitulo>{externo ? "Regras e ações liberadas" : "Regras"}</CardTitulo>
       <CardDescricao>
         O que o agente faz sozinho e o que pede aprovação. Os pedidos de aprovação em aberto aparecem na
         central de prioridades e no sino, e vencem em 24 horas sem resposta. Todos os pedidos também aparecem
@@ -119,6 +119,8 @@ export function RegrasDoAgente({ agenteId }: { agenteId: string }) {
           Aprovações
         </a>
         .
+        {externo &&
+          " Uma ação desligada fica bloqueada: some do que o agente descobre e é recusada se ele chamar pelo nome."}
       </CardDescricao>
       {mensagem && <Aviso {...mensagem} />}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
@@ -227,21 +229,48 @@ export function RegrasDoAgente({ agenteId }: { agenteId: string }) {
                   {dados.podeMudar === "nada" ? (
                     <span className="text-xs text-texto-2">{NOME_DO_MODO[r.modo]}</span>
                   ) : (
-                    <select
-                      aria-label={`Regra de ${r.nome}`}
-                      value={r.modo}
-                      onChange={(e) => {
-                        const m = e.target.value as ModoDeAcao;
-                        void mudar(r.acao, m === r.padrao ? null : m);
-                      }}
-                      className="h-9 w-full min-w-0 rounded-md border border-linha bg-cartao px-2 text-sm sm:w-56"
-                    >
-                      {modos.map((m) => (
-                        <option key={m} value={m}>
-                          {NOME_DO_MODO[m]}
-                        </option>
-                      ))}
-                    </select>
+                    <span className="flex flex-wrap items-center gap-2">
+                      {/* M12-11: desligar põe em Bloqueado (o responsável também pode); ligar volta ao padrão
+                          (só o administrador). */}
+                      {externo && r.modo !== "bloqueado" && (
+                        <Button
+                          size="pequeno"
+                          variant="contorno"
+                          aria-label={`Desligar ${r.nome}`}
+                          onClick={() => void mudar(r.acao, r.padrao === "bloqueado" ? null : "bloqueado")}
+                        >
+                          Desligar
+                        </Button>
+                      )}
+                      {externo &&
+                        r.modo === "bloqueado" &&
+                        r.padrao !== "bloqueado" &&
+                        dados.podeMudar === "tudo" && (
+                          <Button
+                            size="pequeno"
+                            variant="contorno"
+                            aria-label={`Ligar ${r.nome}`}
+                            onClick={() => void mudar(r.acao, null)}
+                          >
+                            Ligar
+                          </Button>
+                        )}
+                      <select
+                        aria-label={`Regra de ${r.nome}`}
+                        value={r.modo}
+                        onChange={(e) => {
+                          const m = e.target.value as ModoDeAcao;
+                          void mudar(r.acao, m === r.padrao ? null : m);
+                        }}
+                        className="h-9 w-full min-w-0 rounded-md border border-linha bg-cartao px-2 text-sm sm:w-56"
+                      >
+                        {modos.map((m) => (
+                          <option key={m} value={m}>
+                            {NOME_DO_MODO[m]}
+                          </option>
+                        ))}
+                      </select>
+                    </span>
                   )}
                 </li>
               );

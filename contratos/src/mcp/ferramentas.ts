@@ -20,6 +20,7 @@ import {
   MemoriaAchada,
   SituacaoDaMemoria,
 } from "../agentes/memorias.ts";
+import { AreaDaAcao, ModoDeAcao, SituacaoDaAprovacao } from "../agentes/regras.ts";
 import { FichaDoContato } from "../agentes/relacionamento.ts";
 import {
   EntradaDeProcurarNaCentral,
@@ -48,7 +49,7 @@ import {
   PedidoDeMudarItemDoCatalogo,
   ResumoDoCatalogo,
 } from "../catalogo/catalogo.ts";
-import { DataHora, Id, Texto } from "../comum.ts";
+import { DataHora, Id, OuNulo, Texto } from "../comum.ts";
 import {
   Contato,
   ContatoSalvo,
@@ -705,9 +706,189 @@ export const FERRAMENTAS_MCP = [
     entrada: EntradaDeEsquecer,
     saida: Type.Object({ memoriaId: Id, mensagem: Type.String() }, { additionalProperties: false }),
   },
+  // M12-11 (decisão 0129): descobrir e executar as ações que não vêm na lista, e ver os próprios pedidos de aprovação.
+  {
+    nome: "descobrir_acoes",
+    descricao:
+      "Mostra o que você pode fazer além das ferramentas da lista. Sem área, traz as áreas (tarefas, conversas, contatos, vendas, financeiro e outras) com quantas ações você pode usar em cada uma. Com a área, traz as ações dela que você pode usar: o nome, a descrição, se você executa sozinho ou pede aprovação, e o formato da entrada. Depois, chame a ação com executar_acao.",
+    entrada: Type.Object({ area: Type.Optional(AreaDaAcao) }, { additionalProperties: false }),
+    saida: Type.Object(
+      {
+        areas: Type.Optional(
+          Type.Array(
+            Type.Object(
+              { area: AreaDaAcao, nome: Type.String(), acoes: Type.Integer({ minimum: 0 }) },
+              { additionalProperties: false },
+            ),
+          ),
+        ),
+        acoes: Type.Optional(
+          Type.Array(
+            Type.Object(
+              {
+                nome: Type.String(),
+                descricao: Type.String(),
+                area: AreaDaAcao,
+                modo: ModoDeAcao,
+                entrada: Type.Record(Type.String(), Type.Unknown(), {
+                  description: "O formato da entrada (JSON Schema).",
+                }),
+              },
+              { additionalProperties: false },
+            ),
+          ),
+        ),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  {
+    nome: "executar_acao",
+    descricao:
+      "Executa uma ação que você achou com descobrir_acoes, com a entrada no formato que ela pede. Valem as mesmas regras da ação: ela executa, pede aprovação ou é recusada, e fica registrada. Uma ação que não está liberada para você é recusada.",
+    entrada: Type.Object(
+      {
+        acao: Type.String({ pattern: "^[a-z_]{2,60}$", description: "O nome da ação (de descobrir_acoes)." }),
+        entrada: Type.Record(Type.String(), Type.Unknown(), { description: "A entrada da ação." }),
+      },
+      { additionalProperties: false },
+    ),
+    saida: Type.Record(Type.String(), Type.Unknown(), { description: "O que a ação devolve." }),
+  },
+  {
+    nome: "minhas_aprovacoes",
+    descricao:
+      "Lista os seus pedidos de aprovação dos últimos 7 dias, do mais novo para o mais antigo: a ação, o resumo, a situação (pendente, aprovada e executada, recusada, vencida ou falhou), a observação de quem decidiu e, quando aprovada, o resultado. Use para saber se o que você pediu aconteceu.",
+    entrada: Type.Object({ situacao: Type.Optional(SituacaoDaAprovacao) }, { additionalProperties: false }),
+    saida: Type.Object(
+      {
+        aprovacoes: Type.Array(
+          Type.Object(
+            {
+              id: Id,
+              acao: Type.String(),
+              resumo: Type.String(),
+              situacao: SituacaoDaAprovacao,
+              tarefaId: OuNulo(Id),
+              observacao: OuNulo(Type.String()),
+              resultado: OuNulo(Type.Unknown()),
+              criadaEm: DataHora,
+              decididaEm: OuNulo(DataHora),
+            },
+            { additionalProperties: false },
+          ),
+        ),
+      },
+      { additionalProperties: false },
+    ),
+  },
 ] as const satisfies readonly FerramentaMcp[];
 
 export type NomeDaFerramenta = (typeof FERRAMENTAS_MCP)[number]["nome"];
 export type EntradaDa<N extends NomeDaFerramenta> = Static<
   Extract<(typeof FERRAMENTAS_MCP)[number], { nome: N }>["entrada"]
 >;
+
+/**
+ * A permissão da pessoa responsável pelo agente que cada ferramenta pede (M12-11, decisão 0129): serve para o
+ * "descobrir ações" mostrar só o que o agente pode usar. Nula: a ferramenta só alcança as tarefas, as instruções e a
+ * memória do próprio agente. A conferência que cada ferramenta faz por dentro continua igual.
+ */
+export const PERMISSAO_DAS_FERRAMENTAS: Record<
+  NomeDaFerramenta,
+  { modulo: string; acao: "ver" | "criar" | "editar" } | null
+> = {
+  minhas_tarefas: null,
+  ver_tarefa: null,
+  pegar_tarefa: null,
+  soltar_tarefa: null,
+  comentar: null,
+  mudar_status: null,
+  entregar_resultado: null,
+  criar_subtarefa: null,
+  marcar_checklist: null,
+  baixar_anexo: null,
+  estou_vivo: null,
+  pegar_instrucoes: null,
+  listar_skills: null,
+  pegar_skill: null,
+  listar_midias: { modulo: "vendas", acao: "ver" },
+  enviar_midia: { modulo: "conversas", acao: "criar" },
+  listar_negocios: { modulo: "vendas", acao: "ver" },
+  ver_negocio: { modulo: "vendas", acao: "ver" },
+  criar_negocio: { modulo: "vendas", acao: "criar" },
+  atualizar_negocio: { modulo: "vendas", acao: "editar" },
+  mover_negocio: { modulo: "vendas", acao: "editar" },
+  fechar_negocio: { modulo: "vendas", acao: "editar" },
+  procurar_no_catalogo: { modulo: "catalogo", acao: "ver" },
+  ver_item_do_catalogo: { modulo: "catalogo", acao: "ver" },
+  criar_item_do_catalogo: { modulo: "catalogo", acao: "criar" },
+  atualizar_item_do_catalogo: { modulo: "catalogo", acao: "editar" },
+  listar_categorias_financeiras: { modulo: "financeiro", acao: "ver" },
+  listar_contas_financeiras: { modulo: "financeiro", acao: "ver" },
+  ver_fluxo_de_caixa: { modulo: "financeiro", acao: "ver" },
+  listar_lancamentos: { modulo: "financeiro", acao: "ver" },
+  ver_lancamento: { modulo: "financeiro", acao: "ver" },
+  lancar_despesa: { modulo: "financeiro", acao: "criar" },
+  lancar_receita: { modulo: "financeiro", acao: "criar" },
+  ver_cobranca: { modulo: "financeiro", acao: "ver" },
+  criar_cobranca: { modulo: "financeiro", acao: "editar" },
+  listar_contratos: { modulo: "financeiro", acao: "ver" },
+  ver_contrato: { modulo: "financeiro", acao: "ver" },
+  listar_chamados: { modulo: "atendimento", acao: "ver" },
+  ver_chamado: { modulo: "atendimento", acao: "ver" },
+  abrir_chamado: { modulo: "atendimento", acao: "criar" },
+  escrever_nota_no_chamado: { modulo: "atendimento", acao: "criar" },
+  responder_chamado: { modulo: "atendimento", acao: "criar" },
+  mudar_situacao_do_chamado: { modulo: "atendimento", acao: "editar" },
+  ver_filas_do_atendimento: { modulo: "atendimento", acao: "ver" },
+  ver_satisfacao: { modulo: "atendimento", acao: "ver" },
+  procurar_na_central: { modulo: "atendimento", acao: "ver" },
+  sugerir_artigo: { modulo: "atendimento", acao: "criar" },
+  listar_contatos: { modulo: "contatos", acao: "ver" },
+  ver_contato: { modulo: "contatos", acao: "ver" },
+  ver_ficha_do_contato: { modulo: "contatos", acao: "ver" },
+  ver_historico_do_contato: { modulo: "contatos", acao: "ver" },
+  criar_contato: { modulo: "contatos", acao: "criar" },
+  atualizar_contato: { modulo: "contatos", acao: "editar" },
+  ligar_contato: { modulo: "contatos", acao: "ver" },
+  listar_conversas: { modulo: "conversas", acao: "ver" },
+  ver_conversa: { modulo: "conversas", acao: "ver" },
+  mandar_mensagem_ao_contato: { modulo: "conversas", acao: "criar" },
+  escrever_nota_na_conversa: { modulo: "conversas", acao: "criar" },
+  atribuir_conversa: { modulo: "conversas", acao: "editar" },
+  resolver_conversa: { modulo: "conversas", acao: "editar" },
+  lembrar: null,
+  buscar_memoria: null,
+  esquecer: null,
+  descobrir_acoes: null,
+  executar_acao: null,
+  minhas_aprovacoes: null,
+};
+
+/** As ferramentas que vêm na lista "Só as essenciais" (M12-11): tarefas, instruções, memória, aprovações e o resto. */
+export const FERRAMENTAS_ESSENCIAIS = [
+  "minhas_tarefas",
+  "ver_tarefa",
+  "pegar_tarefa",
+  "soltar_tarefa",
+  "comentar",
+  "mudar_status",
+  "entregar_resultado",
+  "criar_subtarefa",
+  "marcar_checklist",
+  "baixar_anexo",
+  "estou_vivo",
+  "pegar_instrucoes",
+  "listar_skills",
+  "pegar_skill",
+  "lembrar",
+  "buscar_memoria",
+  "esquecer",
+  "minhas_aprovacoes",
+  "descobrir_acoes",
+  "executar_acao",
+] as const satisfies readonly NomeDaFerramenta[];
+
+/** As que executar_acao não executa (ela mesma e a descoberta). */
+export const FERRAMENTAS_QUE_NAO_SE_EXECUTAM = ["descobrir_acoes", "executar_acao"] as const;

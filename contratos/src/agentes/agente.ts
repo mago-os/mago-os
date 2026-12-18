@@ -48,6 +48,17 @@ export const CanaisDoAgente = Type.Enum(CANAIS_DO_AGENTE, {
 });
 export type CanaisDoAgente = Static<typeof CanaisDoAgente>;
 
+/**
+ * O que o servidor MCP lista para o agente externo (M12-11, decisão 0129): só as essenciais (tarefas, instruções,
+ * memória, aprovações, descobrir e executar) ou todas. Qualquer ferramenta responde pelo nome, nas duas. O interno não
+ * usa (o motor não passa pelo servidor MCP).
+ */
+export const LISTAS_DE_FERRAMENTAS = ["essenciais", "todas"] as const;
+export const ListaDeFerramentas = Type.Enum(LISTAS_DE_FERRAMENTAS, {
+  description: "essenciais (tarefas, instruções, memória, aprovações, descobrir e executar) ou todas.",
+});
+export type ListaDeFerramentas = Static<typeof ListaDeFerramentas>;
+
 export const Agente = Type.Object(
   {
     id: Id,
@@ -66,6 +77,8 @@ export const Agente = Type.Object(
     minutosSemSinal: MinutosSemSinal,
     /** Por onde a chave dele entra (M7-02). */
     canais: CanaisDoAgente,
+    /** O que o servidor MCP lista para ele (M12-11). */
+    listaDeFerramentas: ListaDeFerramentas,
     ultimoSinalEm: OuNulo(DataHora),
     criadoEm: DataHora,
     atualizadoEm: DataHora,
@@ -138,6 +151,7 @@ export const PedidoDeEditarAgente = Type.Object(
     responsavelId: Type.Optional(Id),
     minutosSemSinal: Type.Optional(MinutosSemSinal),
     canais: Type.Optional(CanaisDoAgente),
+    listaDeFerramentas: Type.Optional(ListaDeFerramentas),
   },
   { additionalProperties: false, minProperties: 1 },
 );

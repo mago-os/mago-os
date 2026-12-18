@@ -157,6 +157,7 @@ export function registrarRotasDosAgentes(app: FastifyInstance, o: OpcoesDosAgent
             responsavelId,
             minutosSemSinal: r.valor.minutosSemSinal ?? atual.minutosSemSinal,
             ...(r.valor.canais ? { canais: r.valor.canais } : {}),
+            ...(r.valor.listaDeFerramentas ? { listaDeFerramentas: r.valor.listaDeFerramentas } : {}),
           });
         });
         if (feito === "nao_encontrado") return naoEncontrado(resposta);

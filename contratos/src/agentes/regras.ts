@@ -985,6 +985,32 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: "executa",
   },
+  // M12-11 (decisão 0129): descobrir e executar ações, e ver os próprios pedidos de aprovação (só os externos). A
+  // executar_acao em si só lê: a ação que ela roda segue a regra dela.
+  {
+    acao: "descobrir_acoes",
+    area: "geral",
+    nome: "Descobrir as ações que pode usar",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "executar_acao",
+    area: "geral",
+    nome: "Executar uma ação descoberta",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "minhas_aprovacoes",
+    area: "geral",
+    nome: "Ver os próprios pedidos de aprovação",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   {
     acao: "perguntar",
     area: "geral",

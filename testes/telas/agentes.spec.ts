@@ -96,12 +96,26 @@ test.describe("central de agentes", () => {
     await page.getByRole("button", { name: "Revogar" }).click();
     await expect(page.getByText("Chave revogada.")).toBeVisible();
 
+    // M12-11: a forma de conexão e a lista de ferramentas na página, e desligar e ligar uma ação.
+    await expect(page.getByText("Forma de conexão")).toBeVisible();
+    await expect(page.getByText("MCP e API pública", { exact: true })).toBeVisible();
+    await expect(page.getByText("Só as essenciais", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Desligar Ver uma tarefa", exact: true }).click();
+    await expect(page.getByLabel("Regra de Ver uma tarefa")).toHaveValue("bloqueado");
+    await page.getByRole("button", { name: "Ligar Ver uma tarefa", exact: true }).click();
+    await expect(page.getByLabel("Regra de Ver uma tarefa")).toHaveValue("executa");
+    await page.getByRole("button", { name: "Editar", exact: true }).click();
+    await page.getByLabel("Ferramentas na lista").selectOption("todas");
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(page.getByText("Agente atualizado.")).toBeVisible();
+    await expect(page.getByText("Todas", { exact: true })).toBeVisible();
+
     await page.getByRole("button", { name: "Pausar" }).click();
     await expect(page.getByText("Agente pausado.")).toBeVisible();
     await page.getByRole("button", { name: "Retomar" }).click();
     await expect(page.getByText("Agente retomado.")).toBeVisible();
     page.once("dialog", (d) => void d.accept());
-    await page.getByRole("button", { name: "Desligar" }).click();
+    await page.getByRole("button", { name: "Desligar", exact: true }).click();
     await expect(page.getByText("Agente desligado.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Pausar" })).toHaveCount(0);
 
