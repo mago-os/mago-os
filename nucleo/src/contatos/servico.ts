@@ -693,12 +693,25 @@ export async function ligarContatos(
   const ocultos = atuaisIds.filter((id) => !veAtuais.has(id));
   const finais = [...contatos, ...ocultos.filter((id) => !contatos.includes(id))];
   if (finais.length > 20) throw new RecusaDosContatos("No máximo 20 contatos.");
+  // M12-05: o indício que fica continua indício (confirmar é outro gesto); o que sai fica guardado, para não voltar.
+  const indicios = await c.query<{ contato_id: string }>(
+    `select contato_id from ${tabela} where ${col} = $1 and empresa_id = empresa_ativa() and origem = 'indicio'`,
+    [alvo.id],
+  );
+  const eIndicio = new Set(indicios.rows.map((l) => l.contato_id));
   await c.query(`delete from ${tabela} where ${col} = $1 and empresa_id = empresa_ativa()`, [alvo.id]);
   for (const [ordem, contatoId] of finais.entries())
     await c.query(
-      `insert into ${tabela} (empresa_id, ${col}, contato_id, ordem) values (empresa_ativa(), $1, $2, $3)`,
-      [alvo.id, contatoId, ordem],
+      `insert into ${tabela} (empresa_id, ${col}, contato_id, ordem, origem) values (empresa_ativa(), $1, $2, $3, $4)`,
+      [alvo.id, contatoId, ordem, eIndicio.has(contatoId) ? "indicio" : "pessoa"],
     );
+  for (const contatoId of eIndicio)
+    if (!finais.includes(contatoId))
+      await c.query(
+        `insert into indicios_tirados (empresa_id, alvo_tipo, alvo_id, contato_id) values (empresa_ativa(), $1, $2, $3)
+         on conflict do nothing`,
+        [alvo.tipo, alvo.id, contatoId],
+      );
   return finais;
 }
 

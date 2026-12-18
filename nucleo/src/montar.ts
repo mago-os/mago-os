@@ -111,6 +111,8 @@ import { aprenderComOsNegocios } from "./relacionamento/aprendizado.ts";
 import { criarEpisodios } from "./relacionamento/episodios.ts";
 import { extrairFatos } from "./relacionamento/extracao.ts";
 import { refazerFichas } from "./relacionamento/ficha.ts";
+import { ligarIndicios } from "./relacionamento/indicios.ts";
+import { manterMemorias } from "./relacionamento/manutencao.ts";
 import { resumirConversasLongas } from "./relacionamento/resumo.ts";
 import {
   cuidarDaExecucao,
@@ -1123,6 +1125,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           // M12-04: a ficha viva dos contatos com fato novo.
           await refazerFichas(opcoesDoRelacionamento).catch((erro) =>
             app.log.error({ erro }, "Ficha viva dos contatos falhou"),
+          );
+          // M12-05: a manutenção de madrugada da memória e as ligações por indício, sem IA.
+          await manterMemorias(banco.pool, app.log).catch((erro) =>
+            app.log.error({ erro }, "Manutenção da memória falhou"),
+          );
+          await ligarIndicios(banco.pool, app.log).catch((erro) =>
+            app.log.error({ erro }, "Ligações por indício falharam"),
           );
           await gerarContratos(banco.pool, new Date(), {
             pagamentos: cofre

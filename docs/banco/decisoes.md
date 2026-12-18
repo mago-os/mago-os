@@ -1186,3 +1186,18 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `contatos.ficha_tentou_em`: a ficha que falhou espera uma hora.
 - `fichas_para_refazer(limite)` (SECURITY DEFINER, só ids), na lista conferida de `regras-do-banco.test.ts`.
 - Migração 0123, compatível com a versão anterior da API (decisão 0044). Ver decisão 0123.
+
+## 127. A manutenção de madrugada da memória e as ligações por indício (18/12/2026)
+
+- `sugestoes_de_juntar` (com a empresa e a mesma RLS): pares de contatos que parecem o mesmo (`identificador` ou
+  `nome_e_pista`), com o par em ordem (`contato_a < contato_b`) e único. Pendente, juntada ou descartada; a descartada
+  não volta. Cai em cascata com os contatos. Quem junta é sempre uma pessoa.
+- `fatos_de_contato.importancia` (0 a 100), por regras: compromisso em aberto, correção da equipe, vezes dito, confiança
+  e se é recente. Não muda `atualizado_em`, para não refazer a ficha.
+- `contatos_de_tarefa.origem` e `contatos_de_projeto.origem` (`pessoa` ou `indicio`); `indicios_tirados` (com a empresa
+  e a mesma RLS) guarda o indício que uma pessoa tirou, para a rotina não o criar de novo.
+- `empresas.responsavel_pela_memoria` (ligado a `vinculos`, vira nulo se a pessoa sai), `manutencao_da_memoria_em` (uma
+  vez por dia) e `indicios_ate` (até onde tarefas, comentários e mensagens já foram lidos).
+- `avisos` aceita `achados_da_memoria`. `empresas_para_a_manutencao(agora)` e `empresas_com_indicios(limite)`
+  (SECURITY DEFINER, só ids), na lista conferida de `regras-do-banco.test.ts`.
+- Migração 0124, compatível com a versão anterior da API (decisão 0044). Ver decisão 0124.

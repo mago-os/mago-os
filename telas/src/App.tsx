@@ -468,7 +468,11 @@ export function App() {
   // M12-01: a memória dos agentes (cada pessoa vê ao menos a própria; o alcance vem da API).
   else if ((caminho === "/agentes/memoria" || memoriaAberta) && temEmpresaAtiva)
     conteudo = (
-      <MemoriaDosAgentes euId={sessao.pessoa.id} {...(memoriaAberta ? { aberta: memoriaAberta } : {})} />
+      <MemoriaDosAgentes
+        euId={sessao.pessoa.id}
+        ehAdministrador={permissoes?.perfil === "administrador"}
+        {...(memoriaAberta ? { aberta: memoriaAberta } : {})}
+      />
     );
   else if (caminho === "/agentes/skills" && pode("instrucoes", "ver"))
     conteudo = <Skills podeCriar={pode("instrucoes", "criar")} />;

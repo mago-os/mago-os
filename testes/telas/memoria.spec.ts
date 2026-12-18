@@ -97,4 +97,43 @@ test.describe("memória dos agentes", () => {
     await apagada.getByRole("button", { name: "Desfazer o apagar" }).click();
     await expect(page.getByText(/Memória de volta/)).toBeVisible();
   });
+
+  test("os achados da madrugada: descartar o par que não é o mesmo", async ({ page }) => {
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    const novo = async (nome: string) =>
+      (
+        await c.query<{ id: string }>(
+          `insert into contatos (empresa_id, nome, tipo, responsavel_id, criado_por)
+           select $1, $2, 'pessoa', id, id from pessoas where email = $3 returning id`,
+          [admin.empresaId, nome, admin.email],
+        )
+      ).rows[0]?.id as string;
+    const a = await novo("Teodoro Achado");
+    const b = await novo("Teodoro Achado");
+    await c.query(
+      `insert into sugestoes_de_juntar (empresa_id, contato_a, contato_b, motivo)
+       values ($1, least($2::uuid, $3::uuid), greatest($2::uuid, $3::uuid), 'identificador')`,
+      [admin.empresaId, a, b],
+    );
+    await c.end();
+
+    await autenticadorVirtual(page);
+    await ipProprio(page);
+    await page.goto("/entrar");
+    await page.getByLabel("E-mail").fill(admin.email);
+    await page.getByLabel("Senha").fill(SENHA);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+    await expect(page.getByRole("heading", { name: /, Mel!$/ })).toBeVisible();
+    await page.goto("/agentes/memoria");
+
+    const achados = page.getByRole("region", { name: "Achados da madrugada" });
+    await expect(achados.getByText("Contatos que parecem o mesmo (1)")).toBeVisible();
+    await expect(achados.getByRole("link", { name: "Juntar" })).toHaveAttribute("href", /\?juntar=/);
+    await achados.getByRole("button", { name: "Não são o mesmo" }).click();
+    await expect(page.getByText("Sugestão descartada. Não volta.")).toBeVisible();
+    await expect(achados.getByText("Nada para decidir agora.")).toBeVisible();
+    await expect(achados.getByLabel("Responsável pela memória (recebe o aviso)")).toHaveValue("");
+  });
 });

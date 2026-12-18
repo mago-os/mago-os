@@ -92,6 +92,7 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   triagem_falhou: "A triagem de um chamado não rodou",
   memoria_para_aprovar: "Uma memória dos agentes espera aprovação",
   resumo_da_memoria: "Resumo semanal das memórias dos agentes",
+  achados_da_memoria: "A manutenção da memória achou algo para decidir",
 };
 
 /**

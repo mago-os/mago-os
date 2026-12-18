@@ -352,5 +352,9 @@ export const ACOES_CONTATOS = [
   "fato.acrescentou",
   "fato.corrigiu",
   "fato.apagou",
+  // M12-05 (decisão 0124): a manutenção da memória (só ids nos detalhes).
+  "contato.confirmou_indicio",
+  "contato.tirou_indicio",
+  "contato.descartou_repetido",
 ] as const;
 export type AcaoDosContatos = (typeof ACOES_CONTATOS)[number];

@@ -40,6 +40,7 @@ import {
   lerFicha,
   RecusaDaFicha,
 } from "../relacionamento/ficha.ts";
+import { confirmarIndicio, indiciosDe } from "../relacionamento/indicios.ts";
 import { quemDoPedido } from "../tarefas/rotas.ts";
 import { buscarTarefa, listarTarefas, type Quem } from "../tarefas/servico.ts";
 import { historicoDoContato } from "./historico.ts";
@@ -139,6 +140,8 @@ export async function fichaDoContato(
     contato.situacao === "ativo" ? await repetidosDe(c, olhamVer, contato.id, contato.identificadores) : [];
   return { contato, organizacoes, pessoasLigadas, tarefas, repetidos };
 }
+
+const UUID_DO_PEDIDO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function registrarRotasDosContatos(
   app: FastifyInstance,
@@ -314,7 +317,14 @@ export function registrarRotasDosContatos(
           const fica = await buscarContato(c, q, r.valor.ficaId, true);
           const sai = await buscarContato(c, q, r.valor.saiId, true);
           if (!fica || !sai) return null;
-          return juntarContatos(c, fica, sai, r.valor.nome);
+          const juntado = await juntarContatos(c, fica, sai, r.valor.nome);
+          // M12-05: a sugestão de juntar este par (ou com o que saiu) fica decidida.
+          await c.query(
+            `update sugestoes_de_juntar set situacao = 'juntada', decidida_por = $2, decidida_em = now()
+              where empresa_id = empresa_ativa() and situacao = 'pendente' and $1 in (contato_a, contato_b)`,
+            [sai.id, acessoDo(pedido).sessao.pessoa.id],
+          );
+          return juntado;
         });
         if (!feito) return naoEncontrado(resposta);
         await registrar(
@@ -467,6 +477,8 @@ export function registrarRotasDosContatos(
         return {
           contatos: await contatosLigados(c, [olha(pedido, "ver")], { tipo: "tarefa", id }),
           podeVer: olha(pedido, "ver").alcance !== "nada",
+          // M12-05: os que entraram por indício (o nome foi citado), para a marca e o confirmar.
+          indicios: await indiciosDe(c, { tipo: "tarefa", id }),
         };
       });
       if (!feito)
@@ -503,6 +515,24 @@ export function registrarRotasDosContatos(
     },
   );
 
+  // M12-05: confirmar o contato que entrou por indício (tirar é salvar a lista sem ele).
+  app.post(
+    "/tarefas/:id/contatos/:contatoId/confirmar",
+    { preHandler: verificador.exigir("tarefas", "editar") },
+    async (pedido, resposta) => {
+      const { id, contatoId } = pedido.params as { id: string; contatoId: string };
+      const feito = await naEmpresa(pedido, async (c) => {
+        if (!UUID_DO_PEDIDO.test(id) || !UUID_DO_PEDIDO.test(contatoId)) return false;
+        if (!(await buscarTarefa(c, quemDoPedido(pedido), id, true))) return false;
+        return confirmarIndicio(c, { tipo: "tarefa", id }, contatoId);
+      });
+      if (!feito)
+        return resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Indício não encontrado." });
+      await registrar(pedido, "contato.confirmou_indicio", { tipo: "tarefa", id }, { contatoId });
+      return { ok: true };
+    },
+  );
+
   /** O alcance de projeto de quem pede para a ação: tudo, só os que é diretor (editar) ou membro (ver). */
   const alcanceDoProjeto = (pedido: FastifyRequest, acao: "ver" | "editar"): AlcanceDeProjeto | null => {
     const a = acessoDo(pedido).permissoes.modulos.get("projetos")?.acoes[acao] ?? "nada";
@@ -523,11 +553,32 @@ export function registrarRotasDosContatos(
         return {
           contatos: await contatosLigados(c, [olha(pedido, "ver")], { tipo: "projeto", id }),
           podeVer: olha(pedido, "ver").alcance !== "nada",
+          // M12-05: os que entraram por indício (o nome foi citado), para a marca e o confirmar.
+          indicios: await indiciosDe(c, { tipo: "projeto", id }),
         };
       });
       if (!feito)
         return resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Projeto não encontrado." });
       return feito;
+    },
+  );
+
+  app.post(
+    "/projetos/:id/contatos/:contatoId/confirmar",
+    { preHandler: verificador.exigir("projetos", "editar") },
+    async (pedido, resposta) => {
+      const { id, contatoId } = pedido.params as { id: string; contatoId: string };
+      const alcance = alcanceDoProjeto(pedido, "editar");
+      const feito = await naEmpresa(pedido, async (c) => {
+        if (!UUID_DO_PEDIDO.test(id) || !UUID_DO_PEDIDO.test(contatoId)) return false;
+        if (!alcance || !(await buscarProjeto(c, acessoDo(pedido).sessao.pessoa.id, alcance, id, true)))
+          return false;
+        return confirmarIndicio(c, { tipo: "projeto", id }, contatoId);
+      });
+      if (!feito)
+        return resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Indício não encontrado." });
+      await registrar(pedido, "contato.confirmou_indicio", { tipo: "projeto", id }, { contatoId });
+      return { ok: true };
     },
   );
 

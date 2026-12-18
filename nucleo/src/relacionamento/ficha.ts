@@ -43,6 +43,7 @@ interface LinhaDoFato {
   corrigido_por: string | null;
   corrigido_em: Date | null;
   atualizado_em: Date;
+  importancia: number;
   provas: { tipo: FatoNaFicha["provas"][number]["tipo"]; id: string | null; citacao: string; em: string }[];
   vezes: number;
 }
@@ -71,7 +72,7 @@ async function fatosDoContato(c: pg.PoolClient, contatoId: string) {
     `select f.id, f.texto, f.tipo, f.dito_por, f.nao_verificado, f.confianca,
             to_char(f.valido_desde, 'YYYY-MM-DD') as valido_desde, to_char(f.valido_ate, 'YYYY-MM-DD') as valido_ate,
             to_char(f.prazo, 'YYYY-MM-DD') as prazo, f.situacao_do_compromisso, f.tarefa_id, f.corrigido_por,
-            f.corrigido_em, f.atualizado_em,
+            f.corrigido_em, f.atualizado_em, f.importancia,
             coalesce((select json_agg(x order by x.em desc) from (
               select ep.tipo, coalesce(ep.conversa_id, ep.chamado_id, ep.negocio_id) as id, p.citacao, ep.evento_em as em
                 from provas_de_fato p join episodios_de_contato ep on ep.id = p.episodio_id and ep.empresa_id = p.empresa_id
@@ -79,7 +80,7 @@ async function fatosDoContato(c: pg.PoolClient, contatoId: string) {
             (select count(*)::int from provas_de_fato p where p.fato_id = f.id) as vezes
        from fatos_de_contato f
       where f.empresa_id = empresa_ativa() and f.contato_id = $1
-      order by (f.tipo = 'compromisso' and f.situacao_do_compromisso = 'aberto') desc, f.atualizado_em desc
+      order by (f.tipo = 'compromisso' and f.situacao_do_compromisso = 'aberto') desc, f.importancia desc, f.atualizado_em desc
       limit 300`,
     [contatoId],
   );
@@ -284,7 +285,10 @@ export function textoDaFicha(nome: string, valem: LinhaDoFato[]): string {
 export function fichaPronta(valem: LinhaDoFato[]): { cartao: string; ficha: string } {
   const compromissos = valem.filter((l) => l.tipo === "compromisso");
   const outros = [...valem.filter((l) => l.tipo !== "compromisso")].sort(
-    (a, b) => b.vezes - a.vezes || b.atualizado_em.getTime() - a.atualizado_em.getTime(),
+    (a, b) =>
+      b.importancia - a.importancia ||
+      b.vezes - a.vezes ||
+      b.atualizado_em.getTime() - a.atualizado_em.getTime(),
   );
   const linha = (l: LinhaDoFato) => `- ${l.texto}${l.prazo ? ` (prazo ${l.prazo})` : ""}`;
   const cortar = (linhas: string[], limite: number) => {

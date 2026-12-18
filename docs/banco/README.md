@@ -794,12 +794,14 @@ erDiagram
     uuid projeto_id PK
     uuid contato_id PK
     integer ordem
+    text origem
   }
   contatos_de_tarefa {
     uuid empresa_id FK
     uuid tarefa_id PK
     uuid contato_id PK
     integer ordem
+    text origem
   }
   contatos_em_organizacoes {
     uuid empresa_id FK
@@ -971,6 +973,9 @@ erDiagram
     text icone_do_botao_do_mago
     text email
     timestamp_with_time_zone memoria_de_relacionamento_desde
+    uuid responsavel_pela_memoria
+    date manutencao_da_memoria_em
+    timestamp_with_time_zone indicios_ate
   }
   entregas_de_webhook {
     uuid id PK
@@ -1232,6 +1237,7 @@ erDiagram
     timestamp_with_time_zone atualizado_em
     uuid corrigido_por
     timestamp_with_time_zone corrigido_em
+    smallint importancia
   }
   fatos_usados {
     uuid empresa_id FK
@@ -1306,6 +1312,13 @@ erDiagram
     text caminho
     uuid enviada_por
     timestamp_with_time_zone enviada_em
+  }
+  indicios_tirados {
+    uuid empresa_id PK
+    text alvo_tipo PK
+    uuid alvo_id PK
+    uuid contato_id PK
+    timestamp_with_time_zone tirado_em
   }
   inscricoes_em_cadencia {
     uuid id PK
@@ -2077,6 +2090,17 @@ erDiagram
     text tipo
     integer ordem
   }
+  sugestoes_de_juntar {
+    uuid id PK
+    uuid empresa_id FK
+    uuid contato_a
+    uuid contato_b
+    text motivo
+    text situacao
+    timestamp_with_time_zone criada_em
+    uuid decidida_por
+    timestamp_with_time_zone decidida_em
+  }
   sugestoes_de_resposta {
     uuid id PK
     uuid empresa_id FK
@@ -2538,6 +2562,7 @@ erDiagram
   empresas ||--o{ dados_para_receber : "empresa_id"
   empresas ||--o{ documentos_de_conhecimento : "empresa_id"
   empresas ||--o{ emails_aos_contatos : "empresa_id"
+  vinculos ||--o{ empresas : "id"
   empresas ||--o{ entregas_de_webhook : "empresa_id"
   empresas ||--o{ entregas_para_aprovar : "empresa_id"
   empresas ||--o{ envios_de_cadencia : "empresa_id"
@@ -2567,6 +2592,7 @@ erDiagram
   empresas ||--o{ funis : "empresa_id"
   empresas ||--o{ identificadores_de_contato : "empresa_id"
   empresas ||--o{ imagens_de_artigo : "empresa_id"
+  empresas ||--o{ indicios_tirados : "empresa_id"
   empresas ||--o{ inscricoes_em_cadencia : "empresa_id"
   empresas ||--o{ itens_da_midia : "empresa_id"
   empresas ||--o{ itens_da_proposta : "empresa_id"
@@ -2632,6 +2658,7 @@ erDiagram
   empresas ||--o{ skills : "empresa_id"
   empresas ||--o{ skills_do_agente : "empresa_id"
   empresas ||--o{ status_de_projeto : "empresa_id"
+  empresas ||--o{ sugestoes_de_juntar : "empresa_id"
   empresas ||--o{ sugestoes_de_resposta : "empresa_id"
   empresas ||--o{ sugestoes_do_chamado : "empresa_id"
   empresas ||--o{ tarefas : "empresa_id"
@@ -3857,6 +3884,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | projeto_id | uuid | sim |  | sistema | Projeto. Chave primária. |
 | contato_id | uuid | sim |  | sistema | Contato. Chave primária. |
 | ordem | integer | sim | `0` | sistema | Posição no projeto. |
+| origem | text | sim | `'pessoa'::text` | sistema | pessoa (ligado por alguém) ou indicio (uma conversa do contato cita o nome do projeto, M12-05). |
 
 ### contatos_de_tarefa
 
@@ -3870,6 +3898,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tarefa_id | uuid | sim |  | sistema | Tarefa. Chave primária. |
 | contato_id | uuid | sim |  | sistema | Contato. Chave primária. |
 | ordem | integer | sim | `0` | sistema | Posição na tarefa. |
+| origem | text | sim | `'pessoa'::text` | sistema | pessoa (ligado por alguém) ou indicio (a tarefa ou um comentário cita o nome do contato, M12-05). |
 
 ### contatos_em_organizacoes
 
@@ -4111,6 +4140,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | icone_do_botao_do_mago | text | sim | `'mago'::text` | empresa | Ícone do botão "Falar com o mago". |
 | email | text | não |  | empresa | E-mail da empresa para os clientes (opcional): as respostas aos e-mails de venda e de cobrança chegam nele. |
 | memoria_de_relacionamento_desde | timestamp with time zone | sim | `now()` | sistema | Desde quando as conversas, os chamados e os negócios viram episódios da memória de relacionamento. |
+| responsavel_pela_memoria | uuid | não |  | empresa | Quem recebe os achados da manutenção da memória (M12-05). Sem ninguém, os administradores ativos. |
+| manutencao_da_memoria_em | date | não |  | sistema | O dia (no fuso da empresa) em que a manutenção de madrugada da memória rodou pela última vez. |
+| indicios_ate | timestamp with time zone | sim | `now()` | sistema | Até quando tarefas, comentários e mensagens já foram lidos para ligar contatos e projetos citados (M12-05). |
 
 ### entregas_de_webhook
 
@@ -4526,6 +4558,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança (confirmação, fim da validade ou compromisso). |
 | corrigido_por | uuid | não |  | sistema | A pessoa da equipe que corrigiu ou acrescentou o fato (a extração não o encerra mais). |
 | corrigido_em | timestamp with time zone | não |  | sistema | Quando a equipe corrigiu ou acrescentou o fato. |
+| importancia | smallint | sim | `0` | sistema | O quanto o fato importa (0 a 100), por regras (M12-05): compromisso em aberto, correção da equipe, vezes dito, confiança e se é recente. |
 
 ### fatos_usados
 
@@ -4649,6 +4682,20 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | caminho | text | sim |  | sistema | Onde a imagem está no depósito. |
 | enviada_por | uuid | não |  | sistema | A pessoa que enviou. |
 | enviada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi enviada. |
+
+### indicios_tirados
+
+Ligações por indício que uma pessoa tirou (M12-05): a rotina não volta a criá-las.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | A empresa. Chave primária. |
+| alvo_tipo | text | sim |  | sistema | tarefa ou projeto. Chave primária. |
+| alvo_id | uuid | sim |  | sistema | A tarefa ou o projeto. Chave primária. |
+| contato_id | uuid | sim |  | sistema | O contato que foi tirado. Chave primária. |
+| tirado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi tirado. |
 
 ### inscricoes_em_cadencia
 
@@ -5846,6 +5893,24 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | cor | text | sim |  | empresa | Cor do status nas telas (#rrggbb). |
 | tipo | text | sim |  | sistema | Tipo fixo: a_fazer, em_andamento, precisa_de_ajuda, concluida ou cancelada. Não muda depois de criado. |
 | ordem | integer | sim | `0` | empresa | Posição na tela (e no Kanban), do menor para o maior. |
+
+### sugestoes_de_juntar
+
+Pares de contatos que parecem o mesmo (M12-05, por regras e sem IA). Quem junta é sempre uma pessoa; descartado não volta.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da sugestão. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| contato_a | uuid | sim |  | sistema | Um contato do par (o de id menor). |
+| contato_b | uuid | sim |  | sistema | O outro contato do par. |
+| motivo | text | sim |  | sistema | identificador (e-mail ou telefone igual) ou nome_e_pista (nome quase igual e mais uma pista em comum). |
+| situacao | text | sim | `'pendente'::text` | sistema | pendente, juntada ou descartada. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a manutenção achou o par. |
+| decidida_por | uuid | não |  | sistema | Quem juntou ou descartou. |
+| decidida_em | timestamp with time zone | não |  | sistema | Quando foi decidida. |
 
 ### sugestoes_de_resposta
 
