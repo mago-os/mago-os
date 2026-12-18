@@ -167,6 +167,7 @@ interface LinhaDaExecucao {
   tarefa_id: string | null;
   execucao_mae_id: string | null;
   conversa_com_contato_id: string | null;
+  conversa_de_teste_id: string | null;
   instrucoes: string | null;
   situacao: SituacaoDaExecucao;
   modelo_conta_id: string | null;
@@ -191,6 +192,7 @@ const paraExecucao = (l: LinhaDaExecucao): ExecucaoComInstrucoes => ({
   tarefaId: l.tarefa_id,
   execucaoMaeId: l.execucao_mae_id,
   conversaComContatoId: l.conversa_com_contato_id,
+  conversaDeTesteId: l.conversa_de_teste_id,
   situacao: l.situacao,
   leuTextoDeOutros: l.leu_texto_de_outros,
   modeloUsado: l.modelo_conta_id && l.modelo ? { contaId: l.modelo_conta_id, modelo: l.modelo } : null,
@@ -214,12 +216,14 @@ export async function criarExecucao(
     instrucoes?: string | null;
     /** A delegação herda a marca de texto de outros (M4-04). */
     leuTextoDeOutros?: boolean;
+    /** Na área de testes (M12-08): a conversa de teste. */
+    conversaDeTesteId?: string | null;
   },
 ): Promise<ExecucaoComInstrucoes> {
   const r = await c.query<LinhaDaExecucao>(
     `insert into execucoes_de_agente (empresa_id, agente_id, pedido_por, origem, conversa_id, tarefa_id,
-       execucao_mae_id, instrucoes, leu_texto_de_outros)
-     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8) returning *`,
+       execucao_mae_id, instrucoes, leu_texto_de_outros, conversa_de_teste_id)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9) returning *`,
     [
       d.agenteId,
       d.pedidoPor,
@@ -229,6 +233,7 @@ export async function criarExecucao(
       d.execucaoMaeId ?? null,
       d.instrucoes?.trim().slice(0, 4000) || null,
       d.leuTextoDeOutros ?? false,
+      d.conversaDeTesteId ?? null,
     ],
   );
   return paraExecucao(r.rows[0] as LinhaDaExecucao);

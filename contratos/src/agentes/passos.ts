@@ -55,6 +55,8 @@ export const PassoDaExecucao = Type.Object(
     custo: OuNulo(Type.Integer({ minimum: 0 })),
     /** O pedido de aprovação que o passo criou. */
     aprovacaoId: OuNulo(Id),
+    /** Na área de testes (M12-08): a ação não rodou; o agente recebeu o que ela teria feito. */
+    simulado: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );

@@ -1958,6 +1958,27 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "GET", `/agentes/${ids.coordenador}/avaliacoes`);
     await usar(x, admin, "GET", `/execucoes/${ids.execucao}/exemplos`);
     await usar(x, admin, "DELETE", `/exemplos/${ids.exemplo}`);
+    // M12-08: a área de testes (conversa de teste, rascunho e mensagem), o caso de prova e apagar.
+    ids.teste = (
+      await usar(x, admin, "POST", `/agentes/${ids.coordenador}/testes`, { nomeDoCliente: `Cliente ${M}` })
+    ).id;
+    await usar(x, admin, "POST", `/testes/${ids.teste}`, { instrucoesEmRascunho: `Rascunho ${M}` });
+    await usar(x, admin, "POST", `/testes/${ids.teste}/mensagens`, { texto: `Teste ${M}` });
+    await usar(x, admin, "GET", `/testes/${ids.teste}`);
+    await usar(x, admin, "GET", `/agentes/${ids.coordenador}/testes`);
+    ids.caso = (
+      await usar(x, admin, "POST", `/agentes/${ids.coordenador}/casos-de-prova`, {
+        pergunta: `Pergunta ${M}`,
+        conversaDeTesteId: ids.teste,
+      })
+    ).id;
+    await usar(x, admin, "GET", `/agentes/${ids.coordenador}/casos-de-prova`);
+    const outroCaso = (
+      await usar(x, admin, "POST", `/agentes/${ids.coordenador}/casos-de-prova`, { pergunta: `Outra ${M}` })
+    ).id;
+    await usar(x, admin, "DELETE", `/casos-de-prova/${outroCaso}`);
+    const outroTeste = (await usar(x, admin, "POST", `/agentes/${ids.coordenador}/testes`, {})).id;
+    await usar(x, admin, "DELETE", `/testes/${outroTeste}`);
     await usar(x, admin, "GET", `/tarefas/${ids.tarefa}/execucoes`);
     await usar(x, admin, "GET", `/agentes/${ids.coordenador}/execucoes`);
 

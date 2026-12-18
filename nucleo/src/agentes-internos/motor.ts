@@ -106,6 +106,13 @@ import {
   responsavelDoContexto,
 } from "./ferramentas.ts";
 import { registrarPasso } from "./passos.ts";
+import {
+  dadosDoTesteParaOMotor,
+  gravarMensagemDeTeste,
+  instrucoesDoAtendimentoNoTeste,
+  partesDoTeste,
+  pedidoDoTeste,
+} from "./testes.ts";
 import { haTextoDeOutros, marcarTextoDeOutros } from "./texto-de-outros.ts";
 
 export interface OpcoesDoMotor {
@@ -352,7 +359,8 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     );
     // Tarefa atribuída a um agente pausado espera na fila até ele voltar (M4-04). Com os agentes parados (M4-09),
     // toda a fila do agente espera a retomada.
-    if (a.rows[0]?.situacao === "pausado") {
+    // A área de testes (M12-08) testa também o agente pausado (antes de ligar).
+    if (a.rows[0]?.situacao === "pausado" && execucao.origem !== "teste") {
       if (execucao.origem === "tarefa") return null;
       if (await haParadaAtiva(c)) return null;
     }
@@ -362,11 +370,18 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
           and situacao = 'ativo' and responde_a_id = $1 order by nome`,
       [execucao.agenteId],
     );
+    // M12-08 (decisão 0126): a conversa de teste traz o cliente fictício e o rascunho (o modelo troca o principal).
+    const teste =
+      execucao.origem === "teste" && execucao.conversaDeTesteId
+        ? await dadosDoTesteParaOMotor(c, execucao.conversaDeTesteId)
+        : null;
+    const modelos = await modelosDoAgente(c, execucao.agenteId);
     return {
       execucao,
       agente: a.rows[0],
       especialistas: especialistas.rows,
-      modelos: await modelosDoAgente(c, execucao.agenteId),
+      teste,
+      modelos: teste?.modelo ? { principal: teste.modelo, reserva: modelos?.reserva ?? null } : modelos,
     };
   });
   if (!preparo) return;
@@ -389,6 +404,12 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
 
   // Mensagem para a pessoa: na conversa (dela ou da execução que delegou).
   const avisarNaConversa = async (texto: string, autor: "agente" | "sistema", tarefas: string[] = []) => {
+    // Área de testes (M12-08): o aviso fica na conversa de teste.
+    if (execucao.origem === "teste" && execucao.conversaDeTesteId) {
+      const testeId = execucao.conversaDeTesteId;
+      await naEmpresa((c) => gravarMensagemDeTeste(c, testeId, autor, texto, execucaoId));
+      return;
+    }
     await naEmpresa(async (c) => {
       let conversaId = execucao.conversaId;
       if (!conversaId && execucao.execucaoMaeId)
@@ -409,7 +430,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     await encerrar("falhou", "O agente não é um agente interno.");
     return;
   }
-  if (agenteBruto.situacao !== "ativo") {
+  if (agenteBruto.situacao !== "ativo" && execucao.origem !== "teste") {
     await encerrar("parada", "O agente está pausado.");
     await avisarNaConversa(
       `${agenteBruto.nome} está pausado agora. O administrador liga em Agentes.`,
@@ -548,6 +569,9 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     log: o.log,
     acordar: (id) => o.acordar(empresaId, id),
     responsavel,
+    teste: preparo.teste
+      ? { nomeDoCliente: preparo.teste.nomeDoCliente, skillsEmRascunho: preparo.teste.skillsEmRascunho }
+      : null,
   };
 
   /** Cada chamada ao modelo vira um registro de consumo (M4-06). Uma falha aqui não derruba a execução. */
@@ -610,6 +634,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
         resultado: feito.fim ? { texto: feito.fim.texto } : feito.conteudo,
         duracaoMs: Date.now() - t0,
         aprovacaoId: conteudo && typeof conteudo === "object" ? (conteudo.pedidoDeAprovacao ?? null) : null,
+        simulado: feito.simulado ?? false,
       });
       return feito;
     } catch (erro) {
@@ -698,11 +723,13 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
       const exemplos = await exemplosDoContexto(
         c,
         agente.id,
-        await pedidoDaExecucao(c, {
-          conversaId: execucao.conversaId ?? null,
-          conversaComContatoId: execucao.conversaComContatoId ?? null,
-          tarefaId: execucao.tarefaId ?? null,
-        }),
+        execucao.conversaDeTesteId
+          ? ((await pedidoDoTeste(c, execucao.conversaDeTesteId)) ?? "")
+          : await pedidoDaExecucao(c, {
+              conversaId: execucao.conversaId ?? null,
+              conversaComContatoId: execucao.conversaComContatoId ?? null,
+              tarefaId: execucao.tarefaId ?? null,
+            }),
       );
       await guardarReciboDosExemplos(
         c,
@@ -712,8 +739,13 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
       return {
         exemplos: textoDosExemplos(exemplos),
         historico: historico.texto,
-        instrucoes: await montarInstrucoes(c, agente.id, execucao.tarefaId),
-        skills: await skillsDoAgente(c, agente.id),
+        instrucoes: await montarInstrucoes(
+          c,
+          agente.id,
+          execucao.tarefaId,
+          preparo.teste?.instrucoes ?? null,
+        ),
+        skills: await skillsDoAgente(c, agente.id, preparo.teste?.skillsEmRascunho ?? false),
         base: temConsulta ? await baseNasInstrucoes(c, agente.id) : "",
         memoria: textoDasMemorias(memorias),
       };
@@ -734,7 +766,16 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
                   : null,
               ),
             )
-          : instrucoesDoPapel(agente.papel, agente.nome, preparo.especialistas)
+          : preparo.teste && agente.papel === "atendimento"
+            ? await naEmpresa((c) =>
+                instrucoesDoAtendimentoNoTeste(
+                  c,
+                  agente.id,
+                  agente.nome,
+                  (preparo.teste as { nomeDoCliente: string }).nomeDoCliente,
+                ),
+              )
+            : instrucoesDoPapel(agente.papel, agente.nome, preparo.especialistas)
       }`,
       ...(skills.length > 0
         ? [
@@ -749,7 +790,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
       ...(historico ? [historico] : []),
     ].join("\n\n");
     const ferramentas =
-      execucao.origem === "atendimento"
+      execucao.origem === "atendimento" || (execucao.origem === "teste" && agente.papel === "atendimento")
         ? ferramentasDoPapel(agente.papel).filter((f) =>
             FERRAMENTAS_DO_ATENDIMENTO[tipoNoAtendimento].includes(f.nome),
           )
@@ -1216,6 +1257,7 @@ async function textoDeOutrosNoComeco(
   return comEmpresa(o.poolApp, empresaId, async (c) => {
     // Atendimento (M8-05): o texto do cliente é sempre de fora.
     if (execucao.origem === "atendimento") return true;
+    if (execucao.origem === "teste") return execucao.leuTextoDeOutros;
     if (execucao.origem === "conversa" && execucao.conversaId) {
       const r = await c.query(
         `select 1 from (select execucao_id from mensagens_de_conversa
@@ -1305,6 +1347,17 @@ async function montarPartes(
     // Atendimento (M8-05): a conversa com o cliente, toda como dado de fora.
     if (execucao.origem === "atendimento" && execucao.conversaComContatoId)
       return partesDoAtendimento(c, execucao.conversaComContatoId, await tipoDoAtendimento(c, execucao.id));
+    // Área de testes (M12-08): a conversa de teste (no atendimento, quem testa é o cliente, texto de fora).
+    if (execucao.origem === "teste" && execucao.conversaDeTesteId) {
+      const partes = await partesDoTeste(
+        c,
+        execucao.conversaDeTesteId,
+        agente.papel === "atendimento",
+        ctx.teste?.nomeDoCliente ?? "Cliente de teste",
+      );
+      if (partes.length === 0) throw new ErroDoModelo("A conversa de teste está vazia.");
+      return partes;
+    }
     if (execucao.origem === "conversa" && execucao.conversaId) {
       const partes = partesDaConversa(await listarMensagens(c, execucao.conversaId, 40));
       if (partes.length === 0) throw new ErroDoModelo("A conversa está vazia.");
@@ -1344,6 +1397,11 @@ async function finalizar(
   avisarNaConversa: (texto: string, autor: "agente" | "sistema", tarefas?: string[]) => Promise<void>,
 ): Promise<void> {
   const e = ctx.execucao;
+  // Área de testes (M12-08): a resposta fica na conversa de teste, e nada mais acontece.
+  if (e.origem === "teste") {
+    await avisarNaConversa(fim.texto, "agente", fim.tarefas);
+    return;
+  }
   // Atendimento (M8-05): a resposta vira sugestão (modo "sugere") ou sai para o cliente (modo "sozinho").
   if (e.origem === "atendimento" && e.conversaComContatoId) {
     const conversaDoCliente = e.conversaComContatoId;

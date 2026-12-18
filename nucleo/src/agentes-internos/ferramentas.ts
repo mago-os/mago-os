@@ -8,6 +8,7 @@
 import type { EntradaDeAvaliarLead, FiltroDeMidias, PedidoDeProposta } from "@mago-os/contratos";
 import {
   type AcaoDeRotina,
+  CATALOGO_DE_ACOES,
   type CanalDoArquivoRecebido,
   conferir,
   conferirPedidoDeEvento,
@@ -178,6 +179,11 @@ export interface ContextoDaFerramenta {
    * e ele alcançam. Nulo: vale só a permissão de quem pediu.
    */
   responsavel?: ResponsavelDoAgente | null;
+  /**
+   * Na área de testes (M12-08, decisão 0126): o que muda dados não roda e devolve o que teria feito; o cliente do
+   * atendimento é fictício; as skills podem vir em rascunho.
+   */
+  teste?: { nomeDoCliente: string; skillsEmRascunho: boolean } | null;
 }
 
 export interface ResponsavelDoAgente {
@@ -188,6 +194,8 @@ export interface ResponsavelDoAgente {
 /** O que a ferramenta devolveu ao modelo e, se for o fim, o que dizer à pessoa. */
 export interface ResultadoDaFerramenta {
   conteudo: unknown;
+  /** Na área de testes (M12-08): a ação não rodou. */
+  simulado?: boolean;
   fim?: {
     tipo: "responder" | "perguntar";
     texto: string;
@@ -426,6 +434,76 @@ function fontesDaFerramenta(
   }
 }
 
+/** As que leem "o cliente desta conversa" no atendimento: no teste, o cliente é fictício. */
+const DO_CLIENTE_FICTICIO = new Set([
+  "ver_ficha_do_cliente",
+  "ver_negocio_do_cliente",
+  "itens_do_negocio_do_cliente",
+]);
+
+/**
+ * Área de testes (M12-08, decisão 0126): o que a ferramenta faz no teste, ou nulo para rodar de verdade (só o que
+ * lê dados ou conversa com quem testa). Toda ação do catálogo que muda dados, e toda ferramenta fora do catálogo,
+ * não roda: o agente recebe o que teria feito. Responder ao cliente termina com a resposta na conversa de teste.
+ */
+export function simularNoTeste(
+  nomeDoCliente: string,
+  nome: string,
+  entrada: Record<string, unknown>,
+): ResultadoDaFerramenta | null {
+  const fim = (texto: string): ResultadoDaFerramenta => ({
+    conteudo: { ok: true, simulacao: true },
+    simulado: true,
+    fim: { tipo: "responder", texto, tarefas: [] },
+  });
+  switch (nome) {
+    case "responder_ao_cliente":
+      return {
+        conteudo: { ok: true },
+        fim: { tipo: "responder", texto: String(entrada.texto ?? ""), tarefas: [] },
+      };
+    case "passar_para_uma_pessoa":
+      return fim(
+        `(Simulação) Eu passaria a conversa para uma pessoa da equipe. Motivo: ${String(entrada.motivo)}. Resumo: ${String(entrada.resumo)}${
+          entrada.sugestao ? `\nSugestão de resposta: ${String(entrada.sugestao)}` : ""
+        }`,
+      );
+    case "enviar_midia_ao_cliente":
+      return fim(
+        `(Simulação) Eu enviaria a mídia ${String(entrada.midiaId)} ao cliente${entrada.legenda ? `, com a legenda: ${String(entrada.legenda)}` : "."}`,
+      );
+    case "passar_para_especialista":
+      return fim(
+        `(Simulação) Eu passaria a conversa ao especialista ${String(entrada.agenteId)}. Resumo: ${String(entrada.resumo)}`,
+      );
+    case "devolver_ao_agente_geral":
+      return fim(`(Simulação) Eu devolveria a conversa ao agente geral. Resumo: ${String(entrada.resumo)}`);
+  }
+  if (DO_CLIENTE_FICTICIO.has(nome))
+    return {
+      conteudo:
+        nome === "ver_ficha_do_cliente"
+          ? {
+              cliente: { nome: nomeDoCliente, identificado: true, observacoes: null },
+              aviso: "Conversa de teste: este cliente é fictício.",
+            }
+          : nome === "ver_negocio_do_cliente"
+            ? { negocio: null, aviso: "Conversa de teste: o cliente fictício não tem negócio." }
+            : { itens: [], aviso: "Conversa de teste: o cliente fictício não tem negócio." },
+    };
+  const acao = CATALOGO_DE_ACOES.find((a) => a.acao === nome);
+  if (acao && !acao.mudaDados) return null;
+  return {
+    conteudo: {
+      simulacao: true,
+      aviso: `Conversa de teste: ${nome} não foi feito de verdade. Em uso real, você teria feito isto com estes dados. Siga como se tivesse dado certo.`,
+      ferramenta: nome,
+      dados: entrada,
+    },
+    simulado: true,
+  };
+}
+
 /**
  * Executa a ferramenta e, se ela mostrou texto de outra pessoa ou de agente externo, marca a execução: daí em diante,
  * o que muda dados pede aprovação (M4-04, decisão 0026).
@@ -475,6 +553,11 @@ async function executarSemMarca(
       `Entrada fora do formato: ${r.problemas.map((p) => `${p.caminho} ${p.mensagem}`).join("; ")}`,
     );
   const entrada = r.valor as Record<string, unknown>;
+  // Área de testes (M12-08): depois de conferir o papel e o formato, como de verdade.
+  if (ctx.teste) {
+    const simulado = simularNoTeste(ctx.teste.nomeDoCliente, nome, entrada);
+    if (simulado) return simulado;
+  }
   const pessoaId = ctx.execucao.pedidoPor;
   const execucaoId = ctx.semExecucao ? null : ctx.execucao.id;
   const agenteQuem: Quem = { tipo: "agente", agenteId: ctx.agente.id };
@@ -2142,9 +2225,9 @@ async function executarSemMarca(
     case "pegar_skill": {
       // Só lê as skills atribuídas ao próprio agente (configuração da empresa, não dado de pessoa): o alcance de quem
       // pediu e o do responsável não entram aqui.
-      const skill = (await naEmpresa((c) => skillsDoAgente(c, ctx.agente.id))).find(
-        (s) => s.id === entrada.skillId,
-      );
+      const skill = (
+        await naEmpresa((c) => skillsDoAgente(c, ctx.agente.id, ctx.teste?.skillsEmRascunho))
+      ).find((s) => s.id === entrada.skillId);
       if (!skill) throw new RecusaDaFerramenta("Essa skill não está atribuída a você.");
       return { conteudo: skill };
     }

@@ -1214,3 +1214,16 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `exemplos_usados` (com a empresa e a mesma RLS): o recibo dos exemplos que foram para cada execução.
 - `vetores_pendentes` passa a achar também os exemplos (continua devolvendo só ids).
 - Migração 0125, compatível com a versão anterior da API (decisão 0044). Ver decisão 0125.
+
+## 129. A área de testes do agente (18/12/2026)
+
+- `conversas_de_teste` (com a empresa e a mesma RLS): uma conversa só de teste de uma pessoa com um agente, com o
+  cliente fictício (nome e papel: curioso, apressado, irritado ou golpista) e o rascunho que vale só nela (instruções,
+  modelo e skills em rascunho). O modelo em rascunho não tem chave estrangeira (a conta é conferida na hora). Cai em
+  cascata com o agente e com o vínculo da pessoa; a rotina de limpeza apaga as paradas há mais de 90 dias.
+- `mensagens_de_teste` (com a empresa e a mesma RLS): o que a pessoa, o agente e o sistema escreveram no teste.
+- `casos_de_prova` (com a empresa e a mesma RLS): pergunta, resposta de referência, o que precisa ter e o que não pode
+  ter, para a prova automática (M12-09). Apagar o teste de origem não apaga o caso.
+- `execucoes_de_agente` aceita a origem `teste` e ganha `conversa_de_teste_id` (vira nulo quando o teste é apagado, para
+  o custo continuar contando no agente). `passos_de_execucao.simulado` marca a ação que não foi feita de verdade.
+- Migração 0126, compatível com a versão anterior da API (decisão 0044). Ver decisão 0126.

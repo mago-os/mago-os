@@ -1,7 +1,7 @@
 # 0126 Área de testes do agente: conversa de teste com as ações simuladas
 
 - **Data:** 18/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a F)
+- **Situação:** aceita (aprovada pelo Sandro em 18/12/2026, com as opções recomendadas nas perguntas A a F)
 - **Tarefa:** M12-08, cartão #445
 
 ## Contexto

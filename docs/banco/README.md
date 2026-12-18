@@ -401,6 +401,19 @@ erDiagram
     uuid fila_do_chamado_id
     boolean mostrar_central
   }
+  casos_de_prova {
+    uuid id PK
+    uuid empresa_id FK
+    uuid agente_id
+    text pergunta
+    text resposta_de_referencia
+    text precisa_ter
+    text nao_pode_ter
+    text origem
+    uuid conversa_de_teste_id
+    uuid criado_por
+    timestamp_with_time_zone criado_em
+  }
   categorias_da_ajuda {
     uuid id PK
     uuid empresa_id FK
@@ -912,6 +925,20 @@ erDiagram
     uuid conversa_id PK
     timestamp_with_time_zone ligada_em
   }
+  conversas_de_teste {
+    uuid id PK
+    uuid empresa_id FK
+    uuid agente_id
+    uuid pessoa_id
+    text nome_do_cliente
+    text papel_do_cliente
+    text instrucoes_em_rascunho
+    uuid modelo_conta_id
+    text modelo
+    boolean skills_em_rascunho
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone atualizada_em
+  }
   criterios_de_qualificacao {
     uuid id PK
     uuid empresa_id FK
@@ -1208,6 +1235,7 @@ erDiagram
     uuid parada_id
     uuid conversa_com_contato_id
     text tipo_de_atendimento
+    uuid conversa_de_teste_id
   }
   execucoes_de_rotina {
     uuid id PK
@@ -1649,6 +1677,15 @@ erDiagram
     timestamp_with_time_zone whatsapp_enviada_em
     integer whatsapp_partes_enviadas
   }
+  mensagens_de_teste {
+    uuid id PK
+    uuid empresa_id FK
+    uuid conversa_de_teste_id
+    text autor
+    text texto
+    uuid execucao_id
+    timestamp_with_time_zone criada_em
+  }
   midias_comerciais {
     uuid id PK
     uuid empresa_id FK
@@ -1771,6 +1808,7 @@ erDiagram
     uuid consumo_id FK
     uuid aprovacao_id
     timestamp_with_time_zone criado_em
+    boolean simulado
   }
   passos_de_regua {
     uuid empresa_id FK
@@ -2557,6 +2595,7 @@ erDiagram
   empresas ||--o{ baixas_financeiras : "empresa_id"
   empresas ||--o{ cadencias : "empresa_id"
   empresas ||--o{ canais_de_contato : "empresa_id"
+  empresas ||--o{ casos_de_prova : "empresa_id"
   empresas ||--o{ categorias_da_ajuda : "empresa_id"
   empresas ||--o{ categorias_de_chamado : "empresa_id"
   empresas ||--o{ categorias_financeiras : "empresa_id"
@@ -2595,6 +2634,7 @@ erDiagram
   empresas ||--o{ conversas : "empresa_id"
   empresas ||--o{ conversas_com_contatos : "empresa_id"
   empresas ||--o{ conversas_de_chamado : "empresa_id"
+  empresas ||--o{ conversas_de_teste : "empresa_id"
   empresas ||--o{ criterios_de_qualificacao : "empresa_id"
   empresas ||--o{ dados_para_receber : "empresa_id"
   empresas ||--o{ documentos_de_conhecimento : "empresa_id"
@@ -2655,6 +2695,7 @@ erDiagram
   comentarios_de_tarefa ||--o{ mencoes_de_comentario : "comentario_id"
   empresas ||--o{ mensagens_com_contatos : "empresa_id"
   empresas ||--o{ mensagens_de_conversa : "empresa_id"
+  empresas ||--o{ mensagens_de_teste : "empresa_id"
   empresas ||--o{ midias_comerciais : "empresa_id"
   empresas ||--o{ modelos_de_conta_de_ia : "empresa_id"
   empresas ||--o{ motivos_de_perda : "empresa_id"
@@ -3340,6 +3381,26 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | categoria_do_chamado_id | uuid | não |  | empresa | A categoria dos chamados que o canal abre (nula: sem categoria). |
 | fila_do_chamado_id | uuid | não |  | empresa | A fila dos chamados que o canal abre (nula: a da categoria, ou a padrão). |
 | mostrar_central | boolean | sim | `false` | empresa | M11-06: o balão do site mostra a busca da central de ajuda antes da conversa (só com a central no ar). |
+
+### casos_de_prova
+
+Casos de prova de um agente (M12-08): a pergunta e o que a resposta precisa ter e não pode ter (a M12-09 corrige).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do caso. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| agente_id | uuid | sim |  | sistema | O agente provado. |
+| pergunta | text | sim |  | empresa | A mensagem que o agente recebe na prova. |
+| resposta_de_referencia | text | não |  | empresa | Uma boa resposta, como referência. |
+| precisa_ter | text | não |  | empresa | O que a resposta precisa ter. |
+| nao_pode_ter | text | não |  | empresa | O que a resposta não pode ter. |
+| origem | text | sim |  | sistema | teste (guardado de uma conversa de teste) ou tela. |
+| conversa_de_teste_id | uuid | não |  | sistema | A conversa de teste de onde veio. |
+| criado_por | uuid | não |  | sistema | Quem guardou o caso. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi guardado. |
 
 ### categorias_da_ajuda
 
@@ -4090,6 +4151,27 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | conversa_id | uuid | sim |  | sistema | Conversa ligada. Chave primária. |
 | ligada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi ligada. |
 
+### conversas_de_teste
+
+Conversa de teste com um agente (M12-08): as ações ficam simuladas, nada sai para fora e o rascunho vale só aqui.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da conversa de teste. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| agente_id | uuid | sim |  | sistema | O agente testado. |
+| pessoa_id | uuid | sim |  | sistema | Quem testa. |
+| nome_do_cliente | text | sim | `'Cliente de teste'::text` | empresa | O nome do cliente fictício (no agente de atendimento, quem testa faz o papel dele). |
+| papel_do_cliente | text | não |  | sistema | O papel de cliente escolhido (curioso, apressado, irritado ou golpista), ou nulo. |
+| instrucoes_em_rascunho | text | não |  | empresa | As instruções do agente em rascunho: substituem as dele só nesta conversa (nulo: as de sempre). |
+| modelo_conta_id | uuid | não |  | sistema | A conta do modelo em rascunho (nulo: o do agente). Conta que sumiu: o teste avisa e não roda. |
+| modelo | text | não |  | sistema | O modelo em rascunho (nulo: o do agente). |
+| skills_em_rascunho | boolean | sim | `false` | sistema | Usa a versão em rascunho das skills da empresa que têm uma. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando o teste começou. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mensagem ou mudança. |
+
 ### criterios_de_qualificacao
 
 Os critérios de qualificação de cada funil (até 12, somando 100 pontos): a nota do lead é a soma dos "sim".
@@ -4561,6 +4643,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | parada_id | uuid | não |  | sistema | A parada que interrompeu a execução no meio (a tarefa volta à fila ao retomar). |
 | conversa_com_contato_id | uuid | não |  | sistema | No atendimento (M8-05): a conversa com o contato que o agente atende. |
 | tipo_de_atendimento | text | não |  | sistema | No atendimento: atender (nulo também), sugerir (uma pessoa atende) ou resumir (a passagem, M8-06). |
+| conversa_de_teste_id | uuid | não |  | sistema | Na área de testes (M12-08): a conversa de teste. Apagar o teste não apaga a execução nem o custo. |
 
 ### execucoes_de_rotina
 
@@ -5233,6 +5316,22 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | whatsapp_enviada_em | timestamp with time zone | não |  | sistema | Quando foi pelo WhatsApp. |
 | whatsapp_partes_enviadas | integer | sim | `0` | sistema | Partes da resposta longa já mandadas pelo WhatsApp. |
 
+### mensagens_de_teste
+
+As mensagens de uma conversa de teste (M12-08).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da mensagem. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| conversa_de_teste_id | uuid | sim |  | sistema | A conversa de teste. |
+| autor | text | sim |  | sistema | pessoa (quem testa), agente ou sistema (um aviso). |
+| texto | text | sim |  | empresa | O texto da mensagem. |
+| execucao_id | uuid | não |  | sistema | A execução que escreveu a resposta do agente. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi escrita. |
+
 ### midias_comerciais
 
 Mídias comerciais (M9-05) que o agente manda nas conversas: fotos, PDFs, vídeos e áudios, com a descrição de quando mandar.
@@ -5425,6 +5524,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | consumo_id | uuid | não |  | sistema | O consumo (tokens e custo) do passo de modelo. Aponta para consumo_de_ia.id. |
 | aprovacao_id | uuid | não |  | sistema | O pedido de aprovação que o passo criou. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o passo terminou. |
+| simulado | boolean | sim | `false` | sistema | Na área de testes (M12-08): a ação não rodou; o agente recebeu o que ela teria feito. |
 
 ### passos_de_regua
 

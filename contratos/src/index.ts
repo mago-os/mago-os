@@ -23,6 +23,7 @@ export * from "./agentes/parada.ts";
 export * from "./agentes/passos.ts";
 export * from "./agentes/regras.ts";
 export * from "./agentes/relacionamento.ts";
+export * from "./agentes/testes.ts";
 export * from "./api/publica.ts";
 export * from "./api/webhooks.ts";
 export * from "./atendimento/central.ts";

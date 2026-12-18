@@ -91,6 +91,7 @@ import { PAGINAS_PUBLICAS, Privacidade, Sobre, Termos } from "./telas/Publicas";
 import { ListaDeRotinas, PaginaDaRotina } from "./telas/Rotinas";
 import { Skills } from "./telas/Skills";
 import { PaginaDaTarefa, Tarefas } from "./telas/Tarefas";
+import { TestarAgente } from "./telas/TestarAgente";
 import { ConfigDeVendas, Midias, PaginaDoNegocio, Vendas } from "./telas/Vendas";
 import { Webhooks } from "./telas/Webhooks";
 import { aplicarTema, lerTema, type Tema } from "./tema";
@@ -420,6 +421,7 @@ export function App() {
   const tarefaAberta = /^\/tarefas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const agenteAberto = /^\/agentes\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const exemplosDoAgente = /^\/agentes\/([0-9a-f-]{36})\/exemplos$/i.exec(caminho)?.[1];
+  const testarAgente = /^\/agentes\/([0-9a-f-]{36})\/testar$/i.exec(caminho)?.[1];
   const memoriaAberta = /^\/agentes\/memoria\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const projetoAberto = /^\/projetos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const aprovacaoAberta = /^\/aprovacoes\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
@@ -480,6 +482,7 @@ export function App() {
     conteudo = <Skills podeCriar={pode("instrucoes", "criar")} />;
   else if (exemplosDoAgente && pode("agentes", "ver"))
     conteudo = <ExemplosDoAgente agenteId={exemplosDoAgente} />;
+  else if (testarAgente && pode("agentes", "ver")) conteudo = <TestarAgente agenteId={testarAgente} />;
   else if (agenteAberto && pode("agentes", "ver"))
     conteudo = (
       <PaginaDoAgente

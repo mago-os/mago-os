@@ -7,5 +7,7 @@ export * from "./passos.ts";
 export * from "./rotas.ts";
 export * from "./rotas-dos-limites.ts";
 export * from "./rotas-dos-passos.ts";
+export * from "./rotas-dos-testes.ts";
 export * from "./tarefa-atribuida.ts";
+export * from "./testes.ts";
 export * from "./texto-de-outros.ts";
