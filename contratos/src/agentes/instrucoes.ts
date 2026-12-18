@@ -220,4 +220,7 @@ export const ACOES_INSTRUCOES_E_SKILLS = [
   "skill.editou_rascunho",
   "skill.publicou",
   "skill.atribuiu",
+  // M12-09: a mudança espera a prova do agente.
+  "instrucoes.pediu_prova",
+  "skill.pediu_prova",
 ] as const;

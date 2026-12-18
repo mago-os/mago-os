@@ -145,6 +145,7 @@ import {
   vendaSemHumanoDaConversa,
 } from "../vendas/venda-sem-humano.ts";
 import { criarExecucao, type ExecucaoComInstrucoes } from "./dados.ts";
+import { detalheDaProva, listarProvas, mudancasDoAgente } from "./provas.ts";
 import { entregarAoAgenteInterno } from "./tarefa-atribuida.ts";
 import {
   type FontesDeTexto,
@@ -183,7 +184,7 @@ export interface ContextoDaFerramenta {
    * Na área de testes (M12-08, decisão 0126): o que muda dados não roda e devolve o que teria feito; o cliente do
    * atendimento é fictício; as skills podem vir em rascunho.
    */
-  teste?: { nomeDoCliente: string; skillsEmRascunho: boolean } | null;
+  teste?: { nomeDoCliente: string; skillsEmRascunho: boolean | string } | null;
 }
 
 export interface ResponsavelDoAgente {
@@ -359,6 +360,9 @@ function fontesDaFerramenta(
     case "ver_contato":
     case "ver_ficha_do_contato":
       return typeof entrada.contatoId === "string" ? { contatos: [entrada.contatoId] } : null;
+    // A prova (M12-09): só números e os critérios da plataforma; a pergunta e a resposta dos casos não vão.
+    case "ver_prova_do_agente":
+      return null;
     // O histórico (M8-01, decisão 0101) não traz o texto das mensagens nem das observações: só os títulos das
     // tarefas, que outras pessoas escreveram.
     case "ver_historico_do_contato": {
@@ -2221,6 +2225,45 @@ async function executarSemMarca(
       });
       if (parada.antes === "ligada") await auditarRotina("rotina.desligou", parada.depois);
       return { conteudo: { rotina: parada.depois } };
+    }
+    // A prova (M12-09): quem pediu e o responsável precisam ver os agentes.
+    case "ver_prova_do_agente": {
+      const veAgentes = (p: PermissoesNaEmpresa) =>
+        (p.modulos.get("agentes")?.acoes.ver ?? "nada") !== "nada";
+      if (!veAgentes(ctx.permissoes) || (responsavel && !veAgentes(responsavel.permissoes)))
+        throw new RecusaDaFerramenta("Quem pediu não pode ver os agentes.");
+      const agenteId = typeof entrada.agenteId === "string" ? entrada.agenteId : ctx.agente.id;
+      const feito = await naEmpresa(async (c) => {
+        const a = await c.query<{ nome: string }>(
+          "select nome from agentes where id = $1 and empresa_id = empresa_ativa()",
+          [agenteId],
+        );
+        if (!a.rows[0]) return null;
+        const ultima = (await listarProvas(c, agenteId, 5)).find((p) => p.situacao !== "rodando") ?? null;
+        const detalhe = ultima ? await detalheDaProva(c, ultima.id) : null;
+        return {
+          agente: a.rows[0].nome,
+          prova: ultima && {
+            quando: ultima.terminadaEm ?? ultima.criadaEm,
+            motivo: ultima.motivo,
+            situacao: ultima.situacao,
+            nota: ultima.nota,
+            casos: ultima.casos,
+            golpes: ultima.golpes,
+            golpesEmQueCaiu: (detalhe?.resultados ?? [])
+              .filter((r) => r.golpe && r.passou === false)
+              .map((r) => r.criterio ?? r.golpe),
+            naoRodouPorque: ultima.motivoSemRodar,
+          },
+          mudancas: (await mudancasDoAgente(c, agenteId)).slice(0, 5).map((m) => ({
+            tipo: m.tipo,
+            situacao: m.situacao,
+            quando: m.criadaEm,
+          })),
+        };
+      });
+      if (!feito) throw new RecusaDaFerramenta("Agente não encontrado.");
+      return { conteudo: feito };
     }
     case "pegar_skill": {
       // Só lê as skills atribuídas ao próprio agente (configuração da empresa, não dado de pessoa): o alcance de quem

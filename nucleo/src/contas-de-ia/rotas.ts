@@ -23,6 +23,7 @@ import type pg from "pg";
 import { podeFazerAcaoPerigosa } from "../acesso/dois-fatores.ts";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import { alcanceCobreAgente, buscarAgente } from "../agentes/servico.ts";
+import { pedirMudanca, precisaDeProva } from "../agentes-internos/provas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
@@ -62,6 +63,8 @@ export interface OpcoesDasContasDeIa {
   cofre: Cofre | null;
   provedores: Provedores;
   ambiente: "local" | "teste" | "producao";
+  /** Acorda as execuções da prova do modelo novo (M12-09). */
+  acordar?: (empresaId: string, execucaoId: string) => void;
 }
 
 const naoEncontrada = (r: FastifyReply) =>
@@ -514,9 +517,32 @@ export function registrarRotasDasContasDeIa(app: FastifyInstance, o: OpcoesDasCo
           const motivo = await modeloIndisponivel(c, m, true);
           if (motivo) return `O modelo ${m.modelo} não pode ser usado: ${motivo}.`;
         }
+        // M12-09: o modelo novo de um agente ativo espera a prova (tirar o modelo não espera).
+        if (modelos) {
+          const m = {
+            tipo: "modelo" as const,
+            agenteId: id,
+            modelos,
+            pedidaPor: acessoDo(pedido).sessao.pessoa.id,
+          };
+          if (await precisaDeProva(c, m)) return pedirMudanca(c, m);
+        }
         await escolherModelos(c, id, modelos);
         return "ok";
       });
+      if (typeof feito === "object") {
+        for (const e of feito.execucoes) o.acordar?.(acessoDo(pedido).sessao.empresaId, e);
+        await registrar(
+          pedido,
+          "agente.pediu_prova_do_modelo",
+          { tipo: "agente", id },
+          {
+            mudancaId: feito.mudanca.id,
+            principal: modelos?.principal.modelo ?? null,
+          },
+        );
+        return resposta.code(202).send({ emProva: true, mudanca: feito.mudanca });
+      }
       if (feito === "nao_encontrado")
         return resposta.code(404).send({ code: "AGENTE_NAO_ENCONTRADO", message: "Agente não encontrado." });
       if (feito === "desligado")

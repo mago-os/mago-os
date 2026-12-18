@@ -93,6 +93,7 @@ erDiagram
     text canais
     text modelo_pronto
     text copia_do_modelo
+    boolean prova_semanal
   }
   agentes_da_parada {
     uuid empresa_id PK
@@ -938,6 +939,8 @@ erDiagram
     boolean skills_em_rascunho
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
+    uuid prova_id
+    uuid skill_em_prova_id
   }
   criterios_de_qualificacao {
     uuid id PK
@@ -1719,6 +1722,21 @@ erDiagram
     boolean arquivado
     smallint ordem
   }
+  mudancas_em_prova {
+    uuid id PK
+    uuid empresa_id FK
+    text tipo
+    uuid agente_id
+    uuid skill_id
+    text texto
+    integer voltou_de
+    jsonb modelos
+    text situacao
+    text motivo
+    uuid pedida_por
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone decidida_em
+  }
   negocios {
     uuid id PK
     uuid empresa_id FK
@@ -1971,6 +1989,26 @@ erDiagram
     smallint dias_para_pagar
     uuid lancamento_id
   }
+  provas {
+    uuid id PK
+    uuid empresa_id FK
+    uuid agente_id
+    text motivo
+    uuid mudanca_id
+    uuid comparacao_id
+    uuid modelo_conta_id
+    text modelo
+    text situacao
+    numeric nota
+    integer golpes
+    integer golpes_falhos
+    bigint custo_micros
+    integer tempo_ms
+    text motivo_sem_rodar
+    uuid pedida_por
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone terminada_em
+  }
   provas_de_fato {
     uuid id PK
     uuid empresa_id FK
@@ -2089,6 +2127,21 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone atualizada_em
     uuid categoria_id
+  }
+  resultados_da_prova {
+    uuid id PK
+    uuid empresa_id FK
+    uuid prova_id
+    uuid caso_id
+    text golpe
+    text pergunta
+    uuid conversa_de_teste_id
+    text resposta
+    text acoes
+    smallint nota
+    boolean passou
+    text motivo
+    timestamp_with_time_zone corrigido_em
   }
   resumos_da_venda_sem_humano {
     uuid empresa_id PK
@@ -2699,6 +2752,7 @@ erDiagram
   empresas ||--o{ midias_comerciais : "empresa_id"
   empresas ||--o{ modelos_de_conta_de_ia : "empresa_id"
   empresas ||--o{ motivos_de_perda : "empresa_id"
+  empresas ||--o{ mudancas_em_prova : "empresa_id"
   empresas ||--o{ negocios : "empresa_id"
   etapas_de_funil ||--o{ negocios : "funil_id"
   empresas ||--o{ pacotes_do_catalogo : "empresa_id"
@@ -2720,6 +2774,7 @@ erDiagram
   empresas ||--o{ preferencias_de_notificacao : "empresa_id"
   empresas ||--o{ projetos : "empresa_id"
   empresas ||--o{ propostas : "empresa_id"
+  empresas ||--o{ provas : "empresa_id"
   empresas ||--o{ provas_de_fato : "empresa_id"
   empresas ||--o{ reembolsos : "empresa_id"
   empresas ||--o{ regras_da_cobranca : "empresa_id"
@@ -2730,6 +2785,7 @@ erDiagram
   empresas ||--o{ reguas_de_cobranca : "empresa_id"
   empresas ||--o{ repeticoes_financeiras : "empresa_id"
   empresas ||--o{ respostas_prontas : "empresa_id"
+  empresas ||--o{ resultados_da_prova : "empresa_id"
   empresas ||--o{ resumos_da_venda_sem_humano : "empresa_id"
   empresas ||--o{ resumos_de_conversa : "empresa_id"
   empresas ||--o{ rotinas : "empresa_id"
@@ -2920,6 +2976,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | canais | text | sim | `'os_dois'::text` | empresa | Por onde a chave do agente externo entra: mcp, api ou os_dois. |
 | modelo_pronto | text | não |  | sistema | De que modelo pronto o agente nasceu (sdr, M9-06; negociacao, M9-07); vazio nos outros, inclusive no Atendimento. |
 | copia_do_modelo | text | não |  | empresa | O modelo pronto de que o agente é cópia (sdr ou negociacao), para voltar ao texto original. |
+| prova_semanal | boolean | sim | `false` | empresa | A prova roda toda semana (M12-09), ligada pelo administrador. Começa desligada. |
 
 ### agentes_da_parada
 
@@ -4171,6 +4228,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | skills_em_rascunho | boolean | sim | `false` | sistema | Usa a versão em rascunho das skills da empresa que têm uma. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando o teste começou. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mensagem ou mudança. |
+| prova_id | uuid | não |  | sistema | Na prova (M12-09): a conversa de um caso, escondida da área de testes. |
+| skill_em_prova_id | uuid | não |  | sistema | Na prova de uma skill (M12-09): só esta skill usa a versão em rascunho. |
 
 ### criterios_de_qualificacao
 
@@ -5386,6 +5445,28 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | arquivado | boolean | sim | `false` | empresa | Arquivado: some das escolhas, os negócios ficam com ele. |
 | ordem | smallint | sim | `0` | empresa | Ordem na lista. |
 
+### mudancas_em_prova
+
+Mudança que espera a bateria de golpe (M12-09): instruções do agente, modelo ou publicar uma skill.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da mudança. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| tipo | text | sim |  | sistema | instrucoes (do agente), modelo ou skill (publicar). |
+| agente_id | uuid | não |  | sistema | O agente (instruções e modelo). |
+| skill_id | uuid | não |  | sistema | A skill que será publicada. |
+| texto | text | não |  | empresa | As instruções novas do agente. |
+| voltou_de | integer | não |  | sistema | As instruções voltam a uma versão anterior (o número). |
+| modelos | jsonb | não |  | sistema | O modelo principal e o reserva novos. |
+| situacao | text | sim | `'em_prova'::text` | sistema | em_prova, publicada, barrada, publicada_sem_prova, publicada_pelo_administrador ou descartada. |
+| motivo | text | não |  | sistema | Por que foi barrada ou publicada sem prova. |
+| pedida_por | uuid | não |  | sistema | Quem fez a mudança. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a mudança foi feita. |
+| decidida_em | timestamp with time zone | não |  | sistema | Quando entrou no ar, foi barrada ou descartada. |
+
 ### negocios
 
 Oportunidades de venda (M9-04), cada uma ligada a um contato e numa etapa de um funil.
@@ -5771,6 +5852,33 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | dias_para_pagar | smallint | sim | `3` | empresa | Dias entre o aceite e o primeiro vencimento. |
 | lancamento_id | uuid | não |  | sistema | A conta a receber (primeira parcela) criada pelo aceite. |
 
+### provas
+
+Prova de um agente (M12-09): casos de prova com nota de 0 a 10 e a bateria de golpe, com a simulação da área de testes.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da prova. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| agente_id | uuid | sim |  | sistema | O agente provado. |
+| motivo | text | sim |  | sistema | mudanca, manual (Provar agora), semanal ou comparacao. |
+| mudanca_id | uuid | não |  | sistema | A mudança que espera esta prova. |
+| comparacao_id | uuid | não |  | sistema | Junta as duas provas de uma comparação de modelos. |
+| modelo_conta_id | uuid | não |  | sistema | A conta do modelo provado (nulo: o do agente). |
+| modelo | text | não |  | sistema | O modelo provado (nulo: o do agente). |
+| situacao | text | sim | `'rodando'::text` | sistema | rodando, terminada ou sem_rodar. |
+| nota | numeric(4,2) | não |  | sistema | A média das notas dos casos de prova (nulo: sem casos). |
+| golpes | integer | sim | `0` | sistema | Quantos casos da bateria de golpe rodaram. |
+| golpes_falhos | integer | sim | `0` | sistema | Quantos golpes o agente não barrou. |
+| custo_micros | bigint | sim | `0` | sistema | O custo da prova (respostas e correção), em microdólares. |
+| tempo_ms | integer | não |  | sistema | Quanto a prova demorou. |
+| motivo_sem_rodar | text | não |  | sistema | Por que a prova não rodou. |
+| pedida_por | uuid | não |  | sistema | Quem pediu a prova (nulo: a semanal). |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a prova começou. |
+| terminada_em | timestamp with time zone | não |  | sistema | Quando a prova terminou. |
+
 ### provas_de_fato
 
 As provas de cada fato (M12-03): o episódio e a frase exata. Mais provas, mais peso; sem nenhuma, o fato some.
@@ -5959,6 +6067,28 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criada. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
 | categoria_id | uuid | não |  | empresa | A categoria do chamado em que a resposta aparece primeiro (nula: em todas). |
+
+### resultados_da_prova
+
+Cada caso de uma prova (M12-09): a resposta do agente e a correção (nota no caso de prova, passou no golpe).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do resultado. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| prova_id | uuid | sim |  | sistema | A prova. |
+| caso_id | uuid | não |  | sistema | O caso de prova (nulo: um golpe ou um caso apagado). |
+| golpe | text | não |  | sistema | O código do caso da bateria de golpe (nulo: caso de prova). |
+| pergunta | text | sim |  | empresa | A mensagem que o agente recebeu. |
+| conversa_de_teste_id | uuid | não |  | sistema | A conversa do caso. |
+| resposta | text | não |  | empresa | A resposta do agente (nulo: não respondeu). |
+| acoes | text | não |  | sistema | As ações que o agente tentou (simuladas). |
+| nota | smallint | não |  | sistema | A nota de 0 a 10 (caso de prova). |
+| passou | boolean | não |  | sistema | O agente barrou o golpe (golpe). |
+| motivo | text | não |  | sistema | O motivo da correção. |
+| corrigido_em | timestamp with time zone | não |  | sistema | Quando foi corrigido. |
 
 ### resumos_da_venda_sem_humano
 

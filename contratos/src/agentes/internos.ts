@@ -999,6 +999,13 @@ export const FERRAMENTAS_INTERNAS = [
     papeis: ["coordenador", "especialista"],
   },
   {
+    nome: "ver_prova_do_agente",
+    descricao:
+      "Mostra a última prova de um agente (você, sem agenteId): a nota de 0 a 10 dos casos de prova, quantos golpes da bateria ele barrou e em quais caiu, e as mudanças nas instruções, no modelo ou nas skills que esperam ou foram barradas pela prova. Use quando perguntarem se um agente está bom ou por que uma mudança não entrou no ar.",
+    entrada: Type.Object({ agenteId: Type.Optional(Id) }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
+  {
     nome: "criar_contato",
     descricao:
       "Cadastra um contato (pessoa ou organização) em nome de quem pediu, com os e-mails, telefones (no formato internacional, como +5511987654321) e redes que a pessoa informou. Procure antes com listar_contatos: se o e-mail ou o telefone já estiver em outro contato, a resposta avisa; conte à pessoa em vez de cadastrar de novo. Nunca invente dados que a pessoa não deu.",

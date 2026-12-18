@@ -93,6 +93,10 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   memoria_para_aprovar: "Uma memória dos agentes espera aprovação",
   resumo_da_memoria: "Resumo semanal das memórias dos agentes",
   achados_da_memoria: "A manutenção da memória achou algo para decidir",
+  agente_prova_passou: "A mudança no agente passou na prova",
+  agente_prova_barrou: "A prova barrou a mudança no agente",
+  agente_prova_caiu: "A nota da prova do agente caiu",
+  agente_prova_sem_rodar: "A prova do agente não rodou",
 };
 
 /**

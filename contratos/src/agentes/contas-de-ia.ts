@@ -381,6 +381,8 @@ export const ACOES_CONTAS_DE_IA = [
   "ia.aceitou_termos",
   "ia.chegou_no_limite_do_plano",
   "agente.escolheu_modelo",
+  // M12-09: o modelo novo de um agente ativo espera a prova.
+  "agente.pediu_prova_do_modelo",
 ] as const;
 
 // Transcrição de áudio (M8-08, decisão 0058) ---------------------------------------------------------------------

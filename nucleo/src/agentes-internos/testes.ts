@@ -64,17 +64,24 @@ export async function listarTestes(
   if (!FORMATO_UUID.test(agenteId)) return [];
   const r = await c.query<LinhaDoTeste>(
     `${SELECIONAR} where t.agente_id = $1 and t.empresa_id = empresa_ativa() and ($3 or t.pessoa_id = $2)
+        and t.prova_id is null
       order by t.atualizada_em desc limit 50`,
     [agenteId, pessoaId, todas],
   );
   return r.rows.map(paraTeste);
 }
 
-export async function buscarTeste(c: pg.PoolClient, id: string): Promise<ConversaDeTeste | null> {
+/** Uma conversa de teste. As conversas dos casos de uma prova (M12-09) ficam escondidas, salvo para o motor. */
+export async function buscarTeste(
+  c: pg.PoolClient,
+  id: string,
+  comAsDaProva = false,
+): Promise<ConversaDeTeste | null> {
   if (!FORMATO_UUID.test(id)) return null;
-  const r = await c.query<LinhaDoTeste>(`${SELECIONAR} where t.id = $1 and t.empresa_id = empresa_ativa()`, [
-    id,
-  ]);
+  const r = await c.query<LinhaDoTeste>(
+    `${SELECIONAR} where t.id = $1 and t.empresa_id = empresa_ativa() and ($2 or t.prova_id is null)`,
+    [id, comAsDaProva],
+  );
   return r.rows[0] ? paraTeste(r.rows[0]) : null;
 }
 
@@ -252,15 +259,20 @@ export async function dadosDoTesteParaOMotor(
   nomeDoCliente: string;
   instrucoes: string | null;
   modelo: { contaId: string; modelo: string } | null;
-  skillsEmRascunho: boolean;
+  /** true: todas as skills em rascunho; o id de uma skill (na prova dela, M12-09): só ela. */
+  skillsEmRascunho: boolean | string;
 } | null> {
-  const t = await buscarTeste(c, id);
+  const t = await buscarTeste(c, id, true);
   if (!t) return null;
+  const skill = await c.query<{ skill_em_prova_id: string | null }>(
+    "select skill_em_prova_id from conversas_de_teste where id = $1 and empresa_id = empresa_ativa()",
+    [id],
+  );
   return {
     nomeDoCliente: t.nomeDoCliente,
     instrucoes: t.instrucoesEmRascunho,
     modelo: t.modeloEmRascunho,
-    skillsEmRascunho: t.skillsEmRascunho,
+    skillsEmRascunho: skill.rows[0]?.skill_em_prova_id ?? t.skillsEmRascunho,
   };
 }
 

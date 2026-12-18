@@ -1227,3 +1227,21 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `execucoes_de_agente` aceita a origem `teste` e ganha `conversa_de_teste_id` (vira nulo quando o teste é apagado, para
   o custo continuar contando no agente). `passos_de_execucao.simulado` marca a ação que não foi feita de verdade.
 - Migração 0126, compatível com a versão anterior da API (decisão 0044). Ver decisão 0126.
+
+## 130. A prova dos agentes (18/12/2026)
+
+- `provas` (com a empresa e a mesma RLS): uma prova de um agente (por uma mudança, "Provar agora", a semanal ou uma
+  comparação de modelos), com a situação (rodando, terminada, sem rodar), a nota média de 0 a 10, os golpes da
+  bateria e os que passaram, o custo (respostas e correção) e o tempo. Cai em cascata com o agente.
+- `resultados_da_prova` (com a empresa e a mesma RLS): um caso da prova (caso de prova da empresa ou golpe da
+  plataforma), com a resposta do agente, as ações que ele tentou (simuladas), a nota ou se barrou o golpe e o motivo
+  do corretor. O caso de prova apagado deixa o resultado (o caso vira nulo).
+- `mudancas_em_prova` (com a empresa e a mesma RLS): a mudança nas instruções do agente, no modelo ou numa skill que
+  espera a prova, e como terminou (publicada, barrada, sem prova, pelo administrador, descartada).
+- `conversas_de_teste` ganha `prova_id` (as conversas dos casos ficam escondidas da área de testes) e
+  `skill_em_prova_id` (só essa skill usa o rascunho). `agentes.prova_semanal` liga a semanal (desligada por padrão).
+- Duas funções do dono do banco, só com ids: `provas_abertas` (para a rotina corrigir e fechar) e
+  `agentes_para_a_prova_semanal` (segunda, a partir das 3h no fuso da empresa).
+- Os avisos ganham os tipos `agente_prova_passou`, `agente_prova_barrou`, `agente_prova_caiu` e
+  `agente_prova_sem_rodar`.
+- Migração 0127, compatível com a versão anterior da API (decisão 0044). Ver decisão 0127.

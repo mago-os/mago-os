@@ -16,14 +16,17 @@ import { verificarAgentesVivos } from "./agentes/chaves.ts";
 import { registrarRotasDoAgente, registrarRotasDosAgentes } from "./agentes/rotas.ts";
 import { registrarRotasDaParada, registrarRotasDaParadaDaPlataforma } from "./agentes/rotas-da-parada.ts";
 import {
+  acompanharProvas,
   apagarPassosAntigos,
   type OpcoesDoMotor,
   registrarRotasDaConversa,
   registrarRotasDasAprovacoes,
+  registrarRotasDasProvas,
   registrarRotasDosLimites,
   registrarRotasDosPassos,
   registrarRotasDosTestes,
   rodarExecucao,
+  rodarProvasSemanais,
   verificarAprovacoesVencidas,
   verificarExecucoesEsquecidas,
 } from "./agentes-internos/index.ts";
@@ -310,7 +313,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosProjetos(app, verificador, banco.pool);
     registrarRotaDaBusca(app, verificador, banco.pool);
     registrarRotasDosLayouts(app, verificador, banco.pool);
-    registrarRotasDasInstrucoes(app, verificador, banco.pool);
+    registrarRotasDasInstrucoes(app, verificador, banco.pool, acordarAgente);
     registrarRotasDosCustos(app, verificador, banco.pool);
     registrarRotasDosDadosDaEmpresa(app, verificador, banco.pool);
     registrarRotasDaMarca(app, verificador, banco.pool, servicosDosAnexos?.antivirus ?? null);
@@ -374,6 +377,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       verificador,
       poolApp: banco.pool,
       cofre,
+      acordar: acordarAgente,
       provedores:
         deps.provedores ??
         provedoresDeVerdade(config.ambiente, undefined, (token, modelo) =>
@@ -507,6 +511,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     });
     // Área de testes do agente (M12-08).
     registrarRotasDosTestes(app, { verificador, poolApp: banco.pool, acordar: acordarAgente });
+    // A prova dos agentes (M12-09).
+    registrarRotasDasProvas(app, { verificador, poolApp: banco.pool, acordar: acordarAgente });
     // Passo a passo das execuções (M4-07).
     registrarRotasDosPassos(app, verificador, banco.pool);
     registrarRotasDosLimites(app, verificador, banco.pool);
@@ -1128,6 +1134,14 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
             app.log.error({ erro }, "Aprendizado com os negócios falhou"),
           );
           // M12-04: a ficha viva dos contatos com fato novo.
+          // M12-09: a prova dos agentes (corrigir e fechar) e a semanal.
+          const opcoesDaProva = { ...opcoesDoRelacionamento, acordar: acordarAgente };
+          await acompanharProvas(opcoesDaProva).catch((erro) =>
+            app.log.error({ erro }, "Acompanhar as provas dos agentes falhou"),
+          );
+          await rodarProvasSemanais(opcoesDaProva).catch((erro) =>
+            app.log.error({ erro }, "Provas semanais dos agentes falharam"),
+          );
           await refazerFichas(opcoesDoRelacionamento).catch((erro) =>
             app.log.error({ erro }, "Ficha viva dos contatos falhou"),
           );

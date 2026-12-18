@@ -376,8 +376,11 @@ export async function publicarSkill(
 export async function skillsDoAgente(
   c: pg.PoolClient,
   agenteId: string,
-  /** Na área de testes (M12-08): a versão em rascunho, quando a skill tem uma. */
-  comRascunho = false,
+  /**
+   * Na área de testes (M12-08): a versão em rascunho, quando a skill tem uma. Na prova de uma skill (M12-09): o id
+   * dela, e só ela usa o rascunho.
+   */
+  comRascunho: boolean | string = false,
 ): Promise<{ id: string; nome: string; descricao: string; versao: number; texto: string }[]> {
   const r = await c.query<{
     skill_id: string | null;
@@ -392,11 +395,11 @@ export async function skillsDoAgente(
        left join lateral (
          select s.nome, v.descricao, v.versao, v.texto from skills s
            join versoes_de_skills v on v.skill_id = s.id and v.empresa_id = s.empresa_id
-                and (v.situacao = 'publicada' or ($2 and v.situacao = 'rascunho'))
+                and (v.situacao = 'publicada' or (($2 or s.id = $3::uuid) and v.situacao = 'rascunho'))
           where s.id = a.skill_id and s.empresa_id = a.empresa_id order by v.versao desc limit 1
        ) p on true
       where a.agente_id = $1 and a.empresa_id = empresa_ativa()`,
-    [agenteId, comRascunho],
+    [agenteId, comRascunho === true, typeof comRascunho === "string" ? comRascunho : null],
   );
   const lista: { id: string; nome: string; descricao: string; versao: number; texto: string }[] = [];
   for (const a of r.rows) {

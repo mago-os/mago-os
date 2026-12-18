@@ -988,6 +988,14 @@ describe.skipIf(!bancoDisponivel)("agentes internos", () => {
     }
   });
 
+  /** Troca o modelo do coordenador ativo sem a prova (M12-09): pausado, a troca entra direto. */
+  async function escolherSemProva(cookie: string, modelos: unknown) {
+    await dono.query("update agentes set situacao = 'pausado' where id = $1", [ids.coordenador]);
+    const r = await pedir("POST", `/agentes/${ids.coordenador}/modelos`, cookie, { modelos });
+    await dono.query("update agentes set situacao = 'ativo' where id = $1", [ids.coordenador]);
+    expect(r.statusCode, r.body).toBe(200);
+  }
+
   it("plano de assinatura da Anthropic: a execução roda pelo Claude Code, com as ferramentas do Mago OS", async () => {
     const ana = await como("ana@teste.invalid");
     const conta = await pedir("POST", "/ia/contas", ana, {
@@ -1002,8 +1010,9 @@ describe.skipIf(!bancoDisponivel)("agentes internos", () => {
     await pedir("POST", `/ia/contas/${ids.plano}/modelos`, ana, {
       modelos: [{ modelo: "modelo-do-plano", liberado: true }],
     });
-    await pedir("POST", `/agentes/${ids.coordenador}/modelos`, ana, {
-      modelos: { principal: { contaId: ids.plano, modelo: "modelo-do-plano" }, reserva: null },
+    await escolherSemProva(ana, {
+      principal: { contaId: ids.plano, modelo: "modelo-do-plano" },
+      reserva: null,
     });
     roteiroDoClaudeCode = async (p) => {
       const criada = await p.executar("criar_tarefa", { titulo: "Revisar o contrato" });
@@ -1038,11 +1047,9 @@ describe.skipIf(!bancoDisponivel)("agentes internos", () => {
 
   it("principal pela API e reserva pelo plano: a API falha e o reserva roda pelo Claude Code", async () => {
     const ana = await como("ana@teste.invalid");
-    await pedir("POST", `/agentes/${ids.coordenador}/modelos`, ana, {
-      modelos: {
-        principal: { contaId: ids.Principal, modelo: "modelo-bom" },
-        reserva: { contaId: ids.plano, modelo: "modelo-do-plano" },
-      },
+    await escolherSemProva(ana, {
+      principal: { contaId: ids.Principal, modelo: "modelo-bom" },
+      reserva: { contaId: ids.plano, modelo: "modelo-do-plano" },
     });
     roteiro = [
       () => {

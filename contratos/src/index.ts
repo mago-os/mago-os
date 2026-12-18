@@ -21,6 +21,7 @@ export * from "./agentes/limites.ts";
 export * from "./agentes/memorias.ts";
 export * from "./agentes/parada.ts";
 export * from "./agentes/passos.ts";
+export * from "./agentes/provas.ts";
 export * from "./agentes/regras.ts";
 export * from "./agentes/relacionamento.ts";
 export * from "./agentes/testes.ts";
