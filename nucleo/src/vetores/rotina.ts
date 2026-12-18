@@ -10,7 +10,7 @@ import { ESPERA_DO_LOTE_MS, paraVetor, type Vetorizador, vetorizadorAtual } from
 export const PENDENTES_POR_RODADA = 64;
 const POR_LOTE = 32;
 
-type Tabela = "trechos_de_conhecimento" | "trechos_de_artigo" | "memorias";
+type Tabela = "trechos_de_conhecimento" | "trechos_de_artigo" | "memorias" | "exemplos_de_resposta";
 
 /** O texto que vira vetor, por tabela: o trecho leva o título do documento e a seção. */
 const TEXTOS: Record<Tabela, string> = {
@@ -21,6 +21,9 @@ const TEXTOS: Record<Tabela, string> = {
       from trechos_de_artigo t join artigos_de_ajuda a on a.id = t.artigo_id and a.empresa_id = t.empresa_id
      where t.empresa_id = empresa_ativa() and t.id = any($1::uuid[])`,
   memorias: "select id, texto from memorias where empresa_id = empresa_ativa() and id = any($1::uuid[])",
+  // M12-07: o exemplo é achado pelo pedido (o que se parece com o pedido de agora).
+  exemplos_de_resposta:
+    "select id, pedido as texto from exemplos_de_resposta where empresa_id = empresa_ativa() and id = any($1::uuid[])",
 };
 
 async function vetorizarNaEmpresa(

@@ -1201,3 +1201,16 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `avisos` aceita `achados_da_memoria`. `empresas_para_a_manutencao(agora)` e `empresas_com_indicios(limite)`
   (SECURITY DEFINER, só ids), na lista conferida de `regras-do-banco.test.ts`.
 - Migração 0124, compatível com a versão anterior da API (decisão 0044). Ver decisão 0124.
+
+## 128. O 👍 e 👎 nas respostas dos agentes (18/12/2026)
+
+- `avaliacoes_de_resposta` (com a empresa e a mesma RLS): a nota (`boa` ou `ruim`) de uma pessoa numa resposta de
+  agente, uma por pessoa e resposta (`alvo_tipo` e `alvo_id`, sem chave estrangeira, porque a resposta mora em cinco
+  tabelas). A correção só no 👎. `virou`, `exemplo_id` e `memoria_id` dizem o que ela ensinou. Cai em cascata com o
+  agente e com o vínculo de quem avaliou.
+- `exemplos_de_resposta` (com a empresa e a mesma RLS): pedido (até 2.000) e boa resposta (até 4.000), com a busca por
+  palavras e o vetor do pedido (M12-02; mudar o pedido limpa o vetor). `ativo`, `aguardando_aprovacao` ou `apagado`.
+  Cai em cascata com o agente; apagar a resposta de origem não apaga o exemplo.
+- `exemplos_usados` (com a empresa e a mesma RLS): o recibo dos exemplos que foram para cada execução.
+- `vetores_pendentes` passa a achar também os exemplos (continua devolvendo só ids).
+- Migração 0125, compatível com a versão anterior da API (decisão 0044). Ver decisão 0125.

@@ -8,6 +8,7 @@
  * de enviar. O arquivo espera o uso na caixa de arquivos recebidos, e o agente o usa como pelo Telegram e pelo
  * WhatsApp (comprovante de reembolso ou anexo de uma tarefa).
  */
+
 import {
   arquivoNoTextoDaMensagem,
   type Conversa as ConversaDoContrato,
@@ -17,6 +18,7 @@ import {
 } from "@mago-os/contratos";
 import { ArrowLeft, Camera, FileText, Paperclip, Plus, Send, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AvaliarResposta } from "@/componentes/AvaliarResposta";
 import { Mago } from "@/componentes/Mago";
 import { Button } from "@/componentes/ui/button";
 import { cn } from "@/lib/utils";
@@ -460,6 +462,9 @@ function BolhaDaMensagem({ mensagem, minha }: { mensagem: MensagemDeConversa; mi
             </a>
           )}
         </div>
+      )}
+      {mensagem.autor.tipo === "agente" && (
+        <AvaliarResposta tipo="mensagem_do_coordenador" id={mensagem.id} carregar={false} />
       )}
     </div>
   );

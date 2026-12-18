@@ -68,6 +68,7 @@ import { DadosDaEmpresa } from "./telas/DadosDaEmpresa";
 import { AtivarDoisFatores, ConfirmarSegundoFator } from "./telas/DoisFatores";
 import { Empresas } from "./telas/Empresas";
 import { PaginaDaExecucao } from "./telas/Execucoes";
+import { ExemplosDoAgente } from "./telas/ExemplosDoAgente";
 import { ConfigDoFinanceiro } from "./telas/Financeiro";
 import { FluxoDeCaixa } from "./telas/FluxoDeCaixa";
 import { Instrucoes } from "./telas/Instrucoes";
@@ -418,6 +419,7 @@ export function App() {
   let conteudo: React.ReactNode;
   const tarefaAberta = /^\/tarefas\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const agenteAberto = /^\/agentes\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
+  const exemplosDoAgente = /^\/agentes\/([0-9a-f-]{36})\/exemplos$/i.exec(caminho)?.[1];
   const memoriaAberta = /^\/agentes\/memoria\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const projetoAberto = /^\/projetos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const aprovacaoAberta = /^\/aprovacoes\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
@@ -476,6 +478,8 @@ export function App() {
     );
   else if (caminho === "/agentes/skills" && pode("instrucoes", "ver"))
     conteudo = <Skills podeCriar={pode("instrucoes", "criar")} />;
+  else if (exemplosDoAgente && pode("agentes", "ver"))
+    conteudo = <ExemplosDoAgente agenteId={exemplosDoAgente} />;
   else if (agenteAberto && pode("agentes", "ver"))
     conteudo = (
       <PaginaDoAgente

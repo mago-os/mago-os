@@ -184,10 +184,11 @@ export function PaginaDaExecucao({ id }: { id: string }) {
   );
 }
 
-/** O recibo (M12-01 e M12-04): as memórias e os fatos de contato que foram para o agente nesta execução. */
+/** O recibo (M12-01, M12-04 e M12-07): as memórias, os fatos de contato e os exemplos que foram para o agente. */
 function ReciboDaMemoria({ id }: { id: string }) {
   const [memorias, setMemorias] = useState<{ id: string; texto: string }[]>([]);
   const [fatos, setFatos] = useState<{ id: string; contatoId: string; tipo: string; texto: string }[]>([]);
+  const [exemplos, setExemplos] = useState<{ id: string; pedido: string; resposta: string }[]>([]);
   useEffect(() => {
     const alvo = encodeURIComponent(id);
     void pedir<{ memorias: { id: string; texto: string }[] }>("GET", `/execucoes/${alvo}/memorias`).then(
@@ -201,8 +202,14 @@ function ReciboDaMemoria({ id }: { id: string }) {
     ).then((r) => {
       if (r.ok && r.dados) setFatos(r.dados.fatos);
     });
+    void pedir<{ exemplos: { id: string; pedido: string; resposta: string }[] }>(
+      "GET",
+      `/execucoes/${alvo}/exemplos`,
+    ).then((r) => {
+      if (r.ok && r.dados) setExemplos(r.dados.exemplos);
+    });
   }, [id]);
-  if (memorias.length === 0 && fatos.length === 0) return null;
+  if (memorias.length === 0 && fatos.length === 0 && exemplos.length === 0) return null;
   return (
     <Card className="gap-2" aria-label="O que o agente lembrou">
       <CardTitulo>O que o agente lembrou</CardTitulo>
@@ -228,6 +235,19 @@ function ReciboDaMemoria({ id }: { id: string }) {
                   {f.tipo === "compromisso" ? "Compromisso: " : ""}
                   {f.texto}
                 </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {exemplos.length > 0 && (
+        <div className="grid gap-1">
+          <CardDescricao>Exemplos de boas respostas</CardDescricao>
+          <ul className="grid gap-1 text-sm">
+            {exemplos.map((x) => (
+              <li key={x.id} className="break-words">
+                <span className="text-texto-2">Pedido: </span>
+                {x.pedido.slice(0, 160)}
               </li>
             ))}
           </ul>

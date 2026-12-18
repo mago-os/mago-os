@@ -43,6 +43,7 @@ import { registrarRotasDoSuporte } from "./atendimento/rotas-do-suporte.ts";
 import { cuidarDasPesquisas } from "./atendimento/satisfacao.ts";
 import { fecharChamadosResolvidos } from "./atendimento/servico.ts";
 import { triarChamados } from "./atendimento/triagem.ts";
+import { registrarRotasDasAvaliacoes } from "./avaliacoes/rotas.ts";
 import { registrarRotasDosAvisos } from "./avisos/index.ts";
 import { enviadorWebPush, enviarPushPendentes, verificarPrazos } from "./avisos/notificacoes.ts";
 import type { criarBanco } from "./banco.ts";
@@ -687,6 +688,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDasMidias(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDaBase(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDaMemoria(app, verificador, banco.pool);
+    registrarRotasDasAvaliacoes(app, verificador, banco.pool);
     // As propostas (M9-08, decisão 0076): na empresa e a página pública do link (sem login).
     registrarRotasDasPropostas(app, {
       verificador,

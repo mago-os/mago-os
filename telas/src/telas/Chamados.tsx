@@ -6,6 +6,7 @@
  * A resposta ao cliente sai pelo canal escolhido (a conversa ligada, o e-mail ou só o portal); a nota interna fica bem
  * diferente na hora de escrever (amarela e tracejada, como na caixa de conversas). A API confere tudo de novo.
  */
+
 import {
   type AnexoDoChamado,
   CANAIS_DA_RESPOSTA,
@@ -37,6 +38,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PessoaDaEmpresa } from "@/acesso";
+import { AvaliarResposta } from "@/componentes/AvaliarResposta";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
@@ -1080,6 +1082,7 @@ function SugestaoDoAgente({
           Descartar
         </Button>
       </div>
+      <AvaliarResposta tipo="sugestao_do_chamado" id={s.id} />
     </section>
   );
 }

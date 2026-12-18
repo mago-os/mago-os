@@ -1925,6 +1925,39 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "GET", `/execucoes/${ids.execucao}`);
     await usar(x, admin, "GET", `/execucoes/${ids.execucao}/memorias`);
     await usar(x, admin, "GET", `/execucoes/${ids.execucao}/fatos`);
+    // M12-07: o 👎 com correção na resposta do coordenador, os exemplos (criar, mudar, aprovar e apagar) e o recibo.
+    const respostaDoAgente = (
+      await dono.query<{ id: string }>(
+        `select id from mensagens_de_conversa where empresa_id = $1 and conversa_id = $2 and autor_agente_id is not null
+          order by criada_em desc limit 1`,
+        [x.id, ids.conversa],
+      )
+    ).rows[0]?.id as string;
+    await usar(x, admin, "POST", "/avaliacoes", {
+      tipo: "mensagem_do_coordenador",
+      id: respostaDoAgente,
+      nota: "ruim",
+      correcao: `A resposta certa ${M}`,
+    });
+    await usar(x, admin, "GET", `/avaliacoes/mensagem_do_coordenador/${respostaDoAgente}`);
+    ids.exemplo = (
+      await usar(x, admin, "POST", `/agentes/${ids.coordenador}/exemplos`, {
+        pedido: `Pedido ${M}`,
+        resposta: `Resposta ${M}`,
+      })
+    ).exemplo.id;
+    await usar(x, admin, "POST", `/exemplos/${ids.exemplo}`, {
+      pedido: `Pedido novo ${M}`,
+      resposta: `Resposta ${M}`,
+    });
+    await dono.query("update exemplos_de_resposta set situacao = 'aguardando_aprovacao' where id = $1", [
+      ids.exemplo,
+    ]);
+    await usar(x, admin, "POST", `/exemplos/${ids.exemplo}/aprovar`, {});
+    await usar(x, admin, "GET", `/agentes/${ids.coordenador}/exemplos`);
+    await usar(x, admin, "GET", `/agentes/${ids.coordenador}/avaliacoes`);
+    await usar(x, admin, "GET", `/execucoes/${ids.execucao}/exemplos`);
+    await usar(x, admin, "DELETE", `/exemplos/${ids.exemplo}`);
     await usar(x, admin, "GET", `/tarefas/${ids.tarefa}/execucoes`);
     await usar(x, admin, "GET", `/agentes/${ids.coordenador}/execucoes`);
 
