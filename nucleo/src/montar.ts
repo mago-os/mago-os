@@ -694,7 +694,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       modelos: opcoesDoMotor.modelos,
       claudeCode: opcoesDoMotor.claudeCode ?? null,
     });
-    registrarRotasDasMidias(app, verificador, banco.pool, servicosDosAnexos);
+    registrarRotasDasMidias(app, verificador, banco.pool, servicosDosAnexos, {
+      poolApp: banco.pool,
+      cofre,
+      modelos: opcoesDoMotor.modelos,
+      claudeCode: opcoesDoMotor.claudeCode ?? null,
+      log: app.log,
+    });
     registrarRotasDaBase(app, verificador, banco.pool, servicosDosAnexos);
     registrarRotasDaMemoria(app, verificador, banco.pool);
     registrarRotasDasAvaliacoes(app, verificador, banco.pool);

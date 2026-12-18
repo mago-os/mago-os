@@ -2029,6 +2029,33 @@ export function Midias({ podeEnviar }: { podeEnviar: boolean }) {
   const [enviando, setEnviando] = useState(false);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const [editando, setEditando] = useState<string | null>(null);
+  // M12-10: a imagem escolhida (para o "Sugerir descrição") e a descrição do campo.
+  const [escolhida, setEscolhida] = useState<File | null>(null);
+  const [descricao, setDescricao] = useState("");
+  const [sugerindo, setSugerindo] = useState(false);
+  const podeSugerir =
+    escolhida !== null &&
+    ["image/jpeg", "image/png", "image/webp"].includes(escolhida.type) &&
+    escolhida.size <= 5 * 1024 * 1024;
+
+  async function sugerir() {
+    if (!escolhida || !podeSugerir) return;
+    setSugerindo(true);
+    try {
+      const r = await pedir<{ descricao: string }>("POST", "/vendas/midias/sugerir-descricao", {
+        tipo: escolhida.type,
+        nome: escolhida.name.slice(0, 200),
+        arquivo: await arquivoEmBase64(escolhida),
+      });
+      if (!r.ok || !r.dados) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+      setDescricao(r.dados.descricao);
+      setMensagem({ tipo: "ok", texto: "Descrição sugerida pela IA. Revise antes de guardar." });
+    } catch {
+      setMensagem({ tipo: "erro", texto: "Não deu para ler a imagem. Escolha de novo." });
+    } finally {
+      setSugerindo(false);
+    }
+  }
 
   const carregar = useCallback(async () => {
     const r = await pedir<{ midias: Midia[] }>("GET", `/vendas/midias${todas ? "?todas=1" : ""}`);
@@ -2064,6 +2091,8 @@ export function Midias({ podeEnviar }: { podeEnviar: boolean }) {
       if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
       setMensagem({ tipo: "ok", texto: "Mídia guardada." });
       form.reset();
+      setEscolhida(null);
+      setDescricao("");
       void carregar();
     } catch {
       setMensagem({ tipo: "erro", texto: "Não deu para ler o arquivo. Escolha de novo." });
@@ -2106,6 +2135,7 @@ export function Midias({ podeEnviar }: { podeEnviar: boolean }) {
                 type="file"
                 accept={TIPOS_DE_MIDIA.join(",")}
                 required
+                onChange={(e) => setEscolhida(e.target.files?.[0] ?? null)}
               />
             </div>
             <div className="grid gap-1.5">
@@ -2116,11 +2146,25 @@ export function Midias({ podeEnviar }: { podeEnviar: boolean }) {
                 id="midia-descricao"
                 name="descricao"
                 required
-                rows={2}
+                rows={podeSugerir ? 4 : 2}
                 maxLength={1000}
+                value={descricao}
+                onChange={(e) => setDescricao(e.target.value)}
                 placeholder="Ex.: catálogo 2027 em PDF; mandar quando pedirem o catálogo ou a lista de produtos"
                 className="rounded-md border border-linha bg-cartao p-3 text-base"
               />
+              {podeSugerir && (
+                <Button
+                  type="button"
+                  size="pequeno"
+                  variant="contorno"
+                  className="justify-self-start"
+                  disabled={sugerindo}
+                  onClick={() => void sugerir()}
+                >
+                  {sugerindo ? "A IA está olhando a imagem..." : "Sugerir descrição"}
+                </Button>
+              )}
             </div>
             <Campo id="midia-validade" name="validade" type="date" rotulo="Vale até (opcional)" />
             <Button type="submit" className="justify-self-start" disabled={enviando}>

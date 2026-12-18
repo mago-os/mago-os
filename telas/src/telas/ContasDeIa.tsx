@@ -420,6 +420,24 @@ function DetalheDaConta({
     aoMudar();
   }
 
+  /** M12-10: o administrador marca se o modelo lê imagens (vale sobre o nome). */
+  async function marcarImagens(m: ModeloDaConta, leImagens: boolean) {
+    // Mostra a mudança na hora; se a API recusar, a lista volta ao que está gravado.
+    setModelos((lista) =>
+      lista.map((x) => (x.modelo === m.modelo ? { ...x, leImagens, leImagensMarcado: leImagens } : x)),
+    );
+    const r = await pedir<ModeloDaConta[]>("POST", `${base}/modelos/le-imagens`, {
+      modelo: m.modelo,
+      leImagens,
+    });
+    if (!r.ok || !r.dados) {
+      void carregar();
+      return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    }
+    setModelos(r.dados);
+    setMensagem(null);
+  }
+
   async function trocar(chave: string) {
     setOcupado(true);
     const r = await pedir<ContaDeIa>("POST", base, { chave });
@@ -545,7 +563,27 @@ function DetalheDaConta({
                 </span>
               )}
               {podeEditar ? (
-                <label className="ml-auto flex items-center gap-2 text-xs">
+                <label
+                  className="ml-auto flex items-center gap-2 text-xs"
+                  title={
+                    m.leImagensMarcado === null
+                      ? "Pelo nome do modelo. Marque ou desmarque se o provedor disser outra coisa."
+                      : "Marcado por um administrador."
+                  }
+                >
+                  <input
+                    type="checkbox"
+                    checked={m.leImagens}
+                    onChange={(e) => void marcarImagens(m, e.target.checked)}
+                    aria-label={`${m.modelo} lê imagens`}
+                  />
+                  Lê imagens{m.leImagensMarcado === null ? " (pelo nome)" : ""}
+                </label>
+              ) : (
+                m.leImagens && <span className="ml-auto text-xs text-texto-2">Lê imagens</span>
+              )}
+              {podeEditar ? (
+                <label className="flex items-center gap-2 text-xs">
                   <input
                     type="checkbox"
                     checked={m.liberado}
@@ -556,7 +594,9 @@ function DetalheDaConta({
                   Liberado
                 </label>
               ) : (
-                <span className="ml-auto text-xs text-texto-2">{m.liberado ? "Liberado" : "Desligado"}</span>
+                <span className={`${m.leImagens ? "" : "ml-auto "}text-xs text-texto-2`}>
+                  {m.liberado ? "Liberado" : "Desligado"}
+                </span>
               )}
             </li>
           ))}

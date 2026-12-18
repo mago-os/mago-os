@@ -148,6 +148,7 @@ export function registrarRotasDaConversa(app: FastifyInstance, o: OpcoesDaConver
             canal: "app",
             // Com arquivo, a conversa nova leva a legenda ou o nome dele, não os dados para o agente.
             titulo: preparado ? legenda || preparado.nome : undefined,
+            arquivoRecebidoId: preparado?.id,
           });
           if (preparado && "erro" in m) throw new MensagemRecusada(m);
           return m;

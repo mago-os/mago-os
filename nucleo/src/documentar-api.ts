@@ -30,6 +30,7 @@ import {
   PedidoDeEtiqueta,
   PedidoDeInstrucoes,
   PedidoDeItemDeChecklist,
+  PedidoDeLeImagens,
   PedidoDeLiberarModelos,
   PedidoDeLimites,
   PedidoDeLista,
@@ -860,6 +861,14 @@ export const ROTAS: Rota[] = [
     permissao: "contas_de_ia.editar",
     oQueFaz: "Libera ou desliga modelos (não desliga um modelo que algum agente usa).",
     recebe: PedidoDeLiberarModelos,
+  },
+  {
+    metodo: "POST",
+    caminho: "/ia/contas/:id/modelos/le-imagens",
+    permissao: "contas_de_ia.editar",
+    oQueFaz:
+      "Marca se o modelo lê imagens (M12-10), valendo sobre o nome do modelo; nulo volta a valer o nome. Devolve os modelos.",
+    recebe: PedidoDeLeImagens,
   },
   {
     metodo: "DELETE",

@@ -268,7 +268,10 @@ async function receberArquivo(
   });
   const legenda = m.caption?.trim() ?? "";
   const dados = textoDoArquivoParaOAgente({ id, nome: a.nome, tipo: a.tipo, tamanho: a.tamanho });
-  await conversarPeloTelegram(o, p, m.chat.id, legenda ? `${legenda}\n\n${dados}` : dados, null, a);
+  await conversarPeloTelegram(o, p, m.chat.id, legenda ? `${legenda}\n\n${dados}` : dados, null, {
+    ...a,
+    id,
+  });
 }
 
 /** O toque num botão (M5-04): aprovar, recusar ou trocar de empresa. Só de conta vinculada, em conversa individual. */

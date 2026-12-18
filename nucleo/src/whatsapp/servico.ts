@@ -550,7 +550,7 @@ async function receberArquivo(
   }
   const dados = textoDoArquivoParaOAgente({ id, nome, tipo, tamanho: baixada.dados.length }, "whatsapp");
   const texto = legenda.trim() ? `${legenda.trim()}\n\n${dados}` : dados;
-  return conversar(o, p, texto, null, { nome });
+  return conversar(o, p, texto, null, { nome, id });
 }
 
 /** Texto, "nova", "tarefas" e a menção a um especialista: o mesmo caminho da conversa no app e no Telegram. */
@@ -560,7 +560,7 @@ async function conversar(
   texto: string,
   comando: { comando: string; resto: string } | null,
   /** A mensagem trouxe um arquivo (M10-10): com o agente ocupado, ele espera em vez de recusar. */
-  arquivo: { nome: string } | null = null,
+  arquivo: { nome: string; id?: string } | null = null,
 ): Promise<void> {
   const conv = o.conversa;
   if (!conv) {
@@ -644,6 +644,8 @@ async function conversar(
       texto: texto.slice(0, 4000),
       agenteId,
       canal: "whatsapp" as const,
+      // M12-10: a imagem que veio com a mensagem vai ao modelo na resposta a ela.
+      arquivoRecebidoId: arquivo?.id,
     };
     let r = await receberMensagemDaPessoa(c, { ...pedido, conversaId: atual ?? undefined });
     if (atual && "erro" in r && (r.erro === "nao_encontrada" || r.erro === "sem_coordenador"))

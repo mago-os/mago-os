@@ -66,6 +66,8 @@ const FORA: Record<string, string> = {
     "chama a IA pela conta do coordenador; qualificacao.test.ts confere que a outra empresa não acha o funil",
   "POST /publico/pagamentos/:gateway/:conta":
     "pública, os avisos do gateway com o token próprio; financeiro-pagamentos.test.ts confere o token e a conta de outra empresa",
+  "POST /vendas/midias/sugerir-descricao":
+    "chama a IA pelo modelo que lê imagens, com a imagem enviada no pedido (nada da empresa volta); midias.test.ts confere a permissão e a recusa sem modelo",
   "POST /vendas/cadencias/sugerir":
     "chama a IA pela conta do coordenador; cadencias.test.ts confere que a outra empresa não acha o funil",
   "GET /vendas/propostas/:id/pdf":
@@ -814,6 +816,11 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       modelos: [{ modelo: "modelo-bom", liberado: true }],
     });
     await usar(x, admin, "GET", `/ia/contas/${ids.conta}/modelos`);
+    // M12-10: a marca "lê imagens" (nula: vale o nome).
+    await usar(x, admin, "POST", `/ia/contas/${ids.conta}/modelos/le-imagens`, {
+      modelo: "modelo-bom",
+      leImagens: null,
+    });
     await usar(x, admin, "GET", "/ia/modelos");
     await usar(x, admin, "POST", `/ia/contas/${ids.conta}/precos`, {
       modelo: "modelo-bom",
