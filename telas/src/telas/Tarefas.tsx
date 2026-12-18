@@ -3,6 +3,7 @@
  * responsável, comentários e resultado. Texto que vem de agente aparece sempre como texto (o React não monta HTML
  * a partir dele), com a marca "agente".
  */
+
 import {
   type Autor,
   NOMES_STATUS_TAREFA,
@@ -15,6 +16,7 @@ import { ArrowLeft, Bot, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listarPessoas, type PessoaDaEmpresa } from "@/acesso";
 import { type AgenteNaLista, listarAgentes } from "@/agentes";
+import { AvaliarResposta } from "@/componentes/AvaliarResposta";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardTitulo } from "@/componentes/ui/card";
@@ -800,6 +802,9 @@ export function PaginaDaTarefa({
             <MarcaDeAgente quem={tarefa.resultadoPor} />
           </div>
           <p className="whitespace-pre-wrap text-pretty">{tarefa.resultado}</p>
+          {tarefa.resultadoPor?.tipo === "agente" && (
+            <AvaliarResposta tipo="entrega_de_tarefa" id={tarefa.id} />
+          )}
         </Card>
       )}
 

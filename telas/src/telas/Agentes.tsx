@@ -3,7 +3,12 @@
  * do agente. Todo mundo vê; só o administrador cadastra, edita, pausa, retoma e desliga (a API confere de novo).
  */
 
-import { type ChaveDeAgente, MINUTOS_SEM_SINAL_PADRAO, type SituacaoAgente } from "@mago-os/contratos";
+import {
+  type ChaveDeAgente,
+  MINUTOS_SEM_SINAL_PADRAO,
+  type NumerosDasAvaliacoes,
+  type SituacaoAgente,
+} from "@mago-os/contratos";
 import {
   ArrowLeft,
   BookOpen,
@@ -34,6 +39,7 @@ import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
+import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
 import { useAoVoltar } from "./Administrador";
@@ -460,6 +466,12 @@ export function PaginaDoAgente({
           )}
         </Card>
       )}
+      {agente.tipo === "interno" && (
+        <AvaliacoesDoAgente
+          agenteId={agente.id}
+          podeVerExemplos={agente.responsavelId === euId || podeEditar}
+        />
+      )}
       {podeEditar && agente.tipo === "interno" && !desligado && (
         <ModeloDoAgente
           agenteId={agente.id}
@@ -678,5 +690,30 @@ function Voltar() {
     <a href="/agentes" className="inline-flex items-center gap-1 text-sm text-texto-2 hover:text-tinta">
       <ArrowLeft className="size-4" /> Agentes
     </a>
+  );
+}
+
+/** M12-07: os 👍, 👎 e correções do mês, com o caminho para os exemplos e correções. */
+function AvaliacoesDoAgente({ agenteId, podeVerExemplos }: { agenteId: string; podeVerExemplos: boolean }) {
+  const [numeros, setNumeros] = useState<NumerosDasAvaliacoes | null>(null);
+  useEffect(() => {
+    void pedir<{ numeros: NumerosDasAvaliacoes }>("GET", `/agentes/${agenteId}/avaliacoes`).then((r) => {
+      if (r.ok && r.dados) setNumeros(r.dados.numeros);
+    });
+  }, [agenteId]);
+  if (!numeros) return null;
+  return (
+    <Card className="gap-2 text-sm" aria-label="Avaliações das respostas">
+      <CardTitulo>Avaliações das respostas neste mês</CardTitulo>
+      <Linha rotulo="Boas (👍)" valor={String(numeros.boas)} />
+      <Linha rotulo="Ruins (👎)" valor={String(numeros.ruins)} />
+      <Linha rotulo="Com correção" valor={String(numeros.correcoes)} />
+      <Linha rotulo="Exemplos em uso" valor={String(numeros.exemplosAtivos)} />
+      {podeVerExemplos && (
+        <a href={`/agentes/${agenteId}/exemplos`} className="w-fit underline">
+          Ver exemplos e correções
+        </a>
+      )}
+    </Card>
   );
 }

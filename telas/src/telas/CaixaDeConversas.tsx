@@ -5,6 +5,7 @@
  * real com "fulano está respondendo". No computador, a lista, a conversa e a ficha do contato em três colunas na
  * largura e na altura da janela, cada uma rolando sozinha (decisão 0066); no celular, uma de cada vez.
  */
+
 import type {
   Canal,
   ConversaComContato,
@@ -47,6 +48,7 @@ import {
 import type * as React from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listarAgentes } from "@/agentes";
+import { AvaliarResposta } from "@/componentes/AvaliarResposta";
 import { Button } from "@/componentes/ui/button";
 import { cn } from "@/lib/utils";
 import { type Acontecimento, type Lado, MOTIVOS_DA_PASSAGEM, montarLinha } from "@/linha-da-conversa";
@@ -752,6 +754,7 @@ function Sugestao({
           Descartar
         </Button>
       </div>
+      <AvaliarResposta tipo="sugestao_de_resposta" id={s.id} />
     </section>
   );
 }
@@ -872,6 +875,9 @@ function Bolha({
             </button>
           )}
         </span>
+      )}
+      {lado === "agente" && m.autor === "agente" && (
+        <AvaliarResposta tipo="mensagem_ao_contato" id={m.id} carregar={false} />
       )}
     </li>
   );

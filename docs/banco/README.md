@@ -273,6 +273,21 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone ultimo_envio_em
   }
+  avaliacoes_de_resposta {
+    uuid id PK
+    uuid empresa_id FK
+    uuid agente_id
+    text alvo_tipo
+    uuid alvo_id
+    text nota
+    text correcao
+    text virou
+    uuid exemplo_id
+    uuid memoria_id
+    uuid avaliada_por
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone atualizada_em
+  }
   avisos {
     uuid id PK
     uuid empresa_id FK
@@ -1215,6 +1230,27 @@ erDiagram
     text evento
     uuid tarefa_do_evento_id
     uuid evento_id
+  }
+  exemplos_de_resposta {
+    uuid id PK
+    uuid empresa_id FK
+    uuid agente_id
+    text pedido
+    text resposta
+    text origem
+    text situacao
+    uuid criado_por
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+    uuid decidido_por
+    tsvector busca
+    vector vetor
+    text vetor_modelo
+  }
+  exemplos_usados {
+    uuid empresa_id FK
+    uuid execucao_id PK
+    uuid exemplo_id PK
   }
   fatos_de_contato {
     uuid id PK
@@ -2514,6 +2550,7 @@ erDiagram
   empresas ||--o{ artigos_de_ajuda : "empresa_id"
   empresas ||--o{ assinaturas_de_push : "empresa_id"
   acesso_aparelhos ||--o{ assinaturas_de_push : "aparelho_id"
+  empresas ||--o{ avaliacoes_de_resposta : "empresa_id"
   empresas ||--o{ avisos : "empresa_id"
   empresas ||--o{ avisos_de_gasto : "empresa_id"
   empresas ||--o{ avisos_de_pagamento : "empresa_id"
@@ -2584,6 +2621,8 @@ erDiagram
   empresas ||--o{ eventos_para_rotinas : "empresa_id"
   empresas ||--o{ execucoes_de_agente : "empresa_id"
   empresas ||--o{ execucoes_de_rotina : "empresa_id"
+  empresas ||--o{ exemplos_de_resposta : "empresa_id"
+  empresas ||--o{ exemplos_usados : "empresa_id"
   empresas ||--o{ fatos_de_contato : "empresa_id"
   empresas ||--o{ fatos_usados : "empresa_id"
   empresas ||--o{ feriados_do_atendimento : "empresa_id"
@@ -3124,6 +3163,28 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | auth | text | sim |  | sensivel | Segredo de autenticação do navegador. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando o push foi ligado neste aparelho. |
 | ultimo_envio_em | timestamp with time zone | não |  | sistema | Último push entregue. |
+
+### avaliacoes_de_resposta
+
+O 👍 ou 👎 de uma pessoa numa resposta de agente (M12-07), uma por pessoa e resposta, com a correção no 👎.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da avaliação. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| agente_id | uuid | sim |  | sistema | O agente que respondeu. |
+| alvo_tipo | text | sim |  | sistema | De onde é a resposta: conversa com o coordenador, sugestão da conversa ou do chamado, entrega de tarefa ou mensagem ao contato. |
+| alvo_id | uuid | sim |  | sistema | A resposta avaliada (a mensagem, a sugestão ou a tarefa). |
+| nota | text | sim |  | sistema | boa (👍) ou ruim (👎). |
+| correcao | text | não |  | empresa | A correção ou a resposta certa, no 👎. |
+| virou | text | não |  | sistema | O que a avaliação ensinou: exemplo ou memória. |
+| exemplo_id | uuid | não |  | sistema | O exemplo que nasceu dela. |
+| memoria_id | uuid | não |  | sistema | A memória que nasceu dela. |
+| avaliada_por | uuid | sim |  | sistema | Quem avaliou. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando avaliou. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Quando trocou a avaliação. |
 
 ### avisos
 
@@ -4529,6 +4590,41 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | evento | text | não |  | sistema | O evento que disparou (só pela origem evento). |
 | tarefa_do_evento_id | uuid | não |  | sistema | A tarefa que disparou (ou a escolhida para o Rodar agora de uma rotina por evento). |
 | evento_id | uuid | não |  | sistema | O evento da fila (para não rodar duas vezes). |
+
+### exemplos_de_resposta
+
+Exemplos de boa resposta de um agente (M12-07): os mais parecidos com o pedido entram no contexto dele, como modelo.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do exemplo. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| agente_id | uuid | sim |  | sistema | O agente que aprende com o exemplo. |
+| pedido | text | sim |  | empresa | O que veio antes da resposta (a pergunta, as mensagens do contato ou a tarefa), sem CPF, cartão e senha. |
+| resposta | text | sim |  | empresa | A boa resposta (a do agente ou a corrigida). |
+| origem | text | sim |  | sistema | bom_exemplo (👍), correcao (👎 com a resposta certa) ou tela (escrito na tela de exemplos). |
+| situacao | text | sim | `'ativo'::text` | sistema | ativo (vai para o contexto), aguardando_aprovacao (fala de dinheiro ou promessa) ou apagado. |
+| criado_por | uuid | não |  | sistema | Quem criou o exemplo. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Quando mudou pela última vez. |
+| decidido_por | uuid | não |  | sistema | Quem aprovou o exemplo que esperava. |
+| busca | tsvector | sim | `to_tsvector('portugues_sem_acento'::regconfig, ((pedido \|\| ' '::text) \|\| resposta))` | sistema | O pedido e a resposta para a busca por palavras. |
+| vetor | vector(384) | não |  | sistema | O significado do pedido, para a busca por significado. |
+| vetor_modelo | text | não |  | sistema | O modelo que fez o vetor. |
+
+### exemplos_usados
+
+Quais exemplos de resposta foram para o contexto de cada execução (M12-07).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| execucao_id | uuid | sim |  | sistema | A execução do agente. Chave primária. |
+| exemplo_id | uuid | sim |  | sistema | O exemplo que foi usado. Chave primária. |
 
 ### fatos_de_contato
 

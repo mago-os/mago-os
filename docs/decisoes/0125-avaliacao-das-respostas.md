@@ -1,7 +1,7 @@
 # 0125 👍 e 👎 nas respostas dos agentes, com correção que vira aprendizado
 
 - **Data:** 18/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a F)
+- **Situação:** aceita (aprovada pelo Sandro em 18/12/2026, com as opções recomendadas nas perguntas A a F)
 - **Tarefa:** M12-07, cartão #444
 
 ## Contexto

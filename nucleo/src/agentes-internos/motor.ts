@@ -25,6 +25,12 @@ import type { OpcoesDaChave } from "../agentes/chaves.ts";
 import { devolverAFila, haParadaAtiva, paradaDoAgente, travarParadas } from "../agentes/parada.ts";
 import { criarAprovacao, jsonCanonico } from "../agentes/regras.ts";
 import { auditar } from "../auditoria/registrar.ts";
+import {
+  exemplosDoContexto,
+  guardarReciboDosExemplos,
+  pedidoDaExecucao,
+  textoDosExemplos,
+} from "../avaliacoes/servico.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { FERRAMENTAS_QUE_DEVOLVEM_A_BASE } from "../conhecimento/ferramentas.ts";
 import { baseNasInstrucoes } from "../conhecimento/servico.ts";
@@ -665,7 +671,8 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
       FERRAMENTAS_DO_ATENDIMENTO[tipoNoAtendimento].includes("consultar_base_de_conhecimento");
     // M12-01 (decisão 0120): as memórias que valem para esta execução, com o recibo de quais foram.
     // M12-03 (decisão 0122): os compromissos e os fatos do contato da conversa ou da tarefa, com o recibo.
-    const { instrucoes, skills, base, memoria, historico } = await naEmpresa(async (c) => {
+    // M12-07 (decisão 0125): os exemplos de boa resposta mais parecidos com o pedido de agora, com o recibo.
+    const { instrucoes, skills, base, memoria, historico, exemplos } = await naEmpresa(async (c) => {
       const memorias = await memoriasDoContexto(
         c,
         await paraQuemNaExecucao(c, {
@@ -688,7 +695,22 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
         }),
       );
       await guardarReciboDosFatos(c, execucao.id, historico.fatoIds);
+      const exemplos = await exemplosDoContexto(
+        c,
+        agente.id,
+        await pedidoDaExecucao(c, {
+          conversaId: execucao.conversaId ?? null,
+          conversaComContatoId: execucao.conversaComContatoId ?? null,
+          tarefaId: execucao.tarefaId ?? null,
+        }),
+      );
+      await guardarReciboDosExemplos(
+        c,
+        execucao.id,
+        exemplos.map((x) => x.id),
+      );
       return {
+        exemplos: textoDosExemplos(exemplos),
         historico: historico.texto,
         instrucoes: await montarInstrucoes(c, agente.id, execucao.tarefaId),
         skills: await skillsDoAgente(c, agente.id),
@@ -723,6 +745,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
         : []),
       ...(base ? [base] : []),
       ...(memoria ? [memoria] : []),
+      ...(exemplos ? [exemplos] : []),
       ...(historico ? [historico] : []),
     ].join("\n\n");
     const ferramentas =
