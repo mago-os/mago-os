@@ -312,6 +312,10 @@ export const ModeloDaConta = Type.Object(
     /** Saiu da lista do provedor no último teste: continua aparecendo, mas não pode ser escolhido. */
     sumiu: Type.Boolean(),
     descobertoEm: DataHora,
+    /** O modelo lê imagens (M12-10): o que o administrador marcou ou, sem marca, pelo começo do nome. */
+    leImagens: Type.Boolean(),
+    /** O que o administrador marcou (nulo: vale o nome). */
+    leImagensMarcado: OuNulo(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -383,6 +387,8 @@ export const ACOES_CONTAS_DE_IA = [
   "agente.escolheu_modelo",
   // M12-09: o modelo novo de um agente ativo espera a prova.
   "agente.pediu_prova_do_modelo",
+  // M12-10: o administrador marcou se um modelo lê imagens.
+  "ia.marcou_le_imagens",
 ] as const;
 
 // Transcrição de áudio (M8-08, decisão 0058) ---------------------------------------------------------------------
@@ -419,3 +425,35 @@ export function precoDeReferenciaDaTranscricao(modelo: string): number | null {
 /** O áudio mais longo que vai para a transcrição (10 minutos) e o maior arquivo (25 MB). */
 export const SEGUNDOS_MAXIMOS_DA_TRANSCRICAO = 600;
 export const BYTES_MAXIMOS_DA_TRANSCRICAO = 25 * 1024 * 1024;
+
+// Imagens (M12-10, decisão 0128) ------------------------------------------------------------------------------------
+
+/** Os modelos que leem imagens, pelo começo do nome (sem o prefixo do provedor, como "openai/"). */
+const LEEM_IMAGENS = ["claude-", "gpt-4o", "gpt-4.1", "gpt-5", "o3", "o4", "gemini"] as const;
+
+/** O modelo lê imagens: o que o administrador marcou ou, sem marca, pelo começo do nome. */
+export function leImagens(modelo: string, marcado: boolean | null = null): boolean {
+  if (marcado !== null) return marcado;
+  const nome = modelo.toLowerCase().replace(/^.*\//, "");
+  return LEEM_IMAGENS.some((c) => nome.startsWith(c));
+}
+
+/** Os tipos de imagem que vão ao modelo, até 3 por execução e 5 MB cada (o limite da Anthropic). */
+export const TIPOS_DE_IMAGEM_PARA_O_MODELO = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
+export type TipoDeImagemParaOModelo = (typeof TIPOS_DE_IMAGEM_PARA_O_MODELO)[number];
+export const IMAGENS_POR_EXECUCAO = 3;
+export const BYTES_MAXIMOS_DA_IMAGEM = 5 * 1024 * 1024;
+
+export function tipoDeImagemParaOModelo(tipo: string): TipoDeImagemParaOModelo | null {
+  const t = tipo.toLowerCase().split(";")[0]?.trim() ?? "";
+  return (TIPOS_DE_IMAGEM_PARA_O_MODELO as readonly string[]).includes(t)
+    ? (t as TipoDeImagemParaOModelo)
+    : null;
+}
+
+/** Marcar se um modelo da conta lê imagens (nulo: volta a valer o nome). */
+export const PedidoDeLeImagens = Type.Object(
+  { modelo: NomeDoModelo, leImagens: OuNulo(Type.Boolean()) },
+  { additionalProperties: false },
+);
+export type PedidoDeLeImagens = Static<typeof PedidoDeLeImagens>;

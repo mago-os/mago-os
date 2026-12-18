@@ -13,10 +13,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { ErroDoModelo, type FerramentaParaModelo } from "./conversa.ts";
+import { ErroDoModelo, type FerramentaParaModelo, type ImagemParaOModelo } from "./conversa.ts";
 
 export interface PedidoAoClaudeCode {
   token: string;
@@ -24,6 +24,8 @@ export interface PedidoAoClaudeCode {
   sistema: string;
   /** O pedido (a conversa ou a tarefa), em texto. */
   prompt: string;
+  /** As imagens que vão junto (M12-10): com elas, o pedido vai como mensagem com blocos. */
+  imagens?: ImagemParaOModelo[];
   ferramentas: FerramentaParaModelo[];
   /** Executa uma ferramenta do Mago OS e devolve o texto para o modelo. */
   executar(nome: string, entrada: unknown): Promise<{ texto: string; erro: boolean }>;
@@ -40,6 +42,31 @@ export interface ResultadoDoClaudeCode {
 export type RodarClaudeCode = (p: PedidoAoClaudeCode) => Promise<ResultadoDoClaudeCode>;
 
 const NOME_DO_SERVIDOR = "mago";
+
+/** O pedido com imagens, como uma mensagem só, na entrada em fluxo do Agent SDK (M12-10, decisão 0128). */
+export function pedidoComImagens(texto: string, imagens: ImagemParaOModelo[]): SDKUserMessage {
+  return {
+    type: "user",
+    parent_tool_use_id: null,
+    message: {
+      role: "user",
+      content: [
+        ...imagens.flatMap((i) => [
+          { type: "text" as const, text: i.rotulo },
+          {
+            type: "image" as const,
+            source: { type: "base64" as const, media_type: i.tipo, data: i.dados.toString("base64") },
+          },
+        ]),
+        { type: "text" as const, text: texto },
+      ],
+    },
+  };
+}
+
+async function* umaMensagem(m: SDKUserMessage): AsyncIterable<SDKUserMessage> {
+  yield m;
+}
 
 /** O servidor MCP com as ferramentas do Mago OS, dentro do próprio processo. */
 function servidorDasFerramentas(p: PedidoAoClaudeCode): McpServer {
@@ -89,7 +116,7 @@ export const rodarPeloClaudeCode: RodarClaudeCode = async (p) => {
     let texto: string | null = null;
     let tokens = { entrada: 0, saida: 0, cache: 0 };
     const conversa = query({
-      prompt: p.prompt,
+      prompt: p.imagens?.length ? umaMensagem(pedidoComImagens(p.prompt, p.imagens)) : p.prompt,
       options: {
         model: p.modelo,
         systemPrompt: { type: "custom", prompt: p.sistema },

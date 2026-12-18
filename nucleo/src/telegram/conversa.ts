@@ -67,7 +67,7 @@ export async function conversarPeloTelegram(
   texto: string,
   comando: { comando: string; resto: string } | null,
   /** A mensagem trouxe um arquivo (M5-03): com o agente ocupado, ele espera em vez de recusar. */
-  arquivo: { nome: string } | null = null,
+  arquivo: { nome: string; id?: string } | null = null,
 ): Promise<void> {
   const conv = o.conversa;
   if (!conv) {
@@ -145,6 +145,8 @@ export async function conversarPeloTelegram(
       texto: texto.slice(0, 4000),
       agenteId,
       canal: "telegram" as const,
+      // M12-10: a imagem que veio com a mensagem vai ao modelo na resposta a ela.
+      arquivoRecebidoId: arquivo?.id,
     };
     let r = await receberMensagemDaPessoa(c, { ...pedido, conversaId: atual ?? undefined });
     // O agente da conversa atual foi desligado (ou a conversa sumiu): começa outra, com o coordenador.

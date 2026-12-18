@@ -100,6 +100,10 @@ test.describe("contas de IA", () => {
 
     await page.getByLabel("Liberar modelo-rapido").check();
     await expect(page.getByLabel("Liberar modelo-rapido")).toBeChecked();
+    // M12-10: o administrador marca que o modelo lê imagens (vale sobre o nome).
+    await expect(page.getByLabel("modelo-rapido lê imagens")).not.toBeChecked();
+    await page.getByLabel("modelo-rapido lê imagens").check();
+    await expect(page.getByLabel("modelo-rapido lê imagens")).toBeChecked();
     await page.getByRole("button", { name: "Testar de novo" }).click();
     await expect(page.getByText("Funcionando.", { exact: true })).toBeVisible();
 

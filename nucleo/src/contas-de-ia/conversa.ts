@@ -35,8 +35,15 @@ export interface ChamadaDeFerramenta {
   entrada: unknown;
 }
 
+/** Uma imagem para o modelo ler (M12-10, decisão 0128): o tipo, os bytes e um rótulo curto que vai antes dela. */
+export interface ImagemParaOModelo {
+  tipo: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+  dados: Buffer;
+  rotulo: string;
+}
+
 export type ParteDaConversa =
-  | { papel: "usuario"; texto: string }
+  | { papel: "usuario"; texto: string; imagens?: ImagemParaOModelo[] }
   | { papel: "assistente"; texto: string | null; chamadas: ChamadaDeFerramenta[] }
   | { papel: "resultado"; chamadaId: string; conteudo: string; erro: boolean };
 
@@ -90,7 +97,20 @@ function falha(r: Extract<RespostaJson, { ok: false }>, assinatura: boolean): ne
 export function partesParaAnthropic(partes: ParteDaConversa[]) {
   const mensagens: { role: "user" | "assistant"; content: unknown[] }[] = [];
   for (const p of partes) {
-    if (p.papel === "usuario") mensagens.push({ role: "user", content: [{ type: "text", text: p.texto }] });
+    if (p.papel === "usuario")
+      mensagens.push({
+        role: "user",
+        content: [
+          ...(p.imagens ?? []).flatMap((i) => [
+            { type: "text", text: i.rotulo },
+            {
+              type: "image",
+              source: { type: "base64", media_type: i.tipo, data: i.dados.toString("base64") },
+            },
+          ]),
+          { type: "text", text: p.texto },
+        ],
+      });
     else if (p.papel === "assistente")
       mensagens.push({
         role: "assistant",
@@ -152,13 +172,29 @@ async function conversarAnthropic(a: AcessoAoProvedor, p: PedidoAoModelo): Promi
   };
 }
 
+/** A imagem como endereço data: (OpenAI e ChatGPT). */
+function urlDaImagem(i: ImagemParaOModelo): string {
+  return `data:${i.tipo};base64,${i.dados.toString("base64")}`;
+}
+
 /** As partes no formato da OpenAI (chat/completions). */
 export function partesParaOpenAi(sistema: string, partes: ParteDaConversa[]) {
   return [
     { role: "system", content: sistema },
     ...partes.map((p) =>
       p.papel === "usuario"
-        ? { role: "user", content: p.texto }
+        ? p.imagens?.length
+          ? {
+              role: "user",
+              content: [
+                ...p.imagens.flatMap((i) => [
+                  { type: "text", text: i.rotulo },
+                  { type: "image_url", image_url: { url: urlDaImagem(i) } },
+                ]),
+                { type: "text", text: p.texto },
+              ],
+            }
+          : { role: "user", content: p.texto }
         : p.papel === "assistente"
           ? {
               role: "assistant",
@@ -238,7 +274,19 @@ const RENOVAR_DEPOIS_MS = 50 * 60_000;
 /** As partes no formato da API de respostas (Codex). */
 export function partesParaRespostas(partes: ParteDaConversa[]): Record<string, unknown>[] {
   return partes.flatMap((p): Record<string, unknown>[] => {
-    if (p.papel === "usuario") return [{ role: "user", content: [{ type: "input_text", text: p.texto }] }];
+    if (p.papel === "usuario")
+      return [
+        {
+          role: "user",
+          content: [
+            ...(p.imagens ?? []).flatMap((i) => [
+              { type: "input_text", text: i.rotulo },
+              { type: "input_image", image_url: urlDaImagem(i) },
+            ]),
+            { type: "input_text", text: p.texto },
+          ],
+        },
+      ];
     if (p.papel === "assistente")
       return [
         ...(p.texto ? [{ role: "assistant", content: [{ type: "output_text", text: p.texto }] }] : []),

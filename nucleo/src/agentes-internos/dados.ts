@@ -126,7 +126,13 @@ export async function gravarMensagem(
   conversa: Conversa,
   autor: AutorDaMensagem,
   texto: string,
-  extras: { execucaoId?: string | null; tarefas?: string[]; canal?: CanalDaConversa } = {},
+  extras: {
+    execucaoId?: string | null;
+    tarefas?: string[];
+    canal?: CanalDaConversa;
+    /** M12-10: o arquivo da caixa que veio com a mensagem da pessoa (a imagem vai ao modelo na resposta a ela). */
+    arquivoRecebidoId?: string | null;
+  } = {},
 ): Promise<MensagemDeConversa> {
   const limpo = texto.trim().slice(0, 8000) || "(sem texto)";
   const r = await c.query<LinhaDaMensagem>(
@@ -135,9 +141,9 @@ export async function gravarMensagem(
          (select m.canal from mensagens_de_conversa m where m.conversa_id = $1 and m.empresa_id = empresa_ativa()
              and m.autor_pessoa_id is not null order by m.criada_em desc limit 1), 'app') as c)
      insert into mensagens_de_conversa (empresa_id, conversa_id, pessoa_id, autor_pessoa_id, autor_agente_id, texto,
-       execucao_id, tarefas, canal, telegram_pendente, whatsapp_pendente)
+       execucao_id, tarefas, canal, telegram_pendente, whatsapp_pendente, arquivo_recebido_id)
      select empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, canal.c, canal.c in ('telegram', 'rotina') and $8,
-            canal.c = 'whatsapp' and $8 from canal
+            canal.c = 'whatsapp' and $8, $10::uuid from canal
      returning *`,
     [
       conversa.id,
@@ -149,6 +155,7 @@ export async function gravarMensagem(
       (extras.tarefas ?? []).slice(0, 20),
       autor.tipo !== "pessoa",
       extras.canal ?? null,
+      extras.arquivoRecebidoId ?? null,
     ],
   );
   await c.query("update conversas set atualizada_em = now() where id = $1 and empresa_id = empresa_ativa()", [

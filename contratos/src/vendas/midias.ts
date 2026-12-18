@@ -123,3 +123,18 @@ export const PedidoDeEnviarMidia = Type.Object(
   { additionalProperties: false },
 );
 export type PedidoDeEnviarMidia = Static<typeof PedidoDeEnviarMidia>;
+
+/** "Sugerir descrição" (M12-10, decisão 0128): a imagem em base64 (até 5 MB) para o modelo que lê descrever. */
+export const PedidoDeSugerirDescricao = Type.Object(
+  {
+    tipo: Type.Union([Type.Literal("image/jpeg"), Type.Literal("image/png"), Type.Literal("image/webp")]),
+    nome: Type.Optional(Texto(200, "Nome do arquivo.")),
+    arquivo: Type.String({
+      minLength: 4,
+      maxLength: 7_000_000,
+      description: "A imagem em base64 (até 5 MB).",
+    }),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeSugerirDescricao = Static<typeof PedidoDeSugerirDescricao>;

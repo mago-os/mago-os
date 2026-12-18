@@ -520,11 +520,22 @@ const externo = (dado: unknown) => `<conteudo_externo>\n${JSON.stringify(dado)}\
 /** Quantas mensagens o agente lê da conversa. */
 export const MENSAGENS_PARA_O_AGENTE = 30;
 
+/** Uma foto do cliente na conversa que o agente lê (M12-10): o lugar dela no texto e o arquivo. */
+export interface FotoDoAtendimento {
+  marcador: string;
+  arquivoId: string;
+  tipo: string;
+  tamanho: number | null;
+  enviadaEm: string;
+}
+
 /** O que o agente lê: a conversa (as últimas 30), o resumo, o cliente e a hora, tudo como dado de fora. */
 export async function partesDoAtendimento(
   c: pg.PoolClient,
   conversaId: string,
   tipo: TipoDeAtendimento = "atender",
+  /** M12-10: recolhe as fotos do cliente (cada uma fica no texto por um marcador, trocado depois pela imagem). */
+  fotos?: { marca: string; achadas: FotoDoAtendimento[] },
 ): Promise<{ papel: "usuario"; texto: string }[]> {
   const conversa = await buscarConversa(
     c,
@@ -559,7 +570,9 @@ export async function partesDoAtendimento(
         ? m.transcricao?.texto
           ? `(áudio do cliente, transcrito) ${m.transcricao.texto}`
           : "(áudio do cliente, sem transcrição)"
-        : m.texto,
+        : m.tipo === "foto" && m.direcao === "chegou"
+          ? fotoNoTexto(m, fotos)
+          : m.texto,
     quando: m.enviadaEm,
   }));
   const contexto = {
@@ -583,6 +596,28 @@ export async function partesDoAtendimento(
       }`,
     },
   ];
+}
+
+/** A foto do cliente no texto: o marcador (trocado pela imagem ou pela descrição) e a legenda. */
+function fotoNoTexto(
+  m: {
+    arquivo: { id: string; tipo: string; tamanho: number | null; situacao: string } | null;
+    texto: string | null;
+    enviadaEm: string;
+  },
+  fotos: { marca: string; achadas: FotoDoAtendimento[] } | undefined,
+): string {
+  const legenda = m.texto ? ` Legenda: ${m.texto}` : "";
+  if (!fotos || !m.arquivo || m.arquivo.situacao !== "disponivel") return `(foto do cliente)${legenda}`;
+  const marcador = `[[foto-${fotos.marca}-${fotos.achadas.length}]]`;
+  fotos.achadas.push({
+    marcador,
+    arquivoId: m.arquivo.id,
+    tipo: m.arquivo.tipo,
+    tamanho: m.arquivo.tamanho,
+    enviadaEm: m.enviadaEm,
+  });
+  return `${marcador}${legenda}`;
 }
 
 // As ferramentas do atendente -----------------------------------------------------------------------------------

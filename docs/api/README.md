@@ -1260,6 +1260,7 @@ Todas com o prefixo `/api` no site, menos `/mcp`, que fica em `https://teste.osm
 | POST | `/ia/contas/:id/testar` | contas_de_ia.editar | Testa a chave guardada e atualiza a lista de modelos (os novos chegam desligados). |
 | GET | `/ia/contas/:id/modelos` | contas_de_ia.ver | Os modelos da conta, liberados ou não. |
 | POST | `/ia/contas/:id/modelos` | contas_de_ia.editar | Libera ou desliga modelos (não desliga um modelo que algum agente usa). |
+| POST | `/ia/contas/:id/modelos/le-imagens` | contas_de_ia.editar | Marca se o modelo lê imagens (M12-10), valendo sobre o nome do modelo; nulo volta a valer o nome. Devolve os modelos. |
 | DELETE | `/ia/contas/:id` | contas_de_ia.excluir | Apaga a conta e a chave; os agentes que a usavam ficam sem modelo. |
 | GET | `/avisos` | tarefas.ver | Avisos não lidos da própria pessoa. |
 | POST | `/avisos/:id/lido` | tarefas.ver | Marca o aviso como lido. |
@@ -1656,3 +1657,10 @@ Recebe:
 Recebe:
 
 - `modelos` (lista de objeto, obrigatório)
+
+### POST `/ia/contas/:id/modelos/le-imagens`
+
+Recebe:
+
+- `modelo` (string, obrigatório): Nome do modelo no provedor.
+- `leImagens` (boolean ou null, obrigatório)

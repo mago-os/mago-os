@@ -3,12 +3,13 @@
  * chamou (comPessoa ou comEmpresa), então o banco já isola a empresa. A coluna chave_cifrada só sai daqui para o
  * cofre: as funções que devolvem contas para fora nunca a selecionam.
  */
-import type {
-  ContaDeIa,
-  ContaDeIaNaLista,
-  ModeloDaConta,
-  ModeloEscolhido,
-  ModelosDoAgente,
+import {
+  type ContaDeIa,
+  type ContaDeIaNaLista,
+  leImagens,
+  type ModeloDaConta,
+  type ModeloEscolhido,
+  type ModelosDoAgente,
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { FORMATO_UUID } from "../comum.ts";
@@ -208,6 +209,7 @@ interface LinhaDoModelo {
   liberado: boolean;
   sumiu: boolean;
   descoberto_em: Date;
+  le_imagens: boolean | null;
 }
 
 const paraModelo = (l: LinhaDoModelo): ModeloDaConta => ({
@@ -216,11 +218,13 @@ const paraModelo = (l: LinhaDoModelo): ModeloDaConta => ({
   liberado: l.liberado,
   sumiu: l.sumiu,
   descobertoEm: l.descoberto_em.toISOString(),
+  leImagens: leImagens(l.modelo, l.le_imagens),
+  leImagensMarcado: l.le_imagens,
 });
 
 export async function listarModelos(c: pg.PoolClient, contaId: string): Promise<ModeloDaConta[]> {
   const r = await c.query<LinhaDoModelo>(
-    `select conta_id, modelo, liberado, sumiu, descoberto_em from modelos_de_conta_de_ia
+    `select conta_id, modelo, liberado, sumiu, descoberto_em, le_imagens from modelos_de_conta_de_ia
       where conta_id = $1 and empresa_id = empresa_ativa() order by sumiu, liberado desc, modelo`,
     [contaId],
   );
@@ -282,6 +286,30 @@ export async function liberarModelos(
     if ((r.rowCount ?? 0) > 0) (m.liberado ? liberados : desligados).push(m.modelo);
   }
   return { liberados, desligados };
+}
+
+/** Marca se um modelo da conta lê imagens (M12-10); nulo volta a valer o nome. Devolve se o modelo existe. */
+export async function marcarLeImagens(
+  c: pg.PoolClient,
+  contaId: string,
+  modelo: string,
+  marca: boolean | null,
+): Promise<boolean> {
+  const r = await c.query(
+    `update modelos_de_conta_de_ia set le_imagens = $3
+      where conta_id = $1 and modelo = $2 and empresa_id = empresa_ativa()`,
+    [contaId, modelo, marca],
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
+/** O modelo da conta lê imagens (pela marca do administrador ou pelo nome). */
+export async function modeloLeImagens(c: pg.PoolClient, contaId: string, modelo: string): Promise<boolean> {
+  const r = await c.query<{ le_imagens: boolean | null }>(
+    "select le_imagens from modelos_de_conta_de_ia where conta_id = $1 and modelo = $2 and empresa_id = empresa_ativa()",
+    [contaId, modelo],
+  );
+  return leImagens(modelo, r.rows[0]?.le_imagens ?? null);
 }
 
 export async function modelosDoAgente(c: pg.PoolClient, agenteId: string): Promise<ModelosDoAgente | null> {

@@ -15,6 +15,7 @@ import {
   conferirModelosDoAgente,
   conferirPedidoDeContaDeIa,
   PedidoDeEditarContaDeIa,
+  PedidoDeLeImagens,
   PedidoDeLiberarModelos,
   problemasDaTrocaDeChave,
 } from "@mago-os/contratos";
@@ -46,6 +47,7 @@ import {
   liberarModelos,
   listarContas,
   listarModelos,
+  marcarLeImagens,
   marcarLimiteDoPlano,
   marcarTeste,
   modeloIndisponivel,
@@ -438,6 +440,33 @@ export function registrarRotasDasContasDeIa(app: FastifyInstance, o: OpcoesDasCo
       if (feito.mudou.liberados.length + feito.mudou.desligados.length > 0)
         await registrar(pedido, "ia.liberou_modelo", { tipo: "conta_de_ia", id }, feito.mudou);
       return feito.modelos;
+    },
+  );
+
+  // M12-10: o administrador marca se um modelo lê imagens (nulo: volta a valer o nome).
+  app.post(
+    "/ia/contas/:id/modelos/le-imagens",
+    { preHandler: verificador.exigir("contas_de_ia", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeLeImagens, pedido.body);
+      if (!r.ok) return resposta.code(400).send({ code: "PEDIDO_INVALIDO", problemas: r.problemas });
+      const feito = await naEmpresa(pedido, async (c) => {
+        if (!(await buscarConta(c, id, true))) return null;
+        if (!(await marcarLeImagens(c, id, r.valor.modelo, r.valor.leImagens))) return null;
+        return listarModelos(c, id);
+      });
+      if (!feito) return naoEncontrada(resposta);
+      await registrar(
+        pedido,
+        "ia.marcou_le_imagens",
+        { tipo: "conta_de_ia", id },
+        {
+          modelo: r.valor.modelo,
+          leImagens: r.valor.leImagens,
+        },
+      );
+      return feito;
     },
   );
 

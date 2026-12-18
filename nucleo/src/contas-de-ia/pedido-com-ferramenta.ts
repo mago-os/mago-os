@@ -9,7 +9,7 @@ import type pg from "pg";
 import { comEmpresa } from "../empresa.ts";
 import type { RodarClaudeCode } from "./claude-code.ts";
 import type { Cofre } from "./cofre.ts";
-import { ErroDoModelo, type FerramentaParaModelo, type Modelos } from "./conversa.ts";
+import { ErroDoModelo, type FerramentaParaModelo, type ImagemParaOModelo, type Modelos } from "./conversa.ts";
 import { type AcessoAoProvedor, finalDaCredencial } from "./provedores.ts";
 import { guardarCredencialRenovada, marcarLimiteDoPlano } from "./servico.ts";
 
@@ -23,6 +23,8 @@ export interface PedidoComFerramenta {
   modelo: string;
   sistema: string;
   texto: string;
+  /** As imagens que vão junto (M12-10): a descrição de uma foto e o "Sugerir descrição" das mídias. */
+  imagens?: ImagemParaOModelo[];
   ferramenta: FerramentaParaModelo;
   maximoDeTokens: number;
 }
@@ -79,6 +81,7 @@ async function pedir(
       modelo: p.modelo,
       sistema: `${p.sistema} Responda só chamando a ferramenta ${p.ferramenta.nome}, uma vez.`,
       prompt: p.texto,
+      ...(p.imagens?.length ? { imagens: p.imagens } : {}),
       ferramentas: [p.ferramenta],
       executar: async (nome, e) => {
         if (nome !== p.ferramenta.nome) return { texto: "Ferramenta desconhecida.", erro: true };
@@ -93,7 +96,7 @@ async function pedir(
   const r = await meios.modelos.conversar(acesso, {
     modelo: p.modelo,
     sistema: p.sistema,
-    partes: [{ papel: "usuario", texto: p.texto }],
+    partes: [{ papel: "usuario", texto: p.texto, ...(p.imagens?.length ? { imagens: p.imagens } : {}) }],
     ferramentas: [p.ferramenta],
     maximoDeTokens: p.maximoDeTokens,
   });

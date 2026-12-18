@@ -1245,3 +1245,16 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - Os avisos ganham os tipos `agente_prova_passou`, `agente_prova_barrou`, `agente_prova_caiu` e
   `agente_prova_sem_rodar`.
 - Migração 0127, compatível com a versão anterior da API (decisão 0044). Ver decisão 0127.
+
+## 131. Os agentes leem imagens (18/12/2026)
+
+- `modelos_de_conta_de_ia.le_imagens`: a marca do administrador de que o modelo lê (ou não lê) imagens. Nula, vale o
+  nome do modelo (a lista de começos de nome no contrato).
+- `arquivos_de_conversa.descricao_da_ia` e `descrita_em`: a descrição da foto do cliente feita pelo modelo que lê, para
+  o agente cujo modelo não lê. É feita uma vez e guardada; some junto com o arquivo quando ele vence. Leva a marca
+  `[pessoal]`, porque descreve o que o cliente mandou.
+- `mensagens_de_conversa.arquivo_recebido_id`: a imagem da caixa que veio com a mensagem da pessoa ao coordenador (app,
+  WhatsApp ou Telegram). A imagem vai ao modelo só na execução que responde a essa mensagem. Com o arquivo apagado, vira
+  nulo. A chave estrangeira é composta (empresa e arquivo), por isso `arquivos_recebidos` ganha a unicidade
+  `(empresa_id, id)`.
+- Migração 0128, compatível com a versão anterior da API (decisão 0044). Ver decisão 0128.

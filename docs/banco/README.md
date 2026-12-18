@@ -220,6 +220,8 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone apagar_em
     integer segundos
+    text descricao_da_ia
+    timestamp_with_time_zone descrita_em
   }
   arquivos_para_apagar {
     uuid id PK
@@ -1679,6 +1681,7 @@ erDiagram
     boolean whatsapp_pendente
     timestamp_with_time_zone whatsapp_enviada_em
     integer whatsapp_partes_enviadas
+    uuid arquivo_recebido_id
   }
   mensagens_de_teste {
     uuid id PK
@@ -1714,6 +1717,7 @@ erDiagram
     integer preco_entrada
     integer preco_saida
     integer preco_cache
+    boolean le_imagens
   }
   motivos_de_perda {
     uuid id PK
@@ -3180,6 +3184,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando chegou ou foi enviado. |
 | apagar_em | timestamp with time zone | sim | `(now() + '180 days'::interval)` | sistema | Quando o arquivo é apagado (o texto da mensagem fica). |
 | segundos | integer | não |  | sistema | No áudio: a duração, como o WhatsApp informa. |
+| descricao_da_ia | text | não |  | pessoal | A descrição da foto feita pela IA para o agente cujo modelo não lê imagens (M12-10): dado de fora. |
+| descrita_em | timestamp with time zone | não |  | sistema | Quando a IA descreveu a foto. |
 
 ### arquivos_para_apagar
 
@@ -5374,6 +5380,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | whatsapp_pendente | boolean | sim | `false` | sistema | A resposta do agente ainda vai pelo WhatsApp (M8-09). |
 | whatsapp_enviada_em | timestamp with time zone | não |  | sistema | Quando foi pelo WhatsApp. |
 | whatsapp_partes_enviadas | integer | sim | `0` | sistema | Partes da resposta longa já mandadas pelo WhatsApp. |
+| arquivo_recebido_id | uuid | não |  | sistema | O arquivo da caixa que veio com a mensagem da pessoa (M12-10): a imagem vai ao modelo na resposta a ela. |
 
 ### mensagens_de_teste
 
@@ -5430,6 +5437,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | preco_entrada | integer | não |  | empresa | Centavos por milhão de tokens de entrada (do administrador). |
 | preco_saida | integer | não |  | empresa | Centavos por milhão de tokens de saída (do administrador). |
 | preco_cache | integer | não |  | empresa | Centavos por milhão de tokens de cache (do administrador). |
+| le_imagens | boolean | não |  | empresa | O administrador marcou que o modelo lê (ou não lê) imagens (M12-10). Nulo: vale o começo do nome. |
 
 ### motivos_de_perda
 

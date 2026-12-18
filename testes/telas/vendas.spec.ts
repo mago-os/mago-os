@@ -114,6 +114,9 @@ test.describe("vendas", () => {
     await page
       .getByLabel("Arquivo (até 25 MB)")
       .setInputFiles({ name: "peca-42.png", mimeType: "image/png", buffer: png });
+    // M12-10: com uma imagem escolhida, aparece o "Sugerir descrição" (aqui sem modelo que lê, ele avisa).
+    await page.getByRole("button", { name: "Sugerir descrição" }).click();
+    await expect(page.getByText(/Libere um modelo que lê imagens/)).toBeVisible();
     await page
       .getByLabel("Para o agente: o que é e quando mandar")
       .fill("Foto da peça 42; mandar quando pedirem foto");

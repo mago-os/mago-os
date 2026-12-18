@@ -31,6 +31,8 @@ export interface MensagemDaPessoa {
   canal: CanalDaConversa;
   /** O título da conversa nova quando o texto leva os dados de um arquivo (M10-11); sem ele, o próprio texto. */
   titulo?: string | undefined;
+  /** M12-10: o arquivo da caixa que veio com a mensagem (a imagem vai ao modelo na resposta a ela). */
+  arquivoRecebidoId?: string | undefined;
 }
 
 export type ResultadoDaMensagem =
@@ -75,6 +77,7 @@ export async function receberMensagemDaPessoa(
   conversa ??= await criarConversa(c, m.pessoaId, agente.id, m.titulo ?? m.texto, m.canal);
   const mensagem = await gravarMensagem(c, conversa, { tipo: "pessoa", pessoaId: m.pessoaId }, m.texto, {
     canal: m.canal,
+    arquivoRecebidoId: m.arquivoRecebidoId ?? null,
   });
   const execucao = await criarExecucao(c, {
     agenteId: agente.id,
