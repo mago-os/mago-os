@@ -1149,3 +1149,18 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   `regras-do-banco.test.ts`.
 - Migração 0120, compatível com a versão anterior da API (decisão 0044): colunas que aceitam nulo, uma função e um
   gatilho. Ver decisão 0121.
+
+## 124. A memória de relacionamento (18/12/2026)
+
+- `episodios_de_contato`, `fatos_de_contato`, `provas_de_fato`, `resumos_de_conversa` e `fatos_usados`, todas com a
+  empresa e a mesma RLS. Os episódios, as provas e os fatos caem em cascata com o contato (LGPD); o episódio também
+  cai com a conversa, o chamado ou o negócio de origem.
+- O episódio não muda depois de gravado (gatilho `episodios_de_contato_nao_mudam`; só a extração e o contato, ao
+  juntar dois contatos, mudam). Um episódio por origem e momento (índice único), para a rotina não repetir.
+- Apagar a última prova apaga o fato (gatilho `provas_de_fato_ultima_leva_o_fato`), e o compromisso apagado leva a
+  tarefa dele, se ainda estiver aberta (gatilho `fatos_de_contato_levam_a_tarefa`).
+- `empresas.memoria_de_relacionamento_desde`: só o que aconteceu depois vira episódio.
+- `episodios_a_criar(limite)` e `episodios_para_extrair(limite)` (SECURITY DEFINER, só ids) acham o trabalho da rotina
+  em todas as empresas. Estão na lista conferida de `regras-do-banco.test.ts`.
+- Migração 0121, compatível com a versão anterior da API (decisão 0044): tabelas novas, uma coluna com padrão e
+  funções. Ver decisão 0122.

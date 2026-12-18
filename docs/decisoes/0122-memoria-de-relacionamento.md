@@ -1,7 +1,7 @@
 # 0122 Memória de relacionamento: episódios, fatos com provas, compromissos e resumo corrido
 
 - **Data:** 17/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a F)
+- **Situação:** aceita (aprovada pelo Sandro em 18/12/2026, com as opções recomendadas nas perguntas A a F)
 - **Tarefa:** M12-03, cartão #440
 
 ## Contexto
@@ -78,12 +78,17 @@ provas, quem disse, compromissos, resumo corrido de conversas longas e "apagar a
 
 ## Banco (migração 0121)
 
+- `empresas.memoria_de_relacionamento_desde`: só o que aconteceu depois disso vira episódio. Nas empresas que já
+  existem, é o momento da publicação: o histórico antigo não vai para a IA de uma vez, o que custaria caro. (Ajuste na
+  codificação, 18/12/2026.)
+
 - `episodios_de_contato`: o contato, o tipo (conversa, chamado ou negócio) e a ligação à origem (com apagamento em
   cascata), o texto `[pessoal]`, quando aconteceu, até que mensagem vai (nas conversas), e a situação da extração
   (pendente, feita, pulada ou esperando conta). O texto não muda depois de gravado (o banco recusa).
 - `fatos_de_contato`: o contato, o texto `[pessoal]`, o tipo, quem disse (contato, pessoa ou agente, com o id),
   não verificado, a confiança, válido desde e válido até, qual fato o substituiu, o prazo e a situação (para
-  compromissos), a tarefa ligada, o vetor (para a guarda contra repetição) e as datas.
+  compromissos), a tarefa ligada e as datas. (A guarda contra repetição calcula os vetores na hora, pelo serviço
+  `vetores`; sem ele, só a do modelo vale.)
 - `provas_de_fato`: o fato, o episódio e a frase exata `[pessoal]`. Apagar a última prova apaga o fato.
 - `resumos_de_conversa`: a conversa, o texto do resumo `[pessoal]`, até que mensagem resume e quantas.
 - `fatos_usados`: o recibo (execução e fato).

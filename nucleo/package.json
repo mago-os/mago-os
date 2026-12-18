@@ -29,6 +29,7 @@
     "./atendimento": "./src/atendimento/index.ts",
     "./conhecimento": "./src/conhecimento/index.ts",
     "./memorias": "./src/memorias/index.ts",
+    "./relacionamento": "./src/relacionamento/index.ts",
     "./vetores": "./src/vetores/index.ts",
     "./contatos": "./src/contatos/index.ts",
     "./vendas": "./src/vendas/index.ts",
