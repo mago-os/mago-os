@@ -66,6 +66,11 @@ const COR_DA_SITUACAO: Record<SituacaoAgente, string> = {
   desligado: "bg-suave text-texto-2",
 };
 
+const NOME_DOS_CANAIS = { os_dois: "MCP e API pública", mcp: "Só MCP", api: "Só API pública" } as const;
+
+const EXPLICACAO_DA_LISTA =
+  "Só as essenciais: o agente vê as tarefas, as instruções, a memória e as aprovações, e acha o resto com descobrir_acoes. Todas: vê todas as ferramentas de uma vez. Nas duas, qualquer ferramenta liberada funciona pelo nome.";
+
 function Situacao({ situacao }: { situacao: SituacaoAgente }) {
   return (
     <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", COR_DA_SITUACAO[situacao])}>
@@ -239,6 +244,9 @@ function FormularioDoAgente({
       ...(atual && atual.tipo === "externo" && f.get("canais")
         ? { canais: String(f.get("canais")) as "mcp" | "api" | "os_dois" }
         : {}),
+      ...(atual && atual.tipo === "externo" && f.get("listaDeFerramentas")
+        ? { listaDeFerramentas: String(f.get("listaDeFerramentas")) as "essenciais" | "todas" }
+        : {}),
     };
     const r = atual ? await editarAgente(atual.id, dados) : await cadastrarAgente(dados);
     if (!r.ok || !r.dados) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
@@ -327,6 +335,23 @@ function FormularioDoAgente({
               <option value="mcp">Só MCP</option>
               <option value="api">Só API pública</option>
             </select>
+          </div>
+        )}
+        {atual?.tipo === "externo" && (
+          <div className="grid gap-1.5">
+            <label htmlFor="listaDeFerramentas" className="text-sm font-medium">
+              Ferramentas na lista
+            </label>
+            <select
+              id="listaDeFerramentas"
+              name="listaDeFerramentas"
+              defaultValue={atual.listaDeFerramentas}
+              className="h-11 rounded-md border border-linha bg-cartao px-2"
+            >
+              <option value="essenciais">Só as essenciais</option>
+              <option value="todas">Todas</option>
+            </select>
+            <p className="text-xs text-texto-2">{EXPLICACAO_DA_LISTA}</p>
           </div>
         )}
         {mensagem && <Aviso {...mensagem} />}
@@ -438,6 +463,16 @@ export function PaginaDoAgente({
             <>
               <Linha rotulo="Onde roda" valor={agente.ondeRoda ?? "Não informado"} />
               <Linha rotulo="Tipo" valor="Externo (entra pelo MCP)" />
+              {/* M12-11: a forma de conexão e a lista de ferramentas aparecem na página, com a explicação. */}
+              <Linha rotulo="Forma de conexão" valor={NOME_DOS_CANAIS[agente.canais]} />
+              <p className="text-xs text-texto-2">
+                Por onde a chave do agente entra: pelo servidor MCP, pela API pública ou pelos dois.
+              </p>
+              <Linha
+                rotulo="Ferramentas na lista"
+                valor={agente.listaDeFerramentas === "todas" ? "Todas" : "Só as essenciais"}
+              />
+              <p className="text-xs text-texto-2">{EXPLICACAO_DA_LISTA}</p>
             </>
           ) : (
             <Linha
@@ -516,7 +551,7 @@ export function PaginaDoAgente({
       {podeEditar && agente.tipo === "externo" && !desligado && !editando && (
         <AvisoDoAgente agenteId={agente.id} />
       )}
-      {!desligado && !editando && <RegrasDoAgente agenteId={agente.id} />}
+      {!desligado && !editando && <RegrasDoAgente agenteId={agente.id} externo={agente.tipo === "externo"} />}
       {/* M9-13: criar outro SDR, voltar ao original e duplicar as skills prontas (agentes de atendimento). */}
       {agente.papel === "atendimento" &&
         !desligado &&

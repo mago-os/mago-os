@@ -12,6 +12,9 @@ Referências: [decisão 0017](../decisoes/0017-chave-do-agente.md) (chave e agen
 - **Sinal de vida:** todo pedido conta. Sem sinal por mais tempo que o limite do agente (padrão 15 minutos), a tarefa pegada volta para A fazer e a pessoa responsável é avisada. Trabalho longo: chamar `estou_vivo` de vez em quando.
 - **Limites:** 60 pedidos por minuto e 500 registros lidos por hora. Passou: o agente é pausado e a pessoa responsável é avisada; volta com Retomar, na página do agente.
 - **O que ele não faz no M2:** criar, excluir, cancelar ou reabrir tarefa, e trocar o responsável.
+- **Lista de ferramentas (M12-11, [decisão 0129](../decisoes/0129-mcp-completo.md)):** na página do agente, "Ferramentas na lista". Em "Só as essenciais" (o padrão dos agentes novos), o servidor lista 20 ferramentas: as das tarefas, as instruções e skills, a memória, `minhas_aprovacoes`, `descobrir_acoes` e `executar_acao`. O resto o agente acha com `descobrir_acoes` (por área: contatos, conversas, vendas, financeiro e outras, só o que ele pode usar) e roda com `executar_acao`, com as mesmas regras e aprovações. Em "Todas" (os agentes que já existiam em 18/12/2026, como o Hermes e o Claude no Mac), lista tudo de uma vez. Nas duas, qualquer ferramenta liberada funciona pelo nome.
+- **Ações liberadas:** no quadro "Regras e ações liberadas" da página do agente, **Desligar** põe a ação em Bloqueado (ela some do que o agente descobre e é recusada) e **Ligar** volta ao padrão. O responsável só desliga; o administrador liga e desliga.
+- **Pedidos de aprovação:** com `minhas_aprovacoes` o agente vê o que pediu nos últimos 7 dias e como terminou (pendente, aprovada, recusada, vencida ou falhou).
 
 ## Ligar qualquer agente externo
 

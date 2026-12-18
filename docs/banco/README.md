@@ -94,6 +94,7 @@ erDiagram
     text modelo_pronto
     text copia_do_modelo
     boolean prova_semanal
+    text lista_de_ferramentas
   }
   agentes_da_parada {
     uuid empresa_id PK
@@ -2981,6 +2982,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | modelo_pronto | text | não |  | sistema | De que modelo pronto o agente nasceu (sdr, M9-06; negociacao, M9-07); vazio nos outros, inclusive no Atendimento. |
 | copia_do_modelo | text | não |  | empresa | O modelo pronto de que o agente é cópia (sdr ou negociacao), para voltar ao texto original. |
 | prova_semanal | boolean | sim | `false` | empresa | A prova roda toda semana (M12-09), ligada pelo administrador. Começa desligada. |
+| lista_de_ferramentas | text | sim | `'essenciais'::text` | empresa | O que o servidor MCP lista para o agente externo: essenciais ou todas (M12-11). Qualquer ferramenta responde pelo nome. |
 
 ### agentes_da_parada
 

@@ -5,7 +5,12 @@
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { FERRAMENTAS_MCP } from "./ferramentas.ts";
+import {
+  FERRAMENTAS_ESSENCIAIS,
+  FERRAMENTAS_MCP,
+  FERRAMENTAS_QUE_NAO_SE_EXECUTAM,
+  PERMISSAO_DAS_FERRAMENTAS,
+} from "./ferramentas.ts";
 
 const ASSINATURAS: Record<string, string> = {
   minhas_tarefas: "6efe7b459b843e3d",
@@ -84,6 +89,10 @@ const ASSINATURAS: Record<string, string> = {
   listar_contratos: "3341c8c89d559d0c",
   // M10-03: o fluxo de caixa (decisão 0086).
   ver_fluxo_de_caixa: "7ebf96c0590be963",
+  // M12-11 (decisão 0129): descobrir e executar ações, e ver os próprios pedidos de aprovação.
+  descobrir_acoes: "e733540c7738db6f",
+  executar_acao: "bb486f729bb2ea62",
+  minhas_aprovacoes: "12b221b8d98b608a",
 };
 
 function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {
@@ -92,7 +101,7 @@ function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {
 }
 
 describe("ferramentas do MCP", () => {
-  it("são as sessenta da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, três da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05, duas da M10-01, quatro da M10-02, uma da M10-03, duas da M10-05, duas da M10-07 cinco da M11-01, uma da M11-02, uma da M11-05, uma da M11-11 três da M12-01 e uma da M12-04), com nomes únicos e descrição", () => {
+  it("são as sessenta da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, três da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05, duas da M10-01, quatro da M10-02, uma da M10-03, duas da M10-05, duas da M10-07 cinco da M11-01, uma da M11-02, uma da M11-05, uma da M11-11 três da M12-01, uma da M12-04 e três da M12-11), com nomes únicos e descrição", () => {
     expect(FERRAMENTAS_MCP.map((f) => f.nome)).toEqual([
       "minhas_tarefas",
       "ver_tarefa",
@@ -157,6 +166,9 @@ describe("ferramentas do MCP", () => {
       "lembrar",
       "buscar_memoria",
       "esquecer",
+      "descobrir_acoes",
+      "executar_acao",
+      "minhas_aprovacoes",
     ]);
     for (const f of FERRAMENTAS_MCP) expect(f.descricao.length).toBeGreaterThan(20);
   });
@@ -164,5 +176,27 @@ describe("ferramentas do MCP", () => {
   it("descrições congeladas: a assinatura de cada ferramenta não mudou", () => {
     const atuais = Object.fromEntries(FERRAMENTAS_MCP.map((f) => [f.nome, assinatura(f)]));
     expect(atuais).toEqual(ASSINATURAS);
+  });
+});
+
+describe("descobrir e executar ações (M12-11, decisão 0129)", () => {
+  it("toda ferramenta declara a permissão que pede, num módulo e numa ação que existem", () => {
+    const nomes = FERRAMENTAS_MCP.map((f) => f.nome).sort();
+    expect(Object.keys(PERMISSAO_DAS_FERRAMENTAS).sort()).toEqual(nomes);
+    const modulos = ["vendas", "catalogo", "financeiro", "atendimento", "contatos", "conversas"];
+    for (const [nome, p] of Object.entries(PERMISSAO_DAS_FERRAMENTAS)) {
+      if (p === null) continue;
+      expect(modulos, nome).toContain(p.modulo);
+      expect(["ver", "criar", "editar"], nome).toContain(p.acao);
+    }
+  });
+
+  it("a lista essencial tem as tarefas, as instruções, a memória, as aprovações, descobrir e executar", () => {
+    expect(FERRAMENTAS_ESSENCIAIS).toHaveLength(20);
+    const nomes = new Set(FERRAMENTAS_MCP.map((f) => f.nome));
+    for (const n of FERRAMENTAS_ESSENCIAIS) expect(nomes.has(n), n).toBe(true);
+    // As essenciais não pedem permissão de módulo: alcançam só o que é do próprio agente.
+    for (const n of FERRAMENTAS_ESSENCIAIS) expect(PERMISSAO_DAS_FERRAMENTAS[n], n).toBeNull();
+    for (const n of FERRAMENTAS_QUE_NAO_SE_EXECUTAM) expect(FERRAMENTAS_ESSENCIAIS).toContain(n);
   });
 });

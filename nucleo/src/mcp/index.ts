@@ -14,7 +14,9 @@ import {
   type ACOES_TAREFAS,
   conferir,
   type EntradaDa,
+  FERRAMENTAS_ESSENCIAIS,
   FERRAMENTAS_MCP,
+  FERRAMENTAS_QUE_NAO_SE_EXECUTAM,
   MINUTOS_DO_LINK_DE_ANEXO,
   type NomeDaFerramenta,
   type StatusTarefa,
@@ -92,6 +94,7 @@ import {
 import { executarFerramentaDeVendas } from "../vendas/ferramentas.ts";
 import { listarMidias } from "../vendas/midias.ts";
 import { quemOlhaNegocios, RecusaDeVendas } from "../vendas/servico.ts";
+import { acoesLiberadas, descobrirAcoes, listaDoAgente, minhasAprovacoes } from "./acoes.ts";
 
 const ABERTOS: StatusTarefa[] = ["a_fazer", "em_andamento", "precisa_de_ajuda"];
 
@@ -192,28 +195,54 @@ function criarServidor(agente: AgenteDoPedido, o: OpcoesDaChave, pedido: Fastify
     {
       capabilities: { tools: {} },
       instructions:
-        "Mago OS: tarefas da empresa para agentes. Pergunte a cada minuto com minhas_tarefas, pegue antes de começar (pegar_tarefa), comente o andamento, entregue com entregar_resultado e solte (soltar_tarefa) se não souber fazer.",
+        "Mago OS: tarefas da empresa para agentes. Pergunte a cada minuto com minhas_tarefas, pegue antes de começar (pegar_tarefa), comente o andamento, entregue com entregar_resultado e solte (soltar_tarefa) se não souber fazer. O que não estiver na lista (contatos, conversas, vendas, financeiro e outros), procure com descobrir_acoes e rode com executar_acao.",
     },
   );
 
-  servidor.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: FERRAMENTAS_MCP.map((f) => ({
-      name: f.nome,
-      description: f.descricao,
-      inputSchema: f.entrada as unknown as { type: "object" },
-      outputSchema: f.saida as unknown as { type: "object" },
-    })),
-  }));
+  // A lista do agente (M12-11, decisão 0129): só as essenciais ou todas. Qualquer ferramenta responde pelo nome.
+  servidor.setRequestHandler(ListToolsRequestSchema, async () => {
+    const lista = await listaDoAgente(o.poolApp, agente);
+    const essenciais = FERRAMENTAS_ESSENCIAIS as readonly string[];
+    return {
+      tools: FERRAMENTAS_MCP.filter((f) => lista === "todas" || essenciais.includes(f.nome)).map((f) => ({
+        name: f.nome,
+        description: f.descricao,
+        inputSchema: f.entrada as unknown as { type: "object" },
+        outputSchema: f.saida as unknown as { type: "object" },
+      })),
+    };
+  });
 
-  servidor.setRequestHandler(CallToolRequestSchema, async (chamada) => {
-    const ferramenta = FERRAMENTAS_MCP.find((f) => f.nome === chamada.params.name);
-    if (!ferramenta) return erro(`Ferramenta desconhecida: ${chamada.params.name}`);
-    const entrada = conferir(ferramenta.entrada, chamada.params.arguments ?? {});
+  servidor.setRequestHandler(CallToolRequestSchema, (chamada) =>
+    atender(chamada.params.name, chamada.params.arguments ?? {}, "direto"),
+  );
+
+  /**
+   * Atende uma ferramenta: direto pelo nome ou pelo executar_acao (M12-11), sempre pelo mesmo caminho (conferência da
+   * entrada, regra da ação, aprovação, auditoria e passo). Pelo executar_acao, a ação precisa estar entre as que o
+   * agente descobriria, e a auditoria e o passo levam "pelo executar_acao".
+   */
+  async function atender(
+    nome: string,
+    argumentos: unknown,
+    via: "direto" | "executar_acao",
+  ): Promise<
+    ReturnType<typeof erro> | { content: { type: "text"; text: string }[]; structuredContent: unknown }
+  > {
+    const ferramenta = FERRAMENTAS_MCP.find((f) => f.nome === nome);
+    if (!ferramenta)
+      return erro(
+        via === "direto"
+          ? `Ferramenta desconhecida: ${nome}`
+          : `Ação desconhecida: ${nome}. Veja as que você pode usar com descobrir_acoes.`,
+      );
+    const entrada = conferir(ferramenta.entrada, argumentos);
     if (!entrada.ok) {
       return erro(
         `Entrada fora do formato: ${entrada.problemas.map((p) => `${p.caminho} ${p.mensagem}`).join("; ")}`,
       );
     }
+    const extras: Record<string, unknown> = via === "executar_acao" ? { via: "executar_acao" } : {};
     // O que o agente externo faz numa tarefa vira passo (M4-07), sem o raciocínio, que fica na máquina dele.
     const params = entrada.valor as Record<string, unknown>;
     const t0 = Date.now();
@@ -238,10 +267,35 @@ function criarServidor(agente: AgenteDoPedido, o: OpcoesDaChave, pedido: Fastify
               erro: falhou,
               duracaoMs: Date.now() - t0,
               aprovacaoId,
+              ...(via === "executar_acao" ? { texto: "Pelo executar_acao." } : {}),
             });
           }).catch((e) => pedido.log.error({ erro: e }, "MCP: o passo não foi registrado"))
         : Promise.resolve();
     try {
+      // Pelo executar_acao, só o que o agente descobriria (M12-11): a regra não está em Bloqueado e o responsável tem
+      // a permissão do módulo. O resto é recusado como bloqueado, com a auditoria.
+      if (
+        via === "executar_acao" &&
+        !(await acoesLiberadas(o.poolApp, agente)).some((a) => a.nome === nome)
+      ) {
+        await auditar(
+          o.poolApp,
+          {
+            empresaId: agente.empresaId,
+            ator: { tipo: "agente", agenteId: agente.agenteId },
+            acao: "agente.bloqueado",
+            alvo: { tipo: "agente", id: agente.agenteId },
+            origem: o.origem,
+            rastreio: o.rastreio ?? null,
+            detalhes: { acao: ferramenta.nome, ...extras },
+          },
+          pedido.log,
+        );
+        const texto =
+          "Essa ação não está liberada para você. Veja as que você pode usar com descobrir_acoes.";
+        await passo(texto, true);
+        return erro(texto);
+      }
       // Regra por ação (M4-03): para os externos, as ferramentas de hoje executam, mas o administrador pode mudar.
       const regra = await comEmpresa(o.poolApp, agente.empresaId, async (c) => {
         const avaliacao = await avaliarAcao(
@@ -290,7 +344,7 @@ function criarServidor(agente: AgenteDoPedido, o: OpcoesDaChave, pedido: Fastify
                 : { tipo: "agente", id: agente.agenteId },
             origem: o.origem,
             rastreio: o.rastreio ?? null,
-            detalhes: { acao: ferramenta.nome },
+            detalhes: { acao: ferramenta.nome, ...extras },
           },
           pedido.log,
         );
@@ -306,7 +360,14 @@ function criarServidor(agente: AgenteDoPedido, o: OpcoesDaChave, pedido: Fastify
         await passo(texto, false, "aprovacao" in regra && regra.aprovacao ? regra.aprovacao.id : null);
         return erro(texto);
       }
-      const resultado = await executar(ferramenta.nome, entrada.valor as never, agente, o, pedido);
+      // executar_acao: a ação de verdade passa pelo mesmo caminho (não executa a si mesma nem a descoberta).
+      if (ferramenta.nome === "executar_acao") {
+        const e = entrada.valor as { acao: string; entrada: Record<string, unknown> };
+        if ((FERRAMENTAS_QUE_NAO_SE_EXECUTAM as readonly string[]).includes(e.acao))
+          return erro(`Chame ${e.acao} direto, não pelo executar_acao.`);
+        return atender(e.acao, e.entrada, "executar_acao");
+      }
+      const resultado = await executar(ferramenta.nome, entrada.valor as never, agente, o, pedido, extras);
       await passo(resultado, false);
       return {
         content: [{ type: "text" as const, text: JSON.stringify(resultado) }],
@@ -321,7 +382,7 @@ function criarServidor(agente: AgenteDoPedido, o: OpcoesDaChave, pedido: Fastify
       await passo("Não foi possível concluir agora.", true);
       return erro("Não foi possível concluir agora. Tente de novo em instantes.");
     }
-  });
+  }
   return servidor;
 }
 
@@ -347,6 +408,8 @@ export async function executar(
   agente: AgenteDoPedido,
   o: OpcoesDaChave,
   pedido: Pick<FastifyRequest, "log">,
+  /** O que entra a mais nos detalhes da auditoria (M12-11: "via": "executar_acao"). */
+  extras: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
   const quem: Quem = { tipo: "agente", agenteId: agente.agenteId };
   const naEmpresa = <T>(trabalho: (c: pg.PoolClient) => Promise<T>) =>
@@ -374,7 +437,7 @@ export async function executar(
         alvo: { tipo: "tarefa", id: tarefaId },
         origem: o.origem,
         rastreio: o.rastreio ?? null,
-        detalhes,
+        detalhes: { ...detalhes, ...extras },
       },
       pedido.log,
     );
@@ -638,11 +701,25 @@ export async function executar(
           alvo: { tipo: "tarefa", id: e.tarefaId },
           origem: o.origem,
           rastreio: o.rastreio ?? null,
-          detalhes: { anexoId: anexo.id },
+          detalhes: { anexoId: anexo.id, ...extras },
         },
         o.log,
       );
       return { url: link.url, expiraEm: link.expiraEm.toISOString() };
+    }
+    // M12-11 (decisão 0129): descobrir as ações e ver os próprios pedidos de aprovação. O executar_acao é atendido pelo
+    // servidor (passa a ação pelo mesmo caminho da chamada direta) e não chega aqui.
+    case "descobrir_acoes": {
+      const e = entrada as EntradaDa<"descobrir_acoes">;
+      return descobrirAcoes(o.poolApp, agente, e.area);
+    }
+    case "executar_acao":
+      throw new RecusaDaFerramenta("Chame executar_acao pelo servidor MCP.");
+    case "minhas_aprovacoes": {
+      const e = entrada as EntradaDa<"minhas_aprovacoes">;
+      const aprovacoes = await naEmpresa((c) => minhasAprovacoes(c, agente.agenteId, e.situacao ?? null));
+      await ler(1);
+      return { aprovacoes };
     }
     case "estou_vivo":
       // A conferência da chave já registrou o sinal de vida.
@@ -738,7 +815,7 @@ export async function executar(
             olhamContatos: [quemOlhaContatos(permissoes, responsavelId, "ver")],
             origem: o.origem,
             rastreio: o.rastreio ?? null,
-            detalhes: { pedidoPor: responsavelId },
+            detalhes: { pedidoPor: responsavelId, ...extras },
             log: o.log,
             externo: true,
             urlPublica: o.urlPublica,
@@ -786,7 +863,7 @@ export async function executar(
             limiteDaLista: 100,
             origem: o.origem,
             rastreio: o.rastreio ?? null,
-            detalhes: { pedidoPor: responsavelId },
+            detalhes: { pedidoPor: responsavelId, ...extras },
             log: o.log,
           },
           nome,
@@ -830,7 +907,7 @@ export async function executar(
             limiteDaLista: 100,
             origem: o.origem,
             rastreio: o.rastreio ?? null,
-            detalhes: { pedidoPor: responsavelId },
+            detalhes: { pedidoPor: responsavelId, ...extras },
             log: o.log,
           },
           nome,
@@ -879,7 +956,7 @@ export async function executar(
             agenteId: agente.agenteId,
             origem: o.origem,
             rastreio: o.rastreio ?? null,
-            detalhes: { pedidoPor: responsavelId },
+            detalhes: { pedidoPor: responsavelId, ...extras },
             log: o.log,
             pagamentos: o.pagamentos ?? null,
           },
@@ -933,7 +1010,7 @@ export async function executar(
             limiteDaLista: 100,
             origem: o.origem,
             rastreio: o.rastreio ?? null,
-            detalhes: { pedidoPor: responsavelId },
+            detalhes: { pedidoPor: responsavelId, ...extras },
             log: o.log,
           },
           nome,
@@ -993,7 +1070,7 @@ export async function executar(
             origem: o.origem,
             rastreio: o.rastreio ?? null,
             log: o.log,
-            detalhes: { pedidoPor: responsavelId },
+            detalhes: { pedidoPor: responsavelId, ...extras },
           },
           nome,
           entrada as Record<string, unknown>,
@@ -1040,7 +1117,7 @@ export async function executar(
             auditoria: {
               origem: o.origem,
               rastreio: o.rastreio ?? null,
-              detalhes: { pedidoPor: responsavelId },
+              detalhes: { pedidoPor: responsavelId, ...extras },
             },
             log: o.log,
           },

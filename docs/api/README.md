@@ -1134,6 +1134,44 @@ Devolve:
 - `memoriaId` (id, obrigatório): Identificador (UUID).
 - `mensagem` (string, obrigatório)
 
+### `descobrir_acoes`
+
+Mostra o que você pode fazer além das ferramentas da lista. Sem área, traz as áreas (tarefas, conversas, contatos, vendas, financeiro e outras) com quantas ações você pode usar em cada uma. Com a área, traz as ações dela que você pode usar: o nome, a descrição, se você executa sozinho ou pede aprovação, e o formato da entrada. Depois, chame a ação com executar_acao.
+
+Recebe:
+
+- `area` ("tarefas" | "conversas" | "contatos" | "vendas" | "financeiro" | "agenda" | "rotinas" | "conhecimento" | "memoria" | "geral"): A área da ação no quadro de regras.
+
+Devolve:
+
+- `areas` (lista de objeto)
+- `acoes` (lista de objeto)
+
+### `executar_acao`
+
+Executa uma ação que você achou com descobrir_acoes, com a entrada no formato que ela pede. Valem as mesmas regras da ação: ela executa, pede aprovação ou é recusada, e fica registrada. Uma ação que não está liberada para você é recusada.
+
+Recebe:
+
+- `acao` (string, obrigatório): O nome da ação (de descobrir_acoes).
+- `entrada` (objeto, obrigatório): A entrada da ação.
+
+Devolve:
+
+- (nada)
+
+### `minhas_aprovacoes`
+
+Lista os seus pedidos de aprovação dos últimos 7 dias, do mais novo para o mais antigo: a ação, o resumo, a situação (pendente, aprovada e executada, recusada, vencida ou falhou), a observação de quem decidiu e, quando aprovada, o resultado. Use para saber se o que você pediu aconteceu.
+
+Recebe:
+
+- `situacao` ("pendente" | "aprovada" | "recusada" | "vencida" | "falhou"): pendente, aprovada (e executada), recusada, vencida (24 horas sem decisão) ou falhou (aprovada, mas a ação não deu certo).
+
+Devolve:
+
+- `aprovacoes` (lista de objeto, obrigatório)
+
 ## Rotas
 
 Todas com o prefixo `/api` no site, menos `/mcp`, que fica em `https://teste.osmago.com/mcp`. As rotas da tela pedem a sessão da pessoa e passam pela verificação central de permissões.
@@ -1492,6 +1530,7 @@ Recebe:
 - `responsavelId` (id): Identificador (UUID).
 - `minutosSemSinal` (integer): Minutos sem sinal até a tarefa voltar para a fila (padrão 15).
 - `canais` ("mcp" | "api" | "os_dois"): mcp (só MCP), api (só a API pública) ou os_dois (padrão).
+- `listaDeFerramentas` ("essenciais" | "todas"): essenciais (tarefas, instruções, memória, aprovações, descobrir e executar) ou todas.
 
 ### POST `/agentes/:id/chaves`
 

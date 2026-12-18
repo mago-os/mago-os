@@ -1,7 +1,7 @@
 # 0129 MCP completo: descobrir e executar ações, lista enxuta de ferramentas e ações liberadas na página do agente externo
 
 - **Data:** 18/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a F)
+- **Situação:** aceita (aprovada pelo Sandro em 18/12/2026, com as opções recomendadas nas perguntas A a F)
 - **Tarefa:** M12-11, cartão #448
 
 ## Contexto
@@ -99,6 +99,21 @@ resultado. Assim o agente sabe se o que pediu aconteceu.
 - Contrato do agente: `listaDeFerramentas` ("essenciais" ou "todas").
 - Banco: `agentes.lista_de_ferramentas` (só nos externos), com os externos de hoje em "todas". Migração 0129,
   compatível com a versão anterior da API.
+
+### 7. Ajustes feitos na codificação
+
+- O passo da tarefa não tem detalhes: pelo executar_acao, ele leva o nome da ação de verdade e o texto "Pelo
+  executar_acao.". A auditoria leva `"via": "executar_acao"` nos detalhes, inclusive a das recusas.
+- Sem responsável ativo, o agente descobre as ações que não pedem permissão de módulo: as das tarefas, as instruções e
+  skills, a memória e as aprovações (todas só alcançam o que é do próprio agente).
+- `executar_acao` com ela mesma ou com `descobrir_acoes` responde "Chame ... direto", e uma ação que não existe
+  responde "Ação desconhecida".
+- As instruções do servidor MCP ganharam uma frase: o que não estiver na lista, procure com descobrir_acoes e rode com
+  executar_acao.
+- As três ferramentas novas entram no catálogo de ações na área "Geral", executando sozinhas (só leem; a ação que o
+  executar_acao roda segue a regra dela).
+- A migração deixa em "Todas" todos os agentes que já existiam (o interno não usa a opção). O guia
+  `docs/operacao/agentes.md` explica a lista, as ações liberadas e os pedidos de aprovação.
 
 ## O que não entra
 

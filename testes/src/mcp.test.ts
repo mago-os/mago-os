@@ -97,9 +97,11 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
     await banco?.apagar();
   });
 
-  it("lista as cinquenta e sete ferramentas, com descrição e esquema de entrada", async () => {
+  it('com a lista em "Todas" (M12-11), lista todas as ferramentas, com descrição e esquema de entrada', async () => {
+    await dono.query("update agentes set lista_de_ferramentas = 'todas' where id = $1", [agentes.Um]);
     const cliente = await conectar(chaves.Um?.chave ?? "");
     const { tools } = await cliente.listTools();
+    await dono.query("update agentes set lista_de_ferramentas = 'essenciais' where id = $1", [agentes.Um]);
     expect(tools.map((t) => t.name)).toEqual([
       "minhas_tarefas",
       "ver_tarefa",
@@ -164,6 +166,9 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
       "lembrar",
       "buscar_memoria",
       "esquecer",
+      "descobrir_acoes",
+      "executar_acao",
+      "minhas_aprovacoes",
     ]);
     expect(tools.every((t) => (t.description ?? "").length > 20 && t.inputSchema.type === "object")).toBe(
       true,
