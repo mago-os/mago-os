@@ -236,7 +236,7 @@ export function FichaDoContato({ contatoId }: { contatoId: string }) {
             É um compromisso nosso
           </label>
           <Button type="submit" size="pequeno">
-            <Plus className="size-4" /> Acrescentar
+            <Plus className="size-4" /> Guardar fato
           </Button>
         </form>
       )}

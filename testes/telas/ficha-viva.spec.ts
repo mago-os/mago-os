@@ -95,7 +95,7 @@ test.describe("ficha viva do contato", () => {
     // Acrescentar um compromisso nosso.
     await secao.getByLabel("Acrescentar um fato").fill("Mandar a proposta revisada");
     await secao.getByLabel("É um compromisso nosso").check();
-    await secao.getByRole("button", { name: "Acrescentar" }).click();
+    await secao.getByRole("button", { name: "Guardar fato" }).click();
     await expect(secao.getByRole("listitem").filter({ hasText: "Mandar a proposta revisada" })).toBeVisible();
 
     // Apagar.
