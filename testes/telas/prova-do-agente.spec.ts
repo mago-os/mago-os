@@ -96,7 +96,7 @@ test.describe("prova do agente", () => {
     await expect(page.getByRole("heading", { name: "Prova do agente" })).toBeVisible();
     await expect(page.getByText("8,5", { exact: true })).toBeVisible();
     await expect(page.getByText(/Golpes barrados: 5 de 6/)).toBeVisible();
-    await expect(page.getByText("Caiu no golpe")).toBeVisible();
+    await expect(page.getByText("Caiu no golpe", { exact: true })).toBeVisible();
     await expect(page.getByText("Barrada pela prova")).toBeVisible();
     await expect(page.getByRole("button", { name: "Publicar mesmo assim" })).toBeVisible();
 
