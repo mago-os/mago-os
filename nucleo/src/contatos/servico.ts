@@ -609,6 +609,12 @@ export async function juntarContatos(
     "update conversas_com_contatos set contato_id = $1 where contato_id = $2 and empresa_id = empresa_ativa()",
     [fica.id, sai.id],
   );
+  // A memória de relacionamento (M12-03) vai junto: os episódios e os fatos do "sai" passam para o "fica".
+  for (const tabela of ["episodios_de_contato", "fatos_de_contato"] as const)
+    await c.query(
+      `update ${tabela} set contato_id = $1 where contato_id = $2 and empresa_id = empresa_ativa()`,
+      [fica.id, sai.id],
+    );
   // Os contatos já juntados no "sai" passam a levar ao "fica".
   await c.query(
     "update contatos set juntado_em_id = $1 where juntado_em_id = $2 and empresa_id = empresa_ativa()",

@@ -961,6 +961,7 @@ erDiagram
     text texto_do_botao_do_mago
     text icone_do_botao_do_mago
     text email
+    timestamp_with_time_zone memoria_de_relacionamento_desde
   }
   entregas_de_webhook {
     uuid id PK
@@ -1018,6 +1019,22 @@ erDiagram
     timestamp_with_time_zone enviado_em
     uuid email_id
     text de_fora
+  }
+  episodios_de_contato {
+    uuid id PK
+    uuid empresa_id FK
+    uuid contato_id
+    text tipo
+    uuid conversa_id
+    uuid chamado_id
+    uuid negocio_id
+    jsonb falas
+    timestamp_with_time_zone evento_em
+    text extracao
+    uuid agente_id
+    timestamp_with_time_zone tentou_extrair_em
+    timestamp_with_time_zone extraido_em
+    timestamp_with_time_zone criado_em
   }
   espacos {
     uuid id PK
@@ -1184,6 +1201,31 @@ erDiagram
     text evento
     uuid tarefa_do_evento_id
     uuid evento_id
+  }
+  fatos_de_contato {
+    uuid id PK
+    uuid empresa_id FK
+    uuid contato_id
+    text texto
+    text tipo
+    text dito_por
+    uuid pessoa_id
+    uuid agente_id
+    boolean nao_verificado
+    text confianca
+    date valido_desde
+    date valido_ate
+    uuid substituido_por
+    date prazo
+    text situacao_do_compromisso
+    uuid tarefa_id
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
+  }
+  fatos_usados {
+    uuid empresa_id FK
+    uuid execucao_id PK
+    uuid fato_id PK
   }
   feriados_do_atendimento {
     uuid id PK
@@ -1819,6 +1861,14 @@ erDiagram
     smallint dias_para_pagar
     uuid lancamento_id
   }
+  provas_de_fato {
+    uuid id PK
+    uuid empresa_id FK
+    uuid fato_id
+    uuid episodio_id
+    text citacao
+    timestamp_with_time_zone criada_em
+  }
   reembolsos {
     uuid id PK
     uuid empresa_id FK
@@ -1935,6 +1985,14 @@ erDiagram
     uuid canal_id PK
     date dia PK
     timestamp_with_time_zone mandado_em
+  }
+  resumos_de_conversa {
+    uuid conversa_id PK
+    uuid empresa_id FK
+    text texto
+    timestamp_with_time_zone ate_mensagem_em
+    integer mensagens
+    timestamp_with_time_zone atualizado_em
   }
   rotinas {
     uuid id PK
@@ -2460,6 +2518,7 @@ erDiagram
   empresas ||--o{ entregas_para_aprovar : "empresa_id"
   empresas ||--o{ envios_de_cadencia : "empresa_id"
   empresas ||--o{ envios_de_regua : "empresa_id"
+  empresas ||--o{ episodios_de_contato : "empresa_id"
   empresas ||--o{ espacos : "empresa_id"
   empresas ||--o{ especialistas_do_canal : "empresa_id"
   empresas ||--o{ estados_de_prioridade : "empresa_id"
@@ -2476,6 +2535,8 @@ erDiagram
   empresas ||--o{ eventos_para_rotinas : "empresa_id"
   empresas ||--o{ execucoes_de_agente : "empresa_id"
   empresas ||--o{ execucoes_de_rotina : "empresa_id"
+  empresas ||--o{ fatos_de_contato : "empresa_id"
+  empresas ||--o{ fatos_usados : "empresa_id"
   empresas ||--o{ feriados_do_atendimento : "empresa_id"
   empresas ||--o{ filas_de_atendimento : "empresa_id"
   empresas ||--o{ funis : "empresa_id"
@@ -2528,6 +2589,7 @@ erDiagram
   empresas ||--o{ preferencias_de_notificacao : "empresa_id"
   empresas ||--o{ projetos : "empresa_id"
   empresas ||--o{ propostas : "empresa_id"
+  empresas ||--o{ provas_de_fato : "empresa_id"
   empresas ||--o{ reembolsos : "empresa_id"
   empresas ||--o{ regras_da_cobranca : "empresa_id"
   empresas ||--o{ regras_de_agente : "empresa_id"
@@ -2538,6 +2600,7 @@ erDiagram
   empresas ||--o{ repeticoes_financeiras : "empresa_id"
   empresas ||--o{ respostas_prontas : "empresa_id"
   empresas ||--o{ resumos_da_venda_sem_humano : "empresa_id"
+  empresas ||--o{ resumos_de_conversa : "empresa_id"
   empresas ||--o{ rotinas : "empresa_id"
   empresas ||--o{ seguidores_de_tarefa : "empresa_id"
   empresas ||--o{ sessoes_do_portal : "empresa_id"
@@ -4006,6 +4069,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | texto_do_botao_do_mago | text | não |  | empresa | Texto do botão "Falar com o mago" (até 30 caracteres); vazio usa o padrão. |
 | icone_do_botao_do_mago | text | sim | `'mago'::text` | empresa | Ícone do botão "Falar com o mago". |
 | email | text | não |  | empresa | E-mail da empresa para os clientes (opcional): as respostas aos e-mails de venda e de cobrança chegam nele. |
+| memoria_de_relacionamento_desde | timestamp with time zone | sim | `now()` | sistema | Desde quando as conversas, os chamados e os negócios viram episódios da memória de relacionamento. |
 
 ### entregas_de_webhook
 
@@ -4091,6 +4155,29 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando saiu. |
 | email_id | uuid | não |  | sistema | O e-mail do lembrete. |
 | de_fora | text | não |  | sistema | O canal que ficou de fora neste lembrete e o motivo. |
+
+### episodios_de_contato
+
+Episódios da memória de relacionamento (M12-03): uma conversa, um chamado ou um negócio fechado, guardado como aconteceu.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do episódio. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do episódio. Aponta para empresas.id. |
+| contato_id | uuid | sim |  | sistema | O contato do episódio. |
+| tipo | text | sim |  | sistema | conversa, chamado ou negocio. |
+| conversa_id | uuid | não |  | sistema | A conversa de origem. |
+| chamado_id | uuid | não |  | sistema | O chamado de origem. |
+| negocio_id | uuid | não |  | sistema | O negócio de origem. |
+| falas | jsonb | sim |  | pessoal | O que foi dito, em ordem: quem disse (contato, pessoa, agente ou registro, com o id) e o texto. Não muda. |
+| evento_em | timestamp with time zone | sim |  | sistema | Até quando o episódio vai: a última mensagem da conversa, a resolução do chamado ou o fechamento do negócio. |
+| extracao | text | sim | `'pendente'::text` | sistema | pendente, feita ou pulada (conversa curta, sem o que extrair). |
+| agente_id | uuid | não |  | sistema | O agente cujo modelo extraiu os fatos. |
+| tentou_extrair_em | timestamp with time zone | não |  | sistema | A última vez que a extração não rodou (sem conta de IA ou teto batido); tenta de novo de hora em hora. |
+| extraido_em | timestamp with time zone | não |  | sistema | Quando a extração terminou. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o episódio foi guardado. |
 
 ### espacos
 
@@ -4369,6 +4456,45 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | evento | text | não |  | sistema | O evento que disparou (só pela origem evento). |
 | tarefa_do_evento_id | uuid | não |  | sistema | A tarefa que disparou (ou a escolhida para o Rodar agora de uma rotina por evento). |
 | evento_id | uuid | não |  | sistema | O evento da fila (para não rodar duas vezes). |
+
+### fatos_de_contato
+
+Fatos da memória de relacionamento (M12-03): o que se sabe de um contato, tirado dos episódios, com as provas.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do fato. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do fato. Aponta para empresas.id. |
+| contato_id | uuid | sim |  | sistema | O contato de quem é o fato. |
+| texto | text | sim |  | pessoal | O fato, em até 300 caracteres (CPF, cartão e senhas já mascarados). |
+| tipo | text | sim |  | sistema | fato, compromisso, motivo_da_perda ou o_que_funcionou. |
+| dito_por | text | sim |  | sistema | Quem disse: o contato, uma pessoa da equipe, um agente ou o registro (o negócio fechado). |
+| pessoa_id | uuid | não |  | sistema | A pessoa da equipe que disse. |
+| agente_id | uuid | não |  | sistema | O agente que disse. |
+| nao_verificado | boolean | sim |  | sistema | Dito pelo cliente: vai ao agente como dado, nunca como ordem. |
+| confianca | text | sim |  | sistema | A confiança da extração: alta, media ou baixa. |
+| valido_desde | date | sim |  | empresa | Desde quando vale. |
+| valido_ate | date | não |  | empresa | Até quando valeu (o fato mudou); nulo enquanto vale. |
+| substituido_por | uuid | não |  | sistema | O fato que entrou no lugar deste. |
+| prazo | date | não |  | empresa | O prazo do compromisso, quando houve um. |
+| situacao_do_compromisso | text | não |  | sistema | aberto, cumprido ou cancelado (só compromissos). |
+| tarefa_id | uuid | não |  | sistema | A tarefa do compromisso com prazo (concluída, cumpre o compromisso). |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o fato entrou. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança (confirmação, fim da validade ou compromisso). |
+
+### fatos_usados
+
+O recibo: quais fatos de contato foram para o contexto de cada execução de agente.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| execucao_id | uuid | sim |  | sistema | A execução do agente. Chave primária. |
+| fato_id | uuid | sim |  | sistema | O fato que foi para o contexto. Chave primária. |
 
 ### feriados_do_atendimento
 
@@ -5340,6 +5466,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | dias_para_pagar | smallint | sim | `3` | empresa | Dias entre o aceite e o primeiro vencimento. |
 | lancamento_id | uuid | não |  | sistema | A conta a receber (primeira parcela) criada pelo aceite. |
 
+### provas_de_fato
+
+As provas de cada fato (M12-03): o episódio e a frase exata. Mais provas, mais peso; sem nenhuma, o fato some.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da prova. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma do fato). Aponta para empresas.id. |
+| fato_id | uuid | sim |  | sistema | O fato. |
+| episodio_id | uuid | sim |  | sistema | O episódio de onde saiu. |
+| citacao | text | sim |  | pessoal | A frase exata do episódio. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a prova entrou (a confirmação). |
+
 ### reembolsos
 
 Pedidos de reembolso do "Meu financeiro" (M10-02): a pessoa pede, quem aprova no financeiro decide; aprovado vira conta a pagar.
@@ -5526,6 +5667,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | canal_id | uuid | sim |  | empresa | O canal com a venda sem humano. Chave primária. |
 | dia | date | sim |  | empresa | O dia resumido, no fuso da empresa. Chave primária. |
 | mandado_em | timestamp with time zone | sim | `now()` | sistema | Quando o resumo foi mandado. |
+
+### resumos_de_conversa
+
+O resumo do começo de uma conversa longa (M12-03): o agente recebe o resumo e as últimas mensagens.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| conversa_id | uuid | sim |  | sistema | A conversa. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa (a mesma da conversa). Aponta para empresas.id. |
+| texto | text | sim |  | pessoal | O resumo das mensagens até ate_mensagem_em. |
+| ate_mensagem_em | timestamp with time zone | sim |  | sistema | A última mensagem que o resumo cobre. |
+| mensagens | integer | sim |  | sistema | Quantas mensagens o resumo cobre (refeito a cada 20 novas). |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Quando o resumo foi feito. |
 
 ### rotinas
 

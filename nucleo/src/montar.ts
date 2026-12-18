@@ -107,6 +107,8 @@ import { avisarEntregasSemResposta } from "./portal/projetos.ts";
 import { registrarRotasDoPortal } from "./portal/rotas.ts";
 import { registrarRotasDosProjetos } from "./projetos/rotas.ts";
 import { continuarRastreio, levarRastreio, type RastreioLevado } from "./rastreio-dos-trabalhos.ts";
+import { criarEpisodios } from "./relacionamento/episodios.ts";
+import { extrairFatos } from "./relacionamento/extracao.ts";
 import {
   cuidarDaExecucao,
   cuidarDasRotinas,
@@ -1091,6 +1093,17 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
           await vetorizarPendentes(banco.pool, app.log).catch((erro) =>
             app.log.error({ erro }, "Vetores pendentes falharam"),
           );
+          // M12-03: a memória de relacionamento: os episódios novos e a extração dos fatos.
+          await criarEpisodios(banco.pool, app.log).catch((erro) =>
+            app.log.error({ erro }, "Episódios da memória de relacionamento falharam"),
+          );
+          await extrairFatos({
+            poolApp: banco.pool,
+            cofre,
+            modelos: opcoesDoMotor.modelos,
+            claudeCode: opcoesDoMotor.claudeCode ?? null,
+            log: app.log,
+          }).catch((erro) => app.log.error({ erro }, "Extração dos fatos falhou"));
           await gerarContratos(banco.pool, new Date(), {
             pagamentos: cofre
               ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade }

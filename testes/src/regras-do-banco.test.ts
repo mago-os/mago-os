@@ -147,6 +147,9 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.empresas_para_o_resumo_da_memoria":
     "empresas na hora do resumo semanal da memória dos agentes (só ids)",
   "public.vetores_pendentes": "trechos e memórias sem o vetor do modelo atual, de todas as empresas (só ids)",
+  "public.episodios_a_criar":
+    "conversas, chamados e negócios que viraram episódio da memória de relacionamento, de todas as empresas (só ids)",
+  "public.episodios_para_extrair": "episódios esperando a extração dos fatos, de todas as empresas (só ids)",
   "public.central_do_endereco":
     "a empresa da central de ajuda no ar pelo endereço público (só o id; a página pública ainda não tem empresa ativa)",
   "public.endereco_da_central_livre":
