@@ -16,12 +16,13 @@ import { conferir, DataHora, Id, OuNulo, type Problema, type Regra, Texto } from
  * Provedores do M4 (decisão 2 da spec). anthropic: a API da Anthropic (chave de API ou plano Claude Pro e Max).
  * compativel_openai: qualquer serviço que fale o formato da OpenAI (OpenAI, OpenRouter, DeepSeek, Groq, Ollama e
  * parecidos), pelo endereço e a chave. chatgpt (M4-10): o plano do ChatGPT, pelo login do Codex, só assinatura.
+ * elevenlabs (M12-14, decisão 0132): só voz, por chave de API; não conversa (não tem modelos para os agentes).
  * Google, xAI e outros com API própria entram depois, cada um com o seu adaptador.
  */
-export const PROVEDORES_DE_IA = ["anthropic", "compativel_openai", "chatgpt"] as const;
+export const PROVEDORES_DE_IA = ["anthropic", "compativel_openai", "chatgpt", "elevenlabs"] as const;
 export const ProvedorDeIa = Type.Enum(PROVEDORES_DE_IA, {
   description:
-    "anthropic, compativel_openai (OpenAI, OpenRouter, DeepSeek, Groq, Ollama e parecidos) ou chatgpt (só assinatura).",
+    "anthropic, compativel_openai (OpenAI, OpenRouter, DeepSeek, Groq, Ollama e parecidos), chatgpt (só assinatura) ou elevenlabs (só voz).",
 });
 export type ProvedorDeIa = Static<typeof ProvedorDeIa>;
 
@@ -41,7 +42,14 @@ export const CREDENCIAIS_DO_PROVEDOR: Record<ProvedorDeIa, readonly TipoDeCreden
   anthropic: ["chave_de_api", "assinatura"],
   compativel_openai: ["chave_de_api"],
   chatgpt: ["assinatura"],
+  elevenlabs: ["chave_de_api"],
 };
+
+/** Os provedores que só falam (voz das respostas): não conversam nem têm modelos para os agentes. */
+export const PROVEDORES_SO_DE_VOZ: readonly ProvedorDeIa[] = ["elevenlabs"];
+
+/** Os provedores que falam as respostas dos agentes (M12-14), sempre por chave de API. */
+export const PROVEDORES_QUE_FALAM: readonly ProvedorDeIa[] = ["compativel_openai", "elevenlabs"];
 
 /**
  * O aviso que o administrador aceita ao conectar uma assinatura. A versão vai para a auditoria com o aceite: se o
@@ -162,8 +170,8 @@ export const regrasDaContaDeIa: Regra<ContaDeIa>[] = [
     if (c.provedor === "compativel_openai" && c.endereco === null) {
       return [{ caminho: "/endereco", mensagem: "provedor compatível com OpenAI precisa do endereço" }];
     }
-    if (c.provedor === "anthropic" && c.endereco !== null) {
-      return [{ caminho: "/endereco", mensagem: "a Anthropic usa o endereço oficial" }];
+    if (c.provedor !== "compativel_openai" && c.endereco !== null) {
+      return [{ caminho: "/endereco", mensagem: "este provedor usa o endereço oficial" }];
     }
     return [];
   },
@@ -454,16 +462,28 @@ const PRECOS_DA_VOZ: { comeco: string; porMinuto: number }[] = [
   { comeco: "gpt-4o-mini-tts", porMinuto: 15_000 },
   { comeco: "tts-1-hd", porMinuto: 30_000 },
   { comeco: "tts-1", porMinuto: 15_000 },
+  // ElevenLabs cobra por mil caracteres (Flash US$ 0,05; Multilingual e v3 US$ 0,10): com 14 caracteres por segundo
+  // falados, cerca de 840 por minuto.
+  { comeco: "eleven_flash", porMinuto: 42_000 },
+  { comeco: "eleven_turbo", porMinuto: 42_000 },
+  { comeco: "eleven_multilingual", porMinuto: 84_000 },
+  { comeco: "eleven_v3", porMinuto: 84_000 },
 ];
+/** O modelo de voz que a tela sugere em cada provedor. */
+export const MODELO_DE_VOZ_SUGERIDO: Partial<Record<ProvedorDeIa, string>> = {
+  compativel_openai: "gpt-4o-mini-tts",
+  elevenlabs: "eleven_flash_v2_5",
+};
 /** Sem referência: o mais caro da tabela (o custo nunca fica para menos). */
-export const PRECO_DA_VOZ_SEM_REFERENCIA = 30_000;
+export const PRECO_DA_VOZ_SEM_REFERENCIA = 84_000;
 
 export function precoDeReferenciaDaVoz(modelo: string): number | null {
   const nome = modelo.toLowerCase().replace(/^.*\//, "");
   return PRECOS_DA_VOZ.find((p) => nome.startsWith(p.comeco))?.porMinuto ?? null;
 }
 
-/** As vozes da conta compatível com OpenAI (gpt-4o-mini-tts). Falam português e inglês. */
+/** As vozes da conta compatível com OpenAI (gpt-4o-mini-tts). Falam português e inglês. Na ElevenLabs, as vozes vêm da
+ * conta (as da biblioteca dela), pelo id. */
 export const VOZES_PAGAS = [
   "alloy",
   "ash",
@@ -476,8 +496,10 @@ export const VOZES_PAGAS = [
   "sage",
   "shimmer",
 ] as const;
-/** A voz de quem não escolheu outra. */
+/** A voz de quem não escolheu outra, na conta compatível com OpenAI (na ElevenLabs, a primeira voz da conta). */
 export const VOZ_PADRAO = "coral";
+/** A ElevenLabs aceita a velocidade de 0,7 a 1,2: acima, fala a 1,2. */
+export const VELOCIDADE_MAXIMA_DA_ELEVENLABS = 1.2;
 
 /**
  * A voz do agente nas respostas em áudio, pela conta da empresa que fala (só voz paga: decisão 0132, ajuste de
@@ -485,7 +507,7 @@ export const VOZ_PADRAO = "coral";
  */
 export const VozDoAgente = Type.Object(
   {
-    /** O nome da voz do provedor (ex.: coral). Nulo: a voz padrão. */
+    /** O nome da voz do provedor (ex.: coral) ou, na ElevenLabs, o id da voz. Nulo: a voz padrão. */
     nome: OuNulo(Type.String({ minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9_-]+$" })),
     velocidade: Type.Number({ minimum: 0.75, maximum: 1.5 }),
   },

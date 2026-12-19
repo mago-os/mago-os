@@ -9,6 +9,8 @@ import {
   PedidoDeTeto,
   PedidoDeTranscricao,
   PedidoDeVozDaConta,
+  PROVEDORES_QUE_FALAM,
+  type ProvedorDeIa,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
@@ -200,7 +202,10 @@ export function registrarRotasDosCustos(
       );
       const l = conta.rows[0];
       if (!l) return null;
-      if (r.valor.modelo && (l.provedor !== "compativel_openai" || l.credencial !== "chave_de_api"))
+      if (
+        r.valor.modelo &&
+        (!PROVEDORES_QUE_FALAM.includes(l.provedor as ProvedorDeIa) || l.credencial !== "chave_de_api")
+      )
         return "nao_fala" as const;
       // Uma conta só fala: escolher esta tira a escolha das outras.
       if (r.valor.modelo)
@@ -221,7 +226,7 @@ export function registrarRotasDosCustos(
     if (feito === "nao_fala")
       return resposta.code(400).send({
         code: "NAO_FALA",
-        message: "Só uma conta compatível com OpenAI, por chave de API, fala as respostas.",
+        message: "Só uma conta compatível com OpenAI ou da ElevenLabs, por chave de API, fala as respostas.",
       });
     await registrar(pedido, "custos.mudou_voz", { tipo: "conta_de_ia", id }, r.valor);
     return { modelo: r.valor.modelo, precoPorMinuto: r.valor.precoPorMinuto ?? null };

@@ -6,12 +6,11 @@
  * - links, valores, listas e códigos não são falados: vão por escrito logo depois do áudio.
  */
 import type { VozDoAgente } from "@mago-os/contratos";
-import { VOZ_PADRAO } from "@mago-os/contratos";
 import type pg from "pg";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
-import { chaveCifradaDaConta } from "../contas-de-ia/servico.ts";
-import type { AudioFalado, Falador } from "../contas-de-ia/voz.ts";
+import { abrirContaQueFala, contaQueFala, vozPadrao } from "../contas-de-ia/conta-que-fala.ts";
+import type { AudioFalado, ContaQueFala, Falador } from "../contas-de-ia/voz.ts";
 import { registrarVoz, tetoDaVoz } from "../custos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
 import {
@@ -82,7 +81,8 @@ export async function falarAntesDeEnviar(
     voz: VozDoAgente | null;
     agenteId: string;
     execucaoId: string | null;
-    conta: { contaId: string; endereco: string; modelo: string; chave: string };
+    contaId: string;
+    conta: ContaQueFala;
   };
   const preparo = await comEmpresa(poolApp, empresaId, async (c): Promise<Preparo | null> => {
     const r = await c.query<{
@@ -115,18 +115,12 @@ export async function falarAntesDeEnviar(
       await tirarMarca();
       return null;
     }
-    const conta = (
-      await c.query<{ id: string; endereco: string | null; modelo: string }>(
-        `select id, endereco, modelo_de_voz as modelo from contas_de_ia
-          where empresa_id = empresa_ativa() and modelo_de_voz is not null
-            and provedor = 'compativel_openai' and credencial = 'chave_de_api'`,
-      )
-    ).rows[0];
-    const cifrada =
-      conta?.endereco && !(await tetoDaVoz(c, conta.id, l.agente_id))
-        ? await chaveCifradaDaConta(c, conta.id)
+    const conta = await contaQueFala(c);
+    const aberta =
+      conta && !(await tetoDaVoz(c, conta.id, l.agente_id))
+        ? await abrirContaQueFala(c, empresaId, o.cofre, conta)
         : null;
-    if (!conta?.endereco || !cifrada) {
+    if (!conta || !aberta) {
       await tirarMarca();
       return null;
     }
@@ -136,29 +130,19 @@ export async function falarAntesDeEnviar(
       voz: l.voz,
       agenteId: l.agente_id,
       execucaoId: l.execucao_id,
-      conta: {
-        contaId: conta.id,
-        endereco: conta.endereco,
-        modelo: conta.modelo,
-        chave: await o.cofre.abrirChaveDeIa(c, empresaId, conta.id, cifrada),
-      },
+      contaId: conta.id,
+      conta: aberta,
     };
   });
   if (!preparo || !arquivos) return;
 
   const velocidade = preparo.voz?.velocidade ?? 1;
-  const nome = preparo.voz?.nome ?? VOZ_PADRAO;
   let audio: AudioFalado | null = null;
   let voz: string | null = null;
   try {
-    audio = await o.falador.falar({
-      endereco: preparo.conta.endereco,
-      chave: preparo.conta.chave,
-      modelo: preparo.conta.modelo,
-      voz: nome,
-      velocidade,
-      texto: preparo.falado,
-    });
+    const nome = preparo.voz?.nome ?? (await vozPadrao(o.falador, preparo.conta));
+    if (!nome) throw new Error("A conta que fala não tem nenhuma voz.");
+    audio = await o.falador.falar({ ...preparo.conta, voz: nome, velocidade, texto: preparo.falado });
     voz = `${preparo.conta.modelo}:${nome}`.slice(0, 160);
   } catch (erro) {
     o.log.warn({ erro: (erro as Error).message, mensagemId }, "A voz falhou; a resposta vai por escrito");
@@ -187,7 +171,7 @@ export async function falarAntesDeEnviar(
       [mensagemId, preparo.falado, voz, preparo.textoDepois],
     );
     await registrarVoz(c, {
-      contaId: preparo.conta.contaId,
+      contaId: preparo.contaId,
       modelo: preparo.conta.modelo,
       segundos,
       agenteId: preparo.agenteId,
