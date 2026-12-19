@@ -16,6 +16,8 @@ import type {
 import { type LoginDoCodex, lerLoginDoCodex } from "@mago-os/contratos";
 
 export const ENDERECO_DA_ANTHROPIC = "https://api.anthropic.com/v1";
+/** A API da ElevenLabs (só voz, M12-14). */
+export const ENDERECO_DA_ELEVENLABS = "https://api.elevenlabs.io";
 export const VERSAO_DA_API_ANTHROPIC = "2023-06-01";
 const TEMPO_MAXIMO_MS = 15_000;
 const MAXIMO_DE_MODELOS = 1000;
@@ -272,6 +274,12 @@ export function provedoresDeVerdade(
   return {
     async testar(a) {
       if (a.credencial === "assinatura") return testarAssinatura(a, conversaPeloClaudeCode);
+      // A ElevenLabs só fala: o teste confere a chave pela lista de modelos dela, e a conta não traz modelos para os
+      // agentes conversarem.
+      if (a.provedor === "elevenlabs") {
+        const pedido = await pedirJson(`${ENDERECO_DA_ELEVENLABS}/v1/models`, { "xi-api-key": a.chave });
+        return pedido.ok ? { ok: true, modelos: [] } : { ok: false, erro: pedido.erro };
+      }
       if (a.provedor === "compativel_openai" && !(await enderecoSeguro(a.endereco ?? "", ambiente, resolver)))
         return { ok: false, erro: "O endereço aponta para uma rede interna ou não existe." };
       const pedido =

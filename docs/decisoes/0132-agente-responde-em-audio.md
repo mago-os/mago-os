@@ -137,8 +137,16 @@ qualidade de nenhuma. Pediu para manter só a voz paga.
   respostas pede chave de API).
 - **O idioma** continua decidido pelas regras, com o idioma padrão do canal na dúvida: ele escolhe o aviso "Mandei os
   detalhes por escrito" e a resposta fixa sem transcrição.
-- **ElevenLabs:** vem no segundo PR da M12-14 (o provedor "ElevenLabs (voz)", a conta só de voz, as vozes dela e o
-  preço por mil caracteres). Com o PR 1, só a conta "compatível com OpenAI" fala.
+- **ElevenLabs (PR 2 da M12-14):** um provedor novo, "ElevenLabs (só voz)", por chave de API e sem endereço (o
+  oficial fica no código). O teste da chave confere a lista de modelos dela e a conta não traz modelos para os agentes
+  conversarem (a conversa com ela é recusada). A fala vai pelo `/v1/text-to-speech/{voz}` em opus, com o modelo
+  sugerido `eleven_flash_v2_5`; as vozes são as da biblioteca da conta (`/v2/voices`), pelo id, e a primeira é a
+  padrão. A velocidade na ElevenLabs vai de 0,7 a 1,2: acima, fala a 1,2.
+- **O preço da ElevenLabs fica por minuto**, como nas outras contas que falam e na transcrição, em vez de por mil
+  caracteres como a decisão dizia: a referência converte o preço dela (Flash US$ 0,05 e Multilingual e v3 US$ 0,10 por
+  mil caracteres) pelos 14 caracteres por segundo que o Mago OS usa para estimar a fala (cerca de 840 por minuto):
+  US$ 0,042 e US$ 0,084 por minuto. O administrador pode pôr o preço do plano dele. Sem referência, vale o mais caro
+  da tabela (US$ 0,084).
 
 ## Ajustes feitos na codificação (19/12/2026)
 

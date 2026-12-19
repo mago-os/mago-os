@@ -3994,7 +3994,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | id | uuid | sim | `uuidv7()` | sistema | Identificador da conta (UUID v7). Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa da conta. Aponta para empresas.id. |
 | nome | text | sim |  | empresa | Nome da conta nas telas (ex.: Anthropic da Nolask). |
-| provedor | text | sim |  | empresa | anthropic ou compativel_openai. |
+| provedor | text | sim |  | empresa | anthropic, compativel_openai (OpenAI e parecidos, pelo endereço), chatgpt (só assinatura) ou elevenlabs (só voz, M12-14). |
 | endereco | text | não |  | empresa | Endereço da API, só para compativel_openai. |
 | chave_cifrada | bytea | sim |  | sensivel | A chave do provedor cifrada com a chave de dados da empresa (AES-256-GCM). |
 | final_da_chave | text | sim |  | empresa | Os 4 últimos caracteres da chave, para reconhecer a conta. |

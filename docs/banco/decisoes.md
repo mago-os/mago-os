@@ -1312,3 +1312,12 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - `consumo_de_ia.tipo` ganha `voz`: a voz paga, sempre com o agente (entra no teto dele; a amostra, no do coordenador).
 - Nenhuma tabela nova: o isolamento entre empresas continua o das tabelas que já existem.
 - Migração 0132, compatível com a versão anterior da API (decisão 0044). Ver decisão 0132.
+
+## 136. A ElevenLabs como provedor só de voz (19/12/2026)
+
+- `contas_de_ia.provedor` aceita `elevenlabs`, só por chave de API e sem endereço (o oficial fica no código). A conta
+  não conversa nem tem modelos para os agentes: só fala as respostas em áudio, pelas colunas `modelo_de_voz` e
+  `preco_da_voz` da seção 135 (o preço continua por minuto falado).
+- Sem tabela nova: o isolamento entre empresas continua o de `contas_de_ia`.
+- O caminho de volta tira a voz dos agentes da empresa que falava pela ElevenLabs e apaga essas contas.
+- Migração 0133, compatível com a versão anterior da API (decisão 0044). Ver decisão 0132.

@@ -68,7 +68,10 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
   const transcritor = transcritorFalso(() => respostaDoTranscritor);
   let roteiro = faladorFalso();
   // As rotas da voz usam o falador da vez (o teste troca o roteiro).
-  const falador: Falador = { falar: (p) => roteiro.falador.falar(p) };
+  const falador: Falador = {
+    falar: (p) => roteiro.falador.falar(p),
+    vozes: (conta) => roteiro.falador.vozes(conta),
+  };
 
   async function criarPessoa(empresa: string, nome: string, email: string) {
     const p = await dono.query<{ id: string }>(
@@ -316,6 +319,7 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
       "Oi, Bia! O site fica pronto em duas semanas. Posso te ajudar com mais alguma coisa?",
     );
     expect(roteiro.pedidos.at(-1)).toMatchObject({
+      provedor: "compativel_openai",
       chave: "sk-chave-da-voz-0001",
       modelo: "gpt-4o-mini-tts",
       voz: "coral",
@@ -402,8 +406,7 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
     const ver = await pedir("GET", `/agentes/${ids.agente}/voz`, "ana@teste.invalid");
     expect(ver.json()).toMatchObject({
       voz: { nome: "nova", velocidade: 1.25 },
-      padrao: "coral",
-      conta: { modelo: "gpt-4o-mini-tts" },
+      conta: { provedor: "compativel_openai", modelo: "gpt-4o-mini-tts", padrao: "coral", erro: null },
     });
     await chegouAudio("Quero contratar");
     const id = await agenteResponde("Que ótimo! Vou te passar para o comercial agora mesmo.");
@@ -441,6 +444,45 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
     expect(
       (await pedir("POST", `/agentes/${ids.agente}/voz`, "olga@teste.invalid", { voz: null })).statusCode,
     ).toBe(404);
+  });
+
+  it("a ElevenLabs (só voz): fala com as vozes da conta, a primeira como padrão", async () => {
+    const id = await comEmpresa(poolApp, ids.empresa, async (c) => {
+      const novo = crypto.randomUUID();
+      const cifrada = await cofre.guardarChaveDeIa(c, ids.empresa, novo, "xi-chave-da-voz-0002");
+      await c.query(
+        `insert into contas_de_ia (id, empresa_id, nome, provedor, credencial, chave_cifrada, final_da_chave, criada_por)
+         values ($1, empresa_ativa(), 'ElevenLabs', 'elevenlabs', 'chave_de_api', $2, '0002', $3)`,
+        [novo, cifrada, ids.ana],
+      );
+      return novo;
+    });
+    // Uma conta só fala: escolher a ElevenLabs tira a escolha da OpenAI.
+    const r = await pedir("POST", `/ia/contas/${id}/voz`, "ana@teste.invalid", {
+      modelo: "eleven_flash_v2_5",
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    const falam = await dono.query("select id from contas_de_ia where modelo_de_voz is not null");
+    expect(falam.rows.map((l) => l.id)).toEqual([id]);
+    const ver = await pedir("GET", `/agentes/${ids.agente}/voz`, "ana@teste.invalid");
+    expect(ver.json()).toMatchObject({
+      conta: { provedor: "elevenlabs", vozes: [{ id: "vozDaBia01", nome: "Bia" }], padrao: "vozDaBia01" },
+    });
+
+    const antes = await dono.query("select count(*)::int as n from consumo_de_ia where tipo = 'voz'");
+    await chegouAudio("Quero saber o prazo");
+    const msg = await agenteResponde("O prazo é de duas semanas.");
+    expect(roteiro.pedidos.at(-1)).toMatchObject({
+      provedor: "elevenlabs",
+      chave: "xi-chave-da-voz-0002",
+      modelo: "eleven_flash_v2_5",
+      voz: "vozDaBia01",
+    });
+    expect((await mensagem(msg))?.voz).toBe("eleven_flash_v2_5:vozDaBia01");
+    const consumo = await dono.query<{ n: number }>(
+      "select count(*)::int as n from consumo_de_ia where tipo = 'voz'",
+    );
+    expect(consumo.rows[0]?.n).toBe((antes.rows[0]?.n as number) + 1);
   });
 
   it("sem conta de transcrição: o cliente recebe a resposta fixa, uma vez a cada 24 horas", async () => {

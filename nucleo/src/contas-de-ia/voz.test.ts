@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { provedoresDeVerdade } from "./provedores.ts";
+import { faladorDeVerdade } from "./voz.ts";
+
+/** A ElevenLabs (M12-14, decisão 0132): o pedido de fala, as vozes da conta e o teste da chave, sem rede. */
+describe("voz pela ElevenLabs", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("fala pelo text-to-speech com a chave no xi-api-key, em opus e com a velocidade até 1,2", async () => {
+    const fetch = vi.fn(async () => new Response(Buffer.alloc(500, 1), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const audio = await faladorDeVerdade("producao").falar({
+      provedor: "elevenlabs",
+      endereco: null,
+      chave: "xi-chave",
+      modelo: "eleven_flash_v2_5",
+      voz: "vozDaBia01",
+      velocidade: 1.5,
+      texto: "Oi",
+    });
+    expect(audio.mime).toBe("audio/ogg");
+    const [url, pedido] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.elevenlabs.io/v1/text-to-speech/vozDaBia01?output_format=opus_48000_64");
+    expect(pedido.headers).toMatchObject({ "xi-api-key": "xi-chave" });
+    expect(JSON.parse(String(pedido.body))).toEqual({
+      text: "Oi",
+      model_id: "eleven_flash_v2_5",
+      voice_settings: { speed: 1.2 },
+    });
+  });
+
+  it("recusa uma voz com caracteres estranhos antes de chamar o provedor", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      faladorDeVerdade("producao").falar({
+        provedor: "elevenlabs",
+        endereco: null,
+        chave: "xi-chave",
+        modelo: "eleven_flash_v2_5",
+        voz: "../../v1/user",
+        velocidade: 1,
+        texto: "Oi",
+      }),
+    ).rejects.toThrow("não existe");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("lista as vozes da conta e descarta as de id estranho", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              voices: [
+                { voice_id: "abc123", name: "Bia" },
+                { voice_id: "../x", name: "Ruim" },
+                { voice_id: "def456" },
+              ],
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+    const vozes = await faladorDeVerdade("producao").vozes({
+      provedor: "elevenlabs",
+      endereco: null,
+      chave: "xi-chave",
+      modelo: "eleven_flash_v2_5",
+    });
+    expect(vozes).toEqual([
+      { id: "abc123", nome: "Bia" },
+      { id: "def456", nome: "def456" },
+    ]);
+  });
+
+  it("o teste da chave confere a lista de modelos e não traz modelos para os agentes", async () => {
+    const fetch = vi.fn(
+      async () => new Response(JSON.stringify([{ model_id: "eleven_flash_v2_5" }]), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const r = await provedoresDeVerdade("producao").testar({
+      provedor: "elevenlabs",
+      credencial: "chave_de_api",
+      endereco: null,
+      chave: "xi-chave",
+    });
+    expect(r).toEqual({ ok: true, modelos: [] });
+    expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe("https://api.elevenlabs.io/v1/models");
+  });
+});

@@ -1,6 +1,7 @@
 /**
  * A voz do agente nas respostas em áudio (M12-14, decisão 0132): ver e escolher a voz e a velocidade, e ouvir uma
- * amostra. A voz paga só aparece com uma conta da empresa que fala; a amostra paga conta no teto do coordenador.
+ * amostra. As vozes vêm da conta da empresa que fala (compatível com OpenAI ou ElevenLabs); sem ela, as respostas saem
+ * por escrito. A amostra conta no teto do coordenador.
  */
 import {
   type ACOES_CONTAS_DE_IA,
@@ -8,8 +9,6 @@ import {
   type IdiomaDaConversa,
   PedidoDaVozDoAgente,
   PedidoDeAmostraDaVoz,
-  VOZ_PADRAO,
-  VOZES_PAGAS,
   type VozDoAgente,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -22,8 +21,8 @@ import { registrarVoz, tetoDaVoz } from "../custos/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import type { Cofre } from "./cofre.ts";
-import { chaveCifradaDaConta } from "./servico.ts";
-import { ErroDaVoz, type Falador } from "./voz.ts";
+import { abrirContaQueFala, contaQueFala, vozPadrao } from "./conta-que-fala.ts";
+import { ErroDaVoz, type Falador, type VozDaConta } from "./voz.ts";
 
 export interface OpcoesDaVozDoAgente {
   verificador: Verificador;
@@ -63,21 +62,12 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
       pedido.log,
     );
   };
-  /** A conta da empresa que fala (só o modelo, sem a chave). */
-  const contaQueFala = async (c: pg.PoolClient) =>
-    (
-      await c.query<{ id: string; endereco: string | null; modelo: string }>(
-        `select id, endereco, modelo_de_voz as modelo from contas_de_ia
-          where empresa_id = empresa_ativa() and modelo_de_voz is not null
-            and provedor = 'compativel_openai' and credencial = 'chave_de_api'`,
-      )
-    ).rows[0] ?? null;
-
   app.get(
     "/agentes/:id/voz",
     { preHandler: o.verificador.exigir("agentes", "ver") },
     async (pedido, resposta) => {
       const { id } = pedido.params as { id: string };
+      const { sessao } = acessoDo(pedido);
       const feito = await naEmpresa(pedido, async (c) => {
         const agente = await buscarAgente(c, id);
         if (agente?.tipo !== "interno") return null;
@@ -86,15 +76,36 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
           [id],
         );
         const conta = await contaQueFala(c);
-        return {
-          voz: v.rows[0]?.voz ?? null,
-          padrao: VOZ_PADRAO,
-          conta: conta ? { modelo: conta.modelo, vozes: VOZES_PAGAS } : null,
-        };
+        const aberta = conta && o.cofre ? await abrirContaQueFala(c, sessao.empresaId, o.cofre, conta) : null;
+        return { voz: v.rows[0]?.voz ?? null, conta, aberta };
       });
-      return (
-        feito ?? resposta.code(404).send({ code: "AGENTE_NAO_ENCONTRADO", message: "Agente não encontrado." })
-      );
+      if (!feito)
+        return resposta.code(404).send({ code: "AGENTE_NAO_ENCONTRADO", message: "Agente não encontrado." });
+      let vozes: VozDaConta[] = [];
+      let erro: string | null = null;
+      if (feito.aberta)
+        try {
+          vozes = await o.falador.vozes(feito.aberta);
+        } catch (e) {
+          if (!(e instanceof ErroDaVoz)) throw e;
+          erro = e.message;
+        }
+      return {
+        voz: feito.voz,
+        conta:
+          feito.conta && feito.aberta
+            ? {
+                provedor: feito.conta.provedor,
+                modelo: feito.conta.modelo,
+                vozes,
+                padrao:
+                  vozes[0] && feito.conta.provedor === "elevenlabs"
+                    ? vozes[0].id
+                    : await vozPadrao(o.falador, feito.aberta),
+                erro,
+              }
+            : null,
+      };
     },
   );
 
@@ -147,7 +158,7 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
         const agente = await buscarAgente(c, id);
         if (agente?.tipo !== "interno") return "nao_encontrado" as const;
         const conta = await contaQueFala(c);
-        if (!conta?.endereco) return "sem_conta" as const;
+        if (!conta) return "sem_conta" as const;
         const coordenador = (
           await c.query<{ id: string }>(
             "select id from agentes where empresa_id = empresa_ativa() and tipo = 'interno' and papel = 'coordenador'",
@@ -156,17 +167,9 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
         if (!coordenador || !o.cofre) return "sem_conta" as const;
         const motivo = await tetoDaVoz(c, conta.id, coordenador.id);
         if (motivo) return { teto: motivo };
-        const cifrada = await chaveCifradaDaConta(c, conta.id);
-        if (!cifrada) return "sem_conta" as const;
-        return {
-          paga: {
-            contaId: conta.id,
-            endereco: conta.endereco,
-            modelo: conta.modelo,
-            coordenadorId: coordenador.id,
-            chave: await o.cofre.abrirChaveDeIa(c, sessao.empresaId, conta.id, cifrada),
-          },
-        };
+        const aberta = await abrirContaQueFala(c, sessao.empresaId, o.cofre, conta);
+        if (!aberta) return "sem_conta" as const;
+        return { contaId: conta.id, coordenadorId: coordenador.id, aberta };
       });
       if (preparo === "nao_encontrado")
         return resposta.code(404).send({ code: "AGENTE_NAO_ENCONTRADO", message: "Agente não encontrado." });
@@ -176,25 +179,22 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
           message: "Escolha antes, em Contas de IA, a conta que fala as respostas.",
         });
       if ("teto" in preparo)
-        return resposta
-          .code(409)
-          .send({ code: "NO_TETO", message: `Sem amostra paga agora: ${preparo.teto}.` });
+        return resposta.code(409).send({ code: "NO_TETO", message: `Sem amostra agora: ${preparo.teto}.` });
       try {
+        const nome = voz.nome ?? (await vozPadrao(o.falador, preparo.aberta));
+        if (!nome) throw new ErroDaVoz("A conta que fala não tem nenhuma voz.");
         const audio = await o.falador.falar({
-          endereco: preparo.paga.endereco,
-          chave: preparo.paga.chave,
-          modelo: preparo.paga.modelo,
-          voz: voz.nome ?? VOZ_PADRAO,
+          ...preparo.aberta,
+          voz: nome,
           velocidade: voz.velocidade,
           texto,
         });
-        const paga = preparo.paga;
         await naEmpresa(pedido, (c) =>
           registrarVoz(c, {
-            contaId: paga.contaId,
-            modelo: paga.modelo,
+            contaId: preparo.contaId,
+            modelo: preparo.aberta.modelo,
             segundos: segundosFalados(texto, voz.velocidade),
-            agenteId: paga.coordenadorId,
+            agenteId: preparo.coordenadorId,
             execucaoId: null,
           }),
         );

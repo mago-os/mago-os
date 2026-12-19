@@ -12,8 +12,13 @@ import { Aviso } from "./Acesso";
 
 interface Situacao {
   voz: Voz | null;
-  padrao: string;
-  conta: { modelo: string; vozes: string[] } | null;
+  conta: {
+    provedor: "compativel_openai" | "elevenlabs";
+    modelo: string;
+    vozes: { id: string; nome: string }[];
+    padrao: string | null;
+    erro: string | null;
+  } | null;
 }
 
 const VELOCIDADES = [0.75, 0.9, 1, 1.1, 1.25, 1.5];
@@ -33,7 +38,7 @@ export function VozDoAgente({ agenteId }: { agenteId: string }) {
       const r = await pedir<Situacao>("GET", `/agentes/${encodeURIComponent(agenteId)}/voz`);
       if (!r.ok || !r.dados) return;
       setSituacao(r.dados);
-      setNome(r.dados.voz?.nome ?? r.dados.padrao);
+      setNome(r.dados.voz?.nome ?? r.dados.conta?.padrao ?? "");
       setVelocidade(r.dados.voz?.velocidade ?? 1);
     })();
   }, [agenteId]);
@@ -42,7 +47,7 @@ export function VozDoAgente({ agenteId }: { agenteId: string }) {
     if (audio) void tocador.current?.play().catch(() => {});
   }, [audio]);
 
-  const voz = (): Voz => ({ nome, velocidade });
+  const voz = (): Voz => ({ nome: nome || null, velocidade });
 
   async function salvar() {
     const r = await pedir("POST", `/agentes/${encodeURIComponent(agenteId)}/voz`, { voz: voz() });
@@ -86,9 +91,9 @@ export function VozDoAgente({ agenteId }: { agenteId: string }) {
                 className="h-11 w-full min-w-0 rounded-md border border-linha bg-cartao px-3 text-base font-normal"
               >
                 {situacao.conta.vozes.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                    {v === situacao.padrao ? " (padrão)" : ""}
+                  <option key={v.id} value={v.id}>
+                    {v.nome}
+                    {v.id === situacao.conta?.padrao ? " (padrão)" : ""}
                   </option>
                 ))}
               </select>
@@ -127,8 +132,11 @@ export function VozDoAgente({ agenteId }: { agenteId: string }) {
               {ouvindo ? "Gerando..." : "Ouvir amostra"}
             </Button>
           </div>
+          {situacao.conta.erro && <Aviso tipo="erro" texto={situacao.conta.erro} />}
           <p className="text-xs text-texto-2">
-            Pela conta que fala ({situacao.conta.modelo}). A amostra conta no teto do coordenador.
+            Pela conta que fala ({situacao.conta.provedor === "elevenlabs" ? "ElevenLabs, " : ""}
+            {situacao.conta.modelo}). A amostra conta no teto do coordenador.
+            {situacao.conta.provedor === "elevenlabs" ? " Na ElevenLabs, a velocidade vai até 1,2x." : ""}
           </p>
         </>
       )}

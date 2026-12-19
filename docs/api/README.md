@@ -1766,7 +1766,7 @@ Recebe:
 Recebe:
 
 - `nome` (string, obrigatório): Nome da conta como aparece nas telas (ex.: Anthropic da Nolask).
-- `provedor` ("anthropic" | "compativel_openai" | "chatgpt", obrigatório): anthropic, compativel_openai (OpenAI, OpenRouter, DeepSeek, Groq, Ollama e parecidos) ou chatgpt (só assinatura).
+- `provedor` ("anthropic" | "compativel_openai" | "chatgpt" | "elevenlabs", obrigatório): anthropic, compativel_openai (OpenAI, OpenRouter, DeepSeek, Groq, Ollama e parecidos), chatgpt (só assinatura) ou elevenlabs (só voz).
 - `credencial` ("chave_de_api" | "assinatura"): chave_de_api (cobrada por uso) ou assinatura (o login de um plano, por conta e risco do administrador).
 - `endereco` (string ou null)
 - `chave` (string, obrigatório): Chave de API ou login do plano. Só entra: nunca é devolvida pela API.

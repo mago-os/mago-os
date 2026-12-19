@@ -7,6 +7,7 @@ import {
   type ContaDeIa,
   type ContaDeIaNaLista,
   CREDENCIAIS_DO_PROVEDOR,
+  MODELO_DE_VOZ_SUGERIDO,
   type ModeloDaConta,
   type ProvedorDeIa,
   type TipoDeCredencial,
@@ -29,6 +30,7 @@ const NOME_DO_PROVEDOR: Record<ProvedorDeIa, string> = {
   anthropic: "Anthropic",
   compativel_openai: "Compatível com OpenAI",
   chatgpt: "ChatGPT (assinatura)",
+  elevenlabs: "ElevenLabs (só voz)",
 };
 
 const dolares = (centavos: number) =>
@@ -292,8 +294,15 @@ function FormularioDeConexao({
             <option value="anthropic">Anthropic</option>
             <option value="compativel_openai">Compatível com OpenAI (OpenRouter, DeepSeek...)</option>
             <option value="chatgpt">ChatGPT (plano de assinatura)</option>
+            <option value="elevenlabs">ElevenLabs (só voz das respostas em áudio)</option>
           </select>
         </div>
+        {provedor === "elevenlabs" && (
+          <p className="text-xs text-texto-2">
+            A conta da ElevenLabs só fala as respostas dos agentes em áudio: não tem modelos para conversar.
+            Depois de conectar, escolha "Usar para falar" nela.
+          </p>
+        )}
         {tipos.length > 1 && (
           <fieldset className="grid gap-1.5">
             <legend className="text-sm font-medium">Como entra</legend>
@@ -560,58 +569,66 @@ function DetalheDaConta({
           <VozDaConta conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
         </>
       )}
-      <div className="grid gap-1.5">
-        <p className="text-sm font-medium">Modelos</p>
-        {modelos.length === 0 && <p className="text-sm text-texto-2">O provedor não listou modelos.</p>}
-        <ul className="grid gap-1.5">
-          {modelos.map((m) => (
-            <li key={m.modelo} className="flex items-center gap-2 rounded-md border border-linha p-2 text-sm">
-              <span className="font-mono text-xs">{m.modelo}</span>
-              {m.sumiu && (
-                <span className="rounded-full bg-suave px-2 py-0.5 text-xs text-texto-2">
-                  Saiu do provedor
-                </span>
-              )}
-              {podeEditar ? (
-                <label
-                  className="ml-auto flex items-center gap-2 text-xs"
-                  title={
-                    m.leImagensMarcado === null
-                      ? "Pelo nome do modelo. Marque ou desmarque se o provedor disser outra coisa."
-                      : "Marcado por um administrador."
-                  }
-                >
-                  <input
-                    type="checkbox"
-                    checked={m.leImagens}
-                    onChange={(e) => void marcarImagens(m, e.target.checked)}
-                    aria-label={`${m.modelo} lê imagens`}
-                  />
-                  Lê imagens{m.leImagensMarcado === null ? " (pelo nome)" : ""}
-                </label>
-              ) : (
-                m.leImagens && <span className="ml-auto text-xs text-texto-2">Lê imagens</span>
-              )}
-              {podeEditar ? (
-                <label className="flex items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={m.liberado}
-                    disabled={m.sumiu && !m.liberado}
-                    onChange={(e) => void liberar(m, e.target.checked)}
-                    aria-label={`Liberar ${m.modelo}`}
-                  />
-                  Liberado
-                </label>
-              ) : (
-                <span className={`${m.leImagens ? "" : "ml-auto "}text-xs text-texto-2`}>
-                  {m.liberado ? "Liberado" : "Desligado"}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
+      {conta.provedor === "elevenlabs" && (
+        <VozDaConta conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
+      )}
+      {conta.provedor !== "elevenlabs" && (
+        <div className="grid gap-1.5">
+          <p className="text-sm font-medium">Modelos</p>
+          {modelos.length === 0 && <p className="text-sm text-texto-2">O provedor não listou modelos.</p>}
+          <ul className="grid gap-1.5">
+            {modelos.map((m) => (
+              <li
+                key={m.modelo}
+                className="flex items-center gap-2 rounded-md border border-linha p-2 text-sm"
+              >
+                <span className="font-mono text-xs">{m.modelo}</span>
+                {m.sumiu && (
+                  <span className="rounded-full bg-suave px-2 py-0.5 text-xs text-texto-2">
+                    Saiu do provedor
+                  </span>
+                )}
+                {podeEditar ? (
+                  <label
+                    className="ml-auto flex items-center gap-2 text-xs"
+                    title={
+                      m.leImagensMarcado === null
+                        ? "Pelo nome do modelo. Marque ou desmarque se o provedor disser outra coisa."
+                        : "Marcado por um administrador."
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      checked={m.leImagens}
+                      onChange={(e) => void marcarImagens(m, e.target.checked)}
+                      aria-label={`${m.modelo} lê imagens`}
+                    />
+                    Lê imagens{m.leImagensMarcado === null ? " (pelo nome)" : ""}
+                  </label>
+                ) : (
+                  m.leImagens && <span className="ml-auto text-xs text-texto-2">Lê imagens</span>
+                )}
+                {podeEditar ? (
+                  <label className="flex items-center gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={m.liberado}
+                      disabled={m.sumiu && !m.liberado}
+                      onChange={(e) => void liberar(m, e.target.checked)}
+                      aria-label={`Liberar ${m.modelo}`}
+                    />
+                    Liberado
+                  </label>
+                ) : (
+                  <span className={`${m.leImagens ? "" : "ml-auto "}text-xs text-texto-2`}>
+                    {m.liberado ? "Liberado" : "Desligado"}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Card>
   );
 }
@@ -709,8 +726,8 @@ function Transcricao({
 }
 
 /**
- * Falar as respostas dos agentes em áudio com a voz paga (M12-14, decisão 0132): uma conta compatível com OpenAI por
- * empresa, com o modelo de voz (ex.: gpt-4o-mini-tts). O custo é por minuto falado e entra no teto do agente. Sem ela,
+ * Falar as respostas dos agentes em áudio com a voz paga (M12-14, decisão 0132): uma conta por empresa, compatível com
+ * OpenAI (ex.: gpt-4o-mini-tts) ou da ElevenLabs (ex.: eleven_flash_v2_5). O custo é por minuto falado e entra no teto do agente. Sem ela,
  * os agentes respondem por escrito.
  */
 function VozDaConta({
@@ -722,7 +739,7 @@ function VozDaConta({
   podeEditar: boolean;
   aoMudar: () => void;
 }) {
-  const [modelo, setModelo] = useState(conta.voz?.modelo ?? "");
+  const [modelo, setModelo] = useState(conta.voz?.modelo ?? MODELO_DE_VOZ_SUGERIDO[conta.provedor] ?? "");
   const [preco, setPreco] = useState(
     conta.voz?.precoPorMinuto != null ? String(conta.voz.precoPorMinuto / 1_000_000) : "",
   );
@@ -767,7 +784,7 @@ function VozDaConta({
             <span className="text-xs">Modelo de voz</span>
             <input
               className="h-9 rounded-md border border-linha bg-cartao px-2"
-              placeholder="gpt-4o-mini-tts"
+              placeholder={MODELO_DE_VOZ_SUGERIDO[conta.provedor] ?? "gpt-4o-mini-tts"}
               value={modelo}
               onChange={(e) => setModelo(e.target.value)}
               required
@@ -779,7 +796,7 @@ function VozDaConta({
             <input
               className="h-9 w-32 rounded-md border border-linha bg-cartao px-2"
               inputMode="decimal"
-              placeholder="0,015"
+              placeholder={conta.provedor === "elevenlabs" ? "0,042" : "0,015"}
               value={preco}
               onChange={(e) => setPreco(e.target.value)}
             />
