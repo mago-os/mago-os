@@ -31,6 +31,12 @@ aparelho.
 - **Google Gemini Live** (aistudio.google.com): `gemini-live-1`, com mais de 70 idiomas (a página não confirma o
   português do Brasil pelo nome), ferramentas e chaves temporárias; áudio a cerca de US$ 0,005 por minuto que entra e
   US$ 0,018 que sai. Hoje o Mago OS não tem conta do Google em Contas de IA.
+- **ElevenLabs Agents** (elevenlabs.io): o servidor pede um código temporário
+  (`GET /v1/convai/conversation/token`, com a chave) e o navegador conversa direto por WebRTC. Aceita ferramentas que
+  rodam no navegador (o resultado volta ao agente) e troca, por conversa, as instruções, a primeira fala, o idioma e a
+  voz, desde que essas trocas estejam ligadas no agente. Precisa de um "agente" criado na conta (pela API ou pela tela
+  dela). Preço: **US$ 0,08 por minuto**, mais o modelo de texto que conversa, cobrado à parte; os planos incluem minutos
+  (ex.: Creator, US$ 22 por mês, 275 minutos). A lista de idiomas diz "português", sem nomear o do Brasil.
 - **Quanto custa por minuto de conversa:** os provedores cobram por token, não por minuto, e o custo cresce com a
   conversa (o contexto é reenviado). Estimativas de terceiros, que conferem com a tabela: US$ 0,02 a 0,05 por minuto no
   `gpt-realtime-2.1-mini` e US$ 0,06 a 0,11 no `gpt-realtime-2.1`.
@@ -39,13 +45,17 @@ aparelho.
 
 ## Decisão proposta
 
-### A. O provedor: OpenAI Realtime, por uma conta "compatível com OpenAI" com chave
+### A. Os provedores: OpenAI Realtime e ElevenLabs Agents
 
-A conta "compatível com OpenAI" cadastrada com chave de API ganha em Contas de IA o botão **"Usar para a voz em tempo
-real"**, com o modelo (padrão `gpt-realtime-2.1-mini`) e o preço por minuto. Uma conta por empresa, como a conta que
-fala e a de transcrição. A camada própria (`nucleo/src/voz-em-tempo-real/`) esconde o provedor: a tela só recebe a
+Uma conta "compatível com OpenAI" com chave de API, ou uma conta da ElevenLabs, ganha em Contas de IA o botão **"Usar
+para a voz em tempo real"**, com o modelo (na OpenAI, padrão `gpt-realtime-2.1-mini`; na ElevenLabs, a voz da
+biblioteca) e o preço por minuto. Uma conta por empresa, como a conta que fala e a de transcrição. Na ElevenLabs, ao
+escolher a conta, o Mago OS cria pela chave o agente "Mago OS" na conta dela, com as trocas por conversa ligadas, e
+guarda o id. Lá, as instruções vão do navegador, e não travadas pelo servidor como na OpenAI: o risco é pequeno, porque
+as ferramentas só chamam as rotas do Mago OS, com as permissões da pessoa. (Ajuste pedido pelo Sandro em 19/12/2026:
+a ElevenLabs entra junto.) A camada própria (`nucleo/src/voz-em-tempo-real/`) esconde o provedor: a tela só recebe a
 chave temporária, o endereço e a lista de ferramentas, e o Gemini Live pode entrar depois como outro provedor sem mudar
-a tela. **Recomendo:** só a OpenAI agora; o Google entra quando a empresa tiver uma conta do Google em Contas de IA.
+a tela. O Google (Gemini Live) fica para depois, a confirmar com o Sandro.
 
 ### B. O cérebro continua o coordenador
 
@@ -70,8 +80,9 @@ do núcleo direto ao modelo de voz, o que duplicaria as regras e passaria por fo
 
 O gasto é medido pelo **tempo de sessão aberta**, a cada minuto: a tela avisa o servidor que a sessão continua, e o
 servidor registra o minuto com o preço por minuto da conta (o do administrador ou o de referência). Preços de
-referência: **US$ 0,05 por minuto** no `gpt-realtime-2.1-mini` e **US$ 0,15** no `gpt-realtime-2.1` (o alto das
-estimativas, para o limite não estourar antes da fatura). O minuto entra no gasto do mês da empresa, da conta e da
+referência: **US$ 0,05 por minuto** no `gpt-realtime-2.1-mini`, **US$ 0,15** no `gpt-realtime-2.1` (o alto das
+estimativas, para o limite não estourar antes da fatura) e **US$ 0,10** na ElevenLabs (os US$ 0,08 mais o modelo de
+texto). O minuto entra no gasto do mês da empresa, da conta e da
 pessoa, no painel de Custos, como tipo "voz em tempo real". Sem o aviso por mais de 2 minutos, o servidor dá a sessão
 por encerrada.
 
@@ -97,8 +108,8 @@ empresa e da conta. **Recomendo:** sem limite próprio por padrão, com o campo 
 
 Em Perfil › Preferências, **"Voz na conversa": do aparelho ou em tempo real** (só aparece com a opção liberada para
 ela). No painel da conversa falada, um botão rápido troca entre as duas. O padrão é "do aparelho". A primeira vez em
-tempo real mostra o aviso: "Na voz em tempo real, o áudio vai direto do seu aparelho para a OpenAI, e o gasto entra na
-conta da empresa".
+tempo real mostra o aviso: "Na voz em tempo real, o áudio vai direto do seu aparelho para o provedor de voz (OpenAI ou
+ElevenLabs), e o gasto entra na conta da empresa".
 
 ### G. Duração da sessão
 
@@ -122,7 +133,7 @@ conectar). **Recomendo:** esses valores, que limitam o gasto de uma sessão esqu
 
 ## Perguntas ao Sandro
 
-- **A.** Só a OpenAI agora (o Google depois)?
+- **A.** OpenAI e ElevenLabs (aprovado pelo Sandro em 19/12/2026); o Google depois?
 - **B.** O coordenador continua o cérebro, com o modelo de voz chamando `pedir_ao_coordenador`?
 - **C.** Gasto medido pelo tempo de sessão, com referência de US$ 0,05 (mini) e US$ 0,15 (completo) por minuto?
 - **D.** Começa liberada para ninguém, e o administrador escolhe todos, perfis ou pessoas?
