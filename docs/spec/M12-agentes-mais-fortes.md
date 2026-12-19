@@ -373,13 +373,13 @@ Precisa da aprovação do Sandro (o que o coordenador faz durante a conversa fal
 
 Precisa da aprovação do Sandro (serviço pago e a exceção da regra 14, decisão D).
 
-- [ ] Opção 1 do plano: um modelo de voz em tempo real da conta da empresa (decisão D), atrás de uma camada própria
+- [x] Opção 1 do plano: um modelo de voz em tempo real da conta da empresa (decisão D), atrás de uma camada própria
   trocável; o cérebro continua o coordenador, com as ferramentas do núcleo
-- [ ] Em Agentes › Contas de IA, a conta de voz; em Configurações, o administrador escolhe quais opções a empresa libera
+- [x] Em Agentes › Contas de IA, a conta de voz; em Agentes › Voz (decisão 0134), o administrador escolhe quais opções a empresa libera
   (para todos, por perfil ou por pessoa) e o limite mensal de gasto com voz; o aviso aos 80% e a volta para a opção do
   aparelho no limite
-- [ ] Cada pessoa escolhe a opção nas preferências ou num botão rápido na conversa
-- [ ] Testes com o provedor falso: liberação por perfil, limite mensal e a volta para o aparelho
+- [x] Cada pessoa escolhe a opção nas preferências ou num botão rápido na conversa
+- [x] Testes com o provedor falso: liberação por perfil, limite mensal e a volta para o aparelho
 
 ### M12-17 Navegação por voz
 

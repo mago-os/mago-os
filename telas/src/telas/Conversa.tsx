@@ -11,6 +11,10 @@
  * Conversa falada (M12-15, decisão 0133): o botão do microfone liga o reconhecimento e a fala do aparelho. O que a
  * pessoa fala vai como mensagem (com a marca porVoz), a resposta é falada curta (os detalhes ficam na tela) e a ação
  * guardada aparece como cartão: o "sim" ou o "não" falados, ou os botões, decidem.
+ *
+ * Voz em tempo real (M12-16, decisão 0134): quem escolheu a voz em tempo real (e a empresa liberou) conversa com o
+ * provedor de voz direto do aparelho; os pedidos vão ao coordenador como mensagens faladas, com as mesmas regras e a
+ * mesma confirmação. Sem conta, no limite ou com falha, a conversa volta para a voz do aparelho com o aviso.
  */
 
 import {
@@ -19,7 +23,9 @@ import {
   type ConfirmacaoDeVoz,
   type Conversa as ConversaDoContrato,
   extensaoBloqueada,
+  type FerramentaDaVoz,
   type MensagemDeConversa,
+  type MinhaVoz,
   prepararFala,
   respostaDaConfirmacao,
   TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO,
@@ -41,6 +47,15 @@ import {
   PainelDaConversaFalada,
   useConversaFalada,
 } from "./ConversaFalada";
+import { avisoDoProvedor } from "./Voz";
+import { type EstadoDoTempoReal, useVozEmTempoReal } from "./VozEmTempoReal";
+
+const TEXTO_DO_TEMPO_REAL: Record<Exclude<EstadoDoTempoReal, "desligado">, string> = {
+  conectando: "Conectando a voz em tempo real...",
+  ouvindo: "Voz em tempo real. Pode falar.",
+  falando: "Falando. Fale por cima para interromper.",
+  esperando: "Perguntando ao coordenador...",
+};
 
 interface AgenteDaConversa {
   id: string;
@@ -130,6 +145,22 @@ export function Conversa({ euId }: { euId: string }) {
   const abertaRef = useRef<Aberta | null>(null);
   abertaRef.current = aberta;
   const falada = useConversaFalada((t) => void tratarFala(t));
+  // M12-16: a voz da pessoa (aparelho ou tempo real) e a voz em tempo real.
+  const [minhaVoz, setMinhaVoz] = useState<MinhaVoz | null>(null);
+  const [avisoDoTempoReal, setAvisoDoTempoReal] = useState(false);
+  useEffect(() => {
+    void pedir<MinhaVoz>("GET", "/voz/minha").then((r) => {
+      if (r.ok && r.dados) setMinhaVoz(r.dados);
+    });
+  }, []);
+  const tempoReal = useVozEmTempoReal({
+    ferramenta: (nome, args) => atenderFerramenta(nome, args),
+    aoTerminar: (fim) => {
+      // comecarAFalar limpa o erro: o aviso de por que voltou para o aparelho vem depois.
+      if (fim.voltarParaOAparelho && falada.suportado) comecarAFalar();
+      setErro(fim.motivo);
+    },
+  });
   const fim = useRef<HTMLDivElement>(null);
   const escolherArquivo = useRef<HTMLInputElement>(null);
   const tirarFoto = useRef<HTMLInputElement>(null);
@@ -246,6 +277,86 @@ export function Conversa({ euId }: { euId: string }) {
     void carregarLista();
   }
 
+  /** Espera o coordenador responder (sem tarefa em andamento e com mensagem nova) e devolve o que falar. */
+  async function esperarResposta(conversaId: string, desde: string | null): Promise<string> {
+    for (let i = 0; i < 80; i++) {
+      await new Promise((pronto) => window.setTimeout(pronto, 1500));
+      const r = await pedir<Aberta>("GET", `/conversas/${encodeURIComponent(conversaId)}`);
+      if (!r.ok || !r.dados) continue;
+      if (idAberto.current === conversaId) setAberta(r.dados);
+      const mensagens = r.dados.mensagens;
+      const inicio = desde ? mensagens.findIndex((m) => m.id === desde) : -1;
+      const novas = mensagens.slice(inicio + 1).filter((m) => m.autor.tipo !== "pessoa");
+      if (r.dados.emAndamento === 0 && novas.length > 0) {
+        const pendente = r.dados.confirmacoes?.find((c) => c.situacao === "pendente") ?? null;
+        return novas.map((m) => textoParaFalar(m, pendente)).join(" ");
+      }
+    }
+    return "O coordenador ainda está trabalhando. A resposta vai aparecer na tela.";
+  }
+
+  /** As ferramentas do modelo de voz em tempo real: o pedido vai ao coordenador como mensagem falada. */
+  async function atenderFerramenta(nome: FerramentaDaVoz, args: Record<string, unknown>): Promise<string> {
+    const atual = abertaRef.current;
+    const pendente = atual?.confirmacoes?.find((c) => c.situacao === "pendente") ?? null;
+    const desde = atual?.mensagens.at(-1)?.id ?? null;
+    const texto = String(args.texto ?? "")
+      .trim()
+      .slice(0, 4000);
+    const resposta = nome === "pedir_ao_coordenador" && pendente ? respostaDaConfirmacao(texto) : null;
+    const decisao =
+      nome === "confirmar_acao" || resposta === "sim"
+        ? "confirmar"
+        : nome === "cancelar_acao" || resposta === "nao"
+          ? "cancelar"
+          : null;
+    if (decisao) {
+      if (!pendente) return "Não há nenhuma ação esperando a confirmação.";
+      const r = await pedir(
+        "POST",
+        `/conversas/${encodeURIComponent(pendente.conversaId)}/confirmacoes/${encodeURIComponent(pendente.id)}`,
+        { decisao, porVoz: true },
+      );
+      if (!r.ok) return r.mensagem ?? "Não foi possível decidir.";
+      return esperarResposta(pendente.conversaId, desde);
+    }
+    if (!texto) return "Não entendi o pedido.";
+    const r = await pedir<{ conversa: ConversaDoContrato }>("POST", "/conversas/mensagens", {
+      ...(idAberto.current ? { conversaId: idAberto.current } : falarCom ? { agenteId: falarCom } : {}),
+      texto,
+      porVoz: true,
+    });
+    if (!r.ok || !r.dados) return r.mensagem ?? "Não foi possível enviar.";
+    const conversaId = r.dados.conversa.id;
+    if (conversaId !== idAberto.current) {
+      idAberto.current = conversaId;
+      setAbertaId(conversaId);
+    }
+    void carregarLista();
+    return esperarResposta(conversaId, conversaId === atual?.conversa.id ? desde : null);
+  }
+
+  /** O botão rápido: troca a voz da pessoa e continua a conversa falada com a outra. */
+  async function trocarVoz(voz: "aparelho" | "tempo_real", aceitoOAviso = false) {
+    if (voz === "tempo_real" && minhaVoz && !minhaVoz.avisoAceito && !aceitoOAviso)
+      return setAvisoDoTempoReal(true);
+    setAvisoDoTempoReal(false);
+    const r = await pedir<MinhaVoz>("POST", "/voz/minha", {
+      voz,
+      ...(aceitoOAviso ? { aceitoOAviso: true } : {}),
+    });
+    if (!r.ok || !r.dados) return setErro(r.mensagem ?? "Não foi possível trocar a voz.");
+    setMinhaVoz(r.dados);
+    setErro(null);
+    if (voz === "tempo_real") {
+      falada.desligar();
+      void tempoReal.ligar();
+    } else {
+      tempoReal.desligar();
+      comecarAFalar();
+    }
+  }
+
   /** O que a pessoa falou: o "sim" ou o "não" da ação guardada, ou uma mensagem nova (que cancela a guardada). */
   async function tratarFala(texto: string) {
     const pendente = abertaRef.current?.confirmacoes?.find((c) => c.situacao === "pendente");
@@ -278,7 +389,12 @@ export function Conversa({ euId }: { euId: string }) {
   }
 
   function ligarOuDesligarFala() {
+    if (tempoReal.ligada) return tempoReal.desligar();
     if (falada.ligada) return falada.desligar();
+    if (minhaVoz?.preferencia === "tempo_real" && minhaVoz.tempoReal.liberada) {
+      setErro(null);
+      return void tempoReal.ligar();
+    }
     if (!falada.suportado) return setErro(NAO_RECONHECE_FALA);
     if (!avisoJaAceito()) return setAvisoDaFala(true);
     comecarAFalar();
@@ -443,12 +559,46 @@ export function Conversa({ euId }: { euId: string }) {
               aoFechar={() => setAvisoDaFala(false)}
             />
           )}
+          {avisoDoTempoReal && (
+            <section
+              aria-label="Aviso da voz em tempo real"
+              className="grid gap-2 rounded-md border border-linha bg-suave p-3 text-sm"
+            >
+              <p>{avisoDoProvedor(minhaVoz?.tempoReal.provedor ?? null)}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" onClick={() => void trocarVoz("tempo_real", true)}>
+                  Entendi, usar
+                </Button>
+                <Button type="button" variant="fantasma" onClick={() => setAvisoDoTempoReal(false)}>
+                  Cancelar
+                </Button>
+              </div>
+            </section>
+          )}
           {falada.estado !== "desligado" && (
             <PainelDaConversaFalada
               estado={falada.estado}
               parcial={falada.parcial}
               aoParar={falada.pararDeFalar}
               aoEncerrar={falada.desligar}
+              {...(minhaVoz?.tempoReal.liberada
+                ? {
+                    troca: {
+                      rotulo: "Usar a voz em tempo real",
+                      aoTrocar: () => void trocarVoz("tempo_real"),
+                    },
+                  }
+                : {})}
+            />
+          )}
+          {tempoReal.estado !== "desligado" && (
+            <PainelDaConversaFalada
+              estado={tempoReal.estado === "conectando" ? "esperando" : tempoReal.estado}
+              titulo={TEXTO_DO_TEMPO_REAL[tempoReal.estado]}
+              parcial={tempoReal.transcricao}
+              aoParar={() => {}}
+              aoEncerrar={tempoReal.desligar}
+              troca={{ rotulo: "Usar a voz do aparelho", aoTrocar: () => void trocarVoz("aparelho") }}
             />
           )}
           {anexo && (
@@ -541,13 +691,15 @@ export function Conversa({ euId }: { euId: string }) {
             <Button
               className="shrink-0"
               type="button"
-              variant={falada.ligada ? undefined : "contorno"}
+              variant={falada.ligada || tempoReal.ligada ? undefined : "contorno"}
               onClick={ligarOuDesligarFala}
-              aria-label={falada.ligada ? "Encerrar a conversa falada" : "Conversa falada"}
-              aria-pressed={falada.ligada}
-              title={falada.ligada ? "Encerrar a conversa falada" : "Falar com o agente"}
+              aria-label={
+                falada.ligada || tempoReal.ligada ? "Encerrar a conversa falada" : "Conversa falada"
+              }
+              aria-pressed={falada.ligada || tempoReal.ligada}
+              title={falada.ligada || tempoReal.ligada ? "Encerrar a conversa falada" : "Falar com o agente"}
             >
-              {falada.ligada ? <MicOff /> : <Mic />}
+              {falada.ligada || tempoReal.ligada ? <MicOff /> : <Mic />}
             </Button>
             <Button
               className="shrink-0"

@@ -258,11 +258,17 @@ export function PainelDaConversaFalada({
   parcial,
   aoParar,
   aoEncerrar,
+  titulo,
+  troca,
 }: {
   estado: Exclude<EstadoDaFala, "desligado">;
   parcial: string;
   aoParar(): void;
   aoEncerrar(): void;
+  /** M12-16: o texto da faixa na voz em tempo real. */
+  titulo?: string;
+  /** M12-16: o botão rápido para trocar entre a voz do aparelho e a voz em tempo real. */
+  troca?: { rotulo: string; aoTrocar(): void };
 }) {
   return (
     <div
@@ -273,16 +279,21 @@ export function PainelDaConversaFalada({
         type="button"
         onClick={aoParar}
         className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm"
-        aria-label={estado === "falando" ? "Parar de falar" : TEXTO_DO_ESTADO[estado]}
+        aria-label={estado === "falando" ? "Parar de falar" : (titulo ?? TEXTO_DO_ESTADO[estado])}
       >
         <Mic
           className={estado === "ouvindo" ? "size-4 shrink-0 animate-pulse text-tinta" : "size-4 shrink-0"}
         />
         <span className="min-w-0">
-          <span className="block">{TEXTO_DO_ESTADO[estado]}</span>
+          <span className="block">{titulo ?? TEXTO_DO_ESTADO[estado]}</span>
           {parcial && <span className="block truncate italic text-texto-2">{parcial}</span>}
         </span>
       </button>
+      {troca && (
+        <Button type="button" variant="fantasma" onClick={troca.aoTrocar}>
+          {troca.rotulo}
+        </Button>
+      )}
       <Button type="button" variant="contorno" onClick={aoEncerrar}>
         Encerrar
       </Button>
