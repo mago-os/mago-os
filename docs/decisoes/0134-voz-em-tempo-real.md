@@ -159,3 +159,12 @@ conectar). **Recomendo:** esses valores, que limitam o gasto de uma sessão esqu
 - A ElevenLabs guarda o agente criado na conta dela (`agente_no_provedor`); trocar o modelo apaga, e a próxima sessão
   cria outro.
 - Avisos da tela em menos de 50 segundos não contam um minuto de novo.
+- **A política de conteúdo da tela** (`connect-src`) passou a aceitar `https://api.openai.com`,
+  `wss://api.elevenlabs.io` e `wss://generativelanguage.googleapis.com`, nos três lugares que o teste confere
+  (`telas/cabecalhos-de-seguranca.ts` e os dois Caddy). Sem isso, o navegador barra a conexão direta com o provedor.
+  Uma conta "compatível com OpenAI" com outro endereço não funciona na voz em tempo real pelo navegador.
+- Na tela, o áudio da OpenAI vai por WebRTC; o da ElevenLabs e o do Google, por WebSocket, com o microfone em PCM de
+  16 kHz e a fala tocada em fila (a interrupção para o que está tocando). Sem biblioteca nova.
+- Quando a voz em tempo real não abre (sem conta, não liberada, limite, falha do provedor ou do microfone), a conversa
+  liga a voz do aparelho e mostra o motivo. O botão rápido na faixa da conversa troca entre as duas vozes, com o aviso
+  da primeira vez.

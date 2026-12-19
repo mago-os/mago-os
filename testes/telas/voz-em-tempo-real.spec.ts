@@ -1,0 +1,328 @@
+/**
+ * A voz em tempo real (M12-16) na conversa falada, com o provedor falso (sem áudio) e as rotas simuladas: quem escolheu
+ * a voz em tempo real conversa por ela, o pedido do modelo de voz vai ao coordenador como mensagem falada e a resposta
+ * volta para o modelo; a ação guardada é confirmada pela ferramenta; o minuto é avisado; sem voz em tempo real (o
+ * limite), a conversa volta para a voz do aparelho com o aviso.
+ */
+import { expect, type Page, type Route, test } from "@playwright/test";
+import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA } from "./ajuda.ts";
+
+const CONVERSA = "00000000-0000-7000-8000-00000000fb1a";
+const COORDENADOR = "00000000-0000-7000-8000-00000000fb1b";
+const CONFIRMACAO = "00000000-0000-7000-8000-00000000fb1c";
+const SESSAO = "00000000-0000-7000-8000-00000000fb1e";
+const AGORA = "2026-12-19T23:00:00.000Z";
+
+/** O reconhecimento e a fala do navegador, controlados pelo teste. */
+const FALA_SIMULADA = () => {
+  const w = window as unknown as Record<string, unknown>;
+  const estado = {
+    reconhecedor: null as null | Record<string, unknown>,
+    falado: [] as string[],
+    cancelou: 0,
+  };
+  let atual: { onend?: () => void } | null = null;
+  class Reconhecedor {
+    lang = "";
+    continuous = false;
+    interimResults = false;
+    onresult: ((e: unknown) => void) | null = null;
+    onerror: ((e: unknown) => void) | null = null;
+    onend: (() => void) | null = null;
+    start() {
+      estado.reconhecedor = this as unknown as Record<string, unknown>;
+    }
+    stop() {}
+    abort() {}
+  }
+  w.SpeechRecognition = Reconhecedor;
+  w.webkitSpeechRecognition = Reconhecedor;
+  w.__fala = {
+    estado,
+    dizer(texto: string, final = true) {
+      const r = estado.reconhecedor as unknown as Reconhecedor;
+      const resultado = Object.assign([{ transcript: texto }], { isFinal: final });
+      r.onresult?.({ resultIndex: 0, results: [resultado] });
+    },
+    terminarFala() {
+      const a = atual;
+      atual = null;
+      a?.onend?.();
+    },
+  };
+  Object.defineProperty(window, "speechSynthesis", {
+    value: {
+      getVoices: () => [],
+      speak(u: { text: string; onend?: () => void }) {
+        estado.falado.push(u.text);
+        atual = u;
+      },
+      cancel() {
+        estado.cancelou += 1;
+        const a = atual;
+        atual = null;
+        a?.onend?.();
+      },
+    },
+  });
+  w.SpeechSynthesisUtterance = class {
+    text: string;
+    lang = "";
+    voice = null;
+    onend: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor(t: string) {
+      this.text = t;
+    }
+  };
+};
+
+interface Mensagem {
+  id: string;
+  conversaId: string;
+  autor: { tipo: string; pessoaId?: string; agenteId?: string };
+  texto: string;
+  execucaoId: string | null;
+  tarefas: string[];
+  canal: string;
+  porVoz?: boolean;
+  criadaEm: string;
+}
+
+let n = 0;
+const mensagem = (autor: Mensagem["autor"], texto: string, extra: Partial<Mensagem> = {}): Mensagem => {
+  n += 1;
+  return {
+    id: `00000000-0000-7000-8000-${String(n).padStart(12, "0")}`,
+    conversaId: CONVERSA,
+    autor,
+    texto,
+    execucaoId: null,
+    tarefas: [],
+    canal: "app",
+    criadaEm: new Date(Date.parse(AGORA) + n * 1000).toISOString(),
+    ...extra,
+  };
+};
+
+async function entrar(page: Page, email: string) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  await ipProprio(page);
+  await page.goto("/entrar");
+  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Senha").fill(SENHA);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
+  await expect(page.getByRole("heading", { name: /, Tânia!$/ })).toBeVisible();
+}
+
+/** O modelo de voz falso chama uma ferramenta e devolve o que a tela respondeu. */
+const chamar = (page: Page, nome: string, args: Record<string, unknown> = {}) =>
+  page.evaluate(
+    ([n, a]) =>
+      (
+        window as unknown as { __vozFalsa: { chamar(n: string, a: unknown): Promise<string> } }
+      ).__vozFalsa.chamar(n as string, a),
+    [nome, args] as const,
+  );
+
+test.describe("voz em tempo real na conversa falada", () => {
+  let admin: PessoaDeTeste;
+
+  test.beforeAll(async () => {
+    admin = await criarPessoaDeTeste(`tempo-real-${test.info().project.name}`, {
+      nome: "Tânia Tempo",
+      perfil: "administrador",
+    });
+  });
+  test.afterAll(async () => {
+    await admin.limpar();
+  });
+
+  async function simular(page: Page, opcoes: { sessao: "ok" | "limite" }) {
+    const pessoa = { tipo: "pessoa", pessoaId: "00000000-0000-7000-8000-00000000fb1d" };
+    const agente = { tipo: "agente", agenteId: COORDENADOR };
+    const estado = {
+      mensagens: [] as Mensagem[],
+      confirmacoes: [] as Record<string, unknown>[],
+      emAndamento: 0,
+      enviados: [] as Record<string, unknown>[],
+      decisoes: [] as Record<string, unknown>[],
+      sessoes: 0,
+      encerradas: [] as Record<string, unknown>[],
+      /** O que o coordenador responde ao próximo pedido. */
+      responder: (_texto: string) => {},
+    };
+    const conversa = {
+      id: CONVERSA,
+      empresaId: admin.empresaId,
+      pessoaId: pessoa.pessoaId,
+      agenteId: COORDENADOR,
+      titulo: "Voz",
+      canal: "app",
+      criadaEm: AGORA,
+      atualizadaEm: AGORA,
+    };
+    await page.route("**/api/voz/**", async (route: Route) => {
+      const pedido = route.request();
+      const url = new URL(pedido.url());
+      if (url.pathname === "/api/voz/minha")
+        return route.fulfill({
+          json: {
+            preferencia: "tempo_real",
+            avisoAceito: true,
+            tempoReal: { liberada: true, motivo: null, provedor: "google" },
+          },
+        });
+      if (url.pathname === "/api/voz/sessoes") {
+        estado.sessoes += 1;
+        if (opcoes.sessao === "limite")
+          return route.fulfill({
+            status: 409,
+            json: {
+              code: "SEM_VOZ_EM_TEMPO_REAL",
+              message: "Sem voz em tempo real agora: o limite de voz em tempo real deste mês acabou.",
+            },
+          });
+        return route.fulfill({
+          status: 201,
+          json: {
+            id: SESSAO,
+            provedor: "falso",
+            modelo: "gemini-live-1",
+            conexao: { tipo: "falso" },
+            iniciadaEm: AGORA,
+            terminaEm: new Date(Date.now() + 15 * 60_000).toISOString(),
+          },
+        });
+      }
+      if (url.pathname === `/api/voz/sessoes/${SESSAO}/encerrar`) {
+        estado.encerradas.push(pedido.postDataJSON() as Record<string, unknown>);
+        return route.fulfill({ status: 204, body: "" });
+      }
+      return route.fallback();
+    });
+    // A conversa já existe (a URL abre ela): as respostas do coordenador chegam pelas rotas simuladas.
+    await page.route("**/api/conversas**", async (route: Route) => {
+      const pedido = route.request();
+      const url = new URL(pedido.url());
+      if (pedido.method() === "GET" && url.pathname === "/api/conversas")
+        return route.fulfill({
+          json: {
+            coordenador: { id: COORDENADOR, nome: "Coordenador", situacao: "ativo" },
+            especialistas: [],
+            conversas: [conversa],
+          },
+        });
+      if (pedido.method() === "GET" && url.pathname === `/api/conversas/${CONVERSA}`)
+        return route.fulfill({
+          json: {
+            conversa,
+            mensagens: estado.mensagens,
+            emAndamento: estado.emAndamento,
+            confirmacoes: estado.confirmacoes,
+          },
+        });
+      if (pedido.method() === "POST" && url.pathname === "/api/conversas/mensagens") {
+        const corpo = pedido.postDataJSON() as Record<string, unknown>;
+        estado.enviados.push(corpo);
+        const m = mensagem(pessoa, String(corpo.texto), corpo.porVoz ? { porVoz: true } : {});
+        estado.mensagens.push(m);
+        estado.responder(String(corpo.texto));
+        return route.fulfill({ status: 201, json: { conversa, mensagem: m, execucaoId: CONVERSA } });
+      }
+      if (
+        pedido.method() === "POST" &&
+        url.pathname === `/api/conversas/${CONVERSA}/confirmacoes/${CONFIRMACAO}`
+      ) {
+        estado.decisoes.push(pedido.postDataJSON() as Record<string, unknown>);
+        const c = { ...estado.confirmacoes[0], situacao: "confirmada", observacao: "Feito." };
+        estado.confirmacoes = [c];
+        estado.mensagens.push(mensagem({ tipo: "sistema" }, "Feito: Lançar uma conta a pagar: Almoço."));
+        return route.fulfill({ json: { confirmacao: c } });
+      }
+      return route.fallback();
+    });
+    return { estado, agente };
+  }
+
+  test("o modelo de voz pede ao coordenador, a resposta volta curta e a confirmação passa pela ferramenta", async ({
+    page,
+  }) => {
+    await page.addInitScript(FALA_SIMULADA);
+    const { estado, agente } = await simular(page, { sessao: "ok" });
+    estado.responder = () => {
+      estado.confirmacoes = [
+        {
+          id: CONFIRMACAO,
+          conversaId: CONVERSA,
+          ferramenta: "lancar_despesa",
+          resumo: "Lançar uma conta a pagar: Almoço",
+          situacao: "pendente",
+          observacao: null,
+          criadaEm: new Date(Date.parse(AGORA) + 60_000).toISOString(),
+          decididaEm: null,
+        },
+      ];
+      estado.mensagens.push(
+        mensagem(agente, "Estou esperando a sua confirmação.\n- Valor: R$ 50,00", {
+          criadaEm: new Date(Date.parse(AGORA) + 61_000).toISOString(),
+        }),
+      );
+    };
+    await entrar(page, admin.email);
+    await page.goto(`/conversa?c=${CONVERSA}`);
+    await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
+    await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
+    expect(estado.sessoes).toBe(1);
+    // A voz em tempo real não usa o reconhecimento do navegador.
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __fala: { estado: { reconhecedor: unknown } } }).__fala.estado.reconhecedor,
+      ),
+    ).toBeNull();
+
+    const resposta = await chamar(page, "pedir_ao_coordenador", { texto: "lança a despesa do almoço" });
+    expect(estado.enviados).toEqual([
+      { conversaId: CONVERSA, texto: "lança a despesa do almoço", porVoz: true },
+    ]);
+    expect(resposta).toBe("Lançar uma conta a pagar: Almoço. Confirma?");
+    await expect(page.getByRole("region", { name: "Ação esperando a sua confirmação" })).toBeVisible();
+
+    const feito = await chamar(page, "confirmar_acao");
+    expect(estado.decisoes).toEqual([{ decisao: "confirmar", porVoz: true }]);
+    expect(feito).toContain("Feito: Lançar uma conta a pagar: Almoço.");
+
+    await page.getByRole("button", { name: "Encerrar a conversa falada" }).click();
+    await expect.poll(() => estado.encerradas).toEqual([{ motivo: "pessoa_encerrou" }]);
+  });
+
+  test("sem voz em tempo real (o limite), a conversa volta para a voz do aparelho com o aviso", async ({
+    page,
+  }) => {
+    await page.addInitScript(FALA_SIMULADA);
+    // O aviso da conversa falada do aparelho já aceito.
+    await page.addInitScript(() => localStorage.setItem("mago.conversaFalada.avisoAceito", "1"));
+    const { estado } = await simular(page, { sessao: "limite" });
+    await entrar(page, admin.email);
+    await page.goto(`/conversa?c=${CONVERSA}`);
+    await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
+    await expect(
+      page.getByText("Sem voz em tempo real agora: o limite de voz em tempo real deste mês acabou."),
+    ).toBeVisible();
+    await expect(page.getByText("Ouvindo... pode falar.")).toBeVisible();
+    expect(estado.sessoes).toBe(1);
+  });
+});

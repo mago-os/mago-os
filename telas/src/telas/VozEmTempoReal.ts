@@ -1,0 +1,536 @@
+/**
+ * A voz em tempo real na conversa falada (M12-16, decisão 0134): o aparelho conversa direto com o provedor de voz
+ * (OpenAI por WebRTC, ElevenLabs e Google por WebSocket) pela conexão temporária que o núcleo abriu. O modelo de voz só
+ * conversa: os pedidos vão ao coordenador pelas três ferramentas (pedir_ao_coordenador, confirmar_acao e
+ * cancelar_acao), que a tela atende com as rotas da conversa de sempre.
+ *
+ * A cada minuto a tela avisa o núcleo (que conta o minuto e pode encerrar no limite). Aos 15 minutos abre outra sessão,
+ * e com 2 minutos sem fala encerra. Qualquer falha devolve a conversa para a voz do aparelho.
+ */
+import {
+  type ConexaoDeVoz,
+  type FerramentaDaVoz,
+  MINUTOS_SEM_FALA,
+  type MinutoDaSessao,
+  type SessaoDeVoz,
+} from "@mago-os/contratos";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { pedir } from "@/tarefas";
+
+export type EstadoDoTempoReal = "desligado" | "conectando" | "ouvindo" | "falando" | "esperando";
+
+/** O que a tela faz com cada ferramenta: devolve o texto que o modelo de voz vai resumir em fala. */
+export type AtenderFerramenta = (nome: FerramentaDaVoz, args: Record<string, unknown>) => Promise<string>;
+
+/** Por que a voz em tempo real terminou (para a tela voltar para a voz do aparelho com o aviso). */
+export interface FimDoTempoReal {
+  motivo: string;
+  /** Voltar para a voz do aparelho (falha ou limite); sem isso, a pessoa só encerrou. */
+  voltarParaOAparelho: boolean;
+}
+
+interface Ligacao {
+  fechar(): void;
+}
+
+interface Ganchos {
+  estado(e: EstadoDoTempoReal): void;
+  ouviu(texto: string): void;
+  falou(texto: string): void;
+  ferramenta: AtenderFerramenta;
+  falhou(motivo: string): void;
+}
+
+const NOMES: readonly string[] = ["pedir_ao_coordenador", "confirmar_acao", "cancelar_acao"];
+
+async function rodar(g: Ganchos, nome: string, args: unknown): Promise<string> {
+  if (!NOMES.includes(nome)) return "Ferramenta desconhecida.";
+  g.estado("esperando");
+  try {
+    const r = await g.ferramenta(nome as FerramentaDaVoz, (args ?? {}) as Record<string, unknown>);
+    return r || "Feito. Os detalhes estão na tela.";
+  } catch {
+    return "Não deu para falar com o coordenador agora. Peça de novo.";
+  }
+}
+
+// Áudio por WebSocket (ElevenLabs e Google): o microfone em PCM 16 bits a 16 kHz, a fala do modelo tocada em fila.
+
+function emBase64(pcm: Int16Array): string {
+  const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  let texto = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    texto += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(texto);
+}
+
+function deBase64(b64: string): Float32Array<ArrayBuffer> {
+  const bin = atob(b64);
+  const n = Math.floor(bin.length / 2);
+  const saida = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if (v >= 0x8000) v -= 0x10000;
+    saida[i] = v / 0x8000;
+  }
+  return saida;
+}
+
+async function microfoneEmPcm(stream: MediaStream, enviar: (b64: string) => void) {
+  const ctx = new AudioContext({ sampleRate: 16_000 });
+  const fonte = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(2048, 1, 1);
+  const mudo = ctx.createGain();
+  mudo.gain.value = 0;
+  proc.onaudioprocess = (e) => {
+    const f = e.inputBuffer.getChannelData(0);
+    const pcm = new Int16Array(f.length);
+    for (let i = 0; i < f.length; i++) pcm[i] = Math.max(-1, Math.min(1, f[i] ?? 0)) * 0x7fff;
+    enviar(emBase64(pcm));
+  };
+  fonte.connect(proc);
+  proc.connect(mudo);
+  mudo.connect(ctx.destination);
+  return () => {
+    proc.onaudioprocess = null;
+    fonte.disconnect();
+    proc.disconnect();
+    void ctx.close();
+  };
+}
+
+function tocador(aoTerminar: () => void) {
+  const ctx = new AudioContext();
+  let proximo = 0;
+  const tocando = new Set<AudioBufferSourceNode>();
+  return {
+    tocar(b64: string, taxa: number) {
+      const dados = deBase64(b64);
+      if (dados.length === 0) return;
+      const buf = ctx.createBuffer(1, dados.length, taxa);
+      buf.copyToChannel(dados, 0);
+      const fonte = ctx.createBufferSource();
+      fonte.buffer = buf;
+      fonte.connect(ctx.destination);
+      const quando = Math.max(proximo, ctx.currentTime);
+      fonte.start(quando);
+      proximo = quando + buf.duration;
+      tocando.add(fonte);
+      fonte.onended = () => {
+        tocando.delete(fonte);
+        if (tocando.size === 0) aoTerminar();
+      };
+    },
+    parar() {
+      for (const f of tocando) f.stop();
+      tocando.clear();
+      proximo = 0;
+    },
+    fechar() {
+      this.parar();
+      void ctx.close();
+    },
+  };
+}
+
+async function ligarOpenAi(
+  c: Extract<ConexaoDeVoz, { tipo: "openai" }>,
+  mic: MediaStream,
+  g: Ganchos,
+): Promise<Ligacao> {
+  const pc = new RTCPeerConnection();
+  const som = new Audio();
+  som.autoplay = true;
+  pc.ontrack = (e) => {
+    som.srcObject = e.streams[0] ?? null;
+  };
+  for (const t of mic.getAudioTracks()) pc.addTrack(t, mic);
+  const canal = pc.createDataChannel("oai-events");
+  const mandar = (o: unknown) => {
+    if (canal.readyState === "open") canal.send(JSON.stringify(o));
+  };
+  canal.onmessage = (m) => {
+    let e: Record<string, unknown>;
+    try {
+      e = JSON.parse(String(m.data)) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    const tipo = e.type;
+    if (tipo === "output_audio_buffer.started") g.estado("falando");
+    else if (tipo === "output_audio_buffer.stopped" || tipo === "input_audio_buffer.speech_started")
+      g.estado("ouvindo");
+    else if (tipo === "conversation.item.input_audio_transcription.completed")
+      g.ouviu(String(e.transcript ?? ""));
+    else if (tipo === "response.output_audio_transcript.done") g.falou(String(e.transcript ?? ""));
+    else if (tipo === "response.function_call_arguments.done") {
+      let args: unknown = {};
+      try {
+        args = JSON.parse(String(e.arguments ?? "{}"));
+      } catch {
+        // Sem argumentos.
+      }
+      void rodar(g, String(e.name), args).then((saida) => {
+        mandar({
+          type: "conversation.item.create",
+          item: { type: "function_call_output", call_id: e.call_id, output: saida },
+        });
+        mandar({ type: "response.create" });
+      });
+    } else if (tipo === "error") g.falhou("A OpenAI encerrou a voz em tempo real.");
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === "failed") g.falhou("A conexão com a OpenAI caiu.");
+  };
+  const oferta = await pc.createOffer();
+  await pc.setLocalDescription(oferta);
+  const r = await fetch(c.endereco, {
+    method: "POST",
+    body: oferta.sdp ?? "",
+    headers: { authorization: `Bearer ${c.chave}`, "content-type": "application/sdp" },
+  });
+  if (!r.ok) {
+    pc.close();
+    throw new Error("A OpenAI recusou a conexão.");
+  }
+  await pc.setRemoteDescription({ type: "answer", sdp: await r.text() });
+  g.estado("ouvindo");
+  return {
+    fechar() {
+      canal.close();
+      pc.close();
+      som.srcObject = null;
+    },
+  };
+}
+
+async function textoDaMensagem(m: MessageEvent): Promise<string> {
+  return typeof m.data === "string" ? m.data : m.data instanceof Blob ? m.data.text() : "";
+}
+
+async function ligarElevenLabs(
+  c: Extract<ConexaoDeVoz, { tipo: "elevenlabs" }>,
+  mic: MediaStream,
+  g: Ganchos,
+): Promise<Ligacao> {
+  const ws = new WebSocket(c.endereco);
+  const som = tocador(() => g.estado("ouvindo"));
+  let taxa = 16_000;
+  let pararMic: (() => void) | null = null;
+  const mandar = (o: unknown) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o));
+  };
+  await new Promise<void>((pronto, falha) => {
+    ws.onopen = () => pronto();
+    ws.onerror = () => falha(new Error("A ElevenLabs não abriu a conversa."));
+  });
+  mandar({
+    type: "conversation_initiation_client_data",
+    conversation_config_override: {
+      agent: { prompt: { prompt: c.instrucoes }, first_message: "", language: "pt" },
+      ...(c.voz ? { tts: { voice_id: c.voz } } : {}),
+    },
+  });
+  ws.onmessage = async (m) => {
+    let e: Record<string, Record<string, unknown> | string | undefined>;
+    try {
+      e = JSON.parse(await textoDaMensagem(m));
+    } catch {
+      return;
+    }
+    const corpo = (k: string) => (e[k] ?? {}) as Record<string, unknown>;
+    switch (e.type) {
+      case "conversation_initiation_metadata": {
+        const formato = String(
+          corpo("conversation_initiation_metadata_event").agent_output_audio_format ?? "",
+        );
+        const n = Number(/pcm_(\d+)/.exec(formato)?.[1]);
+        if (n) taxa = n;
+        break;
+      }
+      case "audio":
+        g.estado("falando");
+        som.tocar(String(corpo("audio_event").audio_base_64 ?? ""), taxa);
+        break;
+      case "interruption":
+        som.parar();
+        g.estado("ouvindo");
+        break;
+      case "ping":
+        mandar({ type: "pong", event_id: corpo("ping_event").event_id });
+        break;
+      case "user_transcript":
+        g.ouviu(String(corpo("user_transcription_event").user_transcript ?? ""));
+        break;
+      case "agent_response":
+        g.falou(String(corpo("agent_response_event").agent_response ?? ""));
+        break;
+      case "client_tool_call": {
+        const t = corpo("client_tool_call");
+        const saida = await rodar(g, String(t.tool_name), t.parameters);
+        mandar({ type: "client_tool_result", tool_call_id: t.tool_call_id, result: saida, is_error: false });
+        break;
+      }
+    }
+  };
+  ws.onclose = () => g.falhou("A ElevenLabs encerrou a conversa.");
+  pararMic = await microfoneEmPcm(mic, (b64) => mandar({ user_audio_chunk: b64 }));
+  g.estado("ouvindo");
+  return {
+    fechar() {
+      ws.onclose = null;
+      pararMic?.();
+      som.fechar();
+      ws.close();
+    },
+  };
+}
+
+async function ligarGoogle(
+  c: Extract<ConexaoDeVoz, { tipo: "google" }>,
+  mic: MediaStream,
+  g: Ganchos,
+): Promise<Ligacao> {
+  const ws = new WebSocket(c.endereco);
+  const som = tocador(() => g.estado("ouvindo"));
+  let pararMic: (() => void) | null = null;
+  const mandar = (o: unknown) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o));
+  };
+  await new Promise<void>((pronto, falha) => {
+    ws.onopen = () => pronto();
+    ws.onerror = () => falha(new Error("O Google não abriu a conversa."));
+  });
+  // A configuração (instruções, ferramentas e voz) foi travada pelo token: aqui vai só o modelo.
+  mandar({ setup: { model: `models/${c.modelo}` } });
+  ws.onmessage = async (m) => {
+    let e: Record<string, Record<string, unknown> | undefined>;
+    try {
+      e = JSON.parse(await textoDaMensagem(m));
+    } catch {
+      return;
+    }
+    const conteudo = e.serverContent as
+      | {
+          modelTurn?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] };
+          interrupted?: boolean;
+          inputTranscription?: { text?: string };
+          outputTranscription?: { text?: string };
+        }
+      | undefined;
+    if (conteudo?.interrupted) {
+      som.parar();
+      g.estado("ouvindo");
+    }
+    for (const p of conteudo?.modelTurn?.parts ?? []) {
+      if (!p.inlineData?.data) continue;
+      const taxa = Number(/rate=(\d+)/.exec(p.inlineData.mimeType ?? "")?.[1]) || 24_000;
+      g.estado("falando");
+      som.tocar(p.inlineData.data, taxa);
+    }
+    if (conteudo?.inputTranscription?.text) g.ouviu(conteudo.inputTranscription.text);
+    if (conteudo?.outputTranscription?.text) g.falou(conteudo.outputTranscription.text);
+    const chamadas = (
+      e.toolCall as { functionCalls?: { id: string; name: string; args?: unknown }[] } | undefined
+    )?.functionCalls;
+    if (chamadas?.length) {
+      const respostas = [];
+      for (const f of chamadas)
+        respostas.push({ id: f.id, name: f.name, response: { resultado: await rodar(g, f.name, f.args) } });
+      mandar({ toolResponse: { functionResponses: respostas } });
+    }
+  };
+  ws.onclose = () => g.falhou("O Google encerrou a conversa.");
+  pararMic = await microfoneEmPcm(mic, (b64) =>
+    mandar({ realtimeInput: { audio: { data: b64, mimeType: "audio/pcm;rate=16000" } } }),
+  );
+  g.estado("ouvindo");
+  return {
+    fechar() {
+      ws.onclose = null;
+      pararMic?.();
+      som.fechar();
+      ws.close();
+    },
+  };
+}
+
+/**
+ * O provedor falso (só nos testes de tela): sem áudio. A página chama as ferramentas por window.__vozFalsa, como o
+ * modelo de voz faria.
+ */
+function ligarFalso(g: Ganchos): Ligacao {
+  const w = window as unknown as { __vozFalsa?: unknown };
+  w.__vozFalsa = {
+    ouvir: (texto: string) => g.ouviu(texto),
+    chamar: (nome: string, args: unknown) => rodar(g, nome, args).then((s) => (g.estado("ouvindo"), s)),
+  };
+  g.estado("ouvindo");
+  return {
+    fechar() {
+      w.__vozFalsa = undefined;
+    },
+  };
+}
+
+export function useVozEmTempoReal(o: {
+  ferramenta: AtenderFerramenta;
+  aoTerminar(fim: FimDoTempoReal): void;
+}) {
+  const [estado, setEstado] = useState<EstadoDoTempoReal>("desligado");
+  const [transcricao, setTranscricao] = useState("");
+  const estadoRef = useRef<EstadoDoTempoReal>("desligado");
+  const sessao = useRef<SessaoDeVoz | null>(null);
+  const ligacao = useRef<Ligacao | null>(null);
+  const mic = useRef<MediaStream | null>(null);
+  const relogio = useRef<number | null>(null);
+  const ultimaFala = useRef(Date.now());
+  const ganchos = useRef(o);
+  ganchos.current = o;
+
+  const mudar = useCallback((e: EstadoDoTempoReal) => {
+    estadoRef.current = e;
+    setEstado(e);
+  }, []);
+
+  const soltar = useCallback(() => {
+    if (relogio.current) window.clearInterval(relogio.current);
+    relogio.current = null;
+    ligacao.current?.fechar();
+    ligacao.current = null;
+    for (const t of mic.current?.getTracks() ?? []) t.stop();
+    mic.current = null;
+  }, []);
+
+  const encerrar = useCallback(
+    async (motivo: "pessoa_encerrou" | "sem_fala" | "terminou_o_tempo" | "falhou") => {
+      const s = sessao.current;
+      sessao.current = null;
+      soltar();
+      mudar("desligado");
+      setTranscricao("");
+      if (s) await pedir("POST", `/voz/sessoes/${encodeURIComponent(s.id)}/encerrar`, { motivo });
+    },
+    [mudar, soltar],
+  );
+
+  const terminar = useCallback(
+    (fim: FimDoTempoReal, motivo: "pessoa_encerrou" | "sem_fala" | "falhou") => {
+      if (estadoRef.current === "desligado") return;
+      void encerrar(motivo);
+      ganchos.current.aoTerminar(fim);
+    },
+    [encerrar],
+  );
+
+  const abrir = useCallback(async (): Promise<boolean> => {
+    const r = await pedir<SessaoDeVoz>("POST", "/voz/sessoes");
+    if (!r.ok || !r.dados) {
+      terminar({ motivo: r.mensagem ?? "Sem voz em tempo real agora.", voltarParaOAparelho: true }, "falhou");
+      return false;
+    }
+    const s = r.dados;
+    sessao.current = s;
+    const g: Ganchos = {
+      estado: (e) => {
+        if (estadoRef.current !== "desligado") mudar(e);
+      },
+      ouviu: (t) => {
+        ultimaFala.current = Date.now();
+        if (t.trim()) setTranscricao(t.trim());
+      },
+      falou: () => {
+        ultimaFala.current = Date.now();
+      },
+      ferramenta: (nome, args) => {
+        ultimaFala.current = Date.now();
+        return ganchos.current.ferramenta(nome, args);
+      },
+      falhou: (motivo) =>
+        terminar(
+          { motivo: `${motivo} Continuando com a voz do aparelho.`, voltarParaOAparelho: true },
+          "falhou",
+        ),
+    };
+    try {
+      const c = s.conexao;
+      if (c.tipo === "falso") ligacao.current = ligarFalso(g);
+      else {
+        mic.current ??= await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true },
+        });
+        ligacao.current =
+          c.tipo === "openai"
+            ? await ligarOpenAi(c, mic.current, g)
+            : c.tipo === "elevenlabs"
+              ? await ligarElevenLabs(c, mic.current, g)
+              : await ligarGoogle(c, mic.current, g);
+      }
+    } catch {
+      terminar(
+        {
+          motivo: "A voz em tempo real não conectou. Continuando com a voz do aparelho.",
+          voltarParaOAparelho: true,
+        },
+        "falhou",
+      );
+      return false;
+    }
+    return true;
+  }, [mudar, terminar]);
+
+  const ligar = useCallback(async () => {
+    if (estadoRef.current !== "desligado") return;
+    mudar("conectando");
+    ultimaFala.current = Date.now();
+    if (!(await abrir())) return;
+    relogio.current = window.setInterval(async () => {
+      const s = sessao.current;
+      if (!s || estadoRef.current === "desligado") return;
+      if (Date.now() - ultimaFala.current > MINUTOS_SEM_FALA * 60_000)
+        return terminar(
+          {
+            motivo: "A conversa falada foi encerrada depois de 2 minutos sem fala.",
+            voltarParaOAparelho: false,
+          },
+          "sem_fala",
+        );
+      const r = await pedir<MinutoDaSessao>("POST", `/voz/sessoes/${encodeURIComponent(s.id)}/minuto`);
+      if (!r.ok || !r.dados || r.dados.continua) return;
+      // Passou dos 15 minutos: abre outra sessão e continua. No limite: volta para a voz do aparelho.
+      if (Date.now() >= Date.parse(s.terminaEm) - 5_000 && !/limite/.test(r.dados.motivo ?? "")) {
+        ligacao.current?.fechar();
+        ligacao.current = null;
+        sessao.current = null;
+        await pedir("POST", `/voz/sessoes/${encodeURIComponent(s.id)}/encerrar`, {
+          motivo: "terminou_o_tempo",
+        });
+        await abrir();
+        return;
+      }
+      terminar(
+        {
+          motivo: /limite/.test(r.dados.motivo ?? "")
+            ? "O limite de voz em tempo real deste mês acabou. Continuando com a voz do aparelho."
+            : `${r.dados.motivo ?? "A voz em tempo real terminou."} Continuando com a voz do aparelho.`,
+          voltarParaOAparelho: true,
+        },
+        "falhou",
+      );
+    }, 60_000);
+  }, [abrir, mudar, terminar]);
+
+  const desligar = useCallback(() => {
+    if (estadoRef.current === "desligado") return;
+    void encerrar("pessoa_encerrou");
+  }, [encerrar]);
+
+  useEffect(
+    () => () => {
+      if (estadoRef.current !== "desligado") void encerrar("pessoa_encerrou");
+    },
+    [encerrar],
+  );
+
+  return { estado, ligada: estado !== "desligado", transcricao, ligar, desligar };
+}
