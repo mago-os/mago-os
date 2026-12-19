@@ -81,8 +81,9 @@ A spec do M12 (decisões E e F, aprovadas em 17/12/2026) pede:
 
    Áudio longo demais, no teto ou com falha segue como hoje.
 6. **O idioma (pergunta F):** por regras, sem IA: palavras comuns do português e do inglês nas últimas mensagens do
-   cliente (a transcrição do áudio conta). Na dúvida, português. A voz em inglês só sai quando o texto da resposta
-   também está em inglês.
+   cliente (a transcrição do áudio conta). Na dúvida, vale o **idioma padrão do canal**, uma escolha nova nas
+   configurações do canal (português ou inglês; começa em português). A voz em inglês só sai quando o texto da
+   resposta também está em inglês. Pedido do Sandro em 19/12/2026.
 7. **O que fica guardado (pergunta G):** o áudio gerado vai para o depósito como a voz gravada da caixa, na mensagem do
    tipo áudio, com a transcrição igual ao texto que virou fala (situação "pronta"). Assim aparece na caixa, entra na
    busca, na memória de relacionamento e na auditoria, e segue o prazo de 180 dias dos arquivos das conversas. A
@@ -91,6 +92,7 @@ A spec do M12 (decisões E e F, aprovadas em 17/12/2026) pede:
 ## Banco (migração 0132)
 
 - `canais_de_contato.respostas_do_agente`: `audio_quando_o_cliente_mandar` (padrão) ou `sempre_texto`.
+- `canais_de_contato.idioma_padrao`: `pt` (padrão) ou `en`, usado quando as regras ficam na dúvida.
 - `contas_de_ia.modelo_de_voz` e `preco_da_voz`, como as colunas da transcrição, com "uma conta por empresa fala";
   `provedor` aceita `elevenlabs`.
 - `agentes.voz` (jsonb: a voz e a velocidade; nulo é a voz grátis padrão do idioma).
@@ -130,5 +132,6 @@ Com o serviço de voz falso e a Evolution falsa:
   texto. Concorda?
 - **E.** Sem conta de transcrição, o cliente recebe a resposta fixa "Recebi seu áudio..." (uma vez a cada 24 horas por
   conversa), além de a conversa ir para as pessoas, e Contas de IA mostra o aviso. Concorda?
-- **F.** O idioma sai por regras (português na dúvida). Concorda?
+- **F.** O idioma sai por regras e, na dúvida, vale o idioma padrão escolhido nas configurações do canal (começa em
+  português). Concorda?
 - **G.** O áudio enviado fica guardado com a transcrição e a voz, como a mensagem de voz da caixa. Concorda?
