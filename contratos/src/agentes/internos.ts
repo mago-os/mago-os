@@ -151,6 +151,8 @@ export const MensagemDeConversa = Type.Object(
     tarefas: Type.Array(Id, { maxItems: 20 }),
     /** Por onde a mensagem chegou ou saiu (M5-02): a resposta do agente vai pelo canal do pedido. */
     canal: CanalDaConversa,
+    /** A pessoa falou a mensagem na conversa falada (M12-15, decisão 0133). */
+    porVoz: Type.Optional(Type.Boolean()),
     criadaEm: DataHora,
   },
   { additionalProperties: false },
@@ -178,6 +180,12 @@ export const PedidoDeMensagem = Type.Object(
         { additionalProperties: false },
       ),
     ),
+
+    /**
+     * A pessoa falou a mensagem na conversa falada com o coordenador (M12-15, decisão 0133): ele responde curto, e o
+     * que mexe com dinheiro, manda algo para fora ou apaga espera a confirmação.
+     */
+    porVoz: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );

@@ -1321,3 +1321,15 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
 - Sem tabela nova: o isolamento entre empresas continua o de `contas_de_ia`.
 - O caminho de volta tira a voz dos agentes da empresa que falava pela ElevenLabs e apaga essas contas.
 - Migração 0133, compatível com a versão anterior da API (decisão 0044). Ver decisão 0132.
+
+## 137. A conversa falada com o coordenador (19/12/2026)
+
+- `mensagens_de_conversa.por_voz`: a pessoa falou a mensagem pela voz do aparelho. Só o texto reconhecido chega ao
+  núcleo; o áudio nunca é guardado.
+- Tabela nova `confirmacoes_de_voz`: a ação de dinheiro, de envio para fora ou de apagar pedida por voz, guardada com
+  os parâmetros exatos e o hash (como em `aprovacoes`) até a pessoa dizer "sim" ou tocar em Confirmar, por 10 minutos.
+  Uma pendente por conversa (índice único parcial): a nova cancela a anterior, e qualquer outra mensagem cancela.
+- Isolamento: `empresa_id` com RLS (`ENABLE` e `FORCE`) e a política com `empresa_ativa()`; as chaves estrangeiras
+  compostas prendem a conversa, a pessoa, o agente e a execução à mesma empresa. Só quem pediu decide (conferido no
+  código, como as conversas).
+- Migração 0134, compatível com a versão anterior da API (decisão 0044). Ver decisão 0133.

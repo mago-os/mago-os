@@ -9,6 +9,7 @@ import type { CanalDaConversa, Conversa, MensagemDeConversa, Perfil } from "@mag
 import type pg from "pg";
 import { paradaDoAgente } from "../agentes/parada.ts";
 import { garantirAgentesDeNascenca } from "../agentes/servico.ts";
+import { cancelarPendentes } from "./conversa-falada.ts";
 import {
   buscarConversa,
   criarConversa,
@@ -33,6 +34,8 @@ export interface MensagemDaPessoa {
   titulo?: string | undefined;
   /** M12-10: o arquivo da caixa que veio com a mensagem (a imagem vai ao modelo na resposta a ela). */
   arquivoRecebidoId?: string | undefined;
+  /** M12-15: a pessoa falou a mensagem na conversa falada com o coordenador. */
+  porVoz?: boolean | undefined;
 }
 
 export type ResultadoDaMensagem =
@@ -74,10 +77,13 @@ export async function receberMensagemDaPessoa(
     ]);
     if ((await execucoesEmAndamento(c, conversa.id)) > 0) return { erro: "ocupado" };
   }
+  // Conversa falada (M12-15): qualquer outra mensagem cancela a ação que esperava o "sim".
+  if (conversa) await cancelarPendentes(c, conversa.id, "A pessoa mandou outra mensagem.");
   conversa ??= await criarConversa(c, m.pessoaId, agente.id, m.titulo ?? m.texto, m.canal);
   const mensagem = await gravarMensagem(c, conversa, { tipo: "pessoa", pessoaId: m.pessoaId }, m.texto, {
     canal: m.canal,
     arquivoRecebidoId: m.arquivoRecebidoId ?? null,
+    porVoz: m.porVoz === true,
   });
   const execucao = await criarExecucao(c, {
     agenteId: agente.id,

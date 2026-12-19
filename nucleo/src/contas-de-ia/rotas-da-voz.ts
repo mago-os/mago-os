@@ -9,6 +9,7 @@ import {
   type IdiomaDaConversa,
   PedidoDaVozDoAgente,
   PedidoDeAmostraDaVoz,
+  segundosFalados,
   type VozDoAgente,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -16,7 +17,7 @@ import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import { alcanceCobreAgente, buscarAgente } from "../agentes/servico.ts";
 import { auditar } from "../auditoria/registrar.ts";
-import { segundosFalados } from "../conversas/fala.ts";
+
 import { registrarVoz, tetoDaVoz } from "../custos/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";

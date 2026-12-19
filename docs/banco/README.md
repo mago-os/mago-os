@@ -713,6 +713,23 @@ erDiagram
     text aparelho
     text pdf_sha256
   }
+  confirmacoes_de_voz {
+    uuid id PK
+    uuid empresa_id FK
+    uuid conversa_id
+    uuid pessoa_id
+    uuid agente_id
+    uuid execucao_id
+    text ferramenta
+    jsonb parametros
+    text conferencia
+    text resumo
+    text situacao
+    text observacao
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone vence_em
+    timestamp_with_time_zone decidida_em
+  }
   consumo_de_ia {
     uuid id PK
     uuid empresa_id FK
@@ -1700,6 +1717,7 @@ erDiagram
     timestamp_with_time_zone whatsapp_enviada_em
     integer whatsapp_partes_enviadas
     uuid arquivo_recebido_id
+    boolean por_voz
   }
   mensagens_de_teste {
     uuid id PK
@@ -2705,6 +2723,7 @@ erDiagram
   empresas ||--o{ comprovantes_financeiros : "empresa_id"
   empresas ||--o{ configuracoes_do_atendimento : "empresa_id"
   empresas ||--o{ confirmacoes_de_identidade : "empresa_id"
+  empresas ||--o{ confirmacoes_de_voz : "empresa_id"
   empresas ||--o{ consumo_de_ia : "empresa_id"
   empresas ||--o{ contadores_da_api : "empresa_id"
   empresas ||--o{ contadores_de_agente : "empresa_id"
@@ -3929,6 +3948,30 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | ip | text | não |  | pessoal | O IP de quem pediu e confirmou. |
 | aparelho | text | não |  | pessoal | O navegador de quem pediu e confirmou. |
 | pdf_sha256 | text | sim |  | sistema | A impressão digital do PDF que a pessoa viu. |
+
+### confirmacoes_de_voz
+
+Ação pedida por voz ao coordenador (M12-15) que espera o "sim" da pessoa: dinheiro, envio para fora ou apagar.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da ação guardada. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| conversa_id | uuid | sim |  | sistema | A conversa falada com o coordenador. |
+| pessoa_id | uuid | sim |  | sistema | Quem pediu e é a única que confirma. |
+| agente_id | uuid | sim |  | sistema | O agente que chamou a ferramenta. |
+| execucao_id | uuid | não |  | sistema | A execução que guardou a ação. |
+| ferramenta | text | sim |  | sistema | A ferramenta que vai rodar. |
+| parametros | jsonb | sim |  | empresa | Os parâmetros exatos da chamada: o "sim" roda estes, sem a IA gerar de novo. |
+| conferencia | text | sim |  | sistema | O hash dos parâmetros (como nas aprovações): o que roda é o que foi guardado. |
+| resumo | text | sim |  | empresa | O que vai ser feito, lido para a pessoa confirmar. |
+| situacao | text | sim | `'pendente'::text` | sistema | pendente, confirmada, cancelada ou falhou. |
+| observacao | text | não |  | empresa | O que aconteceu depois de confirmada (feito, foi para a aprovação ou o erro). |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi guardada. |
+| vence_em | timestamp with time zone | sim | `(now() + '00:10:00'::interval)` | sistema | Até quando espera o "sim" (10 minutos); depois, conta como cancelada. |
+| decidida_em | timestamp with time zone | não |  | sistema | Quando foi confirmada ou cancelada. |
 
 ### consumo_de_ia
 
@@ -5428,6 +5471,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | whatsapp_enviada_em | timestamp with time zone | não |  | sistema | Quando foi pelo WhatsApp. |
 | whatsapp_partes_enviadas | integer | sim | `0` | sistema | Partes da resposta longa já mandadas pelo WhatsApp. |
 | arquivo_recebido_id | uuid | não |  | sistema | O arquivo da caixa que veio com a mensagem da pessoa (M12-10): a imagem vai ao modelo na resposta a ela. |
+| por_voz | boolean | sim | `false` | sistema | A pessoa falou a mensagem na conversa falada com o coordenador (M12-15): só o texto reconhecido chega. |
 
 ### mensagens_de_teste
 

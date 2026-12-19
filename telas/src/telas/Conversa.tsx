@@ -7,16 +7,24 @@
  * Botão de anexar (M10-11): um arquivo por mensagem (no celular, também a câmera), com a prévia e o X para tirar antes
  * de enviar. O arquivo espera o uso na caixa de arquivos recebidos, e o agente o usa como pelo Telegram e pelo
  * WhatsApp (comprovante de reembolso ou anexo de uma tarefa).
+ *
+ * Conversa falada (M12-15, decisão 0133): o botão do microfone liga o reconhecimento e a fala do aparelho. O que a
+ * pessoa fala vai como mensagem (com a marca porVoz), a resposta é falada curta (os detalhes ficam na tela) e a ação
+ * guardada aparece como cartão: o "sim" ou o "não" falados, ou os botões, decidem.
  */
 
 import {
+  AVISO_DA_TELA,
   arquivoNoTextoDaMensagem,
+  type ConfirmacaoDeVoz,
   type Conversa as ConversaDoContrato,
   extensaoBloqueada,
   type MensagemDeConversa,
+  prepararFala,
+  respostaDaConfirmacao,
   TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO,
 } from "@mago-os/contratos";
-import { ArrowLeft, Camera, FileText, Paperclip, Plus, Send, Trash2, X } from "lucide-react";
+import { ArrowLeft, Camera, FileText, Mic, MicOff, Paperclip, Plus, Send, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AvaliarResposta } from "@/componentes/AvaliarResposta";
 import { Mago } from "@/componentes/Mago";
@@ -24,6 +32,15 @@ import { Button } from "@/componentes/ui/button";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import {
+  AvisoDaConversaFalada,
+  aceitarAviso,
+  avisoJaAceito,
+  CartaoDeConfirmacao,
+  NAO_RECONHECE_FALA,
+  PainelDaConversaFalada,
+  useConversaFalada,
+} from "./ConversaFalada";
 
 interface AgenteDaConversa {
   id: string;
@@ -42,6 +59,15 @@ interface Aberta {
   conversa: ConversaDoContrato;
   mensagens: MensagemDeConversa[];
   emAndamento: number;
+  /** M12-15: as ações guardadas da conversa falada. */
+  confirmacoes?: ConfirmacaoDeVoz[];
+}
+
+/** O que o aparelho fala de uma mensagem do agente: curta, com os detalhes na tela. */
+function textoParaFalar(m: MensagemDeConversa, pendente: ConfirmacaoDeVoz | null): string {
+  if (pendente && Date.parse(pendente.criadaEm) <= Date.parse(m.criadaEm))
+    return `${pendente.resumo}. Confirma?`;
+  return prepararFala(m.texto, "pt", AVISO_DA_TELA.pt)?.falado ?? "A resposta está na tela.";
 }
 
 /** O arquivo escolhido, ainda não enviado; a prévia é só das imagens. */
@@ -97,6 +123,13 @@ export function Conversa({ euId }: { euId: string }) {
   /** Com quem é a conversa nova: vazio é o coordenador. */
   const [falarCom, setFalarCom] = useState("");
   const [anexo, setAnexo] = useState<Anexo | null>(null);
+  const [avisoDaFala, setAvisoDaFala] = useState(false);
+  const [decidindo, setDecidindo] = useState(false);
+  /** A última mensagem que o aparelho já falou (ou que já estava na tela quando a conversa falada ligou). */
+  const ultimaFalada = useRef<string | null>(null);
+  const abertaRef = useRef<Aberta | null>(null);
+  abertaRef.current = aberta;
+  const falada = useConversaFalada((t) => void tratarFala(t));
   const fim = useRef<HTMLDivElement>(null);
   const escolherArquivo = useRef<HTMLInputElement>(null);
   const tirarFoto = useRef<HTMLInputElement>(null);
@@ -146,20 +179,39 @@ export function Conversa({ euId }: { euId: string }) {
     const url = abertaId ? `/conversa?c=${abertaId}` : "/conversa";
     if (location.pathname + location.search !== url) history.replaceState(null, "", url);
   }, [abertaId, carregarAberta]);
-  // Enquanto o agente trabalha, pergunta de novo a cada 2 segundos.
+  // Enquanto o agente trabalha, pergunta de novo a cada 2 segundos; na conversa falada, também a cada 3 (a resposta
+  // de uma tarefa demorada chega depois e é falada).
   const trabalhando = (aberta?.emAndamento ?? 0) > 0;
+  const ligada = falada.ligada;
   useEffect(() => {
-    if (!abertaId || !trabalhando) return;
-    const t = window.setInterval(() => void carregarAberta(abertaId), 2000);
+    if (!abertaId || (!trabalhando && !ligada)) return;
+    const t = window.setInterval(() => void carregarAberta(abertaId), trabalhando ? 2000 : 3000);
     return () => window.clearInterval(t);
-  }, [trabalhando, abertaId, carregarAberta]);
+  }, [trabalhando, ligada, abertaId, carregarAberta]);
+  // Conversa falada: fala o que o agente (ou o sistema) mandou depois da última fala.
+  const { falar, voltarAOuvir } = falada;
+  useEffect(() => {
+    if (!ligada || !aberta) return;
+    const mensagens = aberta.mensagens;
+    const desde = ultimaFalada.current ? mensagens.findIndex((m) => m.id === ultimaFalada.current) : -1;
+    const novas = mensagens.slice(desde + 1).filter((m) => m.autor.tipo !== "pessoa");
+    const ultima = mensagens.at(-1);
+    if (ultima) ultimaFalada.current = ultima.id;
+    if (novas.length === 0) {
+      if (aberta.emAndamento === 0) voltarAOuvir();
+      return;
+    }
+    const pendente = aberta.confirmacoes?.find((c) => c.situacao === "pendente") ?? null;
+    void falar(novas.map((m) => textoParaFalar(m, pendente)).join(" "));
+  }, [ligada, aberta, falar, voltarAOuvir]);
   useEffect(() => {
     fim.current?.scrollIntoView({ block: "end" });
   }, [aberta?.mensagens.length, aberta?.emAndamento]);
 
-  async function enviar(conteudo: string) {
+  async function enviar(conteudo: string, porVoz = false) {
     const limpo = conteudo.trim();
     if ((!limpo && !anexo) || enviando) return;
+    if (porVoz) falada.esperar();
     setEnviando(true);
     setErro(null);
     let arquivo: { nome: string; tipo: string; base64: string } | undefined;
@@ -179,14 +231,64 @@ export function Conversa({ euId }: { euId: string }) {
       ...(abertaId ? { conversaId: abertaId } : falarCom ? { agenteId: falarCom } : {}),
       ...(limpo ? { texto: limpo } : {}),
       ...(arquivo ? { arquivo } : {}),
+      ...(porVoz ? { porVoz: true } : {}),
     });
     setEnviando(false);
-    if (!r.ok || !r.dados) return setErro(r.mensagem ?? "Não foi possível enviar.");
+    if (!r.ok || !r.dados) {
+      const mensagem = r.mensagem ?? "Não foi possível enviar.";
+      if (porVoz) void falada.falar(mensagem);
+      return setErro(mensagem);
+    }
     setTexto("");
     setAnexo(null);
     if (r.dados.conversa.id !== abertaId) setAbertaId(r.dados.conversa.id);
     else void carregarAberta(r.dados.conversa.id);
     void carregarLista();
+  }
+
+  /** O que a pessoa falou: o "sim" ou o "não" da ação guardada, ou uma mensagem nova (que cancela a guardada). */
+  async function tratarFala(texto: string) {
+    const pendente = abertaRef.current?.confirmacoes?.find((c) => c.situacao === "pendente");
+    const resposta = pendente ? respostaDaConfirmacao(texto) : null;
+    if (pendente && resposta) return decidir(pendente, resposta === "sim" ? "confirmar" : "cancelar", true);
+    return enviar(texto, true);
+  }
+
+  async function decidir(c: ConfirmacaoDeVoz, decisao: "confirmar" | "cancelar", porVoz = false) {
+    if (decidindo) return;
+    setDecidindo(true);
+    setErro(null);
+    if (porVoz) falada.esperar();
+    const r = await pedir(
+      "POST",
+      `/conversas/${encodeURIComponent(c.conversaId)}/confirmacoes/${encodeURIComponent(c.id)}`,
+      {
+        decisao,
+        ...(porVoz ? { porVoz: true } : {}),
+      },
+    );
+    setDecidindo(false);
+    if (!r.ok) {
+      const mensagem = r.mensagem ?? "Não foi possível decidir.";
+      setErro(mensagem);
+      if (porVoz) void falada.falar(mensagem);
+    }
+    // O resultado chega como mensagem na conversa (e é falado na conversa falada).
+    await carregarAberta(c.conversaId);
+  }
+
+  function ligarOuDesligarFala() {
+    if (falada.ligada) return falada.desligar();
+    if (!falada.suportado) return setErro(NAO_RECONHECE_FALA);
+    if (!avisoJaAceito()) return setAvisoDaFala(true);
+    comecarAFalar();
+  }
+
+  function comecarAFalar() {
+    setAvisoDaFala(false);
+    setErro(null);
+    ultimaFalada.current = abertaRef.current?.mensagens.at(-1)?.id ?? null;
+    falada.ligar();
   }
 
   async function apagar(id: string) {
@@ -310,6 +412,16 @@ export function Conversa({ euId }: { euId: string }) {
               minha={m.autor.tipo === "pessoa" && m.autor.pessoaId === euId}
             />
           ))}
+          {aberta?.confirmacoes
+            ?.filter((c) => c.situacao === "pendente")
+            .map((c) => (
+              <CartaoDeConfirmacao
+                key={c.id}
+                confirmacao={c}
+                decidindo={decidindo}
+                aoDecidir={(d) => void decidir(c, d)}
+              />
+            ))}
           {pensando && <p className="text-sm text-texto-2">...</p>}
           <div ref={fim} />
         </div>
@@ -321,7 +433,24 @@ export function Conversa({ euId }: { euId: string }) {
             void enviar(texto);
           }}
         >
-          {erro && <Aviso tipo="erro" texto={erro} />}
+          {(erro ?? falada.erro) && <Aviso tipo="erro" texto={(erro ?? falada.erro) as string} />}
+          {avisoDaFala && (
+            <AvisoDaConversaFalada
+              aoComecar={() => {
+                aceitarAviso();
+                comecarAFalar();
+              }}
+              aoFechar={() => setAvisoDaFala(false)}
+            />
+          )}
+          {falada.estado !== "desligado" && (
+            <PainelDaConversaFalada
+              estado={falada.estado}
+              parcial={falada.parcial}
+              aoParar={falada.pararDeFalar}
+              aoEncerrar={falada.desligar}
+            />
+          )}
           {anexo && (
             <div className="flex min-w-0 items-center gap-3 rounded-md border border-linha bg-suave p-2">
               {anexo.previa ? (
@@ -371,6 +500,7 @@ export function Conversa({ euId }: { euId: string }) {
           />
           <div className="flex items-end gap-2">
             <Button
+              className="shrink-0"
               type="button"
               variant="contorno"
               onClick={() => escolherArquivo.current?.click()}
@@ -386,7 +516,7 @@ export function Conversa({ euId }: { euId: string }) {
               onClick={() => tirarFoto.current?.click()}
               disabled={enviando}
               aria-label="Tirar foto"
-              className="md:hidden"
+              className="shrink-0 md:hidden"
             >
               <Camera />
             </Button>
@@ -406,9 +536,21 @@ export function Conversa({ euId }: { euId: string }) {
               maxLength={4000}
               rows={2}
               placeholder={anexo ? "O que fazer com o arquivo (opcional)" : `Escreva para o ${nome}`}
-              className="min-h-11 min-w-0 flex-1 resize-none rounded-md border border-linha bg-cartao px-3 py-2 text-base"
+              className="min-h-11 w-0 min-w-0 flex-1 resize-none rounded-md border border-linha bg-cartao px-3 py-2 text-base"
             />
             <Button
+              className="shrink-0"
+              type="button"
+              variant={falada.ligada ? undefined : "contorno"}
+              onClick={ligarOuDesligarFala}
+              aria-label={falada.ligada ? "Encerrar a conversa falada" : "Conversa falada"}
+              aria-pressed={falada.ligada}
+              title={falada.ligada ? "Encerrar a conversa falada" : "Falar com o agente"}
+            >
+              {falada.ligada ? <MicOff /> : <Mic />}
+            </Button>
+            <Button
+              className="shrink-0"
               type="submit"
               disabled={enviando || pensando || (!texto.trim() && !anexo)}
               aria-label="Enviar"

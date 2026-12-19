@@ -346,7 +346,7 @@ Precisa da aprovação do Sandro (mensagens para fora e serviço de voz).
   conversa (decisão E)
 - [ ] **Voz paga, opcional:** conta de voz em Agentes › Contas de IA (OpenAI gpt-4o-mini-tts ou ElevenLabs); na página
   do agente, a voz (com "ouvir amostra") e a velocidade; o custo entra na execução e no teto do agente; se a chave
-  falhar ou o teto acabar, usa a voz grátis e, sem ela, responde por escrito
+  falhar ou o teto acabar, responde por escrito (19/12/2026: a voz grátis saiu, decisão 0132)
 - [ ] **Transcrição só pela conta paga** (decisão F): sem conta de transcrição, o áudio fica na conversa, ela passa para
   uma pessoa com a nota "áudio sem transcrição", o agente responde ao cliente que recebeu o áudio sem inventar o
   conteúdo, quem cuida recebe o aviso e Contas de IA mostra "cadastre uma conta de transcrição" (exceção da regra 14)
@@ -358,16 +358,16 @@ Precisa da aprovação do Sandro (mensagens para fora e serviço de voz).
 
 Precisa da aprovação do Sandro (o que o coordenador faz durante a conversa falada).
 
-- [ ] Botão de voz na conversa com o coordenador, no celular e no computador: o reconhecimento e a fala do próprio
+- [x] Botão de voz na conversa com o coordenador, no celular e no computador: o reconhecimento e a fala do próprio
   aparelho (navegador), grátis e sempre disponível (opção 3 do plano), em português do Brasil
-- [ ] **Conversa de verdade:** resposta falada, interrupção no meio da frase (a pessoa fala e ele para), transcrição na
+- [x] **Conversa de verdade:** resposta falada, interrupção no meio da frase (a pessoa fala e ele para), transcrição na
   tela; respostas longas, listas e tabelas são resumidas em voz e mostradas na tela como cartão
-- [ ] **Ações durante a conversa:** o coordenador cria tarefas, consulta e manda mensagens com as mesmas ferramentas e
+- [x] **Ações durante a conversa:** o coordenador cria tarefas, consulta e manda mensagens com as mesmas ferramentas e
   permissões do chat; trabalho demorado segue em segundo plano e ele avisa quando termina
-- [ ] **Segurança:** pagar, mandar algo para cliente ou apagar pede confirmação falada e aparece também como cartão na
+- [x] **Segurança:** pagar, mandar algo para cliente ou apagar pede confirmação falada e aparece também como cartão na
   tela; ações de alto risco continuam só no app, como hoje
-- [ ] Aparelho que não reconhece fala em português mostra o aviso e, se a empresa liberar, oferece a voz em tempo real
-- [ ] Testes de tela com a fala simulada: pedido, ação, confirmação e interrupção
+- [x] Aparelho que não reconhece fala em português mostra o aviso (a oferta da voz em tempo real entra com a M12-16)
+- [x] Testes de tela com a fala simulada: pedido, ação, confirmação e interrupção
 
 ### M12-16 Voz em tempo real e o que cada um pode usar
 

@@ -64,6 +64,38 @@ export async function executarAprovado(
   parametros: Record<string, unknown>,
   log: FastifyRequest["log"],
 ): Promise<unknown> {
+  const feito = await executarComoOAgente(o, empresaId, { ...aprovacao, parametros }, log, {
+    aprovada: true,
+    aprovadaPor: aprovacao.decididaPor,
+  });
+  return feito;
+}
+
+/** Uma chamada guardada de um agente (a aprovação ou a confirmação falada da M12-15). */
+export interface ChamadaGuardada {
+  id: string;
+  agenteId: string;
+  pedidoPor: string;
+  execucaoId: string | null;
+  tarefaId: string | null;
+  acao: string;
+  parametros: Record<string, unknown>;
+  criadaEm: string;
+}
+
+/**
+ * Roda a chamada guardada como o agente, com a permissão de quem pediu e a menor das duas (M4-04). aprovada: a regra
+ * da ação já foi cumprida (a aprovação). Sem ela (a confirmação falada), as regras valem: o que pede aprovação vai
+ * para a aprovação. Devolve o conteúdo, ou lança RecusaDaFerramenta com o motivo.
+ */
+export async function executarComoOAgente(
+  o: Omit<OpcoesDasAprovacoes, "verificador">,
+  empresaId: string,
+  aprovacao: ChamadaGuardada,
+  log: FastifyBaseLogger,
+  opcoes: { aprovada?: boolean; aprovadaPor?: string | null },
+): Promise<unknown> {
+  const { parametros } = aprovacao;
   const agente = await comEmpresa(o.poolApp, empresaId, async (c) => {
     const r = await c.query<{
       id: string;
@@ -142,7 +174,7 @@ export async function executarAprovado(
     },
     aprovacao.acao,
     parametros,
-    { aprovada: true, aprovadaPor: aprovacao.decididaPor },
+    opcoes,
   );
   return feito.conteudo;
 }
