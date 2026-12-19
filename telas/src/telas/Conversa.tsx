@@ -500,6 +500,7 @@ export function Conversa({ euId }: { euId: string }) {
           />
           <div className="flex items-end gap-2">
             <Button
+              className="shrink-0"
               type="button"
               variant="contorno"
               onClick={() => escolherArquivo.current?.click()}
@@ -515,7 +516,7 @@ export function Conversa({ euId }: { euId: string }) {
               onClick={() => tirarFoto.current?.click()}
               disabled={enviando}
               aria-label="Tirar foto"
-              className="md:hidden"
+              className="shrink-0 md:hidden"
             >
               <Camera />
             </Button>
@@ -535,9 +536,10 @@ export function Conversa({ euId }: { euId: string }) {
               maxLength={4000}
               rows={2}
               placeholder={anexo ? "O que fazer com o arquivo (opcional)" : `Escreva para o ${nome}`}
-              className="min-h-11 min-w-0 flex-1 resize-none rounded-md border border-linha bg-cartao px-3 py-2 text-base"
+              className="min-h-11 w-0 min-w-0 flex-1 resize-none rounded-md border border-linha bg-cartao px-3 py-2 text-base"
             />
             <Button
+              className="shrink-0"
               type="button"
               variant={falada.ligada ? undefined : "contorno"}
               onClick={ligarOuDesligarFala}
@@ -548,6 +550,7 @@ export function Conversa({ euId }: { euId: string }) {
               {falada.ligada ? <MicOff /> : <Mic />}
             </Button>
             <Button
+              className="shrink-0"
               type="submit"
               disabled={enviando || pensando || (!texto.trim() && !anexo)}
               aria-label="Enviar"
