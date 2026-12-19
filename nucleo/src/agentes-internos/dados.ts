@@ -84,6 +84,7 @@ interface LinhaDaMensagem {
   execucao_id: string | null;
   tarefas: string[];
   canal: CanalDaConversa;
+  por_voz: boolean;
   criada_em: Date;
 }
 
@@ -99,6 +100,7 @@ const paraMensagem = (l: LinhaDaMensagem): MensagemDeConversa => ({
   execucaoId: l.execucao_id,
   tarefas: l.tarefas,
   canal: l.canal,
+  ...(l.por_voz ? { porVoz: true } : {}),
   criadaEm: l.criada_em.toISOString(),
 });
 
@@ -132,6 +134,8 @@ export async function gravarMensagem(
     canal?: CanalDaConversa;
     /** M12-10: o arquivo da caixa que veio com a mensagem da pessoa (a imagem vai ao modelo na resposta a ela). */
     arquivoRecebidoId?: string | null;
+    /** M12-15: a pessoa falou a mensagem na conversa falada com o coordenador. */
+    porVoz?: boolean;
   } = {},
 ): Promise<MensagemDeConversa> {
   const limpo = texto.trim().slice(0, 8000) || "(sem texto)";
@@ -141,9 +145,9 @@ export async function gravarMensagem(
          (select m.canal from mensagens_de_conversa m where m.conversa_id = $1 and m.empresa_id = empresa_ativa()
              and m.autor_pessoa_id is not null order by m.criada_em desc limit 1), 'app') as c)
      insert into mensagens_de_conversa (empresa_id, conversa_id, pessoa_id, autor_pessoa_id, autor_agente_id, texto,
-       execucao_id, tarefas, canal, telegram_pendente, whatsapp_pendente, arquivo_recebido_id)
+       execucao_id, tarefas, canal, telegram_pendente, whatsapp_pendente, arquivo_recebido_id, por_voz)
      select empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, canal.c, canal.c in ('telegram', 'rotina') and $8,
-            canal.c = 'whatsapp' and $8, $10::uuid from canal
+            canal.c = 'whatsapp' and $8, $10::uuid, $11 from canal
      returning *`,
     [
       conversa.id,
@@ -156,6 +160,7 @@ export async function gravarMensagem(
       autor.tipo !== "pessoa",
       extras.canal ?? null,
       extras.arquivoRecebidoId ?? null,
+      autor.tipo === "pessoa" && extras.porVoz === true,
     ],
   );
   await c.query("update conversas set atualizada_em = now() where id = $1 and empresa_id = empresa_ativa()", [

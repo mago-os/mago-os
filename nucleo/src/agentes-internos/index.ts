@@ -1,4 +1,6 @@
 export * from "./aprovacoes.ts";
+export * from "./confirmar-por-voz.ts";
+export * from "./conversa-falada.ts";
 export * from "./dados.ts";
 export * from "./ferramentas.ts";
 export * from "./imagens.ts";

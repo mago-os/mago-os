@@ -1,7 +1,7 @@
 # 0133 Conversa falada com o coordenador pelo aparelho
 
 - **Data:** 19/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a G)
+- **Situação:** aceita (aprovada pelo Sandro em 19/12/2026, com as opções recomendadas nas perguntas A a G)
 - **Tarefa:** M12-15
 
 ## Contexto
@@ -102,3 +102,21 @@ A voz em tempo real paga (opção 1) é a M12-16, e a navegação por voz é a M
 - **E.** A confirmação falada para dinheiro, envio para fora e apagar, guardando a chamada exata.
 - **F.** O aviso no navegador sem reconhecimento.
 - **G.** Só português do Brasil por enquanto.
+
+## Ajustes feitos na codificação (19/12/2026)
+
+- **O "sim" e o "não" vão por uma rota própria** (`POST /conversas/:id/confirmacoes/:confirmacaoId`): a tela reconhece
+  a resposta curta (`respostaDaConfirmacao`, no contrato) e manda a decisão, sem passar pelo modelo. O "Sim" ou o "Não"
+  entram na conversa como mensagem falada, e o resultado ("Feito: ...", "Foi para a aprovação: ..." ou "Não deu
+  certo: ...") como mensagem do sistema, que a tela fala. A ação guardada espera 10 minutos; depois, conta como
+  cancelada.
+- **O que a tela lê na confirmação é o resumo guardado pelo núcleo** (o mesmo das aprovações, montado dos parâmetros),
+  seguido de "Confirma?", e não o texto do modelo: a pessoa ouve exatamente o que vai rodar.
+- **Interrupção:** além de duas palavras novas, uma resposta curta inteira nova ("sim", "não", "para") também para a
+  fala, para a pessoa responder antes de o aparelho terminar a pergunta.
+- **Respostas de tarefas:** com a conversa falada ligada, a tela pergunta a cada 3 segundos e fala toda mensagem nova
+  do agente ou do sistema (também a resposta de uma tarefa que termina depois), resumida pelas regras da M12-14.
+- **As regras da fala passaram para `@mago-os/contratos`** (`conversas/fala.ts`, com o tipo `IdiomaDaFala`), usadas pelo
+  núcleo (M12-14) e pela tela, com o fim "Os detalhes estão na tela." na conversa falada.
+- **O botão vale em toda conversa da tela Conversa** (também a conversa direta com um especialista, para quem pode),
+  com a mesma confirmação.

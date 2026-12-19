@@ -13,6 +13,7 @@ import {
   conferir,
   conferirPedidoDeEvento,
   conferirPedidoDeRotina,
+  confirmaNaVoz,
   type DeclaracaoDeModulo,
   DIAS_MAXIMOS_DA_LISTAGEM,
   FERRAMENTAS_DO_MCP_NO_ESPECIALISTA,
@@ -144,6 +145,7 @@ import {
   motivosDePerdaParaOAgente,
   vendaSemHumanoDaConversa,
 } from "../vendas/venda-sem-humano.ts";
+import { guardarParaConfirmar } from "./conversa-falada.ts";
 import { criarExecucao, type ExecucaoComInstrucoes } from "./dados.ts";
 import { detalheDaProva, listarProvas, mudancasDoAgente } from "./provas.ts";
 import { entregarAoAgenteInterno } from "./tarefa-atribuida.ts";
@@ -185,6 +187,11 @@ export interface ContextoDaFerramenta {
    * atendimento é fictício; as skills podem vir em rascunho.
    */
   teste?: { nomeDoCliente: string; skillsEmRascunho: boolean | string } | null;
+  /**
+   * A conversa falada com o coordenador (M12-15, decisão 0133): a pessoa falou a última mensagem. O que mexe com
+   * dinheiro, manda algo para fora ou apaga não roda: fica guardado esperando o "sim" dela.
+   */
+  conversaFalada?: { conversaId: string; pessoaId: string } | null;
 }
 
 export interface ResponsavelDoAgente {
@@ -525,7 +532,12 @@ export async function executarFerramenta(
   const feito = await executarSemMarca(ctx, nome, entradaBruta, opcoes);
   if (opcoes.aprovada || ctx.semExecucao || ctx.execucao.leuTextoDeOutros) return feito;
   const conteudo = feito.conteudo as Record<string, unknown> | null;
-  if (conteudo && typeof conteudo === "object" && "pedidoDeAprovacao" in conteudo) return feito;
+  if (
+    conteudo &&
+    typeof conteudo === "object" &&
+    ("pedidoDeAprovacao" in conteudo || "acaoGuardada" in conteudo)
+  )
+    return feito;
   const fontes = fontesDaFerramenta(nome, (entradaBruta ?? {}) as Record<string, unknown>, feito.conteudo);
   if (!fontes) return feito;
   // A ação já aconteceu: um erro aqui não pode parecer falha dela (o modelo repetiria). Sem saber, vale a marca.
@@ -557,6 +569,9 @@ async function executarSemMarca(
       `Entrada fora do formato: ${r.problemas.map((p) => `${p.caminho} ${p.mensagem}`).join("; ")}`,
     );
   const entrada = r.valor as Record<string, unknown>;
+  // Conversa falada (M12-15): depois de conferir o papel e o formato, a ação fica guardada esperando o "sim".
+  if (ctx.conversaFalada && !opcoes.aprovada && confirmaNaVoz(nome))
+    return guardarParaConfirmar(ctx, ctx.conversaFalada, nome, entrada);
   // Área de testes (M12-08): depois de conferir o papel e o formato, como de verdade.
   if (ctx.teste) {
     const simulado = simularNoTeste(ctx.teste.nomeDoCliente, nome, entrada);

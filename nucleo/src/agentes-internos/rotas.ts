@@ -6,10 +6,17 @@
  * "app") na mesma transação da mensagem, e o agente recebe os dados dele, como pelo Telegram e pelo WhatsApp. Se a
  * mensagem não for aceita (agente ocupado, pausado), o arquivo não fica guardado.
  */
-import { conferirPedidoDeMensagem, textoDoArquivoParaOAgente } from "@mago-os/contratos";
+import {
+  conferir,
+  conferirPedidoDeMensagem,
+  type DeclaracaoDeModulo,
+  PedidoDeConfirmacaoDeVoz,
+  textoDoArquivoParaOAgente,
+} from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
+import type { OpcoesDaChave } from "../agentes/chaves.ts";
 import { garantirAgentesDeNascenca } from "../agentes/servico.ts";
 import {
   type ArquivoPreparado,
@@ -19,8 +26,11 @@ import {
 } from "../anexos/caixa.ts";
 import type { Deposito } from "../anexos/deposito.ts";
 import { auditar } from "../auditoria/registrar.ts";
+import { FORMATO_UUID } from "../comum.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import { decidirPorVoz } from "./confirmar-por-voz.ts";
+import { listarConfirmacoes } from "./conversa-falada.ts";
 import {
   apagarConversa,
   buscarConversa,
@@ -37,6 +47,9 @@ import {
 export interface OpcoesDaConversa {
   verificador: Verificador;
   poolApp: pg.Pool;
+  /** M12-15: para rodar a ação confirmada na conversa falada como o agente (sem eles, a confirmação recusa). */
+  catalogo?: Map<string, DeclaracaoDeModulo>;
+  opcoesMcp?: OpcoesDaChave;
   acordar(empresaId: string, execucaoId: string): void;
   /** Onde o arquivo anexado no chat espera o uso (M10-11); nulo: o botão de anexar recusa. */
   deposito?: Deposito | null;
@@ -98,6 +111,8 @@ export function registrarRotasDaConversa(app: FastifyInstance, o: OpcoesDaConver
         conversa,
         mensagens: await listarMensagens(c, id),
         emAndamento: await execucoesEmAndamento(c, id),
+        // M12-15: as ações guardadas da conversa falada (o cartão Confirmar e Cancelar).
+        confirmacoes: await listarConfirmacoes(c, id),
       };
     });
     return feito ?? naoEncontrada(resposta);
@@ -149,6 +164,7 @@ export function registrarRotasDaConversa(app: FastifyInstance, o: OpcoesDaConver
             // Com arquivo, a conversa nova leva a legenda ou o nome dele, não os dados para o agente.
             titulo: preparado ? legenda || preparado.nome : undefined,
             arquivoRecebidoId: preparado?.id,
+            porVoz: r.valor.porVoz === true,
           });
           if (preparado && "erro" in m) throw new MensagemRecusada(m);
           return m;
@@ -188,6 +204,40 @@ export function registrarRotasDaConversa(app: FastifyInstance, o: OpcoesDaConver
       return resposta.code(201).send(feito);
     },
   );
+
+  // Conversa falada (M12-15, decisão 0133): o "sim" ou o "não" à ação guardada, falado ou no cartão.
+  app.post("/conversas/:id/confirmacoes/:confirmacaoId", { preHandler: exigir }, async (pedido, resposta) => {
+    const { id, confirmacaoId } = pedido.params as { id: string; confirmacaoId: string };
+    const r = conferir(PedidoDeConfirmacaoDeVoz, pedido.body);
+    if (!r.ok) return resposta.code(400).send({ code: "PEDIDO_INVALIDO", problemas: r.problemas });
+    if (!FORMATO_UUID.test(id) || !FORMATO_UUID.test(confirmacaoId)) return naoEncontrada(resposta);
+    const { catalogo, opcoesMcp } = o;
+    if (!catalogo || !opcoesMcp)
+      return resposta
+        .code(503)
+        .send({ code: "SEM_CONFIRMACAO", message: "A confirmação falada não está ligada neste ambiente." });
+    const { sessao } = acessoDo(pedido);
+    const feito = await decidirPorVoz(
+      { poolApp, catalogo, opcoesMcp, acordar: o.acordar },
+      {
+        empresaId: sessao.empresaId,
+        pessoaId: sessao.pessoa.id,
+        conversaId: id,
+        confirmacaoId,
+        decisao: r.valor.decisao,
+        porVoz: r.valor.porVoz === true,
+        origem: origemDoPedido(pedido),
+        rastreio: pedido.id,
+        log: pedido.log,
+      },
+    );
+    if ("erro" in feito) {
+      if (feito.erro === "nao_encontrada")
+        return resposta.code(404).send({ code: "NAO_ENCONTRADA", message: "Ação guardada não encontrada." });
+      return resposta.code(409).send({ code: "MUDOU", message: feito.message });
+    }
+    return feito;
+  });
 
   app.delete("/conversas/:id", { preHandler: exigir }, async (pedido, resposta) => {
     const { id } = pedido.params as { id: string };

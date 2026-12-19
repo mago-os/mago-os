@@ -19,6 +19,7 @@ import {
   PedidoDeAvisoDeTokens,
   PedidoDeChave,
   PedidoDeComentario,
+  PedidoDeConfirmacaoDeVoz,
   PedidoDeContaDeIa,
   PedidoDeDecisao,
   PedidoDeDestravar,
@@ -624,6 +625,14 @@ export const ROTAS: Rota[] = [
     oQueFaz:
       "Manda uma mensagem ao coordenador (sem conversaId, começa uma conversa); vira trabalho na fila. Pode levar um arquivo em base64 (até 25 MB, M10-11), que espera o uso na caixa de arquivos recebidos.",
     recebe: PedidoDeMensagem,
+  },
+  {
+    metodo: "POST",
+    caminho: "/conversas/:id/confirmacoes/:confirmacaoId",
+    permissao: "agentes.ver",
+    oQueFaz:
+      "Conversa falada (M12-15): confirma ou cancela a ação guardada (dinheiro, envio para fora ou apagar), só por quem pediu e em até 10 minutos. Confirmada, roda exatamente a chamada guardada, com as regras do agente valendo.",
+    recebe: PedidoDeConfirmacaoDeVoz,
   },
   {
     metodo: "DELETE",

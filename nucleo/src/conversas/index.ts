@@ -4,7 +4,6 @@ export * from "./caixa.ts";
 export * from "./canais.ts";
 export * from "./envio.ts";
 export * from "./evolution.ts";
-export * from "./fala.ts";
 export * from "./ferramentas.ts";
 export * from "./leitura.ts";
 export * from "./passagem.ts";

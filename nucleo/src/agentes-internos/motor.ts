@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import {
   ACOES_DE_ALTO_RISCO,
   type DeclaracaoDeModulo,
+  INSTRUCAO_DA_CONVERSA_FALADA,
   LIMITE_PADRAO_DE_MINUTOS,
   LIMITE_PADRAO_DE_RODADAS,
   type ModeloEscolhido,
@@ -96,6 +97,7 @@ import {
   tirarTrava,
 } from "../tarefas/servico.ts";
 import { arquivoDaMidia } from "../vendas/midias.ts";
+import { ultimaFoiFalada } from "./conversa-falada.ts";
 import {
   buscarConversa,
   buscarExecucao,
@@ -590,6 +592,11 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
       ? { nomeDoCliente: preparo.teste.nomeDoCliente, skillsEmRascunho: preparo.teste.skillsEmRascunho }
       : null,
   };
+  // Conversa falada (M12-15, decisão 0133): a pessoa falou a última mensagem. O coordenador responde curto, e o que
+  // mexe com dinheiro, manda algo para fora ou apaga fica guardado esperando o "sim".
+  const conversaId = execucao.origem === "conversa" ? execucao.conversaId : null;
+  if (conversaId && (await naEmpresa((c) => ultimaFoiFalada(c, conversaId))))
+    ctx.conversaFalada = { conversaId, pessoaId: execucao.pedidoPor };
 
   /** Cada chamada ao modelo vira um registro de consumo (M4-06). Uma falha aqui não derruba a execução. */
   const guardarConsumo = (
@@ -803,6 +810,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
               )
             : instrucoesDoPapel(agente.papel, agente.nome, preparo.especialistas)
       }`,
+      ...(ctx.conversaFalada ? [INSTRUCAO_DA_CONVERSA_FALADA] : []),
       ...(skills.length > 0
         ? [
             `# Suas skills\n\nAntes de fazer um trabalho que uma delas ensina, leia o texto com pegar_skill.\n${skills

@@ -5,7 +5,14 @@
  * - sem conta que fala, com o teto no fim ou com falha, a resposta sai por escrito, como sempre;
  * - links, valores, listas e códigos não são falados: vão por escrito logo depois do áudio.
  */
-import type { VozDoAgente } from "@mago-os/contratos";
+import {
+  type IdiomaDaFala as Idioma,
+  idiomaDoTexto,
+  prepararFala,
+  RESPOSTA_AO_AUDIO_SEM_TRANSCRICAO,
+  segundosFalados,
+  type VozDoAgente,
+} from "@mago-os/contratos";
 import type pg from "pg";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
@@ -13,13 +20,6 @@ import { abrirContaQueFala, contaQueFala, vozPadrao } from "../contas-de-ia/cont
 import type { AudioFalado, ContaQueFala, Falador } from "../contas-de-ia/voz.ts";
 import { registrarVoz, tetoDaVoz } from "../custos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
-import {
-  type Idioma,
-  idiomaDoTexto,
-  prepararFala,
-  RESPOSTA_AO_AUDIO_SEM_TRANSCRICAO,
-  segundosFalados,
-} from "./fala.ts";
 
 export interface OpcoesDaFala {
   falador: Falador;

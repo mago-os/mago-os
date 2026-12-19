@@ -48,6 +48,8 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
  * Rotas fora do roteiro, com o motivo. Cada uma é coberta de outro jeito (nesta mesma suíte ou num teste próprio).
  */
 const FORA: Record<string, string> = {
+  "POST /conversas/:id/confirmacoes/:confirmacaoId":
+    "a ação guardada só nasce de uma execução do coordenador por voz (sem modelo no roteiro); conversa-falada.test.ts confere que outra pessoa e outra empresa recebem 404 e nada roda",
   "POST /agentes/:id/voz/amostra":
     "devolve o áudio de uma frase fixa, sem dado da empresa; sem conta que fala no teste, responde 400 (resposta-em-audio.test.ts confere a amostra e a outra empresa)",
   "GET /meu-financeiro/reembolsos/:id/comprovante":

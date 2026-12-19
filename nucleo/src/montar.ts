@@ -513,6 +513,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDaConversa(app, {
       verificador,
       poolApp: banco.pool,
+      catalogo: verificador.catalogo,
+      opcoesMcp: opcoesDoMotor.opcoesMcp,
       acordar: acordarAgente,
       // M10-11: o arquivo anexado no chat do app espera o uso na caixa única.
       deposito: servicosDosAnexos?.deposito ?? null,

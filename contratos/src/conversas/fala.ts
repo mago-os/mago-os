@@ -1,19 +1,26 @@
 /**
  * A resposta em áudio (M12-14, decisão 0132): as regras, sem IA, que decidem o que vira fala, o que vai por escrito
- * logo depois e em que idioma.
+ * logo depois e em que idioma. A conversa falada com o coordenador (M12-15, decisão 0133) usa as mesmas regras na
+ * tela, com o fim "Os detalhes estão na tela."
  */
-import { CARACTERES_MAXIMOS_DA_FALA } from "@mago-os/contratos";
+import { CARACTERES_MAXIMOS_DA_FALA } from "../agentes/contas-de-ia.ts";
 
-export type Idioma = "pt" | "en";
+export type IdiomaDaFala = "pt" | "en";
 
 /** O fim do áudio quando a resposta tem detalhes que vão por escrito. */
-export const AVISO_DOS_DETALHES: Record<Idioma, string> = {
+export const AVISO_DOS_DETALHES: Record<IdiomaDaFala, string> = {
   pt: "Mandei os detalhes por escrito.",
   en: "I sent the details in writing.",
 };
 
+/** O fim da fala na conversa falada com o coordenador (M12-15): os detalhes ficam na tela. */
+export const AVISO_DA_TELA: Record<IdiomaDaFala, string> = {
+  pt: "Os detalhes estão na tela.",
+  en: "The details are on the screen.",
+};
+
 /** A resposta fixa ao áudio sem conta de transcrição (uma vez a cada 24 horas por conversa). */
-export const RESPOSTA_AO_AUDIO_SEM_TRANSCRICAO: Record<Idioma, string> = {
+export const RESPOSTA_AO_AUDIO_SEM_TRANSCRICAO: Record<IdiomaDaFala, string> = {
   pt: "Recebi seu áudio. Vou pedir para uma pessoa da equipe ouvir e já te respondo.",
   en: "I got your audio message. I will ask someone from the team to listen to it and get back to you shortly.",
 };
@@ -65,17 +72,17 @@ function semDetalhes(texto: string): string {
  */
 export function prepararFala(
   texto: string,
-  idioma: Idioma,
+  idioma: IdiomaDaFala,
+  fim: string = AVISO_DOS_DETALHES[idioma],
 ): { falado: string; textoDepois: string | null } | null {
   const limpo = texto.trim();
   if (!limpo || limpo.length > CARACTERES_MAXIMOS_DA_FALA) return null;
   if (!temDetalhes(limpo)) return { falado: limpo.replace(/[*_`#>]+/g, ""), textoDepois: null };
   const falado = semDetalhes(limpo);
-  const fim = AVISO_DOS_DETALHES[idioma];
   return { falado: falado ? `${falado}${/[.!?]$/.test(falado) ? "" : "."} ${fim}` : fim, textoDepois: limpo };
 }
 
-const PALAVRAS: Record<Idioma, Set<string>> = {
+const PALAVRAS: Record<IdiomaDaFala, Set<string>> = {
   pt: new Set(
     "o a os as um uma de do da dos das em no na nos nas que para por com não nao sim é eu você voce meu minha seu sua isso esse essa este esta obrigado obrigada olá ola oi tudo bem quero preciso pode como quando onde qual quanto mais muito também tambem já ja ainda então entao porque mas está esta estou tenho tem vai vou fazer dia hoje amanhã amanha".split(
       " ",
@@ -89,7 +96,7 @@ const PALAVRAS: Record<Idioma, Set<string>> = {
 };
 
 /** O idioma do texto, pelas palavras comuns; nulo na dúvida (poucas palavras ou empate). */
-export function idiomaDoTexto(texto: string): Idioma | null {
+export function idiomaDoTexto(texto: string): IdiomaDaFala | null {
   const palavras = texto
     .toLowerCase()
     .normalize("NFC")
