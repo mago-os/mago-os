@@ -346,7 +346,7 @@ Precisa da aprovação do Sandro (mensagens para fora e serviço de voz).
   conversa (decisão E)
 - [ ] **Voz paga, opcional:** conta de voz em Agentes › Contas de IA (OpenAI gpt-4o-mini-tts ou ElevenLabs); na página
   do agente, a voz (com "ouvir amostra") e a velocidade; o custo entra na execução e no teto do agente; se a chave
-  falhar ou o teto acabar, usa a voz grátis e, sem ela, responde por escrito
+  falhar ou o teto acabar, responde por escrito (19/12/2026: a voz grátis saiu, decisão 0132)
 - [ ] **Transcrição só pela conta paga** (decisão F): sem conta de transcrição, o áudio fica na conversa, ela passa para
   uma pessoa com a nota "áudio sem transcrição", o agente responde ao cliente que recebeu o áudio sem inventar o
   conteúdo, quem cuida recebe o aviso e Contas de IA mostra "cadastre uma conta de transcrição" (exceção da regra 14)
