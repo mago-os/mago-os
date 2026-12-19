@@ -1293,6 +1293,7 @@ Todas com o prefixo `/api` no site, menos `/mcp`, que fica em `https://teste.osm
 | GET | `/ia/modelos` | agentes.editar | Os modelos liberados de todas as contas de IA, para escolher o do agente. |
 | GET | `/conversas` | agentes.ver | O coordenador da empresa e as conversas da própria pessoa com ele (M4-02). |
 | GET | `/conversas/:id` | agentes.ver | As mensagens de uma conversa da própria pessoa e quantas execuções ainda rodam. |
+| GET | `/conversas/rascunhos/:id` | agentes.ver | Navegação (M12-17): os campos que o agente sugeriu para um formulário de cadastro (tarefa, contato, negócio, conta a pagar ou a receber). Só quem pediu abre, por 1 hora; nada é salvo sem o toque da pessoa. Sem rascunho válido, devolve rascunho null. |
 | POST | `/conversas/mensagens` | agentes.ver | Manda uma mensagem ao coordenador (sem conversaId, começa uma conversa); vira trabalho na fila. Pode levar um arquivo em base64 (até 25 MB, M10-11), que espera o uso na caixa de arquivos recebidos. |
 | POST | `/conversas/:id/confirmacoes/:confirmacaoId` | agentes.ver | Conversa falada (M12-15): confirma ou cancela a ação guardada (dinheiro, envio para fora ou apagar), só por quem pediu e em até 10 minutos. Confirmada, roda exatamente a chamada guardada, com as regras do agente valendo. |
 | DELETE | `/conversas/:id` | agentes.ver | Apaga uma conversa da própria pessoa (as tarefas criadas continuam). |

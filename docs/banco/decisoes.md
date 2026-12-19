@@ -1350,3 +1350,16 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   as chaves estrangeiras prendem a pessoa (pelo vínculo) e a conta à mesma empresa. A sessão só é vista, avisada e
   encerrada por quem a abriu (conferido no código).
 - Migração 0135, compatível com a versão anterior da API (decisão 0044). Ver decisão 0134.
+
+## 139. A navegação pelo coordenador (19/12/2026)
+
+- `mensagens_de_conversa.destino`: o lugar do Mago OS que o agente abriu na resposta (o caminho interno, sempre
+  começando por uma barra só, e o nome). A tela muda sozinha no pedido do momento ou mostra o cartão "Abrir"; no
+  WhatsApp e no Telegram, o link completo vai junto do texto.
+- Tabela nova `rascunhos_de_formulario`: os campos que o agente sugeriu para um formulário de cadastro (tarefa,
+  contato, negócio, conta a pagar ou a receber). Só quem pediu abre, por 1 hora, e a limpeza apaga os vencidos. Nada é
+  salvo: a tela abre o formulário preenchido e só salva no toque da pessoa.
+- Isolamento: a tabela nova tem `empresa_id` com RLS (`ENABLE` e `FORCE`) e a política com `empresa_ativa()`; as
+  chaves estrangeiras prendem a pessoa (pelo vínculo), o agente e a execução à mesma empresa. Só quem pediu lê o
+  rascunho (conferido no código).
+- Migração 0136, compatível com a versão anterior da API (decisão 0044). Ver decisão 0135.

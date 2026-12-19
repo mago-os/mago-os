@@ -5,10 +5,12 @@
  */
 import {
   type Baixa,
+  type CamposDoFormulario,
   type CategoriaFinanceira,
   type Comprovante,
   type ContaFinanceira,
   dinheiroParaMostrar,
+  filtrosDoEndereco,
   type Lancamento,
   type LancamentoCompleto,
   MAXIMO_DE_COMPROVANTES,
@@ -31,6 +33,7 @@ import { Aviso } from "./Acesso";
 import { centavosDoTexto } from "./Catalogo";
 import { CobrancaDoLancamento, EmailsDoLancamento } from "./Cobrancas";
 import { EscolherContato } from "./Contatos";
+import { AVISO_DO_RASCUNHO_VENCIDO, AvisoDoRascunho, useContatoSugerido, useRascunho } from "./Rascunho";
 import { ReguaDaConta } from "./Reguas";
 
 type Tipo = "despesa" | "receita";
@@ -120,10 +123,13 @@ function NovoLancamento({
   tipo,
   aoLancar,
   aoFechar,
+  inicial,
 }: {
   tipo: Tipo;
   aoLancar: (texto: string) => void;
   aoFechar: () => void;
+  /** M12-17: os campos que o coordenador sugeriu. */
+  inicial?: CamposDoFormulario;
 }) {
   const { categorias, contas, pessoas } = useCadastros(tipo);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
@@ -132,6 +138,10 @@ function NovoLancamento({
   const [repetir, setRepetir] = useState(false);
   // O cliente (receita) ou o fornecedor (despesa): é por ele que a cobrança, os e-mails e o portal chegam à pessoa.
   const [contato, setContato] = useState<{ id: string; nome: string } | null>(null);
+  const sugerido = useContatoSugerido(inicial?.contatoId);
+  useEffect(() => {
+    if (sugerido) setContato(sugerido);
+  }, [sugerido]);
   const moedas = [...new Set<Moeda>(["BRL", ...contas.map((c) => c.moeda)])];
 
   async function enviar(e: React.FormEvent<HTMLFormElement>) {
@@ -179,10 +189,18 @@ function NovoLancamento({
         titulo={tipo === "despesa" ? "Nova conta a pagar" : "Nova conta a receber"}
         aoFechar={aoFechar}
       />
+      {inicial && <AvisoDoRascunho />}
       {mensagem && <Aviso {...mensagem} />}
       <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => void enviar(e)}>
         <div className="md:col-span-2">
-          <Campo id="lanc-descricao" name="descricao" rotulo="Descrição" required maxLength={200} />
+          <Campo
+            id="lanc-descricao"
+            name="descricao"
+            rotulo="Descrição"
+            required
+            maxLength={200}
+            defaultValue={inicial?.descricao ?? ""}
+          />
         </div>
         <div className="md:col-span-2">
           {contato ? (
@@ -209,6 +227,11 @@ function NovoLancamento({
           inputMode="decimal"
           placeholder="0,00"
           required
+          defaultValue={
+            inicial?.valorCentavos
+              ? (inicial.valorCentavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })
+              : ""
+          }
         />
         <Seletor
           id="lanc-moeda"
@@ -227,7 +250,7 @@ function NovoLancamento({
           name="vencimento"
           rotulo="Vencimento"
           type="date"
-          defaultValue={hoje()}
+          defaultValue={inicial?.vencimento ?? hoje()}
           required
         />
         <Campo
@@ -881,7 +904,12 @@ export function Lancamentos({
   podeAprovar?: boolean;
   verSaldos?: boolean;
 }) {
-  const [visao, setVisao] = useState<(typeof VISOES)[number]["id"]>("abertos");
+  // M12-17: o coordenador pode abrir numa visão (?visao=atrasados) ou num lançamento (?lancamento=).
+  const [visao, setVisao] = useState<(typeof VISOES)[number]["id"]>(
+    () =>
+      (filtrosDoEndereco(tipo === "despesa" ? "contas_a_pagar" : "contas_a_receber", window.location.search)
+        .visao as (typeof VISOES)[number]["id"] | undefined) ?? "abertos",
+  );
   const [texto, setTexto] = useState("");
   const [de, setDe] = useState("");
   const [ate, setAte] = useState("");
@@ -889,11 +917,18 @@ export function Lancamentos({
   const [totais, setTotais] = useState<TotalDaMoeda[]>([]);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const [novo, setNovo] = useState(false);
+  // M12-17: o formulário preenchido pelo coordenador (?rascunho=); nada salva sem o toque em lançar.
+  const rascunho = useRascunho(tipo === "despesa" ? "conta_a_pagar" : "conta_a_receber");
+  const inicialDoRascunho = rascunho.tipo === "pronto" ? rascunho.campos : undefined;
+  useEffect(() => {
+    if (inicialDoRascunho && podeCriar) setNovo(true);
+  }, [inicialDoRascunho, podeCriar]);
   // Vindo do contato ou do negócio (?id=), o lançamento já abre.
   // Vindo de um aviso (/financeiro/a-receber/<id>), também.
   const [aberto, setAberto] = useState<string | null>(
     () =>
       new URLSearchParams(window.location.search).get("id") ??
+      new URLSearchParams(window.location.search).get("lancamento") ??
       window.location.pathname.match(/^\/financeiro\/a-(?:pagar|receber)\/([0-9a-f-]{36})$/)?.[1] ??
       null,
   );
@@ -954,8 +989,10 @@ export function Lancamentos({
         />
       </header>
       {mensagem && <Aviso {...mensagem} />}
+      {rascunho.tipo === "vencido" && <Aviso tipo="erro" texto={AVISO_DO_RASCUNHO_VENCIDO} />}
       {novo && (
         <NovoLancamento
+          {...(inicialDoRascunho ? { inicial: inicialDoRascunho } : {})}
           tipo={tipo}
           aoFechar={() => setNovo(false)}
           aoLancar={(t) => {

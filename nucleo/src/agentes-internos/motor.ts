@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import {
   ACOES_DE_ALTO_RISCO,
   type DeclaracaoDeModulo,
+  type DestinoDaMensagem,
   INSTRUCAO_DA_CONVERSA_FALADA,
   LIMITE_PADRAO_DE_MINUTOS,
   LIMITE_PADRAO_DE_RODADAS,
@@ -421,6 +422,8 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
       }),
     );
 
+  // M12-17: o último lugar que o agente abriu vai junto da resposta dele.
+  let destinoDaResposta: (DestinoDaMensagem & { link: string }) | null = null;
   // Mensagem para a pessoa: na conversa (dela ou da execução que delegou).
   const avisarNaConversa = async (texto: string, autor: "agente" | "sistema", tarefas: string[] = []) => {
     // Área de testes (M12-08): o aviso fica na conversa de teste.
@@ -440,7 +443,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
         conversa,
         autor === "agente" ? { tipo: "agente", agenteId: execucao.agenteId } : { tipo: "sistema" },
         texto,
-        { execucaoId, tarefas },
+        { execucaoId, tarefas, destino: autor === "agente" ? destinoDaResposta : null },
       );
     });
   };
@@ -588,6 +591,9 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     log: o.log,
     acordar: (id) => o.acordar(empresaId, id),
     responsavel,
+    navegar: (d) => {
+      destinoDaResposta = d;
+    },
     teste: preparo.teste
       ? { nomeDoCliente: preparo.teste.nomeDoCliente, skillsEmRascunho: preparo.teste.skillsEmRascunho }
       : null,

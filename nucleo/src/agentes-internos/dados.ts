@@ -6,6 +6,7 @@ import type {
   AutorDaMensagem,
   CanalDaConversa,
   Conversa,
+  DestinoDaMensagem,
   ExecucaoDeAgente,
   MensagemDeConversa,
   OrigemDaExecucao,
@@ -85,6 +86,7 @@ interface LinhaDaMensagem {
   tarefas: string[];
   canal: CanalDaConversa;
   por_voz: boolean;
+  destino: DestinoDaMensagem | null;
   criada_em: Date;
 }
 
@@ -101,6 +103,7 @@ const paraMensagem = (l: LinhaDaMensagem): MensagemDeConversa => ({
   tarefas: l.tarefas,
   canal: l.canal,
   ...(l.por_voz ? { porVoz: true } : {}),
+  ...(l.destino ? { destino: l.destino } : {}),
   criadaEm: l.criada_em.toISOString(),
 });
 
@@ -136,6 +139,11 @@ export async function gravarMensagem(
     arquivoRecebidoId?: string | null;
     /** M12-15: a pessoa falou a mensagem na conversa falada com o coordenador. */
     porVoz?: boolean;
+    /**
+     * M12-17: o lugar que o agente abriu. No WhatsApp, no Telegram e na rotina, o link completo vai junto do texto
+     * (sem tela para mudar); no app, a tela muda sozinha ou mostra "Abrir".
+     */
+    destino?: { caminho: string; rotulo: string; link: string } | null;
   } = {},
 ): Promise<MensagemDeConversa> {
   const limpo = texto.trim().slice(0, 8000) || "(sem texto)";
@@ -145,9 +153,12 @@ export async function gravarMensagem(
          (select m.canal from mensagens_de_conversa m where m.conversa_id = $1 and m.empresa_id = empresa_ativa()
              and m.autor_pessoa_id is not null order by m.criada_em desc limit 1), 'app') as c)
      insert into mensagens_de_conversa (empresa_id, conversa_id, pessoa_id, autor_pessoa_id, autor_agente_id, texto,
-       execucao_id, tarefas, canal, telegram_pendente, whatsapp_pendente, arquivo_recebido_id, por_voz)
-     select empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, canal.c, canal.c in ('telegram', 'rotina') and $8,
-            canal.c = 'whatsapp' and $8, $10::uuid, $11 from canal
+       execucao_id, tarefas, canal, telegram_pendente, whatsapp_pendente, arquivo_recebido_id, por_voz, destino)
+     select empresa_ativa(), $1, $2, $3, $4,
+            case when $13::text is not null and canal.c in ('telegram', 'whatsapp', 'rotina')
+              then left($5 || E'\n\n' || $13, 8000) else $5 end,
+            $6, $7, canal.c, canal.c in ('telegram', 'rotina') and $8,
+            canal.c = 'whatsapp' and $8, $10::uuid, $11, $12::jsonb from canal
      returning *`,
     [
       conversa.id,
@@ -161,6 +172,10 @@ export async function gravarMensagem(
       extras.canal ?? null,
       extras.arquivoRecebidoId ?? null,
       autor.tipo === "pessoa" && extras.porVoz === true,
+      extras.destino && autor.tipo !== "pessoa"
+        ? JSON.stringify({ caminho: extras.destino.caminho, rotulo: extras.destino.rotulo })
+        : null,
+      extras.destino && autor.tipo !== "pessoa" ? `${extras.destino.rotulo}: ${extras.destino.link}` : null,
     ],
   );
   await c.query("update conversas set atualizada_em = now() where id = $1 and empresa_id = empresa_ativa()", [

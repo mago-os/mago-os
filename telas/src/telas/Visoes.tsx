@@ -6,6 +6,7 @@
 import {
   type Agrupamento,
   type FiltroDeTarefas,
+  filtrosDoEndereco,
   NOMES_PRIORIDADE,
   NOMES_STATUS_TAREFA,
   type OcorrenciaNaAgenda,
@@ -89,6 +90,32 @@ function filtroDasEscolhas(e: Escolhas, escopo: { projetoId?: string }): FiltroD
   };
 }
 
+/**
+ * Navegação (M12-17, decisão 0135): os filtros que vêm no endereço (o coordenador abriu a tela com eles). Com algum
+ * filtro, a lista começa sem "só as minhas", a não ser que o endereço peça.
+ */
+function inicioDoEndereco(projetoId: string | undefined): {
+  visao: TipoDeVisao | null;
+  escolhas: Escolhas | null;
+} {
+  const f = filtrosDoEndereco(projetoId ? "projeto" : "tarefas", window.location.search);
+  if (Object.keys(f).length === 0) return { visao: null, escolhas: null };
+  const base = projetoId ? { ...ESCOLHAS_PADRAO, minhas: false } : ESCOLHAS_PADRAO;
+  const filtrou = Boolean(f.prazo || f.responsavel || f.texto || f.minhas);
+  return {
+    visao: (f.visao as TipoDeVisao | undefined) ?? null,
+    escolhas: filtrou
+      ? {
+          ...base,
+          minhas: f.minhas === "1",
+          prazo: (f.prazo as Escolhas["prazo"] | undefined) ?? "",
+          responsavel: f.responsavel ?? "",
+          texto: f.texto ?? "",
+        }
+      : null,
+  };
+}
+
 function escolhasDoFiltro(f: FiltroDeTarefas): Escolhas {
   const r: Responsavel | undefined = f.responsaveis?.[0];
   return {
@@ -162,9 +189,10 @@ export function VisoesDeTarefas({
   const projetoId = escopoRecebido.projetoId;
   const escopo = useMemo(() => (projetoId ? { projetoId } : {}), [projetoId]);
   const fuso = useFusoDaPessoa();
-  const [visao, setVisao] = useState<TipoDeVisao>(visaoInicial);
+  const doEndereco = useMemo(() => inicioDoEndereco(projetoId), [projetoId]);
+  const [visao, setVisao] = useState<TipoDeVisao>(doEndereco.visao ?? visaoInicial);
   const [escolhas, setEscolhas] = useState<Escolhas>(
-    escopo.projetoId ? { ...ESCOLHAS_PADRAO, minhas: false } : ESCOLHAS_PADRAO,
+    doEndereco.escolhas ?? (escopo.projetoId ? { ...ESCOLHAS_PADRAO, minhas: false } : ESCOLHAS_PADRAO),
   );
   const [agruparPor, setAgruparPor] = useState<Agrupamento | null>(agrupamentoInicial);
   const [lista, setLista] = useState<ListaDeTarefas | null>(null);

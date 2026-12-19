@@ -41,6 +41,12 @@ import {
   EntradaDeOferecerDesconto,
   EntradaDePassarParaEspecialista,
 } from "../conversas/especialistas.ts";
+import {
+  CamposDoFormulario,
+  DestinoDaMensagem,
+  NOMES_DOS_DESTINOS,
+  NOMES_DOS_FORMULARIOS,
+} from "../conversas/navegacao.ts";
 import { EntradaDeDarBaixa, EntradaDeDecidirReembolso } from "../financeiro/agentes.ts";
 import { PedidoDeCobrancaDoAgente } from "../financeiro/cobrancas.ts";
 import { EntradaDeListarContratos, EntradaDeVerContrato } from "../financeiro/contratos.ts";
@@ -153,6 +159,8 @@ export const MensagemDeConversa = Type.Object(
     canal: CanalDaConversa,
     /** A pessoa falou a mensagem na conversa falada (M12-15, decisão 0133). */
     porVoz: Type.Optional(Type.Boolean()),
+    /** M12-17 (decisão 0135): o lugar que o agente abriu; a tela muda sozinha no pedido do momento ou mostra "Abrir". */
+    destino: Type.Optional(DestinoDaMensagem),
     criadaEm: DataHora,
   },
   { additionalProperties: false },
@@ -301,6 +309,46 @@ const SubtarefaPlanejada = Type.Object(
 );
 
 export const FERRAMENTAS_INTERNAS = [
+  {
+    nome: "abrir_tela",
+    descricao:
+      'Leva quem pediu a uma tela do Mago OS, já com os filtros ("abre o financeiro", "mostra o kanban do projeto X só com as atrasadas", "abre a ficha do João"). Não muda dado nenhum. Destinos: tarefas (filtros visao lista/kanban/calendario, prazo atrasadas/hoje/semana/sem_prazo, minhas, responsavel, texto), tarefa (id), projetos, projeto (id, visao, prazo, responsavel, texto), agenda (dia AAAA-MM-DD), contatos (texto), contato (id: a ficha), vendas, negocio (id), contas_a_pagar e contas_a_receber (visao abertos/atrasados/pagos/cancelados/todos, lancamento), fluxo_de_caixa, chamados (visao meus/minha_fila/sem_responsavel/hoje/estourados/todos), chamado (id), caixa_de_conversas, catalogo, aprovacoes, prioridades, paineis e agentes. "O financeiro" é contas_a_receber. Para um projeto, contato, negócio, tarefa ou chamado citado pelo nome, procure o id antes; com mais de um, pergunte qual. Na tela do Mago OS, ela abre sozinha; no WhatsApp e no Telegram, o link vai junto da sua resposta. Responda curto, dizendo o que abriu.',
+    entrada: Type.Object(
+      {
+        destino: Type.Union(NOMES_DOS_DESTINOS.map((d) => Type.Literal(d))),
+        filtros: Type.Optional(
+          Type.Object(
+            {
+              id: Type.Optional(Id),
+              visao: Type.Optional(Texto(30, "A visão, entre as do destino.")),
+              prazo: Type.Optional(Texto(30, "atrasadas, hoje, semana ou sem_prazo.")),
+              minhas: Type.Optional(Type.Boolean()),
+              responsavel: Type.Optional(Id),
+              texto: Type.Optional(Texto(120, "O que procurar.")),
+              dia: Type.Optional(Type.String({ format: "date" })),
+              lancamento: Type.Optional(Id),
+            },
+            { additionalProperties: false },
+          ),
+        ),
+      },
+      { additionalProperties: false },
+    ),
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "abrir_formulario",
+    descricao:
+      'Abre um formulário de cadastro já preenchido para quem pediu conferir ("cria uma tarefa para a Ana revisar o contrato até sexta"). Nada é salvo: a pessoa confere e toca em Salvar. Formulários: tarefa (titulo, descricao, responsavelId, prazo), contato (nome, email, telefone), negocio (titulo, contatoId), conta_a_pagar e conta_a_receber (descricao, valorCentavos, vencimento, contatoId). Ache os ids (pessoa, contato) antes. Use quando a pessoa quiser ver ou ajustar antes de salvar, ou quando pedir pela tela; se ela pediu para fazer direto, use a ferramenta que cria. Responda curto: o formulário está aberto para conferir.',
+    entrada: Type.Object(
+      {
+        formulario: Type.Union(NOMES_DOS_FORMULARIOS.map((f) => Type.Literal(f))),
+        campos: CamposDoFormulario,
+      },
+      { additionalProperties: false },
+    ),
+    papeis: ["coordenador", "especialista"],
+  },
   {
     nome: "ver_tarefa",
     descricao:

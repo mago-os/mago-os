@@ -1,7 +1,7 @@
 # 0135 Navegação por voz e pelo chat
 
 - **Data:** 19/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a G)
+- **Situação:** aceita (aprovada pelo Sandro em 19/12/2026, com as opções recomendadas nas perguntas A a G)
 - **Tarefa:** M12-17
 
 ## Contexto
@@ -90,3 +90,19 @@ para resolver com o link do WhatsApp ou do Telegram.
 - **E.** O link completo no WhatsApp e no Telegram?
 - **F.** "Abre isso no computador" fica para depois?
 - **G.** Os testes acima?
+
+## Ajustes feitos na codificação (19/12/2026)
+
+- **Filtros que entraram:** Tarefas e o projeto (visão, prazo, só as minhas, responsável e texto), Agenda (dia),
+  Contatos (texto), contas a pagar e a receber (visão e um lançamento) e Chamados (visão, que já existia). Vendas pela
+  etapa, o período do fluxo de caixa e a busca no catálogo ficaram de fora: essas telas abrem sem filtro. A ficha de um
+  contato, um negócio, uma tarefa, um projeto e um chamado abrem pelo id.
+- **A conversa falada encerra ao mudar de tela.** O app troca de tela recarregando a página, e a conversa falada vive
+  na tela Conversa. Manter a voz ligada em qualquer tela pede tirar a conversa falada da tela Conversa; fica para
+  depois (junto do rosto animado da M12-18 ou numa tarefa própria).
+- **O link no WhatsApp, no Telegram e na rotina** é posto pelo núcleo no fim do texto da resposta (o nome do lugar e o
+  endereço completo), sem depender do modelo.
+- **O formulário preenchido** mostra o aviso "Preenchido pelo coordenador. Confira e toque em salvar: nada foi salvo
+  ainda." O código do rascunho sai do endereço depois de lido; vencido, a tela avisa e não abre o formulário. O
+  contato sugerido no negócio e na conta é buscado pela ficha, com a permissão de quem olha.
+- As duas ferramentas entraram no catálogo de ações como leitura (`mudaDados: false`, o agente interno executa).

@@ -6,6 +6,7 @@
 
 import {
   type Autor,
+  type CamposDoFormulario,
   NOMES_STATUS_TAREFA,
   type Responsavel,
   STATUS_TAREFA,
@@ -45,6 +46,7 @@ import { LinhaDoTempo } from "./LinhaDoTempo";
 import { Checklist, Subtarefas } from "./PartesDaTarefa";
 import { PlanejamentoDaTarefa } from "./Planejamento";
 import { PortalDaTarefa } from "./PortalNaEquipe";
+import { AVISO_DO_RASCUNHO_VENCIDO, AvisoDoRascunho, useRascunho } from "./Rascunho";
 import { VisoesDeTarefas } from "./Visoes";
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
@@ -139,6 +141,12 @@ export function Tarefas({
     setCriando(true);
     window.history.replaceState(null, "", "/tarefas");
   }, [podeCriar]);
+  // M12-17: o formulário preenchido pelo coordenador (?rascunho=); nada salva sem o toque em "Criar tarefa".
+  const rascunho = useRascunho("tarefa");
+  const inicial = rascunho.tipo === "pronto" ? rascunho.campos : undefined;
+  useEffect(() => {
+    if (inicial && podeCriar) setCriando(true);
+  }, [inicial, podeCriar]);
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-5 md:py-8">
       <div className="flex items-center justify-between gap-3">
@@ -149,8 +157,10 @@ export function Tarefas({
           </Button>
         )}
       </div>
+      {rascunho.tipo === "vencido" && <Aviso tipo="erro" texto={AVISO_DO_RASCUNHO_VENCIDO} />}
       {criando && (
         <NovaTarefa
+          {...(inicial ? { inicial } : {})}
           euId={euId}
           aoCancelar={() => setCriando(false)}
           aoCriar={(t) => {
@@ -298,8 +308,11 @@ export function NovaTarefa({
   projetoId,
   aoCancelar,
   aoCriar,
+  inicial,
 }: {
   euId: string;
+  /** M12-17: os campos que o coordenador sugeriu (a pessoa confere antes de criar). */
+  inicial?: CamposDoFormulario;
   /** Cria a tarefa já neste projeto (M3-01). */
   projetoId?: string;
   aoCancelar: () => void;
@@ -308,7 +321,7 @@ export function NovaTarefa({
   const pessoas = usePessoas();
   const agentes = useAgentesAtivos();
   // "": fica com quem criou (a API decide). "nenhum": sem responsável. Outro valor: a pessoa ou o agente escolhido.
-  const [responsavel, setResponsavel] = useState("");
+  const [responsavel, setResponsavel] = useState(inicial?.responsavelId ?? "");
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -320,6 +333,7 @@ export function NovaTarefa({
       titulo: String(f.get("titulo")).trim(),
       descricao: String(f.get("descricao")).trim() || null,
       ...(projetoId ? { projetoId } : {}),
+      ...(f.get("prazo") ? { prazo: { dia: String(f.get("prazo")) } } : {}),
       ...(responsavel === ""
         ? {}
         : {
@@ -334,8 +348,16 @@ export function NovaTarefa({
   return (
     <Card className="gap-4">
       <CardTitulo>Nova tarefa</CardTitulo>
+      {inicial && <AvisoDoRascunho />}
       <form className="grid gap-3" onSubmit={(e) => void aoEnviar(e)}>
-        <Campo id="titulo" name="titulo" rotulo="O que precisa ser feito" required maxLength={200} />
+        <Campo
+          id="titulo"
+          name="titulo"
+          rotulo="O que precisa ser feito"
+          required
+          maxLength={200}
+          defaultValue={inicial?.titulo ?? ""}
+        />
         <div className="grid gap-1.5">
           <label htmlFor="descricao" className="text-sm font-medium">
             Detalhes (opcional)
@@ -345,9 +367,13 @@ export function NovaTarefa({
             name="descricao"
             rows={3}
             maxLength={20000}
+            defaultValue={inicial?.descricao ?? ""}
             className="rounded-md border border-linha bg-cartao px-3 py-2 text-base"
           />
         </div>
+        {inicial?.prazo && (
+          <Campo id="prazo-nova" name="prazo" type="date" rotulo="Prazo" defaultValue={inicial.prazo} />
+        )}
         {(pessoas.length > 1 || agentes.length > 0) && (
           <div className="grid gap-1.5">
             <label htmlFor="responsavel-nova" className="text-sm font-medium">

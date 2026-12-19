@@ -10,20 +10,29 @@ import {
   type AcaoDeRotina,
   CATALOGO_DE_ACOES,
   type CanalDoArquivoRecebido,
+  caminhoDoFormulario,
   conferir,
   conferirPedidoDeEvento,
   conferirPedidoDeRotina,
   confirmaNaVoz,
+  DESTINOS_DA_NAVEGACAO,
   type DeclaracaoDeModulo,
+  type Destino,
+  type DestinoDaMensagem,
   DIAS_MAXIMOS_DA_LISTAGEM,
   FERRAMENTAS_DO_MCP_NO_ESPECIALISTA,
   FERRAMENTAS_INTERNAS,
   FERRAMENTAS_MCP,
+  FORMULARIOS_DA_NAVEGACAO,
   type MotivoDaPassagem,
+  montarCaminho,
   type NomeDeFerramentaInterna,
+  type NomeDoDestino,
+  type NomeDoFormulario,
   type PapelDeAgente,
   PELO_CANAL_DO_ARQUIVO,
   PedidoDeReembolsoDoAgente,
+  type PermissaoDoDestino,
   type Responsavel,
   type Rotina,
   TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO,
@@ -192,6 +201,11 @@ export interface ContextoDaFerramenta {
    * dinheiro, manda algo para fora ou apaga não roda: fica guardado esperando o "sim" dela.
    */
   conversaFalada?: { conversaId: string; pessoaId: string } | null;
+  /**
+   * M12-17 (decisão 0135): o agente abriu uma tela ou um formulário. O último lugar vai junto da resposta: a tela muda
+   * sozinha (pedido do momento) ou mostra "Abrir"; no WhatsApp e no Telegram, o link vai no texto.
+   */
+  navegar?: (destino: DestinoDaMensagem & { link: string }) => void;
 }
 
 export interface ResponsavelDoAgente {
@@ -600,6 +614,12 @@ async function executarSemMarca(
 
   // A menor das duas permissões (M4-04): quem pediu e o responsável pelo agente (quando não é a mesma pessoa).
   const responsavel = ctx.responsavel ?? null;
+  /** M12-17: a tela ou o formulário que quem pediu (e o responsável pelo agente) pode abrir. */
+  const podeNaTela = (p: PermissaoDoDestino | null) =>
+    !p ||
+    [ctx.permissoes, ...(responsavel ? [responsavel.permissoes] : [])].every(
+      (x) => (x.modulos.get(p.modulo)?.acoes[p.acao] ?? "nada") !== "nada",
+    );
   /** Reembolso e baixa pelo agente (M10-12): quem pediu, as permissões (a menor vale) e quem aprovou. */
   const contextoDoFinanceiroDoAgente = (aprovadaPor: string | null): ContextoDoAgenteNoFinanceiro => ({
     poolApp: ctx.poolApp,
@@ -2440,6 +2460,57 @@ async function executarSemMarca(
       });
       await registrar("checklist.editou", tarefaId, { acrescentados: n });
       return { conteudo: { acrescentados: n } };
+    }
+    case "abrir_tela": {
+      const nome = entrada.destino as NomeDoDestino;
+      const destino: Destino = DESTINOS_DA_NAVEGACAO[nome];
+      if (!podeNaTela(destino.permissao))
+        throw new RecusaDaFerramenta(
+          "Quem pediu não tem acesso a essa tela. Diga isso à pessoa, sem abrir nada.",
+        );
+      const montado = montarCaminho(nome, (entrada.filtros ?? {}) as Record<string, unknown>);
+      if (!montado)
+        throw new RecusaDaFerramenta(`Para abrir ${destino.rotulo.toLowerCase()}, mande o id em filtros.id.`);
+      const link = `${ctx.opcoesMcp.urlPublica}${montado.caminho}`;
+      ctx.navegar?.({ caminho: montado.caminho, rotulo: destino.rotulo, link });
+      return {
+        conteudo: {
+          aberta: destino.rotulo,
+          caminho: montado.caminho,
+          ...(montado.descartados.length > 0
+            ? {
+                filtrosIgnorados: montado.descartados,
+                aviso: "Estes filtros não valem nesta tela e ficaram de fora.",
+              }
+            : {}),
+        },
+      };
+    }
+    case "abrir_formulario": {
+      const nome = entrada.formulario as NomeDoFormulario;
+      const formulario = FORMULARIOS_DA_NAVEGACAO[nome];
+      if (!podeNaTela(formulario.permissao))
+        throw new RecusaDaFerramenta(
+          "Quem pediu não pode cadastrar isso. Diga isso à pessoa, sem abrir nada.",
+        );
+      const rascunhoId = await naEmpresa(async (c) => {
+        await c.query("delete from rascunhos_de_formulario where vence_em < now()");
+        const r = await c.query<{ id: string }>(
+          `insert into rascunhos_de_formulario (empresa_id, pessoa_id, agente_id, execucao_id, formulario, campos)
+           values (empresa_ativa(), $1, $2, $3, $4, $5) returning id`,
+          [pessoaId, ctx.agente.id, execucaoId, nome, JSON.stringify(entrada.campos ?? {})],
+        );
+        return (r.rows[0] as { id: string }).id;
+      });
+      const caminho = caminhoDoFormulario(nome, rascunhoId);
+      const link = `${ctx.opcoesMcp.urlPublica}${caminho}`;
+      ctx.navegar?.({ caminho, rotulo: formulario.rotulo, link });
+      return {
+        conteudo: {
+          aberto: formulario.rotulo,
+          aviso: "Nada foi salvo: a pessoa confere os campos e toca em Salvar. O formulário vale por 1 hora.",
+        },
+      };
     }
     case "minhas_prioridades": {
       const quem = quemPediu(ctx.permissoes, pessoaId, "ver");
