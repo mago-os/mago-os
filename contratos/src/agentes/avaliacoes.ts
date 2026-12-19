@@ -80,7 +80,13 @@ export const ExemploDeResposta = Type.Object(
     agenteId: Id,
     pedido: Type.String(),
     resposta: Type.String(),
-    origem: Type.Union([Type.Literal("bom_exemplo"), Type.Literal("correcao"), Type.Literal("tela")]),
+    origem: Type.Union([
+      Type.Literal("bom_exemplo"),
+      Type.Literal("correcao"),
+      Type.Literal("tela"),
+      // M12-13: veio de um agente importado.
+      Type.Literal("importacao"),
+    ]),
     situacao: SituacaoDoExemplo,
     criadoPor: OuNulo(Id),
     criadoEm: DataHora,

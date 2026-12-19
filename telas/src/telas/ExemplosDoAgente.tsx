@@ -22,6 +22,7 @@ const ORIGEM: Record<ExemploDeResposta["origem"], string> = {
   bom_exemplo: "Marcada com 👍",
   correcao: "Correção de um 👎",
   tela: "Escrito aqui",
+  importacao: "Veio da importação",
 };
 
 export function ExemplosDoAgente({ agenteId }: { agenteId: string }) {

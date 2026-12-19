@@ -15,6 +15,7 @@ import {
   Bot,
   Brain,
   CircleDollarSign,
+  Import,
   KeyRound,
   Library,
   Plus,
@@ -132,6 +133,14 @@ export function Agentes({
           <p className="text-sm text-texto-2">Os agentes de IA que trabalham nesta empresa.</p>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
+          {podeCadastrar && (
+            <a
+              href="/agentes/importar"
+              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-linha px-3 text-sm font-medium hover:bg-suave"
+            >
+              <Import className="size-4" /> Importar agente
+            </a>
+          )}
           <a
             href="/agentes/instrucoes"
             className="inline-flex h-10 items-center gap-1.5 rounded-md border border-linha px-3 text-sm font-medium hover:bg-suave"

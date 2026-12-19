@@ -200,7 +200,7 @@ export async function gravarTrechos(c: pg.PoolClient, id: string, paginas: Pagin
   return trechos.length;
 }
 
-interface ArquivoLido {
+export interface ArquivoLido {
   caminho: string;
   nome: string;
   tipo: TipoDeArquivoDaBase;
@@ -211,7 +211,7 @@ interface ArquivoLido {
 }
 
 /** Confere o arquivo (tamanho, antivírus e formato), extrai o texto e grava no depósito. Fora de transação. */
-async function lerEGuardar(
+export async function lerEGuardar(
   arquivos: ServicosDosAnexos | null,
   empresaId: string,
   documentoId: string,
@@ -284,34 +284,53 @@ export async function criarDocumento(
     return await naEmpresaDe(poolApp, quem, async (c) => {
       const conferidas = await conferir?.(c, null);
       if (conferidas) p = { ...p, etiquetas: conferidas };
-      await conferirEtiquetas(c, p.etiquetas);
-      await c.query(
-        `insert into documentos_de_conhecimento (id, empresa_id, titulo, origem, texto, arquivo_nome, arquivo_tipo,
-           arquivo_tamanho, arquivo_paginas, arquivo_caminho, criado_por, criado_por_agente_id, atualizado_por,
-           atualizado_por_agente_id)
-         values ($1, empresa_ativa(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, $11)`,
-        [
-          id,
-          p.titulo.trim(),
-          lido ? "arquivo" : "texto",
-          lido ? lido.texto : (p.texto ?? "").trim(),
-          lido?.nome ?? null,
-          lido?.tipo ?? null,
-          lido?.tamanho ?? null,
-          lido?.totalDePaginas ?? null,
-          lido?.caminho ?? null,
-          quem.pessoaId,
-          quem.agenteId ?? null,
-        ],
-      );
-      await gravarEtiquetas(c, id, p.etiquetas);
-      await gravarTrechos(c, id, lido ? lido.paginas : [{ pagina: null, texto: (p.texto ?? "").trim() }]);
-      return (await buscarDocumento(c, id)) as DocumentoDaBaseInteiro;
+      return gravarDocumentoNovo(c, id, p, lido, quem);
     });
   } catch (erro) {
     if (lido) await arquivos?.deposito.apagar(lido.caminho).catch(() => {});
     throw erro;
   }
+}
+
+/**
+ * Grava o documento novo numa transação já aberta (o arquivo, se houver, já lido e guardado por `lerEGuardar`). Usado
+ * pela criação e pela importação de um agente (M12-13), que grava tudo numa transação só.
+ */
+export async function gravarDocumentoNovo(
+  c: pg.PoolClient,
+  id: string,
+  p: PedidoDeDocumentoDaBase,
+  lido: ArquivoLido | null,
+  quem: QuemMudaABase,
+): Promise<DocumentoDaBaseInteiro> {
+  p = {
+    ...p,
+    titulo: tituloLimpo(p.titulo),
+    ...(p.texto !== undefined ? { texto: textoLimpo(p.texto) } : {}),
+  };
+  await conferirEtiquetas(c, p.etiquetas);
+  await c.query(
+    `insert into documentos_de_conhecimento (id, empresa_id, titulo, origem, texto, arquivo_nome, arquivo_tipo,
+       arquivo_tamanho, arquivo_paginas, arquivo_caminho, criado_por, criado_por_agente_id, atualizado_por,
+       atualizado_por_agente_id)
+     values ($1, empresa_ativa(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, $11)`,
+    [
+      id,
+      p.titulo.trim(),
+      lido ? "arquivo" : "texto",
+      lido ? lido.texto : (p.texto ?? "").trim(),
+      lido?.nome ?? null,
+      lido?.tipo ?? null,
+      lido?.tamanho ?? null,
+      lido?.totalDePaginas ?? null,
+      lido?.caminho ?? null,
+      quem.pessoaId,
+      quem.agenteId ?? null,
+    ],
+  );
+  await gravarEtiquetas(c, id, p.etiquetas);
+  await gravarTrechos(c, id, lido ? lido.paginas : [{ pagina: null, texto: (p.texto ?? "").trim() }]);
+  return (await buscarDocumento(c, id)) as DocumentoDaBaseInteiro;
 }
 
 /** O texto escrito (na tela ou pelo agente) sem os caracteres de controle, que o banco não guarda. */

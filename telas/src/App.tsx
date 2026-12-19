@@ -71,6 +71,7 @@ import { PaginaDaExecucao } from "./telas/Execucoes";
 import { ExemplosDoAgente } from "./telas/ExemplosDoAgente";
 import { ConfigDoFinanceiro } from "./telas/Financeiro";
 import { FluxoDeCaixa } from "./telas/FluxoDeCaixa";
+import { ImportarAgente } from "./telas/ImportarAgente";
 import { Instrucoes } from "./telas/Instrucoes";
 import { Lancamentos } from "./telas/Lancamentos";
 import { LinksDePagamento } from "./telas/LinksDePagamento";
@@ -461,6 +462,9 @@ export function App() {
         podeExcluir={pode("contas_de_ia", "excluir")}
       />
     );
+  // M12-13: importar um agente que já existe (cria agentes e edita instruções).
+  else if (caminho === "/agentes/importar" && pode("agentes", "criar") && pode("instrucoes", "editar"))
+    conteudo = <ImportarAgente />;
   else if (caminho === "/agentes/instrucoes" && pode("instrucoes", "ver")) conteudo = <Instrucoes />;
   else if (caminho === "/agentes/custos" && pode("contas_de_ia", "ver"))
     conteudo = <Custos podeEditar={pode("contas_de_ia", "editar")} />;

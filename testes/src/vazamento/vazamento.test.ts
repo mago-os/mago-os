@@ -141,6 +141,8 @@ const FORA: Record<string, string> = {
   "GET /plataforma/agentes/paradas": "só o Dono da plataforma",
   "POST /plataforma/agentes/parar-todos": "só o Dono da plataforma",
   "POST /plataforma/agentes/retomar-todos": "só o Dono da plataforma",
+  "POST /agentes/importacao":
+    'cria um agente ou muda as instruções de um da própria empresa; importar-agente.test.ts confere que a outra empresa recebe "Agente não encontrado" e que nada muda',
   "POST /agentes/:id/liberar":
     "só com o agente pausado por passar do limite (este roteiro não pausa); limite-custo-e-sessao.test.ts confere que a outra empresa recebe 404",
   "POST /agentes/:id/revogar-chave-da-pausa":
@@ -797,6 +799,13 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/agentes/${ids.robo}/retomar`, {});
     await usar(x, admin, "GET", `/agentes/${ids.robo}/limite-de-leitura`);
     await usar(x, admin, "POST", `/agentes/${ids.robo}/limite-de-leitura`, { fixo: 5000, temporario: null });
+    // M12-13: a análise da importação devolve só as peças mandadas e a camada da empresa de quem pede.
+    await usar(x, admin, "POST", "/agentes/importacao/analisar", {
+      origem: "texto",
+      nome: "GPT",
+      textoColado: "Seja gentil com o cliente.",
+      arquivos: [],
+    });
     const chave1 = await usar(x, admin, "POST", `/agentes/${ids.robo}/chaves`, { nome: `Chave ${M}` });
     x.chaveDoAgente = chave1.segredo;
     ids.chave2 = (

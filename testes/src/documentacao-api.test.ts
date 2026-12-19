@@ -11,7 +11,7 @@ describe("documentação da API", () => {
     expect(readFileSync(ARQUIVO_API, "utf8")).toBe(documentacaoDaApi());
   });
 
-  it("a tabela de rotas é igual às rotas registradas no código (tarefas, projetos, agentes, contas de IA, avisos, anexos e MCP)", () => {
+  it("a tabela de rotas é igual às rotas registradas no código (tarefas, projetos, agentes, contas de IA, avisos, anexos, importação e MCP)", () => {
     const arquivos = [
       "tarefas/rotas.ts",
       "projetos/rotas.ts",
@@ -29,6 +29,7 @@ describe("documentação da API", () => {
       "agentes-internos/rotas-dos-passos.ts",
       "agentes-internos/rotas-dos-limites.ts",
       "agentes/rotas-da-parada.ts",
+      "importacao/rotas.ts",
       "mcp/index.ts",
     ];
     const noCodigo = new Set<string>();
