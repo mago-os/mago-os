@@ -253,6 +253,7 @@ interface LinhaDaMensagem {
   transcricao: string | null;
   transcricao_situacao: SituacaoDaTranscricao | null;
   chave_de_api_id: string | null;
+  voz: string | null;
 }
 
 const paraMensagem = (l: LinhaDaMensagem): MensagemDaConversa => ({
@@ -272,6 +273,7 @@ const paraMensagem = (l: LinhaDaMensagem): MensagemDaConversa => ({
   pagina: l.pagina_url ? { url: l.pagina_url, titulo: l.pagina_titulo } : null,
   transcricao: l.transcricao_situacao ? { situacao: l.transcricao_situacao, texto: l.transcricao } : null,
   ...(l.chave_de_api_id ? { pelaApi: true as const } : {}),
+  ...(l.voz ? { voz: l.voz } : {}),
 });
 
 /** As últimas mensagens da conversa (já conferida), na ordem em que aconteceram. */
@@ -284,7 +286,7 @@ export async function mensagensDaConversa(
     `select * from (
        select m.id, m.conversa_id, m.direcao, m.autor, m.autor_pessoa_id, m.autor_agente_id, m.tipo, m.texto,
               m.enviada_em, m.pelo_celular, m.entrega, m.motivo_da_falha, m.pagina_url, m.pagina_titulo,
-              m.transcricao, m.transcricao_situacao, m.chave_de_api_id,
+              m.transcricao, m.transcricao_situacao, m.chave_de_api_id, m.voz,
               (select json_build_object('id', a.id, 'nome', a.nome, 'tipo', a.tipo, 'tamanho', a.tamanho,
                                         'situacao', a.situacao)
                  from arquivos_de_conversa a where a.mensagem_id = m.id and a.empresa_id = m.empresa_id) as arquivo
@@ -389,6 +391,8 @@ interface LinhaDoCanal {
   nomes_no_balao: NonNullable<Canal["nomesNoBalao"]>;
   mostrar_central: boolean;
   assinatura_no_whatsapp: NonNullable<Canal["assinaturaNoWhatsapp"]>;
+  respostas_do_agente: NonNullable<Canal["respostasDoAgente"]>;
+  idioma_padrao: NonNullable<Canal["idiomaPadrao"]>;
   venda_sem_humano: boolean;
   valor_maximo_sem_humano_centavos: string | null;
   condicoes_sem_humano: string;
@@ -403,7 +407,7 @@ const COLUNAS_DO_CANAL = `id, empresa_id, nome, provedor, situacao, identificado
   assuntos_para_pessoas, prazo_para_assumir, mensagem_de_passagem, sugerir_com_pessoa, finalidade, chave_publica, dominios, cor,
   posicao, boas_vindas, politica_url, whatsapp_canal_id, nomes_no_balao, assinatura_no_whatsapp, venda_sem_humano,
   valor_maximo_sem_humano_centavos, condicoes_sem_humano, resumo_sem_humano_para, abre_chamado, categoria_do_chamado_id,
-  fila_do_chamado_id, mostrar_central`;
+  fila_do_chamado_id, mostrar_central, respostas_do_agente, idioma_padrao`;
 
 const paraCanal = (l: LinhaDoCanal): Canal => ({
   id: l.id,
@@ -433,7 +437,10 @@ const paraCanal = (l: LinhaDoCanal): Canal => ({
       }
     : null,
   chamados: l.abre_chamado ? { categoriaId: l.categoria_do_chamado_id, filaId: l.fila_do_chamado_id } : null,
-  ...(l.provedor === "evolution" ? { assinaturaNoWhatsapp: l.assinatura_no_whatsapp } : {}),
+  ...(l.provedor === "evolution"
+    ? { assinaturaNoWhatsapp: l.assinatura_no_whatsapp, respostasDoAgente: l.respostas_do_agente }
+    : {}),
+  idiomaPadrao: l.idioma_padrao,
   ...(l.provedor === "site"
     ? {
         chavePublica: l.chave_publica,

@@ -97,6 +97,13 @@ export function ContasDeIa({
       {lista && lista.contas.length === 0 && lista.ligado && (
         <p className="text-sm text-texto-2">Nenhuma conta de IA conectada.</p>
       )}
+      {/* M12-14: sem conta de transcrição, o agente não entende os áudios dos clientes. */}
+      {lista?.ligado && !lista.contas.some((c) => c.transcricao) && (
+        <Aviso
+          tipo="erro"
+          texto="Cadastre uma conta de transcrição para os agentes entenderem os áudios. Sem ela, o áudio do cliente vai para uma pessoa da equipe."
+        />
+      )}
       <ul className="grid gap-2">
         {lista?.contas.map((c) => (
           <li key={c.id}>
@@ -548,7 +555,10 @@ function DetalheDaConta({
         </form>
       )}
       {conta.provedor === "compativel_openai" && conta.credencial === "chave_de_api" && (
-        <Transcricao conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
+        <>
+          <Transcricao conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
+          <VozDaConta conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
+        </>
       )}
       <div className="grid gap-1.5">
         <p className="text-sm font-medium">Modelos</p>
@@ -690,6 +700,96 @@ function Transcricao({
           {conta.transcricao && (
             <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
               Parar de transcrever
+            </Button>
+          )}
+        </form>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Falar as respostas dos agentes em áudio com a voz paga (M12-14, decisão 0132): uma conta compatível com OpenAI por
+ * empresa, com o modelo de voz (ex.: gpt-4o-mini-tts). O custo é por minuto falado e entra no teto do agente. Sem ela,
+ * os agentes respondem por escrito.
+ */
+function VozDaConta({
+  conta,
+  podeEditar,
+  aoMudar,
+}: {
+  conta: ContaDeIa;
+  podeEditar: boolean;
+  aoMudar: () => void;
+}) {
+  const [modelo, setModelo] = useState(conta.voz?.modelo ?? "");
+  const [preco, setPreco] = useState(
+    conta.voz?.precoPorMinuto != null ? String(conta.voz.precoPorMinuto / 1_000_000) : "",
+  );
+  const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
+  async function salvar(usar: boolean) {
+    const valor = Number(preco.replace(",", "."));
+    const r = await pedir("POST", `/ia/contas/${conta.id}/voz`, {
+      modelo: usar ? modelo.trim() : null,
+      ...(usar && preco.trim() && Number.isFinite(valor)
+        ? { precoPorMinuto: Math.round(valor * 1_000_000) }
+        : {}),
+    });
+    setMensagem(
+      r.ok
+        ? {
+            tipo: "ok",
+            texto: usar ? "Esta conta fala as respostas dos agentes." : "Esta conta não fala mais.",
+          }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    if (r.ok) aoMudar();
+  }
+  return (
+    <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
+      <p className="font-medium">Voz nas respostas em áudio</p>
+      <p className="text-texto-2">
+        {conta.voz
+          ? `Esta conta fala as respostas dos agentes com ${conta.voz.modelo}. Cada agente escolhe a voz na página dele.`
+          : "Sem uma conta que fala (uma por empresa), os agentes respondem por escrito."}{" "}
+        O custo é por minuto falado e entra no teto do agente.
+      </p>
+      {mensagem && <Aviso {...mensagem} />}
+      {podeEditar && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void salvar(true);
+          }}
+        >
+          <label className="grid gap-1">
+            <span className="text-xs">Modelo de voz</span>
+            <input
+              className="h-9 rounded-md border border-linha bg-cartao px-2"
+              placeholder="gpt-4o-mini-tts"
+              value={modelo}
+              onChange={(e) => setModelo(e.target.value)}
+              required
+              maxLength={120}
+            />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs">US$ por minuto (vazio: o de referência)</span>
+            <input
+              className="h-9 w-32 rounded-md border border-linha bg-cartao px-2"
+              inputMode="decimal"
+              placeholder="0,015"
+              value={preco}
+              onChange={(e) => setPreco(e.target.value)}
+            />
+          </label>
+          <Button type="submit" size="pequeno">
+            Usar para falar
+          </Button>
+          {conta.voz && (
+            <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
+              Parar de falar
             </Button>
           )}
         </form>

@@ -41,6 +41,7 @@ import {
   lerMensagemDaEvolution,
   nomeLimpo,
 } from "./leitura.ts";
+import { falarAntesDeEnviar, type OpcoesDaFala, textoDepoisDoAudio } from "./resposta-em-audio.ts";
 import { buscarConversa, quemOlhaConversas, RecusaDasConversas, receberMensagem } from "./servico.ts";
 
 type Log = {
@@ -57,6 +58,10 @@ export interface OpcoesDasMensagens {
   log: Log;
   /** O agente do canal (M8-05): a mensagem do cliente pode virar trabalho para ele. */
   atendimento?: OpcoesDoAtendimento;
+  /** A resposta do agente em áudio (M12-14): a voz da conta da empresa que fala. Sem ela, a resposta sai por escrito. */
+  fala?: OpcoesDaFala;
+  /** Leva uma mensagem nova à fila de envio (o texto que sai depois do áudio, M12-14). */
+  enfileirar?: (empresaId: string, mensagemId: string) => Promise<void>;
   /** O áudio que chega vai para a fila de transcrição (M8-08); o agente atende depois dela. */
   transcrever?: (empresaId: string, mensagemId: string) => Promise<void>;
   /**
@@ -438,6 +443,8 @@ export async function enviarPendente(
     empresa: string;
     assinatura: AssinaturaNoWhatsapp;
   };
+  // M12-14: a resposta marcada "falar" vira áudio antes de tudo (sem voz, continua texto).
+  if (o.fala) await falarAntesDeEnviar(o.fala, o.arquivos, o.poolApp, empresaId, mensagemId);
   const falhar = (motivo: string) =>
     comEmpresa(o.poolApp, empresaId, (c) =>
       c.query(
@@ -545,6 +552,11 @@ export async function enviarPendente(
         [mensagemId, id],
       ),
     );
+    // M12-14: depois do áudio, os detalhes (links, valores, listas e códigos) por escrito.
+    if (l.tipo === "audio" && o.enfileirar) {
+      const depois = await comEmpresa(o.poolApp, empresaId, (c) => textoDepoisDoAudio(c, mensagemId));
+      if (depois) await o.enfileirar(empresaId, depois);
+    }
     return null;
   } catch (erro) {
     if (!(erro instanceof ErroDaEvolution)) throw erro;

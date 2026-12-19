@@ -22,6 +22,7 @@ describe("documentação da API", () => {
       "layouts/index.ts",
       "dados-da-empresa/index.ts",
       "contas-de-ia/rotas.ts",
+      "contas-de-ia/rotas-da-voz.ts",
       "agentes-internos/rotas.ts",
       "agentes-internos/aprovacoes.ts",
       "instrucoes/rotas.ts",

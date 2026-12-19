@@ -127,6 +127,15 @@ export const EmojiDaAssinatura = Type.String({
   description: "O emoji antes do nome na assinatura, por exemplo 🤖 ou 👤.",
 });
 export const EQUIPE_NO_WHATSAPP = ["nenhuma", "primeiro_nome", "primeiro_nome_e_empresa", "fixo"] as const;
+/** Como o agente responde no canal (M12-14, decisão 0132): em áudio quando o cliente mandou áudio, ou sempre texto. */
+export const RESPOSTAS_DO_AGENTE = ["audio_quando_o_cliente_mandar", "sempre_texto"] as const;
+export const RespostasDoAgente = Type.Enum(RESPOSTAS_DO_AGENTE);
+export type RespostasDoAgente = Static<typeof RespostasDoAgente>;
+/** O idioma da conversa quando as regras ficam na dúvida (M12-14). */
+export const IDIOMAS_DA_CONVERSA = ["pt", "en"] as const;
+export const IdiomaDaConversa = Type.Enum(IDIOMAS_DA_CONVERSA);
+export type IdiomaDaConversa = Static<typeof IdiomaDaConversa>;
+
 export const AssinaturaNoWhatsapp = Type.Object(
   {
     nomeDoAgente: OuNulo(
@@ -262,6 +271,9 @@ export const Canal = Type.Object(
     /** M11-06: o balão mostra a busca da central de ajuda antes da conversa (só com a central no ar). */
     mostrarCentral: Type.Optional(Type.Boolean()),
     assinaturaNoWhatsapp: Type.Optional(AssinaturaNoWhatsapp),
+    /** M12-14: como o agente responde (só no WhatsApp) e o idioma padrão. */
+    respostasDoAgente: Type.Optional(RespostasDoAgente),
+    idiomaPadrao: Type.Optional(IdiomaDaConversa),
     /** M9-11: a venda sem humano (nula: desligada). */
     vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),
     /** M11-04: o canal de suporte (nulo: não abre chamado sozinho). */
@@ -438,7 +450,9 @@ export const MensagemDaConversa = Type.Object(
     pagina: Type.Optional(OuNulo(PaginaDoSite)),
     /** Mandada pela API pública, por uma chave da empresa (M8-11, decisão 0060). Só vem quando é verdade. */
     pelaApi: Type.Optional(Type.Literal(true)),
-    /** No áudio que chegou (M8-08): a transcrição e a situação dela. */
+    /** Na resposta do agente em áudio (M12-14): a voz que falou (ex.: "gpt-4o-mini-tts:coral"). Só vem quando há. */
+    voz: Type.Optional(Type.String({ maxLength: 160 })),
+    /** No áudio que chegou (M8-08) e na resposta em áudio (M12-14): a transcrição e a situação dela. */
     transcricao: Type.Optional(
       OuNulo(
         Type.Object(
@@ -773,6 +787,9 @@ export const PedidoDeEditarCanal = Type.Object(
     // A busca da central de ajuda no balão (M11-06).
     mostrarCentral: Type.Optional(Type.Boolean()),
     assinaturaNoWhatsapp: Type.Optional(AssinaturaNoWhatsapp),
+    // A resposta em áudio e o idioma padrão (M12-14).
+    respostasDoAgente: Type.Optional(RespostasDoAgente),
+    idiomaPadrao: Type.Optional(IdiomaDaConversa),
     // A venda sem humano (M9-11, só o administrador; nula desliga).
     vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),
     // O canal de suporte (M11-04; nulo desliga).

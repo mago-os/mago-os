@@ -1332,6 +1332,10 @@ Todas com o prefixo `/api` no site, menos `/mcp`, que fica em `https://teste.osm
 | POST | `/ia/contas/:id/limite-de-tokens` | contas_de_ia.editar | Conta por assinatura: o limite em tokens do mês e se só avisa ou para aos 100%. |
 | POST | `/ia/contas/:id/precos` | contas_de_ia.editar | O preço que o administrador dá a um modelo da conta (null: volta para o preço de referência). |
 | POST | `/ia/contas/:id/transcricao` | contas_de_ia.editar | Usar esta conta (compatível com OpenAI, por chave de API) para transcrever os áudios das conversas, com o modelo e o preço por minuto; modelo null: para de transcrever. Uma conta por empresa (M8-08). |
+| POST | `/ia/contas/:id/voz` | contas_de_ia.editar | Usar esta conta (compatível com OpenAI, por chave de API) para falar as respostas dos agentes em áudio, com o modelo de voz e o preço por minuto; modelo null: para de falar. Uma conta por empresa (M12-14). |
+| GET | `/agentes/:id/voz` | agentes.ver | A voz do agente interno nas respostas em áudio (nula: a padrão), a voz padrão e, com a conta da empresa que fala, o modelo e as vozes dela (M12-14). |
+| POST | `/agentes/:id/voz` | agentes.editar | Escolher a voz e a velocidade (0,75 a 1,5) do agente interno nas respostas em áudio; pede a conta que fala; voz null volta para a padrão (M12-14). |
+| POST | `/agentes/:id/voz/amostra` | agentes.editar | Ouvir uma amostra da voz, em português ou inglês: devolve o áudio em base64. A amostra conta no teto do coordenador (M12-14). |
 | GET | `/ia/contas` | contas_de_ia.ver | As contas de IA da empresa (sem a chave, só os 4 últimos caracteres) e se o cofre está ligado. |
 | POST | `/ia/contas` | contas_de_ia.criar | Conecta uma conta: testa a chave no provedor antes de gravar. Pede o segundo fator recente. |
 | POST | `/ia/contas/:id` | contas_de_ia.editar | Muda o nome, o teto ou troca a chave (testada antes; pede o segundo fator recente). |
@@ -1736,6 +1740,26 @@ Recebe:
 
 - `modelo` (string ou null, obrigatório)
 - `precoPorMinuto` (integer ou null)
+
+### POST `/ia/contas/:id/voz`
+
+Recebe:
+
+- `modelo` (string ou null, obrigatório)
+- `precoPorMinuto` (integer ou null)
+
+### POST `/agentes/:id/voz`
+
+Recebe:
+
+- `voz` (objeto ou null, obrigatório)
+
+### POST `/agentes/:id/voz/amostra`
+
+Recebe:
+
+- `voz` (objeto, obrigatório)
+- `idioma` ("pt" ou "en")
 
 ### POST `/ia/contas`
 

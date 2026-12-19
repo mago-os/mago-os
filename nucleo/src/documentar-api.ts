@@ -11,7 +11,9 @@ import {
   FERRAMENTAS_MCP,
   FiltroDeTarefas,
   ModelosDoAgente,
+  PedidoDaVozDoAgente,
   PedidoDeAgente,
+  PedidoDeAmostraDaVoz,
   PedidoDeAnaliseDaImportacao,
   PedidoDeAssinaturaDePush,
   PedidoDeAvisoDeTokens,
@@ -56,6 +58,7 @@ import {
   PedidoDeTrocarResponsavel,
   PedidoDeVisaoSalva,
   PedidoDeVoltarVersao,
+  PedidoDeVozDaConta,
   PreferenciasDeNotificacao,
 } from "@mago-os/contratos";
 import type { TSchema } from "typebox";
@@ -884,6 +887,37 @@ export const ROTAS: Rota[] = [
     oQueFaz:
       "Usar esta conta (compatível com OpenAI, por chave de API) para transcrever os áudios das conversas, com o modelo e o preço por minuto; modelo null: para de transcrever. Uma conta por empresa (M8-08).",
     recebe: PedidoDeTranscricao,
+  },
+  {
+    metodo: "POST",
+    caminho: "/ia/contas/:id/voz",
+    permissao: "contas_de_ia.editar",
+    oQueFaz:
+      "Usar esta conta (compatível com OpenAI, por chave de API) para falar as respostas dos agentes em áudio, com o modelo de voz e o preço por minuto; modelo null: para de falar. Uma conta por empresa (M12-14).",
+    recebe: PedidoDeVozDaConta,
+  },
+  {
+    metodo: "GET",
+    caminho: "/agentes/:id/voz",
+    permissao: "agentes.ver",
+    oQueFaz:
+      "A voz do agente interno nas respostas em áudio (nula: a padrão), a voz padrão e, com a conta da empresa que fala, o modelo e as vozes dela (M12-14).",
+  },
+  {
+    metodo: "POST",
+    caminho: "/agentes/:id/voz",
+    permissao: "agentes.editar",
+    oQueFaz:
+      "Escolher a voz e a velocidade (0,75 a 1,5) do agente interno nas respostas em áudio; pede a conta que fala; voz null volta para a padrão (M12-14).",
+    recebe: PedidoDaVozDoAgente,
+  },
+  {
+    metodo: "POST",
+    caminho: "/agentes/:id/voz/amostra",
+    permissao: "agentes.editar",
+    oQueFaz:
+      "Ouvir uma amostra da voz, em português ou inglês: devolve o áudio em base64. A amostra conta no teto do coordenador (M12-14).",
+    recebe: PedidoDeAmostraDaVoz,
   },
   {
     metodo: "GET",

@@ -140,6 +140,15 @@ export const ContaDeIa = Type.Object(
         ),
       ),
     ),
+    /** A conta que fala as respostas dos agentes (M12-14): o modelo de voz e o preço por minuto (nulo: o de referência). */
+    voz: Type.Optional(
+      OuNulo(
+        Type.Object(
+          { modelo: Type.String({ maxLength: 120 }), precoPorMinuto: OuNulo(Type.Integer({ minimum: 0 })) },
+          { additionalProperties: false },
+        ),
+      ),
+    ),
     criadaPor: Id,
     criadaEm: DataHora,
     atualizadaEm: DataHora,
@@ -385,6 +394,8 @@ export const ACOES_CONTAS_DE_IA = [
   "ia.aceitou_termos",
   "ia.chegou_no_limite_do_plano",
   "agente.escolheu_modelo",
+  // M12-14: a voz e a velocidade do agente nas respostas em áudio.
+  "agente.escolheu_voz",
   // M12-09: o modelo novo de um agente ativo espera a prova.
   "agente.pediu_prova_do_modelo",
   // M12-10: o administrador marcou se um modelo lê imagens.
@@ -425,6 +436,76 @@ export function precoDeReferenciaDaTranscricao(modelo: string): number | null {
 /** O áudio mais longo que vai para a transcrição (10 minutos) e o maior arquivo (25 MB). */
 export const SEGUNDOS_MAXIMOS_DA_TRANSCRICAO = 600;
 export const BYTES_MAXIMOS_DA_TRANSCRICAO = 25 * 1024 * 1024;
+
+// Voz (M12-14, decisão 0132) --------------------------------------------------------------------------------------
+
+/** A conta de IA que fala as respostas: o modelo de voz e o preço por minuto (nulo: o de referência). */
+export const PedidoDeVozDaConta = Type.Object(
+  {
+    modelo: OuNulo(NomeDoModelo),
+    precoPorMinuto: Type.Optional(OuNulo(Type.Integer({ minimum: 0, maximum: 10_000_000 }))),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeVozDaConta = Static<typeof PedidoDeVozDaConta>;
+
+/** Preço de referência da voz, em microdólares por minuto de fala (as tabelas dos provedores em 19/12/2026). */
+const PRECOS_DA_VOZ: { comeco: string; porMinuto: number }[] = [
+  { comeco: "gpt-4o-mini-tts", porMinuto: 15_000 },
+  { comeco: "tts-1-hd", porMinuto: 30_000 },
+  { comeco: "tts-1", porMinuto: 15_000 },
+];
+/** Sem referência: o mais caro da tabela (o custo nunca fica para menos). */
+export const PRECO_DA_VOZ_SEM_REFERENCIA = 30_000;
+
+export function precoDeReferenciaDaVoz(modelo: string): number | null {
+  const nome = modelo.toLowerCase().replace(/^.*\//, "");
+  return PRECOS_DA_VOZ.find((p) => nome.startsWith(p.comeco))?.porMinuto ?? null;
+}
+
+/** As vozes da conta compatível com OpenAI (gpt-4o-mini-tts). Falam português e inglês. */
+export const VOZES_PAGAS = [
+  "alloy",
+  "ash",
+  "ballad",
+  "coral",
+  "echo",
+  "fable",
+  "nova",
+  "onyx",
+  "sage",
+  "shimmer",
+] as const;
+/** A voz de quem não escolheu outra. */
+export const VOZ_PADRAO = "coral";
+
+/**
+ * A voz do agente nas respostas em áudio, pela conta da empresa que fala (só voz paga: decisão 0132, ajuste de
+ * 19/12/2026), e a velocidade. Sem conta que fala, a resposta sai por escrito.
+ */
+export const VozDoAgente = Type.Object(
+  {
+    /** O nome da voz do provedor (ex.: coral). Nulo: a voz padrão. */
+    nome: OuNulo(Type.String({ minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9_-]+$" })),
+    velocidade: Type.Number({ minimum: 0.75, maximum: 1.5 }),
+  },
+  { additionalProperties: false },
+);
+export type VozDoAgente = Static<typeof VozDoAgente>;
+
+/** Escolher a voz do agente (nula: a voz padrão, na velocidade normal). */
+export const PedidoDaVozDoAgente = Type.Object({ voz: OuNulo(VozDoAgente) }, { additionalProperties: false });
+export type PedidoDaVozDoAgente = Static<typeof PedidoDaVozDoAgente>;
+
+/** Ouvir uma amostra da voz, em português ou inglês. */
+export const PedidoDeAmostraDaVoz = Type.Object(
+  { voz: VozDoAgente, idioma: Type.Optional(Type.Union([Type.Literal("pt"), Type.Literal("en")])) },
+  { additionalProperties: false },
+);
+export type PedidoDeAmostraDaVoz = Static<typeof PedidoDeAmostraDaVoz>;
+
+/** A resposta mais longa que vira áudio (cerca de 90 segundos falados); acima, sai por escrito. */
+export const CARACTERES_MAXIMOS_DA_FALA = 1200;
 
 // Imagens (M12-10, decisão 0128) ------------------------------------------------------------------------------------
 

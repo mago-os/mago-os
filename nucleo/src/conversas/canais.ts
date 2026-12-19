@@ -441,6 +441,9 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
           }
           if (v.assinaturaNoWhatsapp !== undefined && antes.provedor !== "evolution")
             throw new RecusaDasConversas("A assinatura é só dos números de WhatsApp.");
+          // M12-14: a resposta em áudio sai só pelo WhatsApp.
+          if (v.respostasDoAgente !== undefined && antes.provedor !== "evolution")
+            throw new RecusaDasConversas("A resposta em áudio é só dos números de WhatsApp.");
           if (v.assinaturaNoWhatsapp?.equipe === "fixo" && !v.assinaturaNoWhatsapp.equipeFixo?.trim())
             throw new RecusaDasConversas("Escreva o nome fixo da assinatura da equipe.");
           if (v.nomesNoBalao?.equipe === "fixo" && !v.nomesNoBalao.equipeFixo?.trim())
@@ -587,6 +590,8 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
                 nomes_no_balao = coalesce($24::jsonb, nomes_no_balao),
                 assinatura_no_whatsapp = coalesce($25::jsonb, assinatura_no_whatsapp),
                 mostrar_central = coalesce($26, mostrar_central),
+                respostas_do_agente = coalesce($27, respostas_do_agente),
+                idioma_padrao = coalesce($28, idioma_padrao),
                 -- Mudar o modo recomeça a contagem da autonomia.
                 sugestoes_sem_edicao = case when $7 is not null and $7 <> modo then 0 else sugestoes_sem_edicao end,
                 autonomia_avisada_em = case when $7 is not null and $7 <> modo then null else autonomia_avisada_em end,
@@ -621,6 +626,8 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
               v.nomesNoBalao ? JSON.stringify(nomesLimpos(v.nomesNoBalao)) : null,
               v.assinaturaNoWhatsapp ? JSON.stringify(assinaturaLimpa(v.assinaturaNoWhatsapp)) : null,
               v.mostrarCentral ?? null,
+              v.respostasDoAgente ?? null,
+              v.idiomaPadrao ?? null,
             ],
           );
           return { antes, depois: (await buscarCanal(c, id)) as Canal };
@@ -650,6 +657,8 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             "nomesNoBalao",
             "mostrarCentral",
             "assinaturaNoWhatsapp",
+            "respostasDoAgente",
+            "idiomaPadrao",
             "vendaSemHumano",
             "chamados",
           ] as const

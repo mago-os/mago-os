@@ -210,5 +210,6 @@ export const ACOES_CUSTOS = [
   "custos.mudou_preco",
   // M8-08: a conta e o modelo que transcrevem os áudios das conversas.
   "custos.mudou_transcricao",
+  "custos.mudou_voz",
   "agente.parou_no_teto",
 ] as const;

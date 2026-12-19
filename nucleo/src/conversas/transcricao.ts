@@ -17,6 +17,7 @@ import type { Transcritor } from "../contas-de-ia/transcricao.ts";
 import { registrarTranscricao, tetoDaTranscricao } from "../custos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
 import { type OpcoesDoAtendimento, pedirAoAtendente, voltarParaAsPessoas } from "./atendimento.ts";
+import { responderAudioSemTranscricao } from "./resposta-em-audio.ts";
 
 export interface OpcoesDaTranscricao {
   poolApp: pg.Pool;
@@ -144,7 +145,7 @@ export async function transcreverMensagem(
       situacao = "falhou";
     }
   }
-  await comEmpresa(o.poolApp, empresaId, async (c) => {
+  const aviso = await comEmpresa(o.poolApp, empresaId, async (c) => {
     await c.query(
       `update mensagens_com_contatos set transcricao = coalesce($3, transcricao), transcricao_situacao = $2,
               transcrita_em = now()
@@ -158,10 +159,17 @@ export async function transcreverMensagem(
         segundos: preparo.segundos,
         agenteId: preparo.agenteId,
       });
+    // M12-14: sem conta de transcrição, o cliente recebe uma resposta fixa (uma vez a cada 24 horas por conversa).
+    const aviso =
+      automatica && situacao === "sem_conta"
+        ? await responderAudioSemTranscricao(c, preparo.conversaId)
+        : null;
     // Sem transcrição, o agente não entende o áudio: a conversa vai para as pessoas (só na chegada).
     if (automatica && situacao !== "pronta" && situacao !== "transcrevendo")
       await voltarParaAsPessoas(c, preparo.conversaId, MOTIVOS[situacao]);
+    return aviso;
   });
+  if (aviso && o.atendimento) await o.atendimento.enviar(empresaId, aviso);
   if (automatica && situacao === "pronta" && o.atendimento)
     await pedirAoAtendente(o.atendimento, empresaId, preparo.conversaId);
   return situacao;

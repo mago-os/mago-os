@@ -101,6 +101,7 @@ erDiagram
     text pausado_por_limite
     timestamp_with_time_zone pausado_por_limite_em
     uuid pausado_pela_chave_id
+    jsonb voz
   }
   agentes_da_parada {
     uuid empresa_id PK
@@ -410,6 +411,8 @@ erDiagram
     uuid categoria_do_chamado_id
     uuid fila_do_chamado_id
     boolean mostrar_central
+    text respostas_do_agente
+    text idioma_padrao
   }
   casos_de_prova {
     uuid id PK
@@ -766,6 +769,8 @@ erDiagram
     text ao_chegar_no_limite
     text modelo_de_transcricao
     integer preco_da_transcricao
+    text modelo_de_voz
+    integer preco_da_voz
   }
   contas_de_pagamentos {
     uuid id PK
@@ -930,6 +935,7 @@ erDiagram
     uuid agente_atual_id
     smallint passagens_entre_agentes
     timestamp_with_time_zone resumo_tentou_em
+    timestamp_with_time_zone aviso_de_audio_em
   }
   conversas_de_chamado {
     uuid empresa_id FK
@@ -1671,6 +1677,9 @@ erDiagram
     timestamp_with_time_zone transcrita_em
     uuid chave_de_api_id
     text texto_para_o_contato
+    boolean falar
+    text voz
+    text texto_depois
   }
   mensagens_de_conversa {
     uuid id PK
@@ -3008,6 +3017,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | pausado_por_limite | text | não |  | sistema | O agente externo foi pausado por passar do limite de leitura ou de pedidos (M12-12). Some quando a situação muda. |
 | pausado_por_limite_em | timestamp with time zone | não |  | sistema | Quando o agente externo passou do limite e foi pausado (M12-12). |
 | pausado_pela_chave_id | uuid | não |  | sistema | A chave que estava em uso quando o agente passou do limite, para o botão Revogar a chave (M12-12). |
+| voz | jsonb | não |  | empresa | A voz do agente nas respostas em áudio (M12-14): { nome, velocidade }; nulo: a voz padrão da conta da empresa que fala. |
 
 ### agentes_da_parada
 
@@ -3471,6 +3481,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | categoria_do_chamado_id | uuid | não |  | empresa | A categoria dos chamados que o canal abre (nula: sem categoria). |
 | fila_do_chamado_id | uuid | não |  | empresa | A fila dos chamados que o canal abre (nula: a da categoria, ou a padrão). |
 | mostrar_central | boolean | sim | `false` | empresa | M11-06: o balão do site mostra a busca da central de ajuda antes da conversa (só com a central no ar). |
+| respostas_do_agente | text | sim | `'audio_quando_o_cliente_mandar'::text` | empresa | Como o agente responde (M12-14): audio_quando_o_cliente_mandar (em áudio quando o cliente mandou áudio) ou sempre_texto. |
+| idioma_padrao | text | sim | `'pt'::text` | empresa | O idioma da conversa quando as regras ficam na dúvida (M12-14): pt ou en. |
 
 ### casos_de_prova
 
@@ -3938,8 +3950,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | custo_micros | bigint | sim | `0` | sistema | Custo em microdólares (zero na assinatura). |
 | sem_preco | boolean | sim | `false` | sistema | O modelo não tinha preço: o custo usou o maior da tabela. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando a chamada terminou. |
-| tipo | text | sim | `'modelo'::text` | sistema | modelo (uma chamada de agente) ou transcricao (um áudio, M8-08). |
-| segundos | integer | não |  | sistema | Na transcrição: os segundos de áudio. |
+| tipo | text | sim | `'modelo'::text` | sistema | modelo (uma chamada de agente), transcricao (um áudio, M8-08) ou voz (uma resposta falada pela voz paga, M12-14). |
+| segundos | integer | não |  | sistema | Na transcrição e na voz: os segundos de áudio. |
 | tarefa_id | uuid | não |  | sistema | O custo informado pelo agente externo: a tarefa em que ele trabalhou (M12-12). |
 | informado | boolean | sim | `false` | sistema | Custo informado pelo agente externo (informar_custo, M12-12): fora dos tetos e num bloco próprio no painel. |
 
@@ -4002,6 +4014,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | ao_chegar_no_limite | text | sim | `'avisar'::text` | empresa | avisar (só avisa) ou parar (para aos 100%). |
 | modelo_de_transcricao | text | não |  | empresa | O modelo que transcreve os áudios das conversas (M8-08); nulo: esta conta não transcreve. |
 | preco_da_transcricao | integer | não |  | empresa | Preço da transcrição em microdólares por minuto, ajustado pelo administrador (nulo: o de referência). |
+| modelo_de_voz | text | não |  | empresa | O modelo que transforma as respostas dos agentes em fala (M12-14); nulo: esta conta não fala. |
+| preco_da_voz | integer | não |  | empresa | Preço da voz em microdólares por minuto de fala, ajustado pelo administrador (nulo: o de referência). |
 
 ### contas_de_pagamentos
 
@@ -4229,6 +4243,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | agente_atual_id | uuid | não |  | sistema | O especialista que atende agora (vazio: o agente geral do canal). |
 | passagens_entre_agentes | smallint | sim | `0` | sistema | Passagens seguidas entre agentes sem uma resposta ao cliente (na quarta, vai para uma pessoa). |
 | resumo_tentou_em | timestamp with time zone | não |  | sistema | A última tentativa do resumo corrido sem modelo disponível (M12-03). |
+| aviso_de_audio_em | timestamp with time zone | não |  | sistema | Quando saiu ao cliente a resposta fixa do áudio sem transcrição (M12-14), para não repetir em 24 horas. |
 
 ### conversas_de_chamado
 
@@ -5383,6 +5398,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | transcrita_em | timestamp with time zone | não |  | sistema | Quando a transcrição terminou. |
 | chave_de_api_id | uuid | não |  | sistema | A chave de API que mandou a mensagem pela API pública (M8-11). Nula: pela caixa, pelo agente ou pelo celular. |
 | texto_para_o_contato | text | não |  | sensivel | O texto que sai ao contato quando a equipe vê outro (o código do aceite da proposta, M9-08). |
+| falar | boolean | sim | `false` | sistema | A resposta do agente ainda vai virar fala no envio (M12-14); sem voz, sai por escrito. |
+| voz | text | não |  | sistema | A voz que falou a mensagem (M12-14), como "gpt-4o-mini-tts:coral" (o modelo e a voz). |
+| texto_depois | text | não |  | empresa | O texto que sai por escrito logo depois do áudio (links, valores, listas e códigos, M12-14). |
 
 ### mensagens_de_conversa
 

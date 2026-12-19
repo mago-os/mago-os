@@ -24,6 +24,7 @@ import {
   passarParaUmaPessoa,
   sinalDoSistema,
 } from "./passagem.ts";
+import { respostaSaiEmAudio } from "./resposta-em-audio.ts";
 import {
   acharContatoPeloTelefone,
   buscarConversa,
@@ -963,10 +964,12 @@ export async function terminarAtendimento(
     return { mensagemId: null, sugestaoId: s.rows[0]?.id ?? null };
   }
   if (midia) return { mensagemId: await midia.criarMensagem(c), sugestaoId: null };
+  // M12-14: o cliente mandou áudio e o canal responde em áudio: a resposta vira fala no envio.
+  const falar = await respostaSaiEmAudio(c, conversaId);
   const m = await c.query<{ id: string }>(
-    `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_agente_id, tipo, texto, entrega)
-     values (empresa_ativa(), $1, $2, 'saiu', 'agente', $3, 'texto', $4, 'pendente') returning id`,
-    [conversaId, l.canal_id, agenteId, limpo],
+    `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_agente_id, tipo, texto, entrega, falar)
+     values (empresa_ativa(), $1, $2, 'saiu', 'agente', $3, 'texto', $4, 'pendente', $5) returning id`,
+    [conversaId, l.canal_id, agenteId, limpo, falar],
   );
   await c.query(
     `update conversas_com_contatos set ultimo_a_responder = 'agente', ultima_mensagem_em = now(), situacao = 'esperando_cliente'

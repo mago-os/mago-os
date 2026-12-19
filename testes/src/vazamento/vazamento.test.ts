@@ -48,6 +48,8 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
  * Rotas fora do roteiro, com o motivo. Cada uma é coberta de outro jeito (nesta mesma suíte ou num teste próprio).
  */
 const FORA: Record<string, string> = {
+  "POST /agentes/:id/voz/amostra":
+    "devolve o áudio de uma frase fixa, sem dado da empresa; sem conta que fala no teste, responde 400 (resposta-em-audio.test.ts confere a amostra e a outra empresa)",
   "GET /meu-financeiro/reembolsos/:id/comprovante":
     "redireciona para o link do depósito (não JSON); só o da própria pessoa (financeiro-meu-financeiro.test.ts)",
   "GET /financeiro/reembolsos/:id/comprovante":
@@ -1126,6 +1128,11 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/canais/${ids.canalDoSite}/chave`);
     // O áudio (M8-08): a conta que transcreve (sem conta compatível com OpenAI no roteiro, a recusa também conta).
     await usar(x, admin, "POST", `/ia/contas/${ids.conta}/transcricao`, { modelo: null });
+    // A resposta em áudio (M12-14): a conta que fala e a voz do agente.
+    await usar(x, admin, "POST", `/ia/contas/${ids.conta}/voz`, { modelo: null });
+    await usar(x, admin, "GET", `/agentes/${ids.coordenador}/voz`);
+    // Sem conta que fala, só volta para a voz padrão (a escolha da voz está em resposta-em-audio.test.ts).
+    await usar(x, admin, "POST", `/agentes/${ids.coordenador}/voz`, { voz: null });
     await usar(x, func, "GET", `/conversas-com-contatos?canal=${ids.canal}&situacoes=esperando_equipe`);
     await usar(x, gestor, "GET", `/conversas-com-contatos/${ids.conversaComContato}`);
     await usar(x, admin, "GET", `/contatos/${ids.contato}/conversas`);
