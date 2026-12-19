@@ -32,6 +32,7 @@ import {
   PedidoDeItemDeChecklist,
   PedidoDeLeImagens,
   PedidoDeLiberarModelos,
+  PedidoDeLimiteDeLeitura,
   PedidoDeLimites,
   PedidoDeLista,
   PedidoDeMensagem,
@@ -422,6 +423,13 @@ export const ROTAS: Rota[] = [
       "Mostra o projeto, o espaço, as listas, os status e os nomes do diretor, do gerente e dos membros.",
   },
   {
+    metodo: "GET",
+    caminho: "/projetos/:id/custo-de-ia",
+    permissao: "contas_de_ia.ver",
+    oQueFaz:
+      "O custo de IA das tarefas do projeto: o dos agentes internos e o informado pelos agentes externos, separados (M12-12). Só no projeto que a pessoa vê.",
+  },
+  {
     metodo: "POST",
     caminho: "/projetos",
     permissao: "projetos.criar",
@@ -502,6 +510,35 @@ export const ROTAS: Rota[] = [
     caminho: "/agentes/:id/retomar",
     permissao: "agentes.editar",
     oQueFaz: "Retoma o agente pausado.",
+  },
+  {
+    metodo: "GET",
+    caminho: "/agentes/:id/limite-de-leitura",
+    permissao: "agentes.ver",
+    oQueFaz:
+      "O limite de leitura do agente externo (o padrão, o fixo, o por um tempo e o que vale agora), o quanto ele leu nesta hora, a pausa por passar do limite (com a chave em uso) e se quem pede pode Liberar (M12-12).",
+  },
+  {
+    metodo: "POST",
+    caminho: "/agentes/:id/limite-de-leitura",
+    permissao: "agentes.editar",
+    oQueFaz:
+      "Muda o limite fixo (50 a 50.000 por hora; null volta ao padrão) e o por um tempo (até 7 dias; null tira).",
+    recebe: PedidoDeLimiteDeLeitura,
+  },
+  {
+    metodo: "POST",
+    caminho: "/agentes/:id/liberar",
+    permissao: "agentes.ver",
+    oQueFaz:
+      "Tira o agente da pausa por passar do limite e zera a contagem da hora: a pessoa responsável por ele ou quem edita agentes.",
+  },
+  {
+    metodo: "POST",
+    caminho: "/agentes/:id/revogar-chave-da-pausa",
+    permissao: "agentes.ver",
+    oQueFaz:
+      "Revoga a chave que o agente usava quando foi pausado por passar do limite; ele continua pausado (a responsável ou quem edita agentes).",
   },
   {
     metodo: "POST",
@@ -718,6 +755,13 @@ export const ROTAS: Rota[] = [
   },
   {
     metodo: "GET",
+    caminho: "/tarefas/:id/custo-de-ia",
+    permissao: "contas_de_ia.ver",
+    oQueFaz:
+      "O custo de IA da tarefa: o dos agentes internos e o informado pelos agentes externos, separados (M12-12). Só na tarefa que a pessoa vê.",
+  },
+  {
+    metodo: "GET",
     caminho: "/agentes/:id/execucoes",
     permissao: "agentes.ver",
     oQueFaz:
@@ -785,7 +829,7 @@ export const ROTAS: Rota[] = [
     caminho: "/custos",
     permissao: "contas_de_ia.ver",
     oQueFaz:
-      "O painel de custos do mês (query: mes=AAAA-MM): total, hoje, por agente, por conta, por dia e os modelos sem preço (M4-06).",
+      "O painel de custos do mês (query: mes=AAAA-MM): total, hoje, por agente, por conta, por dia e os modelos sem preço (M4-06), e o bloco do custo informado pelos agentes externos, fora do total (M12-12).",
   },
   {
     metodo: "POST",

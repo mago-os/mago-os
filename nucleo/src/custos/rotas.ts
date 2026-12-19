@@ -13,10 +13,19 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
+import { pessoaVeTarefa } from "../avisos/notificacoes.ts";
 import { FORMATO_UUID } from "../comum.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
-import { mudarLimiteDeTokens, mudarPrecoDoModelo, mudarTeto, resumoDeCustos } from "./servico.ts";
+import { buscarProjeto } from "../projetos/servico.ts";
+import {
+  custoDeIaDaTarefa,
+  custoDeIaDoProjeto,
+  mudarLimiteDeTokens,
+  mudarPrecoDoModelo,
+  mudarTeto,
+  resumoDeCustos,
+} from "./servico.ts";
 
 const naoEncontrado = (r: FastifyReply, o: string) =>
   r.code(404).send({ code: "NAO_ENCONTRADO", message: `${o} não encontrado.` });
@@ -58,6 +67,32 @@ export function registrarRotasDosCustos(
     if (mes !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes))
       return resposta.code(400).send({ code: "PEDIDO_INVALIDO", message: "Mês no formato AAAA-MM." });
     return naEmpresa(pedido, (c) => resumoDeCustos(c, mes ?? null));
+  });
+
+  // O custo de IA de uma tarefa e de um projeto (M12-12, decisão 0130): para quem vê os custos e alcança a tarefa ou
+  // o projeto. Os internos (pelas execuções) e o informado pelos agentes externos, separados.
+  const verCustos = { preHandler: verificador.exigir("contas_de_ia", "ver") };
+  app.get("/tarefas/:id/custo-de-ia", verCustos, async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!FORMATO_UUID.test(id)) return naoEncontrado(resposta, "Tarefa");
+    const { sessao } = acessoDo(pedido);
+    const feito = await naEmpresa(pedido, async (c) =>
+      (await pessoaVeTarefa(c, sessao.pessoa.id, id)) ? custoDeIaDaTarefa(c, id) : null,
+    );
+    return feito ?? naoEncontrado(resposta, "Tarefa");
+  });
+  app.get("/projetos/:id/custo-de-ia", verCustos, async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!FORMATO_UUID.test(id)) return naoEncontrado(resposta, "Projeto");
+    const { sessao, permissoes } = acessoDo(pedido);
+    // O alcance vem da permissão em "projetos" (a rota pede "contas_de_ia"): "tudo" vê todos; senão, só sendo membro.
+    const verProjetos = permissoes.modulos.get("projetos")?.acoes.ver ?? "nada";
+    if (verProjetos === "nada") return naoEncontrado(resposta, "Projeto");
+    const alcance = verProjetos === "tudo" ? "todos" : "membro";
+    const feito = await naEmpresa(pedido, async (c) =>
+      (await buscarProjeto(c, sessao.pessoa.id, alcance, id)) ? custoDeIaDoProjeto(c, id) : null,
+    );
+    return feito ?? naoEncontrado(resposta, "Projeto");
   });
 
   app.post("/custos/tetos/empresa", editar, async (pedido, resposta) => {

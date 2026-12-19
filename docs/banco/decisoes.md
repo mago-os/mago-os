@@ -1266,3 +1266,23 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   Os agentes que já existiam ficaram em "todas" (a coluna nasce com esse padrão e depois o padrão vira "essenciais"),
   para nada mudar para os agentes externos ligados hoje.
 - Migração 0129, compatível com a versão anterior da API (decisão 0044). Ver decisão 0129.
+
+## 133. Limite de leitura, custo informado e sessão que continua (19/12/2026)
+
+- `agentes.leituras_por_hora`: o limite de leitura do agente externo, de 50 a 50.000 por hora. Nulo, vale o padrão
+  (500). `leituras_por_hora_temporario` e `leituras_temporario_ate`: o limite por um tempo (até 7 dias), que volta sozinho
+  ao fixo quando o fim passa, sem rotina: a conta olha o fim a cada leitura. Os dois andam juntos (os dois preenchidos ou
+  os dois vazios).
+- `agentes.pausado_por_limite` ("leituras" ou "pedidos"), `pausado_por_limite_em` e `pausado_pela_chave_id`: a pausa
+  por passar do limite, para a página mostrar o quadro com Liberar e Revogar a chave. Somem quando o agente sai da pausa
+  (Liberar, Retomar ou Retomar todos). A chave fica sem chave estrangeira de propósito: revogada ou apagada, a pausa
+  continua mostrando o que se sabe dela.
+- `consumo_de_ia.tarefa_id` e `informado`: o custo que o agente externo informa pela ferramenta `informar_custo`, ligado
+  à tarefa dele. A linha informada não tem conta nem execução e não entra no total do mês nem nos tetos (não saiu das
+  contas de IA do Mago OS): aparece num bloco próprio no painel e na linha "Custo de IA" da tarefa e do projeto. Apagada a
+  tarefa, a linha fica no painel, sem a tarefa.
+- `sessoes_de_agente`: a sessão do agente externo (o identificador da conversa dele, como o do Claude Code) por tarefa ou
+  por conversa com contato, devolvida só ao próprio agente em `ver_tarefa` e `ver_conversa`. Some junto com a tarefa, a
+  conversa ou o agente, e depois de 30 dias sem uso (a limpeza dos contadores, a cada minuto, apaga). Nunca aparece nas
+  telas nem na auditoria. Tem `empresa_id`, RLS ligado e forçado e a política da empresa ativa.
+- Migração 0130, compatível com a versão anterior da API (decisão 0044). Ver decisão 0130.

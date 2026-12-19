@@ -110,6 +110,31 @@ test.describe("central de agentes", () => {
     await expect(page.getByText("Agente atualizado.")).toBeVisible();
     await expect(page.getByText("Todas", { exact: true })).toBeVisible();
 
+    // M12-12: o limite de leitura do agente, e o quadro da pausa por passar dele, com Liberar.
+    await expect(page.getByText("Vale agora:")).toContainText("500 por hora");
+    await page.getByLabel("Limite fixo (por hora)").fill("800");
+    await page.getByRole("button", { name: "Salvar o limite" }).click();
+    await expect(page.getByText("Limite salvo.")).toBeVisible();
+    await expect(page.getByText("Vale agora:")).toContainText("800 por hora");
+    const banco = new pg.Client({ connectionString: BANCO_DONO });
+    await banco.connect();
+    await banco.query(
+      `update agentes set situacao = 'pausado', pausado_por_limite = 'leituras', pausado_por_limite_em = now(),
+              pausado_pela_chave_id = (select id from chaves_de_agente c where c.agente_id = agentes.id limit 1)
+        where empresa_id = $1 and nome = 'Claude no Mac'`,
+      [admin.empresaId],
+    );
+    await banco.end();
+    await page.reload();
+    const pausa = page.getByRole("region", { name: "Pausado por passar do limite" });
+    await expect(pausa).toContainText("passou do limite de 800 leituras por hora");
+    await expect(pausa).toContainText("Mac da Alice");
+    // A chave já foi revogada acima: só sobra Liberar.
+    await expect(pausa.getByRole("button", { name: "Revogar a chave" })).toHaveCount(0);
+    await pausa.getByRole("button", { name: "Liberar" }).click();
+    await expect(page.getByText("Agente liberado. A contagem da hora começou do zero.")).toBeVisible();
+    await expect(pausa).toHaveCount(0);
+
     await page.getByRole("button", { name: "Pausar" }).click();
     await expect(page.getByText("Agente pausado.")).toBeVisible();
     await page.getByRole("button", { name: "Retomar" }).click();

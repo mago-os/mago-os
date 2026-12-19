@@ -46,6 +46,7 @@ import { useAoVoltar } from "./Administrador";
 import { AvisoDoAgente } from "./AvisoDoAgente";
 import { ConhecimentoNoAgente } from "./BaseDeConhecimento";
 import { ExecucoesDoAgente } from "./Execucoes";
+import { LimiteDeLeitura } from "./LimiteDeLeitura";
 import { LimitesDoAgente } from "./LimitesDoAgente";
 import { ModeloDoAgente } from "./ModeloDoAgente";
 import { PararTodosOsAgentes } from "./Parada";
@@ -550,6 +551,10 @@ export function PaginaDoAgente({
       )}
       {podeEditar && agente.tipo === "externo" && !desligado && !editando && (
         <AvisoDoAgente agenteId={agente.id} />
+      )}
+      {/* M12-12: o limite de leitura do agente externo e o quadro da pausa por passar do limite. */}
+      {agente.tipo === "externo" && !desligado && !editando && (
+        <LimiteDeLeitura agenteId={agente.id} podeEditar={podeEditar} aoMudar={() => void carregar()} />
       )}
       {!desligado && !editando && <RegrasDoAgente agenteId={agente.id} externo={agente.tipo === "externo"} />}
       {/* M9-13: criar outro SDR, voltar ao original e duplicar as skills prontas (agentes de atendimento). */}

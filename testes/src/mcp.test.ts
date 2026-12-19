@@ -169,6 +169,8 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
       "descobrir_acoes",
       "executar_acao",
       "minhas_aprovacoes",
+      "informar_custo",
+      "guardar_sessao",
     ]);
     expect(tools.every((t) => (t.description ?? "").length > 20 && t.inputSchema.type === "object")).toBe(
       true,

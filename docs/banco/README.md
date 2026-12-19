@@ -95,6 +95,12 @@ erDiagram
     text copia_do_modelo
     boolean prova_semanal
     text lista_de_ferramentas
+    integer leituras_por_hora
+    integer leituras_por_hora_temporario
+    timestamp_with_time_zone leituras_temporario_ate
+    text pausado_por_limite
+    timestamp_with_time_zone pausado_por_limite_em
+    uuid pausado_pela_chave_id
   }
   agentes_da_parada {
     uuid empresa_id PK
@@ -719,6 +725,8 @@ erDiagram
     timestamp_with_time_zone criado_em
     text tipo
     integer segundos
+    uuid tarefa_id
+    boolean informado
   }
   contadores_da_api {
     uuid empresa_id FK
@@ -2186,6 +2194,16 @@ erDiagram
     uuid pessoa_id PK
     timestamp_with_time_zone desde
   }
+  sessoes_de_agente {
+    uuid id PK
+    uuid empresa_id FK
+    uuid agente_id
+    uuid tarefa_id
+    uuid conversa_id
+    text sessao
+    timestamp_with_time_zone criada_em
+    timestamp_with_time_zone usada_em
+  }
   sessoes_do_portal {
     uuid id PK
     uuid empresa_id FK
@@ -2795,6 +2813,7 @@ erDiagram
   empresas ||--o{ resumos_de_conversa : "empresa_id"
   empresas ||--o{ rotinas : "empresa_id"
   empresas ||--o{ seguidores_de_tarefa : "empresa_id"
+  empresas ||--o{ sessoes_de_agente : "empresa_id"
   empresas ||--o{ sessoes_do_portal : "empresa_id"
   empresas ||--o{ skills : "empresa_id"
   empresas ||--o{ skills_do_agente : "empresa_id"
@@ -2983,6 +3002,12 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | copia_do_modelo | text | não |  | empresa | O modelo pronto de que o agente é cópia (sdr ou negociacao), para voltar ao texto original. |
 | prova_semanal | boolean | sim | `false` | empresa | A prova roda toda semana (M12-09), ligada pelo administrador. Começa desligada. |
 | lista_de_ferramentas | text | sim | `'essenciais'::text` | empresa | O que o servidor MCP lista para o agente externo: essenciais ou todas (M12-11). Qualquer ferramenta responde pelo nome. |
+| leituras_por_hora | integer | não |  | empresa | Agente externo: registros que ele lê por hora antes de ser pausado (M12-12). Vazio: o padrão (500). |
+| leituras_por_hora_temporario | integer | não |  | empresa | Agente externo: o limite de leitura por um tempo, que vale até leituras_temporario_ate (M12-12). |
+| leituras_temporario_ate | timestamp with time zone | não |  | empresa | Até quando vale o limite de leitura por um tempo; depois volta sozinho ao fixo (M12-12). |
+| pausado_por_limite | text | não |  | sistema | O agente externo foi pausado por passar do limite de leitura ou de pedidos (M12-12). Some quando a situação muda. |
+| pausado_por_limite_em | timestamp with time zone | não |  | sistema | Quando o agente externo passou do limite e foi pausado (M12-12). |
+| pausado_pela_chave_id | uuid | não |  | sistema | A chave que estava em uso quando o agente passou do limite, para o botão Revogar a chave (M12-12). |
 
 ### agentes_da_parada
 
@@ -3915,6 +3940,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando a chamada terminou. |
 | tipo | text | sim | `'modelo'::text` | sistema | modelo (uma chamada de agente) ou transcricao (um áudio, M8-08). |
 | segundos | integer | não |  | sistema | Na transcrição: os segundos de áudio. |
+| tarefa_id | uuid | não |  | sistema | O custo informado pelo agente externo: a tarefa em que ele trabalhou (M12-12). |
+| informado | boolean | sim | `false` | sistema | Custo informado pelo agente externo (informar_custo, M12-12): fora dos tetos e num bloco próprio no painel. |
 
 ### contadores_da_api
 
@@ -6165,6 +6192,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tarefa_id | uuid | sim |  | sistema | Tarefa seguida. Chave primária. |
 | pessoa_id | uuid | sim |  | sistema | Pessoa que segue. Chave primária. |
 | desde | timestamp with time zone | sim | `now()` | sistema | Desde quando segue. |
+
+### sessoes_de_agente
+
+A sessão do agente externo (como a do Claude Code), por tarefa ou conversa, devolvida só a ele (M12-12). Some com a tarefa ou a conversa e depois de 30 dias sem uso.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| agente_id | uuid | sim |  | sistema | O agente externo dono da sessão. |
+| tarefa_id | uuid | não |  | sistema | A tarefa da sessão (ou a conversa, nunca as duas). |
+| conversa_id | uuid | não |  | sistema | A conversa com o contato da sessão (ou a tarefa). |
+| sessao | text | sim |  | sistema | O identificador que o agente devolveu (letras, números e . _ : -, até 200). Não aparece nas telas nem na auditoria. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi guardada a primeira vez. |
+| usada_em | timestamp with time zone | sim | `now()` | sistema | A última vez que foi guardada ou devolvida ao agente. |
 
 ### sessoes_do_portal
 

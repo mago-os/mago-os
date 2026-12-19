@@ -96,6 +96,67 @@ export const LIMITES_DO_AGENTE = {
   leiturasPorHora: 500,
 } as const;
 
+/**
+ * Limite de leitura por hora de cada agente externo (M12-12, decisão 0130): vazio vale o padrão (500); o
+ * administrador põe de 50 a 50.000 e pode pôr um limite por um tempo (até 7 dias), que volta sozinho ao fixo.
+ */
+export const LEITURAS_POR_HORA_MINIMO = 50;
+export const LEITURAS_POR_HORA_MAXIMO = 50_000;
+export const DIAS_DO_LIMITE_TEMPORARIO = 7;
+const LeiturasPorHora = Type.Integer({
+  minimum: LEITURAS_POR_HORA_MINIMO,
+  maximum: LEITURAS_POR_HORA_MAXIMO,
+  description: "Registros lidos por hora.",
+});
+const LimiteTemporario = Type.Object(
+  { valor: LeiturasPorHora, ate: DataHora },
+  { additionalProperties: false, description: "O limite que vale até a data e hora de fim." },
+);
+
+/** Por que o agente externo foi pausado: leitura por hora ou pedidos por minuto. */
+export const MOTIVOS_DA_PAUSA_POR_LIMITE = ["leituras", "pedidos"] as const;
+
+export const PausaPorLimite = Type.Object(
+  {
+    motivo: Type.Enum(MOTIVOS_DA_PAUSA_POR_LIMITE),
+    em: DataHora,
+    /** A chave que estava em uso (para Revogar a chave). */
+    chave: OuNulo(
+      Type.Object(
+        { id: Id, nome: Type.String(), prefixo: PrefixoDaChave, revogada: Type.Boolean() },
+        { additionalProperties: false },
+      ),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type PausaPorLimite = Static<typeof PausaPorLimite>;
+
+/** O limite de leitura do agente externo, como a página do agente mostra. */
+export const LimiteDeLeitura = Type.Object(
+  {
+    padrao: Type.Integer({ minimum: 1 }),
+    fixo: OuNulo(LeiturasPorHora),
+    temporario: OuNulo(LimiteTemporario),
+    /** O que vale agora: o por um tempo (se ainda vale), senão o fixo, senão o padrão. */
+    valendo: Type.Integer({ minimum: 1 }),
+    lidasNaHora: Type.Integer({ minimum: 0 }),
+    /** Pausado por passar do limite (some quando o agente é liberado, retomado ou desligado). */
+    pausa: OuNulo(PausaPorLimite),
+    /** Quem pede pode Liberar e Revogar a chave: quem edita agentes e a pessoa responsável pelo agente. */
+    podeLiberar: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type LimiteDeLeitura = Static<typeof LimiteDeLeitura>;
+
+/** Mudar o limite de leitura (null: volta ao padrão / tira o limite por um tempo). */
+export const PedidoDeLimiteDeLeitura = Type.Object(
+  { fixo: OuNulo(LeiturasPorHora), temporario: OuNulo(LimiteTemporario) },
+  { additionalProperties: false },
+);
+export type PedidoDeLimiteDeLeitura = Static<typeof PedidoDeLimiteDeLeitura>;
+
 /** Ações de auditoria das chaves. */
 export const ACOES_CHAVES = ["chave.criou", "chave.revogou", "chave.recusou"] as const;
 

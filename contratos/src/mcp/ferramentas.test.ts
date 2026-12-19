@@ -14,7 +14,7 @@ import {
 
 const ASSINATURAS: Record<string, string> = {
   minhas_tarefas: "6efe7b459b843e3d",
-  ver_tarefa: "66f3215c5cfc085f",
+  ver_tarefa: "0931f93de2504faf",
   pegar_tarefa: "71a249660a993115",
   soltar_tarefa: "480ec264ab6227fd",
   comentar: "1df5a94d7000fc2f",
@@ -39,7 +39,7 @@ const ASSINATURAS: Record<string, string> = {
   // M9-07: a conversa ganhou agenteAtual (quem atende: o agente geral ou um especialista).
   listar_conversas: "a478a6e910fdf156",
   // M8-11: a mensagem ganhou "pelaApi" (decisão 0060).
-  ver_conversa: "3225ce27d12236ff",
+  ver_conversa: "d8ea58f233d8d992",
   mandar_mensagem_ao_contato: "f0a56f23652e693c",
   escrever_nota_na_conversa: "86e28a058c9d4a02",
   atribuir_conversa: "11bc180dd9176e8f",
@@ -93,6 +93,8 @@ const ASSINATURAS: Record<string, string> = {
   descobrir_acoes: "e733540c7738db6f",
   executar_acao: "bb486f729bb2ea62",
   minhas_aprovacoes: "12b221b8d98b608a",
+  informar_custo: "e66ec382601867a0",
+  guardar_sessao: "fbb591ef59e5fc98",
 };
 
 function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {
@@ -101,7 +103,7 @@ function assinatura(f: (typeof FERRAMENTAS_MCP)[number]): string {
 }
 
 describe("ferramentas do MCP", () => {
-  it("são as sessenta da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, três da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05, duas da M10-01, quatro da M10-02, uma da M10-03, duas da M10-05, duas da M10-07 cinco da M11-01, uma da M11-02, uma da M11-05, uma da M11-11 três da M12-01, uma da M12-04 e três da M12-11), com nomes únicos e descrição", () => {
+  it("são as sessenta da spec (oito do M2, duas da M3-02, uma da M3-08, três da M4-05, cinco da M7-01, três da M8-01, quatro da M8-11, quatro da M9-03, seis da M9-04, duas da M9-05, duas da M10-01, quatro da M10-02, uma da M10-03, duas da M10-05, duas da M10-07 cinco da M11-01, uma da M11-02, uma da M11-05, uma da M11-11 três da M12-01, uma da M12-04, três da M12-11 e duas da M12-12), com nomes únicos e descrição", () => {
     expect(FERRAMENTAS_MCP.map((f) => f.nome)).toEqual([
       "minhas_tarefas",
       "ver_tarefa",
@@ -169,6 +171,8 @@ describe("ferramentas do MCP", () => {
       "descobrir_acoes",
       "executar_acao",
       "minhas_aprovacoes",
+      "informar_custo",
+      "guardar_sessao",
     ]);
     for (const f of FERRAMENTAS_MCP) expect(f.descricao.length).toBeGreaterThan(20);
   });
@@ -191,8 +195,8 @@ describe("descobrir e executar ações (M12-11, decisão 0129)", () => {
     }
   });
 
-  it("a lista essencial tem as tarefas, as instruções, a memória, as aprovações, descobrir e executar", () => {
-    expect(FERRAMENTAS_ESSENCIAIS).toHaveLength(20);
+  it("a lista essencial tem as tarefas, as instruções, a memória, as aprovações, descobrir, executar, o custo e a sessão", () => {
+    expect(FERRAMENTAS_ESSENCIAIS).toHaveLength(22);
     const nomes = new Set(FERRAMENTAS_MCP.map((f) => f.nome));
     for (const n of FERRAMENTAS_ESSENCIAIS) expect(nomes.has(n), n).toBe(true);
     // As essenciais não pedem permissão de módulo: alcançam só o que é do próprio agente.
