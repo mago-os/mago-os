@@ -95,6 +95,7 @@ import { Skills } from "./telas/Skills";
 import { PaginaDaTarefa, Tarefas } from "./telas/Tarefas";
 import { TestarAgente } from "./telas/TestarAgente";
 import { ConfigDeVendas, Midias, PaginaDoNegocio, Vendas } from "./telas/Vendas";
+import { Voz } from "./telas/Voz";
 import { Webhooks } from "./telas/Webhooks";
 import { aplicarTema, lerTema, type Tema } from "./tema";
 
@@ -466,6 +467,8 @@ export function App() {
   else if (caminho === "/agentes/importar" && pode("agentes", "criar") && pode("instrucoes", "editar"))
     conteudo = <ImportarAgente />;
   else if (caminho === "/agentes/instrucoes" && pode("instrucoes", "ver")) conteudo = <Instrucoes />;
+  else if (caminho === "/agentes/voz" && pode("contas_de_ia", "ver"))
+    conteudo = <Voz podeEditar={pode("contas_de_ia", "editar")} />;
   else if (caminho === "/agentes/custos" && pode("contas_de_ia", "ver"))
     conteudo = <Custos podeEditar={pode("contas_de_ia", "editar")} />;
   else if (caminho === "/agentes/conhecimento" && pode("conhecimento", "ver"))

@@ -146,3 +146,16 @@ conectar). **Recomendo:** esses valores, que limitam o gasto de uma sessão esqu
 - **E.** Sem limite próprio por padrão, aviso aos 80% para os administradores e volta para o aparelho no limite?
 - **F.** Padrão "do aparelho", com a escolha no Perfil e o botão rápido na conversa?
 - **G.** Sessão de até 15 minutos que renova sozinha, e fecha depois de 2 minutos sem fala?
+
+## Ajustes feitos na codificação (19/12/2026)
+
+- A tela de configuração ficou em **Agentes › Voz** (`/agentes/voz`), ao lado de Custos e Contas de IA, porque o Mago
+  OS não tem uma página geral de Configurações. Quem vê e edita as contas de IA (o administrador, por padrão) vê e
+  edita a voz.
+- A escolha de cada pessoa ficou no cartão **Voz na conversa**, no Perfil. O botão rápido dentro da conversa entra com
+  o modo em tempo real da conversa falada (PR 2).
+- O consumo da voz em tempo real não tem agente: a migração liberou `consumo_de_ia` sem agente também para o tipo
+  `voz_em_tempo_real`, com a pessoa que conversou em `pessoa_id`.
+- A ElevenLabs guarda o agente criado na conta dela (`agente_no_provedor`); trocar o modelo apaga, e a próxima sessão
+  cria outro.
+- Avisos da tela em menos de 50 segundos não contam um minuto de novo.

@@ -7,8 +7,11 @@ import {
   type ContaDeIa,
   type ContaDeIaNaLista,
   CREDENCIAIS_DO_PROVEDOR,
+  MODELO_DE_TEMPO_REAL_SUGERIDO,
   MODELO_DE_VOZ_SUGERIDO,
   type ModeloDaConta,
+  PROVEDORES_DE_TEMPO_REAL,
+  PROVEDORES_SO_DE_VOZ,
   type ProvedorDeIa,
   type TipoDeCredencial,
 } from "@mago-os/contratos";
@@ -295,13 +298,21 @@ function FormularioDeConexao({
             <option value="anthropic">Anthropic</option>
             <option value="compativel_openai">Compatível com OpenAI (OpenRouter, DeepSeek...)</option>
             <option value="chatgpt">ChatGPT (plano de assinatura)</option>
-            <option value="elevenlabs">ElevenLabs (só voz das respostas em áudio)</option>
+            <option value="elevenlabs">ElevenLabs (só voz)</option>
+            <option value="google">Google Gemini (só a voz em tempo real)</option>
           </select>
         </div>
         {provedor === "elevenlabs" && (
           <p className="text-xs text-texto-2">
-            A conta da ElevenLabs só fala as respostas dos agentes em áudio: não tem modelos para conversar.
-            Depois de conectar, escolha "Usar para falar" nela.
+            A conta da ElevenLabs só fala: as respostas dos agentes em áudio e a voz em tempo real com o
+            coordenador. Não tem modelos para conversar. Depois de conectar, escolha o uso nela.
+          </p>
+        )}
+        {provedor === "google" && (
+          <p className="text-xs text-texto-2">
+            A chave vem do Google AI Studio (aistudio.google.com), com a cobrança ligada; os planos de
+            assinatura do Google não servem para outros sistemas. Por enquanto, a conta serve só para a voz em
+            tempo real com o coordenador. Depois de conectar, escolha "Usar para a voz em tempo real" nela.
           </p>
         )}
         {tipos.length > 1 && (
@@ -573,7 +584,10 @@ function DetalheDaConta({
       {conta.provedor === "elevenlabs" && (
         <VozDaConta conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
       )}
-      {conta.provedor !== "elevenlabs" && (
+      {PROVEDORES_DE_TEMPO_REAL.includes(conta.provedor) && conta.credencial === "chave_de_api" && (
+        <TempoRealDaConta conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
+      )}
+      {!PROVEDORES_SO_DE_VOZ.includes(conta.provedor) && (
         <div className="grid gap-1.5">
           <p className="text-sm font-medium">Modelos</p>
           {modelos.length === 0 && <p className="text-sm text-texto-2">O provedor não listou modelos.</p>}
@@ -808,6 +822,105 @@ function VozDaConta({
           {conta.voz && (
             <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
               Parar de falar
+            </Button>
+          )}
+        </form>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A conta da voz em tempo real com o coordenador (M12-16, decisão 0134): uma por empresa, por chave de API da OpenAI
+ * (ex.: gpt-realtime-2.1-mini), da ElevenLabs (ex.: eleven_flash_v2_5) ou do Google (ex.: gemini-live-1). O custo é
+ * por minuto de sessão aberta. Quem pode usar e o limite ficam em Agentes › Voz.
+ */
+function TempoRealDaConta({
+  conta,
+  podeEditar,
+  aoMudar,
+}: {
+  conta: ContaDeIa;
+  podeEditar: boolean;
+  aoMudar: () => void;
+}) {
+  const sugerido = MODELO_DE_TEMPO_REAL_SUGERIDO[conta.provedor] ?? "";
+  const [modelo, setModelo] = useState(conta.tempoReal?.modelo ?? sugerido);
+  const [preco, setPreco] = useState(
+    conta.tempoReal?.precoPorMinuto != null ? String(conta.tempoReal.precoPorMinuto / 1_000_000) : "",
+  );
+  const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
+  async function salvar(usar: boolean) {
+    const valor = Number(preco.replace(",", "."));
+    const r = await pedir("POST", `/ia/contas/${conta.id}/tempo-real`, {
+      modelo: usar ? modelo.trim() : null,
+      ...(usar && preco.trim() && Number.isFinite(valor)
+        ? { precoPorMinuto: Math.round(valor * 1_000_000) }
+        : {}),
+    });
+    setMensagem(
+      r.ok
+        ? {
+            tipo: "ok",
+            texto: usar
+              ? "Esta conta faz a voz em tempo real. Escolha quem pode usar em Agentes › Voz."
+              : "Esta conta não faz mais a voz em tempo real.",
+          }
+        : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+    if (r.ok) aoMudar();
+  }
+  return (
+    <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
+      <p className="font-medium">Voz em tempo real com o coordenador</p>
+      <p className="text-texto-2">
+        {conta.tempoReal
+          ? `Esta conta faz a voz em tempo real com ${conta.tempoReal.modelo}.`
+          : "Uma conta por empresa faz a voz em tempo real. Sem ela, a conversa falada usa a voz do aparelho."}{" "}
+        O custo é por minuto de conversa e entra no gasto da empresa. Quem pode usar e o limite ficam em{" "}
+        <a href="/agentes/voz" className="underline underline-offset-2">
+          Agentes › Voz
+        </a>
+        .
+      </p>
+      {mensagem && <Aviso {...mensagem} />}
+      {podeEditar && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void salvar(true);
+          }}
+        >
+          <label className="grid gap-1">
+            <span className="text-xs">Modelo em tempo real</span>
+            <input
+              className="h-9 rounded-md border border-linha bg-cartao px-2"
+              placeholder={sugerido}
+              value={modelo}
+              onChange={(e) => setModelo(e.target.value)}
+              required
+              maxLength={120}
+            />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs">US$ por minuto (vazio: o de referência)</span>
+            <input
+              className="h-9 w-32 rounded-md border border-linha bg-cartao px-2"
+              inputMode="decimal"
+              placeholder={
+                conta.provedor === "google" ? "0,03" : conta.provedor === "elevenlabs" ? "0,10" : "0,05"
+              }
+              value={preco}
+              onChange={(e) => setPreco(e.target.value)}
+            />
+          </label>
+          <Button type="submit" size="pequeno">
+            Usar para a voz em tempo real
+          </Button>
+          {conta.tempoReal && (
+            <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
+              Parar
             </Button>
           )}
         </form>
