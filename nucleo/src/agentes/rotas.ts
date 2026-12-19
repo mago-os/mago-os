@@ -14,6 +14,7 @@ import {
   PedidoDeAgente,
   PedidoDeChave,
   PedidoDeEditarAgente,
+  PedidoDeLimiteDeLeitura,
   type SituacaoAgente,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -24,10 +25,18 @@ import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { avisarResponsavel } from "../avisos/index.ts";
 import { comPessoa } from "../empresa.ts";
+import { filtroDoAlcance } from "../permissoes/calcular.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { pessoaAtivaNaEmpresa } from "../tarefas/servico.ts";
 import { tirarDosTimes } from "../vendas/times.ts";
 import { autenticarAgente, criarChave, listarChaves, revogarChave } from "./chaves.ts";
+import {
+  lerLimiteDeLeitura,
+  mudarLimiteDeLeitura,
+  pausaPorLimite,
+  problemaDoTemporario,
+  zerarContagem,
+} from "./limite-de-leitura.ts";
 import { entrarNaParada, haParadaAtiva, paradaDoAgente, retomarDaParada } from "./parada.ts";
 import { auditarRetomada, pedeConfirmacao, respostaDaRetomada } from "./rotas-da-parada.ts";
 import {
@@ -259,6 +268,139 @@ export function registrarRotasDosAgentes(app: FastifyInstance, o: OpcoesDosAgent
   rotaDeSituacao("/agentes/:id/pausar", "pausado", "ativo", "agente.pausou");
 
   rotaDeSituacao("/agentes/:id/retomar", "ativo", "pausado", "agente.retomou");
+
+  // Limite de leitura do agente externo e a pausa por passar do limite (M12-12, decisão 0130).
+  const padraoDeLeitura = o.limites?.leiturasPorHora;
+  /** Liberar e Revogar a chave da pausa: quem edita o agente (no alcance) e a pessoa responsável por ele. */
+  async function podeLiberar(c: pg.PoolClient, pedido: FastifyRequest, agente: Agente): Promise<boolean> {
+    const { sessao, permissoes } = acessoDo(pedido);
+    if (agente.responsavelId === sessao.pessoa.id) return true;
+    const m = permissoes.modulos.get("agentes");
+    const filtro = filtroDoAlcance(m?.acoes.editar ?? "nada", sessao.pessoa.id, m?.areasDaEquipe?.editar);
+    return filtro ? alcanceCobreAgente(c, filtro, agente) : false;
+  }
+  const naoExterno = (resposta: FastifyReply) =>
+    resposta.code(404).send({ code: "AGENTE_NAO_ENCONTRADO", message: "Agente externo não encontrado." });
+
+  app.get(
+    "/agentes/:id/limite-de-leitura",
+    { preHandler: verificador.exigir("agentes", "ver") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const feito = await naEmpresa(pedido, async (c) => {
+        const agente = await agenteAlcancado(c, pedido, id);
+        if (agente?.tipo !== "externo") return null;
+        return lerLimiteDeLeitura(c, id, await podeLiberar(c, pedido, agente), padraoDeLeitura);
+      });
+      return feito ?? naoExterno(resposta);
+    },
+  );
+
+  app.post(
+    "/agentes/:id/limite-de-leitura",
+    { preHandler: verificador.exigir("agentes", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeLimiteDeLeitura, pedido.body);
+      if (!r.ok) return resposta.code(400).send({ code: "PEDIDO_INVALIDO", problemas: r.problemas });
+      const problema = problemaDoTemporario(r.valor);
+      if (problema) return resposta.code(400).send({ code: "PEDIDO_INVALIDO", message: problema });
+      const feito = await naEmpresa(pedido, async (c) => {
+        const agente = await agenteAlcancado(c, pedido, id);
+        if (agente?.tipo !== "externo") return null;
+        await mudarLimiteDeLeitura(c, id, r.valor);
+        return lerLimiteDeLeitura(c, id, await podeLiberar(c, pedido, agente), padraoDeLeitura);
+      });
+      if (!feito) return naoExterno(resposta);
+      const { sessao } = acessoDo(pedido);
+      await auditar(
+        poolApp,
+        {
+          empresaId: sessao.empresaId,
+          ator: { tipo: "pessoa", pessoaId: sessao.pessoa.id },
+          acao: "agente.mudou_limites",
+          alvo: { tipo: "agente", id },
+          origem: origemDoPedido(pedido),
+          rastreio: pedido.id,
+          detalhes: { leiturasPorHora: r.valor.fixo, temporario: r.valor.temporario },
+        },
+        pedido.log,
+      );
+      return feito;
+    },
+  );
+
+  app.post(
+    "/agentes/:id/liberar",
+    { preHandler: verificador.exigir("agentes", "ver") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const feito = await naEmpresa(pedido, async (c) => {
+        const agente = await agenteAlcancado(c, pedido, id);
+        if (agente?.tipo !== "externo") return "nao_achou" as const;
+        if (!(await podeLiberar(c, pedido, agente))) return "sem_permissao" as const;
+        if (!(await pausaPorLimite(c, id))) return "nao_pausado" as const;
+        if (await haParadaAtiva(c)) return "parada" as const;
+        await zerarContagem(c, id);
+        await mudarSituacao(c, id, "ativo");
+        return lerLimiteDeLeitura(c, id, true, padraoDeLeitura);
+      });
+      if (feito === "nao_achou" || feito === null) return naoExterno(resposta);
+      if (feito === "sem_permissao")
+        return resposta.code(403).send({
+          code: "SEM_PERMISSAO",
+          message: "Só quem edita o agente ou a pessoa responsável por ele libera.",
+        });
+      if (feito === "nao_pausado")
+        return resposta
+          .code(409)
+          .send({ code: "SITUACAO_INVALIDA", message: "O agente não está pausado por passar do limite." });
+      if (feito === "parada")
+        return resposta.code(409).send({
+          code: "AGENTES_PARADOS",
+          message:
+            "Os agentes estão parados. Retome a parada pelo aviso no topo antes de liberar este agente.",
+        });
+      await registrar(pedido, "agente.liberou_do_limite", id);
+      return feito;
+    },
+  );
+
+  app.post(
+    "/agentes/:id/revogar-chave-da-pausa",
+    { preHandler: verificador.exigir("agentes", "ver") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const { sessao } = acessoDo(pedido);
+      const feito = await naEmpresa(pedido, async (c) => {
+        const agente = await agenteAlcancado(c, pedido, id);
+        if (agente?.tipo !== "externo") return "nao_achou" as const;
+        if (!(await podeLiberar(c, pedido, agente))) return "sem_permissao" as const;
+        const pausa = await pausaPorLimite(c, id);
+        if (!pausa?.chaveId) return "sem_chave" as const;
+        const chave = await revogarChave(c, id, pausa.chaveId, sessao.pessoa.id);
+        if (!chave) return "sem_chave" as const;
+        return { chave, limite: await lerLimiteDeLeitura(c, id, true, padraoDeLeitura) };
+      });
+      if (feito === "nao_achou") return naoExterno(resposta);
+      if (feito === "sem_permissao")
+        return resposta.code(403).send({
+          code: "SEM_PERMISSAO",
+          message: "Só quem edita o agente ou a pessoa responsável por ele revoga a chave.",
+        });
+      if (feito === "sem_chave")
+        return resposta.code(409).send({
+          code: "CHAVE_NAO_ENCONTRADA",
+          message: "O agente não está pausado por limite ou a chave já foi revogada.",
+        });
+      await registrarChave(pedido, "chave.revogou", feito.chave.id, {
+        agenteId: id,
+        prefixo: feito.chave.prefixo,
+        pelaPausa: true,
+      });
+      return feito.limite;
+    },
+  );
 
   app.post(
     "/agentes/:id/desligar",

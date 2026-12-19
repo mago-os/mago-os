@@ -1011,6 +1011,24 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: "executa",
   },
+  // M12-12 (decisão 0130): só do agente externo e só sobre o próprio trabalho (o custo que ele gastou na conta dele e a
+  // sessão dele), por isso não pedem aprovação.
+  {
+    acao: "informar_custo",
+    area: "tarefas",
+    nome: "Informar o custo de IA da própria tarefa",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
+  {
+    acao: "guardar_sessao",
+    area: "tarefas",
+    nome: "Guardar a própria sessão para continuar",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   {
     acao: "perguntar",
     area: "geral",

@@ -39,6 +39,7 @@ import { Aviso } from "./Acesso";
 import { useAoVoltar } from "./Administrador";
 import { AnexosDaTarefa, useAnexos } from "./Anexos";
 import { ContatosLigados } from "./Contatos";
+import { CustoDeIa } from "./CustoDeIa";
 import { ExecucoesDaTarefa } from "./Execucoes";
 import { LinhaDoTempo } from "./LinhaDoTempo";
 import { Checklist, Subtarefas } from "./PartesDaTarefa";
@@ -387,10 +388,13 @@ export function PaginaDaTarefa({
   podeDestravar,
   podeExcluir,
   podeApagarComentarios = false,
+  podeVerCustos = false,
 }: {
   id: string;
   euId: string;
   podeEditar: boolean;
+  /** M12-12: quem vê os custos (Contas de IA › ver) vê o custo de IA da tarefa. */
+  podeVerCustos?: boolean;
   /** Destravar a tarefa pegada por outro (ação "aprovar" das tarefas; padrão: o administrador). */
   podeDestravar: boolean;
   podeExcluir: boolean;
@@ -819,6 +823,8 @@ export function PaginaDaTarefa({
       />
 
       <PortalDaTarefa tarefaId={tarefa.id} anexos={anexosDaTarefa.anexos} podeEditar={podeEditar} />
+
+      {podeVerCustos && <CustoDeIa caminho={`/tarefas/${encodeURIComponent(tarefa.id)}/custo-de-ia`} />}
 
       <ExecucoesDaTarefa
         tarefaId={tarefa.id}

@@ -110,7 +110,7 @@ describe.skipIf(!bancoDisponivel)("MCP completo (M12-11)", () => {
     const enxuta = (await cliente.listTools()).tools.map((t) => t.name);
     const essenciais = FERRAMENTAS_ESSENCIAIS as readonly string[];
     expect(enxuta).toEqual(FERRAMENTAS_MCP.map((f) => f.nome).filter((n) => essenciais.includes(n)));
-    expect(enxuta).toHaveLength(20);
+    expect(enxuta).toHaveLength(22); // 20 da M12-11 e 2 da M12-12.
     // Fora da lista, mas pelo nome: funciona igual.
     const contatos = await chamar(cliente, "listar_contatos");
     expect(contatos.isError).toBeFalsy();

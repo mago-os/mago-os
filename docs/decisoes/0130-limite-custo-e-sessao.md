@@ -1,7 +1,7 @@
 # 0130 Agentes externos: limite de leitura por agente, custo informado e sessão que continua
 
 - **Data:** 18/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a G)
+- **Situação:** aceita (aprovada pelo Sandro em 18/12/2026, com as opções recomendadas nas perguntas A a G)
 - **Tarefa:** M12-12, cartão #449
 
 ## Contexto
@@ -121,3 +121,18 @@ empresas; as descrições congeladas; e a tela (limites, quadro da pausa e custo
 - **F.** `guardar_sessao` por tarefa ou conversa, devolvida em `ver_tarefa` e `ver_conversa` só ao próprio agente,
   apagada com a tarefa ou a conversa e depois de 30 dias sem uso. Concorda?
 - **G.** As duas ferramentas novas na lista essencial (22). Concorda?
+
+## Ajustes feitos na codificação
+
+- **Quem muda o limite:** quem pode editar o agente (`agentes.editar`, o administrador por padrão), como pedia o item A.
+  A pessoa responsável sem essa permissão vê o limite, mas não muda; Liberar e Revogar a chave ela usa (item B).
+- **Liberar zera as duas contagens** (a de pedidos por minuto e a de leituras da hora), para o agente não voltar a cair
+  na pausa no pedido seguinte. Com uma parada geral ligada (Parar todos os agentes), Liberar é recusado, como o Retomar.
+- **A pausa some em qualquer saída dela:** Liberar, Retomar ou Retomar todos limpam o motivo, a hora e a chave da pausa.
+- **"Custo de IA" no projeto:** a rota segue o alcance da permissão de ver projetos (todos, ou só os de que a pessoa é
+  membro), além de exigir ver os custos (Contas de IA › ver). Sem ver o projeto, dá 404.
+- **O custo de um agente interno numa tarefa** é o das execuções ligadas à tarefa. O informado é o que o agente externo
+  ligou à tarefa com `informar_custo`. Apagada a tarefa, o informado continua no painel, sem a tarefa.
+- **A sessão numa conversa** só é guardada se a pessoa responsável pelo agente puder ver a conversa (a mesma conta do
+  `ver_conversa`); numa tarefa, se o agente alcança a tarefa (a dele ou a de um projeto que ele gerencia).
+- **A limpeza das sessões sem uso** roda junto com a dos contadores, a cada minuto.

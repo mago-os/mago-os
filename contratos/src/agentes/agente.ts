@@ -166,4 +166,6 @@ export const ACOES_AGENTES = [
   "agente.desligou",
   "agente.sem_sinal",
   "agente.passou_do_limite",
+  // M12-12: Liberar o agente pausado por passar do limite (retoma e zera a contagem da hora).
+  "agente.liberou_do_limite",
 ] as const;

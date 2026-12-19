@@ -162,9 +162,11 @@ export async function mudarSituacao(
       [agenteId],
     );
   }
+  // Mudou a situação (retomado, liberado, desligado): o quadro da pausa por limite some (M12-12).
   const r = await c.query<LinhaDoAgente>(
     `update agentes a set situacao = $2, atualizado_em = now(),
-            desligado_em = case when $2 = 'desligado' then now() else null end
+            desligado_em = case when $2 = 'desligado' then now() else null end,
+            pausado_por_limite = null, pausado_por_limite_em = null, pausado_pela_chave_id = null
       where a.id = $1 and a.empresa_id = empresa_ativa() returning ${COLUNAS}`,
     [agenteId, situacao],
   );

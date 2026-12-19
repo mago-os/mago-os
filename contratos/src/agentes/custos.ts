@@ -160,6 +160,21 @@ export const ResumoDeCustos = Type.Object(
     porDia: Type.Array(
       Type.Object({ dia: Dia, custo: Type.Integer({ minimum: 0 }) }, { additionalProperties: false }),
     ),
+    /**
+     * O custo informado pelos agentes externos no mês (informar_custo, M12-12): o que o agente diz que gastou na
+     * conta dele. Fica fora do total, de hoje, dos dias e dos tetos.
+     */
+    informado: Type.Optional(
+      Type.Object(
+        {
+          total: Gasto,
+          porAgente: Type.Array(
+            Type.Object({ agenteId: Id, nome: Type.String(), mes: Gasto }, { additionalProperties: false }),
+          ),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     /** Modelos usados no mês sem preço (de referência nem do administrador): o custo usou o maior preço. */
     semPreco: Type.Array(
       Type.Object({ contaId: Id, modelo: Type.String() }, { additionalProperties: false }),
@@ -168,6 +183,25 @@ export const ResumoDeCustos = Type.Object(
   { additionalProperties: false },
 );
 export type ResumoDeCustos = Static<typeof ResumoDeCustos>;
+
+/**
+ * O custo de IA de uma tarefa ou de um projeto (M12-12, decisão 0130): o dos agentes internos que trabalharam nela
+ * (pelas execuções) e o informado pelos agentes externos, separados. No projeto, a soma das tarefas dele.
+ */
+export const CustoDeIa = Type.Object(
+  {
+    internos: Gasto,
+    informado: Gasto,
+    /** Algum modelo sem preço: o custo usou o maior preço da tabela. */
+    semPreco: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type CustoDeIa = Static<typeof CustoDeIa>;
+
+/** Os limites do que o agente externo informa numa chamada (um número fora disso é recusado). */
+export const CUSTO_INFORMADO_MAXIMO_EM_DOLARES = 100;
+export const TOKENS_INFORMADOS_MAXIMO = 50_000_000;
 
 /** Ações de auditoria dos custos. */
 export const ACOES_CUSTOS = [

@@ -21,6 +21,7 @@ import {
   type NomeDaFerramenta,
   type StatusTarefa,
   type Tarefa,
+  TOKENS_INFORMADOS_MAXIMO,
 } from "@mago-os/contratos";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -50,7 +51,8 @@ import { RecusaDoCatalogo } from "../catalogo/servico.ts";
 import { executarFerramentaDeContatos } from "../contatos/ferramentas.ts";
 import { quemOlhaContatos, RecusaDosContatos } from "../contatos/servico.ts";
 import { executarFerramentaDeConversas } from "../conversas/ferramentas.ts";
-import { quemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
+import { buscarConversa, quemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
+import { registrarCustoInformado } from "../custos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
 import type { ServicosDeCobranca } from "../financeiro/cobrancas.ts";
 import { executarFerramentaDoFinanceiro } from "../financeiro/ferramentas.ts";
@@ -95,6 +97,7 @@ import { executarFerramentaDeVendas } from "../vendas/ferramentas.ts";
 import { listarMidias } from "../vendas/midias.ts";
 import { quemOlhaNegocios, RecusaDeVendas } from "../vendas/servico.ts";
 import { acoesLiberadas, descobrirAcoes, listaDoAgente, minhasAprovacoes } from "./acoes.ts";
+import { guardarSessao, sessaoDoAgente } from "./sessoes.ts";
 
 const ABERTOS: StatusTarefa[] = ["a_fazer", "em_andamento", "precisa_de_ajuda"];
 
@@ -477,11 +480,14 @@ export async function executar(
           anexos: ehDoAgente(tarefa, agente.agenteId)
             ? (await listarAnexos(c, tarefa.id, true)).map(semCaminho)
             : [],
+          // A sessão que ele guardou nesta tarefa (M12-12): só para o próprio agente.
+          sessao: await sessaoDoAgente(c, agente.agenteId, { tarefaId: tarefa.id }),
         };
       });
       if (!achou) throw naoAchou();
       await ler(1 + achou.comentarios.length + achou.subtarefas.length);
-      return achou;
+      const { sessao, ...resto } = achou;
+      return sessao ? { ...resto, sessaoDoAgente: sessao } : resto;
     }
     case "pegar_tarefa": {
       const e = entrada as EntradaDa<"pegar_tarefa">;
@@ -720,6 +726,71 @@ export async function executar(
       const aprovacoes = await naEmpresa((c) => minhasAprovacoes(c, agente.agenteId, e.situacao ?? null));
       await ler(1);
       return { aprovacoes };
+    }
+    // M12-12 (decisão 0130): o custo que o agente gastou na conta dele (só numa tarefa dele, fora dos tetos) e a sessão
+    // que continua (numa tarefa ou conversa que ele alcança, devolvida só a ele).
+    case "informar_custo": {
+      const e = entrada as EntradaDa<"informar_custo">;
+      const tokens = { entrada: e.tokens.entrada, saida: e.tokens.saida, cache: e.tokens.cache ?? 0 };
+      if (tokens.entrada + tokens.saida + tokens.cache > TOKENS_INFORMADOS_MAXIMO)
+        throw new RecusaDaFerramenta(
+          "Mais de 50 milhões de tokens numa chamada: confira o número e informe de novo.",
+        );
+      const feito = await naEmpresa(async (c) => {
+        const tarefa = await buscarTarefa(c, quem, e.tarefaId);
+        if (!tarefa) return null;
+        return registrarCustoInformado(c, {
+          agenteId: agente.agenteId,
+          tarefaId: tarefa.id,
+          modelo: e.modelo,
+          tokens,
+          valorEmDolares: e.valorEmDolares ?? null,
+        });
+      });
+      if (!feito) throw naoAchou();
+      return { custoEmDolares: feito.custo / 1_000_000, semPreco: feito.semPreco };
+    }
+    case "guardar_sessao": {
+      const e = entrada as EntradaDa<"guardar_sessao">;
+      if ((e.tarefaId === undefined) === (e.conversaId === undefined))
+        throw new RecusaDaFerramenta("Informe tarefaId ou conversaId (um dos dois).");
+      const tarefaId = e.tarefaId;
+      if (tarefaId !== undefined) {
+        const feito = await naEmpresa(async (c) => {
+          // Onde ele vê (como ver_tarefa): as tarefas dele e as do projeto que gerencia.
+          const tarefa = await buscarTarefa(c, { ...quem, comoGerente: true }, tarefaId);
+          if (!tarefa) return false;
+          await guardarSessao(c, agente.agenteId, { tarefaId: tarefa.id }, e.sessao);
+          return true;
+        });
+        if (!feito) throw naoAchou();
+        return { guardada: true };
+      }
+      const conversaId = e.conversaId as string;
+      const r = await naEmpresa((c) =>
+        c.query<{ responsavel_id: string }>(
+          "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
+          [agente.agenteId],
+        ),
+      );
+      const responsavelId = r.rows[0]?.responsavel_id;
+      const permissoes = responsavelId
+        ? await permissoesNaEmpresa(o.poolApp, responsavelId, agente.empresaId, catalogoDeModulos())
+        : null;
+      if (!responsavelId || !permissoes)
+        throw new RecusaDaFerramenta("A pessoa responsável por você não está mais ativa na empresa.");
+      // Onde ele vê (como ver_conversa): com o alcance do responsável.
+      const olham = [quemOlhaConversas(permissoes, responsavelId, "ver")];
+      if (olham.some((q) => q.alcance === "nada"))
+        throw new RecusaDaFerramenta("Quem você atende não pode ver as conversas com contatos.");
+      const feito = await naEmpresa(async (c) => {
+        const conversa = await buscarConversa(c, olham, conversaId);
+        if (!conversa) return false;
+        await guardarSessao(c, agente.agenteId, { conversaId: conversa.id }, e.sessao);
+        return true;
+      });
+      if (!feito) throw new RecusaDaFerramenta("Conversa não encontrada entre as que você alcança.");
+      return { guardada: true };
     }
     case "estou_vivo":
       // A conferência da chave já registrou o sinal de vida.
@@ -1077,7 +1148,13 @@ export async function executar(
         );
         if (nome === "listar_conversas")
           await ler(Math.max(1, (feito.conversas as unknown[] | undefined)?.length ?? 0));
-        else if (nome === "ver_conversa") await ler(1);
+        else if (nome === "ver_conversa") {
+          await ler(1);
+          // A sessão que ele guardou nesta conversa (M12-12): só para o próprio agente.
+          const conversaId = (entrada as EntradaDa<"ver_conversa">).conversaId;
+          const sessao = await naEmpresa((c) => sessaoDoAgente(c, agente.agenteId, { conversaId }));
+          if (sessao) return { ...feito, sessaoDoAgente: sessao };
+        }
         return feito;
       } catch (e) {
         if (e instanceof RecusaDasConversas) throw new RecusaDaFerramenta(e.message);

@@ -141,6 +141,10 @@ const FORA: Record<string, string> = {
   "GET /plataforma/agentes/paradas": "só o Dono da plataforma",
   "POST /plataforma/agentes/parar-todos": "só o Dono da plataforma",
   "POST /plataforma/agentes/retomar-todos": "só o Dono da plataforma",
+  "POST /agentes/:id/liberar":
+    "só com o agente pausado por passar do limite (este roteiro não pausa); limite-custo-e-sessao.test.ts confere que a outra empresa recebe 404",
+  "POST /agentes/:id/revogar-chave-da-pausa":
+    "só com o agente pausado por passar do limite (este roteiro não pausa); limite-custo-e-sessao.test.ts confere que a outra empresa recebe 404",
   "GET /plataforma/empresas": "só o Dono da plataforma",
   "POST /plataforma/empresas/convites": "só o Dono da plataforma",
   "POST /plataforma/empresas/convites/:id/reenviar": "só o Dono da plataforma",
@@ -691,6 +695,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "GET", "/projetos");
     const projeto = await usar(x, admin, "GET", `/projetos/${ids.projeto}`);
     await usar(x, admin, "POST", `/projetos/${ids.projeto}`, { nome: `Projeto ${M} 2` });
+    await usar(x, admin, "GET", `/projetos/${ids.projeto}/custo-de-ia`);
     ids.lista = (await usar(x, admin, "POST", `/projetos/${ids.projeto}/listas`, { nome: `Lista ${M}` })).id;
     ids.lista2 = (await usar(x, admin, "POST", `/projetos/${ids.projeto}/listas`, { nome: `Sobra ${M}` })).id;
     await usar(x, admin, "POST", `/listas/${ids.lista}`, { nome: `Lista ${M} 2` });
@@ -720,6 +725,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, gestor, "GET", `/tarefas?projeto=${ids.projeto}&espaco=${ids.espaco}`);
     await usar(x, admin, "GET", `/tarefas?etiquetas=${ids.etiqueta}&responsaveis=p:${func.id}`);
     await usar(x, admin, "GET", `/tarefas/${ids.tarefa}`);
+    await usar(x, admin, "GET", `/tarefas/${ids.tarefa}/custo-de-ia`);
     await usar(x, admin, "POST", `/tarefas/${ids.tarefa}/status`, { status: "precisa_de_ajuda" });
     await usar(x, gestor, "POST", `/tarefas/${ids.tarefa}/seguir`);
     await usar(x, gestor, "DELETE", `/tarefas/${ids.tarefa}/seguir`);
@@ -789,6 +795,8 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/agentes/${ids.robo}`, { nome: `Robô ${M} 2` });
     await usar(x, admin, "POST", `/agentes/${ids.robo}/pausar`, {});
     await usar(x, admin, "POST", `/agentes/${ids.robo}/retomar`, {});
+    await usar(x, admin, "GET", `/agentes/${ids.robo}/limite-de-leitura`);
+    await usar(x, admin, "POST", `/agentes/${ids.robo}/limite-de-leitura`, { fixo: 5000, temporario: null });
     const chave1 = await usar(x, admin, "POST", `/agentes/${ids.robo}/chaves`, { nome: `Chave ${M}` });
     x.chaveDoAgente = chave1.segredo;
     ids.chave2 = (
@@ -2331,6 +2339,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await chamar("ligar_contato", { tarefaId: ids.tarefa2, contatos: [ids.contato] });
     await chamar("listar_conversas", { canalId: ids.canal, contatoId: ids.contato });
     await chamar("ver_conversa", { conversaId: ids.conversaComContato });
+    await chamar("guardar_sessao", { conversaId: ids.conversaComContato, sessao: `conversa-${M}` });
     await chamar("escrever_nota_na_conversa", {
       conversaId: ids.conversaComContato,
       texto: `Nota pelo MCP ${M}`,
@@ -2340,6 +2349,13 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       texto: `Pelo MCP ${M}`,
     });
     await chamar("atribuir_conversa", { conversaId: ids.conversaComContato, pessoaId: x.admin.id });
+    await chamar("informar_custo", {
+      tarefaId: ids.tarefa2,
+      modelo: `modelo-${M}`,
+      tokens: { entrada: 100, saida: 50 },
+      valorEmDolares: 0.25,
+    });
+    await chamar("guardar_sessao", { tarefaId: ids.tarefa2, sessao: `tarefa-${M}` });
     await chamar("soltar_tarefa", { tarefaId: ids.tarefa2, motivo: `Soltei ${M}` });
   }
 

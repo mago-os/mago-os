@@ -653,6 +653,7 @@ export function App() {
         podeDestravar={pode("tarefas", "aprovar")}
         podeExcluir={pode("tarefas", "excluir")}
         podeApagarComentarios={permissoes?.modulos.tarefas?.acoes.excluir === "tudo"}
+        podeVerCustos={pode("contas_de_ia", "ver")}
       />
     );
   else if (caminho === "/projetos" && temEmpresaAtiva && pode("projetos", "ver"))
@@ -673,6 +674,7 @@ export function App() {
         podeCriarTarefa={pode("tarefas", "criar")}
         podeEditarTarefa={pode("tarefas", "editar")}
         podeExcluir={pode("projetos", "excluir")}
+        podeVerCustos={pode("contas_de_ia", "ver")}
       />
     );
   else if (caminho === "/pessoas" && menuExtra.some((m) => m.caminho === "/pessoas"))

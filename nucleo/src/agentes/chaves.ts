@@ -19,7 +19,7 @@ import type pg from "pg";
 import type { Carteiro } from "../acesso/login.ts";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
-import { avisarResponsavel } from "../avisos/index.ts";
+import { avisarResponsavel, criarAviso } from "../avisos/index.ts";
 import { comEmpresa } from "../empresa.ts";
 import type { ServicosDeCobranca } from "../financeiro/cobrancas.ts";
 import { devolverTarefasPegadas } from "./servico.ts";
@@ -148,20 +148,43 @@ export interface OpcoesDaChave {
   pagamentos?: ServicosDeCobranca | null;
 }
 
-/** Pausa o agente que passou do limite, avisa o responsável e registra. Roda na transação da empresa. */
+/**
+ * Pausa o agente que passou do limite, guarda o motivo e a chave em uso (para o quadro da pausa com Liberar e Revogar
+ * a chave, M12-12) e avisa na hora a pessoa responsável (no Mago OS e por e-mail) e os administradores (no Mago OS).
+ * Roda na transação da empresa.
+ */
 async function pausarPorLimite(
   c: pg.PoolClient,
   agenteId: string,
+  chaveId: string | null,
   o: OpcoesDaChave,
   qual: "pedidos" | "leituras",
 ): Promise<(() => Promise<void>) | null> {
   const r = await c.query<{ nome: string; responsavel_id: string }>(
-    `update agentes set situacao = 'pausado', atualizado_em = now()
+    `update agentes set situacao = 'pausado', atualizado_em = now(), pausado_por_limite = $2,
+            pausado_por_limite_em = now(), pausado_pela_chave_id = $3
       where id = $1 and empresa_id = empresa_ativa() and situacao = 'ativo' returning nome, responsavel_id`,
-    [agenteId],
+    [agenteId, qual, chaveId],
   );
   const agente = r.rows[0];
   if (!agente) return null; // Outro pedido já pausou.
+  const oQueAconteceu =
+    qual === "pedidos"
+      ? "passou do limite de pedidos por minuto e foi pausado"
+      : "passou do limite de leitura por hora e foi pausado";
+  const admins = await c.query<{ pessoa_id: string }>(
+    `select pessoa_id from vinculos
+      where empresa_id = empresa_ativa() and situacao = 'ativo' and perfil = 'administrador' and pessoa_id <> $1`,
+    [agente.responsavel_id],
+  );
+  for (const a of admins.rows) {
+    await criarAviso(c, {
+      pessoaId: a.pessoa_id,
+      tipo: "agente_passou_do_limite",
+      texto: `O agente ${agente.nome} ${oQueAconteceu}. Libere ou revogue a chave na página dele.`,
+      link: `/agentes/${agenteId}`,
+    });
+  }
   return avisarResponsavel(
     c,
     {
@@ -169,16 +192,31 @@ async function pausarPorLimite(
       agenteNome: agente.nome,
       responsavelId: agente.responsavel_id,
       tipo: "agente_passou_do_limite",
-      oQueAconteceu:
-        qual === "pedidos"
-          ? "passou do limite de pedidos por minuto e foi pausado"
-          : "passou do limite de leitura por hora e foi pausado",
+      oQueAconteceu,
       tarefas: [],
     },
     o.carteiro,
     o.urlPublica,
     o.log,
   );
+}
+
+/**
+ * O limite de leitura por hora que vale agora para o agente (M12-12): o por um tempo enquanto vale, senão o fixo,
+ * senão o padrão.
+ */
+export async function leiturasPorHoraDoAgente(
+  c: pg.PoolClient,
+  agenteId: string,
+  padrao: number,
+): Promise<number> {
+  const r = await c.query<{ valendo: number | null }>(
+    `select case when leituras_temporario_ate > now() then leituras_por_hora_temporario
+                 else leituras_por_hora end as valendo
+       from agentes where id = $1 and empresa_id = empresa_ativa()`,
+    [agenteId],
+  );
+  return r.rows[0]?.valendo ?? padrao;
 }
 
 /** Soma ao contador da janela atual e devolve o total. */
@@ -266,7 +304,10 @@ export async function autenticarAgente(
       quanto: 1,
     });
     if (pedidos > limites.pedidosPorMinuto) {
-      return { passou: true as const, avisar: await pausarPorLimite(c, linha.agente_id, o, "pedidos") };
+      return {
+        passou: true as const,
+        avisar: await pausarPorLimite(c, linha.agente_id, linha.chave_id, o, "pedidos"),
+      };
     }
     // Sinal de vida: todo pedido aceito conta.
     await c.query("update chaves_de_agente set ultimo_uso_em = now() where id = $1", [linha.chave_id]);
@@ -315,16 +356,18 @@ function auditarDoAgente(
 }
 
 /**
- * Conta registros lidos pelo agente na hora (M2-05 chama ao devolver tarefas e comentários). Passou do limite: o
- * agente é pausado, o responsável avisado, e quem chamou recusa o pedido.
+ * Conta registros lidos pelo agente na hora (M2-05 chama ao devolver tarefas e comentários). Passou do limite dele
+ * (M12-12: o do agente, o por um tempo ou o padrão): o agente é pausado, o responsável e os administradores avisados,
+ * e quem chamou recusa o pedido.
  */
 export async function contarLeituras(
   agente: AgenteDoPedido,
   quantos: number,
   o: OpcoesDaChave,
 ): Promise<boolean> {
-  const limite = (o.limites ?? LIMITES_DO_AGENTE).leiturasPorHora;
+  const padrao = (o.limites ?? LIMITES_DO_AGENTE).leiturasPorHora;
   const feito = await comEmpresa(o.poolApp, agente.empresaId, async (c) => {
+    const limite = await leiturasPorHoraDoAgente(c, agente.agenteId, padrao);
     const total = await somar(c, {
       agenteId: agente.agenteId,
       chaveId: null,
@@ -332,7 +375,10 @@ export async function contarLeituras(
       quanto: quantos,
     });
     if (total <= limite) return { passou: false as const };
-    return { passou: true as const, avisar: await pausarPorLimite(c, agente.agenteId, o, "leituras") };
+    return {
+      passou: true as const,
+      avisar: await pausarPorLimite(c, agente.agenteId, agente.chaveId, o, "leituras"),
+    };
   });
   if (!feito.passou) return true;
   if (feito.avisar) {
@@ -346,7 +392,8 @@ export async function contarLeituras(
 
 /**
  * Verificação a cada minuto (pg-boss): tarefas pegadas por agentes sem sinal voltam para A fazer, com comentário do
- * sistema; a pessoa responsável recebe aviso no Mago OS e por e-mail. Também apaga contadores com mais de 2 horas.
+ * sistema; a pessoa responsável recebe aviso no Mago OS e por e-mail. Também apaga contadores com mais de 2 horas e as
+ * sessões dos agentes externos sem uso há 30 dias (M12-12).
  */
 export async function verificarAgentesVivos(o: Omit<OpcoesDaChave, "origem" | "rastreio">): Promise<number> {
   await o.poolApp.query("select limpar_contadores_de_agente()");

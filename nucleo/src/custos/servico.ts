@@ -4,6 +4,7 @@
  */
 import {
   type AoChegarNoLimite,
+  type CustoDeIa,
   custoEmMicros,
   PERCENTUAL_DE_AVISO,
   PRECO_DA_TRANSCRICAO_SEM_REFERENCIA,
@@ -103,6 +104,78 @@ export async function registrarConsumo(
 }
 
 /**
+ * O custo que o agente externo informa (informar_custo, M12-12, decisão 0130): o valor dele em dólar ou, sem o valor,
+ * o preço de referência do modelo (sem referência: o maior preço da tabela, marcado "sem preço"). Fica sem conta e sem
+ * execução, com a tarefa, e não conta para os tetos.
+ */
+export async function registrarCustoInformado(
+  c: pg.PoolClient,
+  d: {
+    agenteId: string;
+    tarefaId: string;
+    modelo: string;
+    tokens: { entrada: number; saida: number; cache: number };
+    valorEmDolares: number | null;
+  },
+): Promise<{ custo: number; semPreco: boolean }> {
+  const t = {
+    entrada: Math.max(0, Math.round(d.tokens.entrada)),
+    saida: Math.max(0, Math.round(d.tokens.saida)),
+    cache: Math.max(0, Math.round(d.tokens.cache)),
+  };
+  const ref = precoDeReferencia(d.modelo);
+  const semPreco = d.valorEmDolares === null && ref === null;
+  const custo =
+    d.valorEmDolares !== null
+      ? Math.round(d.valorEmDolares * 1_000_000)
+      : custoEmMicros(t, ref ?? PRECO_SEM_REFERENCIA);
+  await c.query(
+    `insert into consumo_de_ia (empresa_id, agente_id, tarefa_id, modelo, tokens_entrada, tokens_saida, tokens_cache,
+       custo_micros, sem_preco, informado)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, true)`,
+    [d.agenteId, d.tarefaId, d.modelo.slice(0, 120), t.entrada, t.saida, t.cache, custo, semPreco],
+  );
+  return { custo, semPreco };
+}
+
+/**
+ * O custo de IA das tarefas (M12-12): o dos agentes internos (pelas execuções da tarefa) e o informado pelos externos.
+ * Recebe a consulta das tarefas (os ids) para servir a uma tarefa e a um projeto.
+ */
+async function custoDasTarefas(c: pg.PoolClient, tarefas: string, valores: unknown[]): Promise<CustoDeIa> {
+  const r = await c.query<{ informado: boolean; custo: string; tokens: string; sem_preco: boolean }>(
+    `with t as (${tarefas})
+     select k.informado, coalesce(sum(k.custo_micros), 0) as custo,
+            coalesce(sum(k.tokens_entrada + k.tokens_saida + k.tokens_cache), 0) as tokens,
+            coalesce(bool_or(k.sem_preco), false) as sem_preco
+       from consumo_de_ia k
+      where k.empresa_id = empresa_ativa()
+        and (k.tarefa_id in (select id from t)
+             or k.execucao_id in (select e.id from execucoes_de_agente e
+                                   where e.empresa_id = empresa_ativa() and e.tarefa_id in (select id from t)))
+      group by k.informado`,
+    valores,
+  );
+  const de = (informado: boolean) => {
+    const l = r.rows.find((x) => x.informado === informado);
+    return { custo: Number(l?.custo ?? 0), tokens: Number(l?.tokens ?? 0) };
+  };
+  return { internos: de(false), informado: de(true), semPreco: r.rows.some((l) => l.sem_preco) };
+}
+
+export function custoDeIaDaTarefa(c: pg.PoolClient, tarefaId: string): Promise<CustoDeIa> {
+  return custoDasTarefas(c, "select $1::uuid as id", [tarefaId]);
+}
+
+export function custoDeIaDoProjeto(c: pg.PoolClient, projetoId: string): Promise<CustoDeIa> {
+  return custoDasTarefas(
+    c,
+    "select id from tarefas where empresa_id = empresa_ativa() and projeto_id = $1::uuid",
+    [projetoId],
+  );
+}
+
+/**
  * A transcrição de um áudio (M8-08): o custo por minuto (o do administrador ou o de referência), em nome do agente do
  * canal (ou de nenhum). Entra no gasto do mês da empresa e da conta, como as chamadas dos agentes.
  */
@@ -185,7 +258,7 @@ async function somar(
     `select coalesce(sum(custo_micros), 0) as custo,
             coalesce(sum(tokens_entrada + tokens_saida + tokens_cache), 0) as tokens
        from consumo_de_ia
-      where empresa_id = empresa_ativa() and criado_em >= $1
+      where empresa_id = empresa_ativa() and criado_em >= $1 and not informado
         and ($2::uuid is null or agente_id = $2) and ($3::uuid is null or conta_id = $3)`,
     [desde, filtro.agenteId ?? null, filtro.contaId ?? null],
   );
@@ -366,7 +439,7 @@ export async function resumoDeCustos(c: pg.PoolClient, mes: string | null): Prom
             coalesce(sum(custo_micros) filter (where criado_em >= $3 and criado_em < $4), 0) as custo_hoje,
             coalesce(sum(tokens_entrada + tokens_saida + tokens_cache) filter (where criado_em >= $3 and criado_em < $4), 0)
               as tokens_hoje
-       from consumo_de_ia where empresa_id = empresa_ativa() and criado_em >= $1 and criado_em < $2
+       from consumo_de_ia where empresa_id = empresa_ativa() and criado_em >= $1 and criado_em < $2 and not informado
       group by agente_id`,
     [p.inicio, p.fim, p.hoje, p.amanha],
   );
@@ -402,7 +475,7 @@ export async function resumoDeCustos(c: pg.PoolClient, mes: string | null): Prom
   );
   const dias = await c.query<{ dia: string; custo: string }>(
     `select to_char(criado_em at time zone $3, 'YYYY-MM-DD') as dia, sum(custo_micros) as custo
-       from consumo_de_ia where empresa_id = empresa_ativa() and criado_em >= $1 and criado_em < $2
+       from consumo_de_ia where empresa_id = empresa_ativa() and criado_em >= $1 and criado_em < $2 and not informado
       group by 1 order by 1`,
     [p.inicio, p.fim, p.fuso],
   );
@@ -429,6 +502,15 @@ export async function resumoDeCustos(c: pg.PoolClient, mes: string | null): Prom
   const hoje = porAgente.rows.reduce(
     (t, l) => ({ custo: t.custo + n(l.custo_hoje), tokens: t.tokens + n(l.tokens_hoje) }),
     { custo: 0, tokens: 0 },
+  );
+  // O informado pelos agentes externos (M12-12): fora do total, de hoje, dos dias e dos tetos.
+  const informado = await c.query<{ agente_id: string; nome: string; custo: string; tokens: string }>(
+    `select k.agente_id, a.nome, sum(k.custo_micros) as custo,
+            sum(k.tokens_entrada + k.tokens_saida + k.tokens_cache) as tokens
+       from consumo_de_ia k join agentes a on a.id = k.agente_id and a.empresa_id = k.empresa_id
+      where k.empresa_id = empresa_ativa() and k.informado and k.criado_em >= $1 and k.criado_em < $2
+      group by k.agente_id, a.nome order by a.nome`,
+    [p.inicio, p.fim],
   );
   const vazio = { custo: 0, tokens: 0 };
   return {
@@ -457,6 +539,20 @@ export async function resumoDeCustos(c: pg.PoolClient, mes: string | null): Prom
       mes: { custo: n(daConta.get(k.id)?.custo), tokens: n(daConta.get(k.id)?.tokens) },
     })),
     porDia: dias.rows.map((d) => ({ dia: d.dia, custo: Number(d.custo) })),
+    informado: {
+      total: informado.rows.reduce(
+        (t, l) => ({ custo: t.custo + n(l.custo), tokens: t.tokens + n(l.tokens) }),
+        {
+          custo: 0,
+          tokens: 0,
+        },
+      ),
+      porAgente: informado.rows.map((l) => ({
+        agenteId: l.agente_id,
+        nome: l.nome,
+        mes: { custo: n(l.custo), tokens: n(l.tokens) },
+      })),
+    },
     semPreco: semPreco.map((l) => ({ contaId: l.conta_id, modelo: l.modelo })),
   };
 }

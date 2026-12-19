@@ -27,6 +27,7 @@ import { useAoVoltar } from "./Administrador";
 import { ChamadosLigados } from "./Chamados";
 import { ListasDoProjeto, StatusDoProjetoEditor } from "./ConfigDoProjeto";
 import { ContatosLigados } from "./Contatos";
+import { CustoDeIa } from "./CustoDeIa";
 import { PortalDoProjeto } from "./PortalNaEquipe";
 import {
   Filtro,
@@ -486,6 +487,7 @@ export function PaginaDoProjeto({
   podeCriarTarefa,
   podeEditarTarefa,
   podeExcluir,
+  podeVerCustos = false,
 }: {
   id: string;
   euId: string;
@@ -494,6 +496,8 @@ export function PaginaDoProjeto({
   podeCriarTarefa: boolean;
   podeEditarTarefa: boolean;
   podeExcluir: boolean;
+  /** M12-12: quem vê os custos (Contas de IA › ver) vê o custo de IA do projeto. */
+  podeVerCustos?: boolean;
 }) {
   const [aberto, setAberto] = useState<ProjetoAberto | null | undefined>(undefined);
   const [espacos, setEspacos] = useState<Espaco[]>([]);
@@ -611,6 +615,7 @@ export function PaginaDoProjeto({
               </div>
             )}
           </dl>
+          {podeVerCustos && <CustoDeIa caminho={`/projetos/${encodeURIComponent(projeto.id)}/custo-de-ia`} />}
           {projeto.gerenteRecebeSemResponsavel && (
             <p className="text-sm text-texto-2">O gerente recebe as tarefas criadas sem responsável.</p>
           )}

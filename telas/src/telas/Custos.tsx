@@ -310,6 +310,27 @@ export function Custos({ podeEditar }: { podeEditar: boolean }) {
         </ul>
       </Card>
 
+      {/* M12-12: o custo que os agentes externos informam (na conta deles): fora do total e dos tetos. */}
+      {r.informado && r.informado.porAgente.length > 0 && (
+        <Card className="gap-3">
+          <CardTitulo>Informado pelos agentes externos</CardTitulo>
+          <CardDescricao>
+            O que cada agente externo diz que gastou de IA na conta dele, neste mês. Fica fora do total e dos
+            tetos: não saiu das contas de IA do Mago OS. Total informado: {dolares(r.informado.total.custo)}.
+          </CardDescricao>
+          <ul className="grid gap-2">
+            {r.informado.porAgente.map((a) => (
+              <li key={a.agenteId} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                <span className="font-medium">{a.nome}</span>
+                <span className="text-texto-2">
+                  {dolares(a.mes.custo)} ({tokens(a.mes.tokens)} tokens)
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card className="gap-3">
         <CardTitulo>Por conta de IA</CardTitulo>
         <CardDescricao>
