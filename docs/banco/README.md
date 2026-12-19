@@ -4781,7 +4781,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | agente_id | uuid | sim |  | sistema | O agente que aprende com o exemplo. |
 | pedido | text | sim |  | empresa | O que veio antes da resposta (a pergunta, as mensagens do contato ou a tarefa), sem CPF, cartão e senha. |
 | resposta | text | sim |  | empresa | A boa resposta (a do agente ou a corrigida). |
-| origem | text | sim |  | sistema | bom_exemplo (👍), correcao (👎 com a resposta certa) ou tela (escrito na tela de exemplos). |
+| origem | text | sim |  | sistema | De onde veio: bom_exemplo (👍 guardado), correcao (👎 com correção), tela (escrito na tela) ou importacao (de um agente importado, M12-13). |
 | situacao | text | sim | `'ativo'::text` | sistema | ativo (vai para o contexto), aguardando_aprovacao (fala de dinheiro ou promessa) ou apagado. |
 | criado_por | uuid | não |  | sistema | Quem criou o exemplo. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |

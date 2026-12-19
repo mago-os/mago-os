@@ -95,6 +95,7 @@ import {
   gerarContratos,
   gerarRepeticoes,
 } from "./financeiro/rotina.ts";
+import { registrarRotasDaImportacao } from "./importacao/rotas.ts";
 import { registrarRotasDasInstrucoes } from "./instrucoes/index.ts";
 import { registrarRotasDosLayouts } from "./layouts/index.ts";
 import { registrarServidorMcp } from "./mcp/index.ts";
@@ -684,6 +685,19 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       modelos: opcoesDoMotor.modelos,
       claudeCode: opcoesDoMotor.claudeCode ?? null,
     });
+    // Importar um agente que já existe (M12-13): a leitura das instruções usa a IA do coordenador.
+    registrarRotasDaImportacao(
+      app,
+      verificador,
+      {
+        poolApp: banco.pool,
+        cofre,
+        modelos: opcoesDoMotor.modelos,
+        claudeCode: opcoesDoMotor.claudeCode ?? null,
+        arquivos: servicosDosAnexos,
+      },
+      acordarAgente,
+    );
     // Os times de vendas por funil e os agentes personalizáveis (M9-13).
     registrarRotasDosTimes(app, verificador, banco.pool);
     // A qualificação por critérios (M9-12): a sugestão usa a IA do coordenador (o mesmo cofre e os modelos do motor).

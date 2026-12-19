@@ -1,7 +1,7 @@
 # 0131 Importar um agente que já existe
 
 - **Data:** 19/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a G)
+- **Situação:** aceita (aprovada pelo Sandro em 19/12/2026, com as opções recomendadas nas perguntas A a G)
 - **Tarefa:** M12-13, cartão #450
 
 ## Contexto
@@ -146,3 +146,20 @@ empresas; e a tela de revisão (computador e celular).
   ele ganha modelo; no agente existente, a mudança passa pela prova como qualquer outra. Concorda?
 - **G.** Só quem cria agentes e edita instruções importa (o administrador, por padrão), e a leitura pela IA conta no
   teto do coordenador. Concorda?
+
+## Ajustes feitos na codificação
+
+- **Memória importada (caso 4 da decisão 0120).** A decisão 0120 diz que a memória vinda da importação espera a
+  aprovação. Ficou assim: a do administrador entra valendo (depois da conferência de sempre), porque a tela da
+  importação foi a revisão dele; a de quem não é administrador (alguém a quem o administrador deu "criar agentes" e
+  "editar instruções") espera a aprovação, com o motivo "veio da importação de um agente", e não vale até lá.
+- **Os segredos são tirados duas vezes:** na análise e de novo na importação, porque o texto volta da tela e a pessoa
+  pode ter colado algo na revisão.
+- **Skills com o mesmo nome** de uma que a empresa já tem ganham um número no fim (`reembolso-2`), em vez de recusar a
+  importação.
+- **Os PDFs** são lidos e guardados (antivírus e texto) antes da transação, como na base de conhecimento; se a
+  transação falha, os arquivos guardados são apagados. Sem o depósito ligado, a importação com PDF é recusada e nada
+  é salvo.
+- **A camada da empresa** recebe os parágrafos no fim do texto que já existe (nova versão, a anterior no histórico).
+- A criação de documentos da base passou a ter uma parte que grava numa transação já aberta (`gravarDocumentoNovo`),
+  usada pela base e pela importação.

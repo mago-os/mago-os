@@ -1278,6 +1278,8 @@ Todas com o prefixo `/api` no site, menos `/mcp`, que fica em `https://teste.osm
 | POST | `/agentes/:id` | agentes.editar | Edita o cadastro do agente. |
 | POST | `/agentes/:id/pausar` | agentes.editar | Pausa (não recebe tarefa nova; as chaves ficam). |
 | POST | `/agentes/:id/retomar` | agentes.editar | Retoma o agente pausado. |
+| POST | `/agentes/importacao/analisar` | agentes.criar | Importar um agente que já existe (M12-13): separa os arquivos (pasta ou ZIP lidos no navegador) e o texto colado em peças, tira os segredos e, com a IA do coordenador, sugere a camada de cada parágrafo das instruções e marca o que contraria as regras. Não salva nada. Pede também editar instruções. |
+| POST | `/agentes/importacao` | agentes.criar | Salva a importação revisada numa transação só: um agente de atendimento novo (pausado, pedindo aprovação no que muda dados) ou um interno existente, com instruções, skills, documentos, memórias e exemplos. Pede também editar instruções. |
 | GET | `/agentes/:id/limite-de-leitura` | agentes.ver | O limite de leitura do agente externo (o padrão, o fixo, o por um tempo e o que vale agora), o quanto ele leu nesta hora, a pausa por passar do limite (com a chave em uso) e se quem pede pode Liberar (M12-12). |
 | POST | `/agentes/:id/limite-de-leitura` | agentes.editar | Muda o limite fixo (50 a 50.000 por hora; null volta ao padrão) e o por um tempo (até 7 dias; null tira). |
 | POST | `/agentes/:id/liberar` | agentes.ver | Tira o agente da pausa por passar do limite e zera a contagem da hora: a pessoa responsável por ele ou quem edita agentes. |
@@ -1569,6 +1571,25 @@ Recebe:
 - `minutosSemSinal` (integer): Minutos sem sinal até a tarefa voltar para a fila (padrão 15).
 - `canais` ("mcp" | "api" | "os_dois"): mcp (só MCP), api (só a API pública) ou os_dois (padrão).
 - `listaDeFerramentas` ("essenciais" | "todas"): essenciais (tarefas, instruções, memória, aprovações, descobrir e executar) ou todas.
+
+### POST `/agentes/importacao/analisar`
+
+Recebe:
+
+- `origem` ("pasta" | "zip" | "texto", obrigatório): pasta (escolhida no navegador), zip ou texto (colado de uma ferramenta que não exporta).
+- `nome` (string, obrigatório): O nome da origem.
+- `textoColado` (string)
+- `arquivos` (lista de objeto, obrigatório)
+
+### POST `/agentes/importacao`
+
+Recebe:
+
+- `origem` ("pasta" | "zip" | "texto", obrigatório): pasta (escolhida no navegador), zip ou texto (colado de uma ferramenta que não exporta).
+- `nome` (string, obrigatório): O nome da origem.
+- `destino` (objeto ou objeto, obrigatório)
+- `pecas` (lista de objeto ou objeto ou objeto ou objeto ou objeto, obrigatório)
+- `pdfs` (lista de objeto, obrigatório)
 
 ### POST `/agentes/:id/limite-de-leitura`
 

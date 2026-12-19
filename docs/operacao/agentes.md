@@ -68,6 +68,20 @@ def aviso_valido(corpo: bytes, cabecalho: str, segredo: str) -> bool:
 
 6. **A pergunta continua como reserva:** com o aviso ligado, pergunte (`minhas_tarefas`) a cada **5 minutos** em vez de a cada minuto. Se um aviso se perder (o agente fora do ar), a tarefa chega pela pergunta.
 
+## Importar ou conectar (M12-13)
+
+Quem já tem um agente em outra ferramenta escolhe entre dois caminhos:
+
+- **Importar** (Agentes › Importar agente): copia as instruções, skills, documentos, memórias e exemplos para um agente
+  do Mago OS, que passa a rodar aqui. Entra uma pasta (Claude Code, Codex), um ZIP ou o texto colado de um GPT, de uma
+  Gem ou de um Projeto do Claude. O Mago OS separa as peças pelo nome dos arquivos (`CLAUDE.md`/`AGENTS.md` viram
+  instruções, `skills/*/SKILL.md` viram skills, `memory/` vira memória, `exemplos.md` vira exemplos e o resto vai para a
+  base com a etiqueta "Importado de ..."), tira os segredos e, com a IA do coordenador, sugere a camada de cada
+  parágrafo e desliga o que contraria as regras. Nada é salvo antes da revisão. O agente novo começa pausado e pedindo
+  aprovação em tudo o que muda dados. Ver decisão 0131.
+- **Conectar** (este guia): o agente continua rodando onde está, com as ferramentas da máquina dele, e fala com o Mago
+  OS pelo MCP.
+
 ## Trocar a chave sem parar
 
 1. Crie a chave nova na página do agente.

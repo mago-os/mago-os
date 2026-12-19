@@ -15,6 +15,7 @@ export * from "./agentes/chave.ts";
 export * from "./agentes/conhecimento.ts";
 export * from "./agentes/contas-de-ia.ts";
 export * from "./agentes/custos.ts";
+export * from "./agentes/importacao.ts";
 export * from "./agentes/instrucoes.ts";
 export * from "./agentes/internos.ts";
 export * from "./agentes/limites.ts";

@@ -1286,3 +1286,12 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   conversa ou o agente, e depois de 30 dias sem uso (a limpeza dos contadores, a cada minuto, apaga). Nunca aparece nas
   telas nem na auditoria. Tem `empresa_id`, RLS ligado e forçado e a política da empresa ativa.
 - Migração 0130, compatível com a versão anterior da API (decisão 0044). Ver decisão 0130.
+
+## 134. Importar um agente que já existe (19/12/2026)
+
+- `exemplos_de_resposta.origem` ganha `importacao`: o exemplo que veio de um agente importado (M12-13). As memórias já
+  tinham essa origem desde a 0118. O resto da importação usa as tabelas que já existem (agentes, versões das instruções,
+  skills, documentos da base com a etiqueta "Importado de ...", memórias e regras do agente), numa transação só, sem
+  tabela nova e sem nada guardado entre a análise e a importação. O texto importado nunca vai para a auditoria (só a
+  origem e quantas peças de cada tipo).
+- Migração 0131, compatível com a versão anterior da API (decisão 0044). Ver decisão 0131.

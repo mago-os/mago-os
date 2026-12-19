@@ -12,6 +12,7 @@ import {
   FiltroDeTarefas,
   ModelosDoAgente,
   PedidoDeAgente,
+  PedidoDeAnaliseDaImportacao,
   PedidoDeAssinaturaDePush,
   PedidoDeAvisoDeTokens,
   PedidoDeChave,
@@ -28,6 +29,7 @@ import {
   PedidoDeEditarProjeto,
   PedidoDeEspaco,
   PedidoDeEtiqueta,
+  PedidoDeImportacao,
   PedidoDeInstrucoes,
   PedidoDeItemDeChecklist,
   PedidoDeLeImagens,
@@ -510,6 +512,22 @@ export const ROTAS: Rota[] = [
     caminho: "/agentes/:id/retomar",
     permissao: "agentes.editar",
     oQueFaz: "Retoma o agente pausado.",
+  },
+  {
+    metodo: "POST",
+    caminho: "/agentes/importacao/analisar",
+    permissao: "agentes.criar",
+    oQueFaz:
+      "Importar um agente que já existe (M12-13): separa os arquivos (pasta ou ZIP lidos no navegador) e o texto colado em peças, tira os segredos e, com a IA do coordenador, sugere a camada de cada parágrafo das instruções e marca o que contraria as regras. Não salva nada. Pede também editar instruções.",
+    recebe: PedidoDeAnaliseDaImportacao,
+  },
+  {
+    metodo: "POST",
+    caminho: "/agentes/importacao",
+    permissao: "agentes.criar",
+    oQueFaz:
+      "Salva a importação revisada numa transação só: um agente de atendimento novo (pausado, pedindo aprovação no que muda dados) ou um interno existente, com instruções, skills, documentos, memórias e exemplos. Pede também editar instruções.",
+    recebe: PedidoDeImportacao,
   },
   {
     metodo: "GET",
