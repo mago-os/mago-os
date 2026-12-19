@@ -50,6 +50,22 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
 const FORA: Record<string, string> = {
   "POST /conversas/:id/confirmacoes/:confirmacaoId":
     "a ação guardada só nasce de uma execução do coordenador por voz (sem modelo no roteiro); conversa-falada.test.ts confere que outra pessoa e outra empresa recebem 404 e nada roda",
+  "POST /ia/contas/:id/tempo-real":
+    "voz em tempo real (M12-16): o roteiro não tem conta de voz em tempo real nem provedor; voz-em-tempo-real.test.ts confere que outra empresa não vê a configuração, a conta nem a sessão (404)",
+  "GET /voz":
+    "voz em tempo real (M12-16): o roteiro não tem conta de voz em tempo real nem provedor; voz-em-tempo-real.test.ts confere que outra empresa não vê a configuração, a conta nem a sessão (404)",
+  "POST /voz/configuracao":
+    "voz em tempo real (M12-16): o roteiro não tem conta de voz em tempo real nem provedor; voz-em-tempo-real.test.ts confere que outra empresa não vê a configuração, a conta nem a sessão (404)",
+  "GET /voz/minha":
+    "voz em tempo real (M12-16): o roteiro não tem conta de voz em tempo real nem provedor; voz-em-tempo-real.test.ts confere que outra empresa não vê a configuração, a conta nem a sessão (404)",
+  "POST /voz/minha":
+    "voz em tempo real (M12-16): o roteiro não tem conta de voz em tempo real nem provedor; voz-em-tempo-real.test.ts confere que outra empresa não vê a configuração, a conta nem a sessão (404)",
+  "POST /voz/sessoes":
+    "voz em tempo real (M12-16): o roteiro não tem conta de voz em tempo real nem provedor; voz-em-tempo-real.test.ts confere que outra empresa não vê a configuração, a conta nem a sessão (404)",
+  "POST /voz/sessoes/:id/minuto":
+    "voz em tempo real (M12-16): o roteiro não tem conta de voz em tempo real nem provedor; voz-em-tempo-real.test.ts confere que outra empresa não vê a configuração, a conta nem a sessão (404)",
+  "POST /voz/sessoes/:id/encerrar":
+    "voz em tempo real (M12-16): o roteiro não tem conta de voz em tempo real nem provedor; voz-em-tempo-real.test.ts confere que outra empresa não vê a configuração, a conta nem a sessão (404)",
   "POST /agentes/:id/voz/amostra":
     "devolve o áudio de uma frase fixa, sem dado da empresa; sem conta que fala no teste, responde 400 (resposta-em-audio.test.ts confere a amostra e a outra empresa)",
   "GET /meu-financeiro/reembolsos/:id/comprovante":

@@ -18,6 +18,8 @@ import { type LoginDoCodex, lerLoginDoCodex } from "@mago-os/contratos";
 export const ENDERECO_DA_ANTHROPIC = "https://api.anthropic.com/v1";
 /** A API da ElevenLabs (só voz, M12-14). */
 export const ENDERECO_DA_ELEVENLABS = "https://api.elevenlabs.io";
+/** A API do Gemini (Google AI Studio), só a voz em tempo real por enquanto (M12-16). */
+export const ENDERECO_DO_GOOGLE = "https://generativelanguage.googleapis.com";
 export const VERSAO_DA_API_ANTHROPIC = "2023-06-01";
 const TEMPO_MAXIMO_MS = 15_000;
 const MAXIMO_DE_MODELOS = 1000;
@@ -278,6 +280,13 @@ export function provedoresDeVerdade(
       // agentes conversarem.
       if (a.provedor === "elevenlabs") {
         const pedido = await pedirJson(`${ENDERECO_DA_ELEVENLABS}/v1/models`, { "xi-api-key": a.chave });
+        return pedido.ok ? { ok: true, modelos: [] } : { ok: false, erro: pedido.erro };
+      }
+      // O Google (M12-16) serve só para a voz em tempo real por enquanto: o teste confere a chave pela lista de modelos.
+      if (a.provedor === "google") {
+        const pedido = await pedirJson(`${ENDERECO_DO_GOOGLE}/v1beta/models?pageSize=1`, {
+          "x-goog-api-key": a.chave,
+        });
         return pedido.ok ? { ok: true, modelos: [] } : { ok: false, erro: pedido.erro };
       }
       if (a.provedor === "compativel_openai" && !(await enderecoSeguro(a.endereco ?? "", ambiente, resolver)))

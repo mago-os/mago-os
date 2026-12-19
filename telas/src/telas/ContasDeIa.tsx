@@ -31,6 +31,7 @@ const NOME_DO_PROVEDOR: Record<ProvedorDeIa, string> = {
   compativel_openai: "Compatível com OpenAI",
   chatgpt: "ChatGPT (assinatura)",
   elevenlabs: "ElevenLabs (só voz)",
+  google: "Google (Gemini, voz em tempo real)",
 };
 
 const dolares = (centavos: number) =>

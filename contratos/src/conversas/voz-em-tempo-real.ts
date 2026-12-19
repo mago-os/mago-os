@@ -1,0 +1,266 @@
+/**
+ * A voz em tempo real paga com o coordenador (M12-16, decisão 0134): o aparelho conversa direto com o provedor de voz
+ * (OpenAI, ElevenLabs ou Google) por uma chave temporária que o servidor cria, e o coordenador continua o cérebro: o
+ * modelo de voz só conversa e tem três ferramentas (pedir ao coordenador, confirmar e cancelar a ação guardada). O
+ * gasto é medido pelo tempo de sessão, e a empresa escolhe quem pode usar e o limite mensal. Sem conta, sem liberação
+ * ou no limite, a conversa volta para a voz do aparelho (M12-15).
+ */
+import { type Static, Type } from "typebox";
+import { conferir, DataHora, Id, OuNulo, type Problema, type Regra } from "../comum.ts";
+
+// Quem pode usar (Agentes › Voz) ------------------------------------------------------------------------------------
+
+export const QUEM_USA_A_VOZ_EM_TEMPO_REAL = ["ninguem", "todos", "alguns"] as const;
+export const QuemUsaAVozEmTempoReal = Type.Union(
+  [Type.Literal("ninguem"), Type.Literal("todos"), Type.Literal("alguns")],
+  { description: "ninguem (o padrão), todos ou alguns (os perfis e as pessoas da lista)." },
+);
+export type QuemUsaAVozEmTempoReal = Static<typeof QuemUsaAVozEmTempoReal>;
+
+export const PerfilQueUsaAVoz = Type.Union([
+  Type.Literal("administrador"),
+  Type.Literal("gestor_area"),
+  Type.Literal("funcionario"),
+]);
+export type PerfilQueUsaAVoz = Static<typeof PerfilQueUsaAVoz>;
+
+/** O nome da voz no provedor (ex.: marin, coral) ou, na ElevenLabs, o id da voz da biblioteca. */
+export const NomeDaVozEmTempoReal = Type.String({ minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9_-]+$" });
+
+/** O limite mensal da voz em tempo real, em centavos de dólar (US$ 20 = 2000). */
+export const LimiteDaVoz = Type.Integer({ minimum: 0, maximum: 10_000_000 });
+
+export const ConfiguracaoDeVoz = Type.Object(
+  {
+    tempoReal: QuemUsaAVozEmTempoReal,
+    perfis: Type.Array(PerfilQueUsaAVoz, { maxItems: 3, uniqueItems: true }),
+    pessoas: Type.Array(Id, { maxItems: 500, uniqueItems: true }),
+    /** A voz do provedor (nula: a padrão dele). */
+    voz: OuNulo(NomeDaVozEmTempoReal),
+    /** Nulo: sem limite próprio (o teto de IA da empresa continua valendo). */
+    limiteMensal: OuNulo(LimiteDaVoz),
+  },
+  { additionalProperties: false, description: "Quem pode usar a voz em tempo real e o limite mensal." },
+);
+export type ConfiguracaoDeVoz = Static<typeof ConfiguracaoDeVoz>;
+
+export const regrasDaConfiguracaoDeVoz: Regra<ConfiguracaoDeVoz>[] = [
+  (c): Problema[] =>
+    c.tempoReal === "alguns" && c.perfis.length === 0 && c.pessoas.length === 0
+      ? [{ caminho: "/perfis", mensagem: "escolha ao menos um perfil ou uma pessoa" }]
+      : [],
+];
+
+export function conferirConfiguracaoDeVoz(valor: unknown) {
+  return conferir(ConfiguracaoDeVoz, valor, regrasDaConfiguracaoDeVoz);
+}
+
+export const CONFIGURACAO_DE_VOZ_PADRAO: ConfiguracaoDeVoz = {
+  tempoReal: "ninguem",
+  perfis: [],
+  pessoas: [],
+  voz: null,
+  limiteMensal: null,
+};
+
+/** A tela Agentes › Voz: a configuração, a conta (se houver) e o gasto do mês. */
+export const PainelDaVoz = Type.Object(
+  {
+    configuracao: ConfiguracaoDeVoz,
+    /** A conta da voz em tempo real (nula: nenhuma; a tela leva para Contas de IA). */
+    conta: OuNulo(
+      Type.Object(
+        { id: Id, nome: Type.String(), provedor: Type.String(), modelo: Type.String() },
+        { additionalProperties: false },
+      ),
+    ),
+    /** O gasto do mês com a voz em tempo real, em microdólares, e os minutos. */
+    gastoDoMes: Type.Integer({ minimum: 0 }),
+    minutosDoMes: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type PainelDaVoz = Static<typeof PainelDaVoz>;
+
+// A escolha de cada pessoa ------------------------------------------------------------------------------------------
+
+export const VOZES_DA_CONVERSA = ["aparelho", "tempo_real"] as const;
+export const VozDaConversa = Type.Union([Type.Literal("aparelho"), Type.Literal("tempo_real")], {
+  description: "aparelho (o padrão, grátis) ou tempo_real (paga, se a empresa liberar).",
+});
+export type VozDaConversa = Static<typeof VozDaConversa>;
+
+export const PedidoDePreferenciaDeVoz = Type.Object(
+  { voz: VozDaConversa, aceitoOAviso: Type.Optional(Type.Literal(true)) },
+  { additionalProperties: false },
+);
+export type PedidoDePreferenciaDeVoz = Static<typeof PedidoDePreferenciaDeVoz>;
+
+/** O que a pessoa pode usar agora: a escolha dela e se a voz em tempo real está liberada (ou por que não). */
+export const MinhaVoz = Type.Object(
+  {
+    preferencia: VozDaConversa,
+    avisoAceito: Type.Boolean(),
+    tempoReal: Type.Object(
+      {
+        liberada: Type.Boolean(),
+        /** Por que não dá agora (sem conta, não liberada, limite), em texto para a tela. */
+        motivo: OuNulo(Type.String({ maxLength: 200 })),
+        provedor: OuNulo(Type.String()),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  { additionalProperties: false },
+);
+export type MinhaVoz = Static<typeof MinhaVoz>;
+
+/** O aviso da primeira vez em tempo real (o provedor entra no lugar de {provedor}). */
+export const AVISO_DA_VOZ_EM_TEMPO_REAL =
+  "Na voz em tempo real, o áudio vai direto do seu aparelho para o provedor de voz ({provedor}), e o gasto entra na conta da empresa.";
+
+export const NOMES_DOS_PROVEDORES_DE_VOZ: Record<string, string> = {
+  compativel_openai: "OpenAI",
+  elevenlabs: "ElevenLabs",
+  google: "Google",
+  falso: "provedor de teste",
+};
+
+// A sessão ------------------------------------------------------------------------------------------------------------
+
+/** Cada sessão dura até 15 minutos (a tela pede outra e continua), fecha com 2 minutos sem fala ou sem sinal. */
+export const MINUTOS_POR_SESSAO = 15;
+export const MINUTOS_SEM_FALA = 2;
+export const SEGUNDOS_SEM_SINAL = 120;
+/** A chave temporária só serve para conectar. */
+export const SEGUNDOS_DA_CHAVE_TEMPORARIA = 60;
+/** O aviso aos administradores quando o gasto do mês passa desta fração do limite. */
+export const FRACAO_DO_AVISO_DO_LIMITE = 0.8;
+
+/**
+ * Como o aparelho conecta: no WebRTC da OpenAI, com a chave temporária no endereço; no WebSocket da ElevenLabs, pelo
+ * endereço assinado (as instruções e as ferramentas vão junto, como trocas da conversa); no WebSocket do Google, com
+ * o token temporário que travou a configuração. falso: só nos testes.
+ */
+export const ConexaoDeVoz = Type.Union([
+  Type.Object(
+    {
+      tipo: Type.Literal("openai"),
+      endereco: Type.String({ maxLength: 300 }),
+      chave: Type.String({ maxLength: 2000 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      tipo: Type.Literal("elevenlabs"),
+      endereco: Type.String({ maxLength: 2000 }),
+      instrucoes: Type.String({ maxLength: 20_000 }),
+      voz: OuNulo(Type.String({ maxLength: 60 })),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      tipo: Type.Literal("google"),
+      endereco: Type.String({ maxLength: 2000 }),
+      modelo: Type.String({ maxLength: 120 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object({ tipo: Type.Literal("falso") }, { additionalProperties: false }),
+]);
+export type ConexaoDeVoz = Static<typeof ConexaoDeVoz>;
+
+export const SessaoDeVoz = Type.Object(
+  {
+    id: Id,
+    provedor: Type.String(),
+    modelo: Type.String(),
+    conexao: ConexaoDeVoz,
+    iniciadaEm: DataHora,
+    /** Até quando a sessão vai (15 minutos); depois, a tela abre outra. */
+    terminaEm: DataHora,
+  },
+  { additionalProperties: false },
+);
+export type SessaoDeVoz = Static<typeof SessaoDeVoz>;
+
+/** A resposta ao minuto avisado pela tela: continua, ou termina (e por quê, para voltar à voz do aparelho). */
+export const MinutoDaSessao = Type.Object(
+  {
+    continua: Type.Boolean(),
+    motivo: OuNulo(Type.String({ maxLength: 200 })),
+  },
+  { additionalProperties: false },
+);
+export type MinutoDaSessao = Static<typeof MinutoDaSessao>;
+
+export const PedidoDeEncerrarSessao = Type.Object(
+  {
+    motivo: Type.Union([
+      Type.Literal("pessoa_encerrou"),
+      Type.Literal("sem_fala"),
+      Type.Literal("terminou_o_tempo"),
+      Type.Literal("falhou"),
+    ]),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeEncerrarSessao = Static<typeof PedidoDeEncerrarSessao>;
+
+export const MOTIVOS_DO_FIM: Record<string, string> = {
+  pessoa_encerrou: "A pessoa encerrou.",
+  sem_fala: "Dois minutos sem fala.",
+  terminou_o_tempo: "Passou dos 15 minutos (a tela abre outra).",
+  falhou: "A conexão com o provedor falhou.",
+  sem_sinal: "A tela parou de avisar.",
+  limite: "Chegou ao limite de gasto.",
+};
+
+/** O texto que a tela mostra ao voltar para a voz do aparelho no limite. */
+export const VOLTOU_PARA_O_APARELHO =
+  "O limite de voz em tempo real deste mês acabou. Continuando com a voz do aparelho.";
+
+// O modelo de voz: as instruções e as três ferramentas, fixadas pelo servidor -----------------------------------------
+
+export const INSTRUCOES_DA_VOZ_EM_TEMPO_REAL = [
+  "Você é a voz do coordenador do Mago OS, numa conversa falada em português do Brasil.",
+  "Fale curto, em frases simples, com no máximo três frases por vez. Nunca leia listas, tabelas, links ou códigos: diga que os detalhes estão na tela.",
+  'Para qualquer pedido, consulta, tarefa ou ação da pessoa, chame pedir_ao_coordenador com o pedido nas palavras dela. Enquanto espera, diga só "Um momento". Depois, fale o resumo do que o coordenador respondeu, sem inventar nada.',
+  "Você não tem dados da empresa: nunca invente nomes, valores, datas ou resultados.",
+  'Quando a resposta do coordenador pedir confirmação, leia exatamente o resumo e pergunte "Confirma?". Se a pessoa disser sim, chame confirmar_acao; se disser não, chame cancelar_acao.',
+  "Cumprimentos e agradecimentos simples você responde sozinho, numa frase.",
+].join("\n");
+
+export const FERRAMENTAS_DA_VOZ_EM_TEMPO_REAL = [
+  {
+    nome: "pedir_ao_coordenador",
+    descricao:
+      "Manda o pedido, a pergunta ou a ação da pessoa ao coordenador do Mago OS e devolve a resposta dele (com as ferramentas, as permissões e as confirmações do sistema).",
+    parametros: {
+      type: "object",
+      properties: { texto: { type: "string", description: "O pedido da pessoa, nas palavras dela." } },
+      required: ["texto"],
+      additionalProperties: false,
+    },
+  },
+  {
+    nome: "confirmar_acao",
+    descricao: "A pessoa disse sim à ação que espera a confirmação: roda exatamente a ação guardada.",
+    parametros: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    nome: "cancelar_acao",
+    descricao: "A pessoa disse não à ação que espera a confirmação: cancela a ação guardada.",
+    parametros: { type: "object", properties: {}, additionalProperties: false },
+  },
+] as const;
+export type FerramentaDaVoz = (typeof FERRAMENTAS_DA_VOZ_EM_TEMPO_REAL)[number]["nome"];
+
+export const ACOES_DA_VOZ_EM_TEMPO_REAL = [
+  "voz.mudou_configuracao",
+  "voz.abriu_sessao",
+  "voz.encerrou_sessao",
+  "custos.mudou_tempo_real",
+] as const;

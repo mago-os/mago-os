@@ -37,6 +37,7 @@
     "./conversas": "./src/conversas/index.ts",
     "./agentes": "./src/agentes/index.ts",
     "./contas-de-ia": "./src/contas-de-ia/index.ts",
+    "./voz-em-tempo-real": "./src/voz-em-tempo-real/index.ts",
     "./agentes-internos": "./src/agentes-internos/index.ts",
     "./tempo-real": "./src/tempo-real/index.ts",
     "./avisos": "./src/avisos/index.ts",

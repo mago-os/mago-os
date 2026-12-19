@@ -1,7 +1,7 @@
 # 0134 Voz em tempo real paga e quem pode usar
 
 - **Data:** 19/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a G)
+- **Situação:** aceita (aprovada pelo Sandro em 19/12/2026, com OpenAI, ElevenLabs e Google em A e as opções recomendadas de B a G)
 - **Tarefa:** M12-16
 
 ## Contexto

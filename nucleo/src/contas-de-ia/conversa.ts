@@ -451,6 +451,8 @@ export function modelosDeVerdade(ambiente: "local" | "teste" | "producao", resol
       if (a.provedor === "chatgpt") return conversarChatGpt(a, p);
       if (a.provedor === "elevenlabs")
         throw new ErroDoModelo("A conta da ElevenLabs só fala as respostas em áudio.");
+      if (a.provedor === "google")
+        throw new ErroDoModelo("A conta do Google serve só para a voz em tempo real por enquanto.");
       if (!(await enderecoSeguro(a.endereco ?? "", ambiente, resolver)))
         throw new ErroDoModelo("O endereço aponta para uma rede interna ou não existe.");
       return conversarCompativel(a, p);

@@ -302,6 +302,8 @@ export const TIPOS_DE_AVISO = [
   "agente_prova_barrou",
   "agente_prova_caiu",
   "agente_prova_sem_rodar",
+  // M12-16: o gasto do mês com a voz em tempo real passou de 80% do limite.
+  "voz_em_tempo_real_perto_do_limite",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

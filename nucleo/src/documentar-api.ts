@@ -8,6 +8,7 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  ConfiguracaoDeVoz,
   FERRAMENTAS_MCP,
   FiltroDeTarefas,
   ModelosDoAgente,
@@ -30,6 +31,7 @@ import {
   PedidoDeEditarItemDeChecklist,
   PedidoDeEditarLista,
   PedidoDeEditarProjeto,
+  PedidoDeEncerrarSessao,
   PedidoDeEspaco,
   PedidoDeEtiqueta,
   PedidoDeImportacao,
@@ -48,12 +50,14 @@ import {
   PedidoDeParada,
   PedidoDePlanejamento,
   PedidoDePrecoDoModelo,
+  PedidoDePreferenciaDeVoz,
   PedidoDeProjeto,
   PedidoDeRetomada,
   PedidoDeSkill,
   PedidoDeSkillsDoAgente,
   PedidoDeStatusDoProjeto,
   PedidoDeTarefa,
+  PedidoDeTempoRealDaConta,
   PedidoDeTeto,
   PedidoDeTranscricao,
   PedidoDeTrocarResponsavel,
@@ -904,6 +908,65 @@ export const ROTAS: Rota[] = [
     oQueFaz:
       "Usar esta conta (compatível com OpenAI, por chave de API) para falar as respostas dos agentes em áudio, com o modelo de voz e o preço por minuto; modelo null: para de falar. Uma conta por empresa (M12-14).",
     recebe: PedidoDeVozDaConta,
+  },
+  {
+    metodo: "POST",
+    caminho: "/ia/contas/:id/tempo-real",
+    permissao: "contas_de_ia.editar",
+    oQueFaz:
+      "Usar esta conta (OpenAI, ElevenLabs ou Google, por chave de API) para a voz em tempo real com o coordenador, com o modelo e o preço por minuto; modelo null: deixa de ser. Uma conta por empresa (M12-16).",
+    recebe: PedidoDeTempoRealDaConta,
+  },
+  {
+    metodo: "GET",
+    caminho: "/voz",
+    permissao: "contas_de_ia.ver",
+    oQueFaz:
+      "Agentes › Voz (M12-16): quem pode usar a voz em tempo real, o limite mensal, a conta escolhida e o gasto do mês.",
+  },
+  {
+    metodo: "POST",
+    caminho: "/voz/configuracao",
+    permissao: "contas_de_ia.editar",
+    oQueFaz:
+      "Muda quem pode usar a voz em tempo real (ninguém, todos ou alguns perfis e pessoas), a voz do provedor e o limite mensal em centavos de dólar.",
+    recebe: ConfiguracaoDeVoz,
+  },
+  {
+    metodo: "GET",
+    caminho: "/voz/minha",
+    permissao: "agentes.ver",
+    oQueFaz:
+      "A voz da conversa falada da pessoa (aparelho ou tempo real), se aceitou o aviso e se a voz em tempo real está liberada agora (ou por que não).",
+  },
+  {
+    metodo: "POST",
+    caminho: "/voz/minha",
+    permissao: "agentes.ver",
+    oQueFaz:
+      "Escolhe a voz da conversa falada. Na primeira vez em tempo real, pede aceitoOAviso (o áudio vai para o provedor de voz).",
+    recebe: PedidoDePreferenciaDeVoz,
+  },
+  {
+    metodo: "POST",
+    caminho: "/voz/sessoes",
+    permissao: "agentes.ver",
+    oQueFaz:
+      "Abre uma sessão de voz em tempo real (até 15 minutos): confere a conta, a liberação e os limites, cria a conexão temporária do aparelho com o provedor (a chave da empresa não sai do servidor) e conta o primeiro minuto.",
+  },
+  {
+    metodo: "POST",
+    caminho: "/voz/sessoes/:id/minuto",
+    permissao: "agentes.ver",
+    oQueFaz:
+      "A tela avisa a cada minuto de sessão aberta: conta o minuto, ou termina a sessão no limite ou depois dos 15 minutos (a tela volta para a voz do aparelho ou abre outra).",
+  },
+  {
+    metodo: "POST",
+    caminho: "/voz/sessoes/:id/encerrar",
+    permissao: "agentes.ver",
+    oQueFaz: "Encerra a sessão de voz em tempo real da própria pessoa, com o motivo.",
+    recebe: PedidoDeEncerrarSessao,
   },
   {
     metodo: "GET",
