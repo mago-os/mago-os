@@ -9,11 +9,13 @@ import {
   PERCENTUAL_DE_AVISO,
   PRECO_DA_TRANSCRICAO_SEM_REFERENCIA,
   PRECO_DA_VOZ_SEM_REFERENCIA,
+  PRECO_DO_TEMPO_REAL_SEM_REFERENCIA,
   PRECO_SEM_REFERENCIA,
   type PrecoDeModelo,
   precoDeReferencia,
   precoDeReferenciaDaTranscricao,
   precoDeReferenciaDaVoz,
+  precoDeReferenciaDoTempoReal,
   type ResumoDeCustos,
   TETO_PADRAO_DA_EMPRESA,
   TETO_PADRAO_DO_AGENTE,
@@ -255,6 +257,69 @@ export async function tetoDaVoz(c: pg.PoolClient, contaId: string, agenteId: str
   const { inicio } = await periodo(c);
   const gasto = (await somar(c, inicio, { agenteId })).custo;
   return teto === 0 || gasto >= micros(teto) ? "o agente chegou ao teto de gasto do mês" : null;
+}
+
+/**
+ * Um minuto da voz em tempo real com o coordenador (M12-16, decisão 0134): o preço por minuto da conta (o do
+ * administrador ou o de referência), em nome da pessoa. Entra no gasto do mês da empresa e da conta.
+ */
+export async function registrarMinutoDeTempoReal(
+  c: pg.PoolClient,
+  d: { contaId: string | null; modelo: string; pessoaId: string },
+): Promise<void> {
+  const r = d.contaId
+    ? await c.query<{ preco: number | null }>(
+        "select preco_do_tempo_real as preco from contas_de_ia where id = $1 and empresa_id = empresa_ativa()",
+        [d.contaId],
+      )
+    : { rows: [] as { preco: number | null }[] };
+  const referencia = precoDeReferenciaDoTempoReal(d.modelo);
+  const porMinuto = r.rows[0]?.preco ?? referencia ?? PRECO_DO_TEMPO_REAL_SEM_REFERENCIA;
+  await c.query(
+    `insert into consumo_de_ia (empresa_id, conta_id, pessoa_id, modelo, custo_micros, sem_preco, tipo, segundos)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, 'voz_em_tempo_real', 60)`,
+    [
+      d.contaId,
+      d.pessoaId,
+      d.modelo.slice(0, 120),
+      porMinuto,
+      r.rows[0]?.preco == null && referencia === null,
+    ],
+  );
+}
+
+/** O gasto do mês com a voz em tempo real (microdólares) e os minutos. */
+export async function gastoDoTempoRealNoMes(c: pg.PoolClient): Promise<{ custo: number; minutos: number }> {
+  const { inicio } = await periodo(c);
+  const r = await c.query<{ custo: string; segundos: string }>(
+    `select coalesce(sum(custo_micros), 0) as custo, coalesce(sum(segundos), 0) as segundos from consumo_de_ia
+      where empresa_id = empresa_ativa() and criado_em >= $1 and tipo = 'voz_em_tempo_real'`,
+    [inicio],
+  );
+  return { custo: Number(r.rows[0]?.custo ?? 0), minutos: Math.round(Number(r.rows[0]?.segundos ?? 0) / 60) };
+}
+
+/** O primeiro dia do mês da empresa (para o aviso dos 80% uma vez por mês). */
+export async function inicioDoMes(c: pg.PoolClient): Promise<string> {
+  return `${(await periodo(c)).mes}-01`;
+}
+
+/**
+ * A voz em tempo real pode gastar mais um minuto? O teto da empresa, o da conta e o limite mensal da voz (centavos;
+ * nulo: sem limite próprio). Nulo: pode; senão, o motivo.
+ */
+export async function tetoDoTempoReal(
+  c: pg.PoolClient,
+  contaId: string,
+  limiteMensal: number | null,
+): Promise<string | null> {
+  const motivo = await tetoDaTranscricao(c, contaId);
+  if (motivo) return motivo;
+  if (limiteMensal === null) return null;
+  const { custo } = await gastoDoTempoRealNoMes(c);
+  return limiteMensal === 0 || custo >= micros(limiteMensal)
+    ? "o limite de voz em tempo real deste mês acabou"
+    : null;
 }
 
 /** O teto da empresa (agenteId null) ou de um agente: o ajustado, ou o padrão; null = sem teto. */
@@ -535,6 +600,11 @@ export async function resumoDeCustos(c: pg.PoolClient, mes: string | null): Prom
       where empresa_id = empresa_ativa() and tipo = 'transcricao' and criado_em >= $1 and criado_em < $2`,
     [p.inicio, p.fim],
   );
+  const tempoReal = await c.query<{ custo: string }>(
+    `select coalesce(sum(custo_micros), 0) as custo from consumo_de_ia
+      where empresa_id = empresa_ativa() and tipo = 'voz_em_tempo_real' and criado_em >= $1 and criado_em < $2`,
+    [p.inicio, p.fim],
+  );
   const total = porAgente.rows.reduce(
     (t, l) => ({ custo: t.custo + n(l.custo), tokens: t.tokens + n(l.tokens) }),
     { custo: 0, tokens: 0 },
@@ -559,6 +629,7 @@ export async function resumoDeCustos(c: pg.PoolClient, mes: string | null): Prom
     hoje: ehMesAtual ? hoje : vazio,
     tetoDaEmpresa: tetoDoAlvo("empresa", TETO_PADRAO_DA_EMPRESA),
     transcricao: { custo: n(transcricao.rows[0]?.custo), tokens: 0 },
+    vozEmTempoReal: { custo: n(tempoReal.rows[0]?.custo), tokens: 0 },
     porAgente: agentes.rows.map((a) => {
       const l = doAgente.get(a.id);
       return {

@@ -153,6 +153,8 @@ import { registrarRotasDosTimes } from "./vendas/rotas-dos-times.ts";
 import { cuidarDosResumosSemHumano } from "./vendas/venda-sem-humano.ts";
 import { definirVetorizador, vetorizadorPorHttp } from "./vetores/cliente.ts";
 import { vetorizarPendentes } from "./vetores/rotina.ts";
+import { type VozEmTempoReal, vozEmTempoRealDeVerdade } from "./voz-em-tempo-real/provedores.ts";
+import { registrarRotasDaVozEmTempoReal } from "./voz-em-tempo-real/rotas.ts";
 import {
   cuidarDosWebhooks,
   type Enviar,
@@ -235,6 +237,8 @@ export interface DependenciasDaApi {
   transcritor?: Transcritor;
   /** Nos testes: o falador falso (M12-14). Padrão: a conta da empresa que fala. */
   falador?: Falador;
+  /** Nos testes: a voz em tempo real falsa (M12-16). Padrão: os provedores de verdade. */
+  vozEmTempoReal?: VozEmTempoReal;
   /** Nos testes: a Meta falsa (M8-09). Padrão: a de verdade, quando configurada. */
   carteiroDaMeta?: CarteiroDaMeta;
   /** Nos testes: o gateway de pagamento falso (M10-04). Padrão: o Asaas de verdade. */
@@ -393,6 +397,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       ambiente: config.ambiente,
     });
     registrarRotasDaVozDoAgente(app, { verificador, poolApp: banco.pool, cofre, falador });
+    // A voz em tempo real com o coordenador (M12-16, decisão 0134).
+    registrarRotasDaVozEmTempoReal(app, {
+      verificador,
+      poolApp: banco.pool,
+      cofre,
+      voz: deps.vozEmTempoReal ?? vozEmTempoRealDeVerdade(),
+    });
     // Telegram (M5-01, decisão 0032): sem o token, desligado.
     let usuarioDoBot: string | null = null;
     const bot: BotLigado | null = config.telegram

@@ -1334,6 +1334,14 @@ Todas com o prefixo `/api` no site, menos `/mcp`, que fica em `https://teste.osm
 | POST | `/ia/contas/:id/precos` | contas_de_ia.editar | O preço que o administrador dá a um modelo da conta (null: volta para o preço de referência). |
 | POST | `/ia/contas/:id/transcricao` | contas_de_ia.editar | Usar esta conta (compatível com OpenAI, por chave de API) para transcrever os áudios das conversas, com o modelo e o preço por minuto; modelo null: para de transcrever. Uma conta por empresa (M8-08). |
 | POST | `/ia/contas/:id/voz` | contas_de_ia.editar | Usar esta conta (compatível com OpenAI, por chave de API) para falar as respostas dos agentes em áudio, com o modelo de voz e o preço por minuto; modelo null: para de falar. Uma conta por empresa (M12-14). |
+| POST | `/ia/contas/:id/tempo-real` | contas_de_ia.editar | Usar esta conta (OpenAI, ElevenLabs ou Google, por chave de API) para a voz em tempo real com o coordenador, com o modelo e o preço por minuto; modelo null: deixa de ser. Uma conta por empresa (M12-16). |
+| GET | `/voz` | contas_de_ia.ver | Agentes › Voz (M12-16): quem pode usar a voz em tempo real, o limite mensal, a conta escolhida e o gasto do mês. |
+| POST | `/voz/configuracao` | contas_de_ia.editar | Muda quem pode usar a voz em tempo real (ninguém, todos ou alguns perfis e pessoas), a voz do provedor e o limite mensal em centavos de dólar. |
+| GET | `/voz/minha` | agentes.ver | A voz da conversa falada da pessoa (aparelho ou tempo real), se aceitou o aviso e se a voz em tempo real está liberada agora (ou por que não). |
+| POST | `/voz/minha` | agentes.ver | Escolhe a voz da conversa falada. Na primeira vez em tempo real, pede aceitoOAviso (o áudio vai para o provedor de voz). |
+| POST | `/voz/sessoes` | agentes.ver | Abre uma sessão de voz em tempo real (até 15 minutos): confere a conta, a liberação e os limites, cria a conexão temporária do aparelho com o provedor (a chave da empresa não sai do servidor) e conta o primeiro minuto. |
+| POST | `/voz/sessoes/:id/minuto` | agentes.ver | A tela avisa a cada minuto de sessão aberta: conta o minuto, ou termina a sessão no limite ou depois dos 15 minutos (a tela volta para a voz do aparelho ou abre outra). |
+| POST | `/voz/sessoes/:id/encerrar` | agentes.ver | Encerra a sessão de voz em tempo real da própria pessoa, com o motivo. |
 | GET | `/agentes/:id/voz` | agentes.ver | A voz do agente interno nas respostas em áudio (nula: a padrão), a voz padrão e, com a conta da empresa que fala, o modelo e as vozes dela (M12-14). |
 | POST | `/agentes/:id/voz` | agentes.editar | Escolher a voz e a velocidade (0,75 a 1,5) do agente interno nas respostas em áudio; pede a conta que fala; voz null volta para a padrão (M12-14). |
 | POST | `/agentes/:id/voz/amostra` | agentes.editar | Ouvir uma amostra da voz, em português ou inglês: devolve o áudio em base64. A amostra conta no teto do coordenador (M12-14). |
@@ -1757,6 +1765,36 @@ Recebe:
 - `modelo` (string ou null, obrigatório)
 - `precoPorMinuto` (integer ou null)
 
+### POST `/ia/contas/:id/tempo-real`
+
+Recebe:
+
+- `modelo` (string ou null, obrigatório)
+- `precoPorMinuto` (integer ou null)
+
+### POST `/voz/configuracao`
+
+Recebe:
+
+- `tempoReal` ("ninguem" ou "todos" ou "alguns", obrigatório): ninguem (o padrão), todos ou alguns (os perfis e as pessoas da lista).
+- `perfis` (lista de "administrador" ou "gestor_area" ou "funcionario", obrigatório)
+- `pessoas` (lista de id, obrigatório)
+- `voz` (string ou null, obrigatório)
+- `limiteMensal` (integer ou null, obrigatório)
+
+### POST `/voz/minha`
+
+Recebe:
+
+- `voz` ("aparelho" ou "tempo_real", obrigatório): aparelho (o padrão, grátis) ou tempo_real (paga, se a empresa liberar).
+- `aceitoOAviso` (true)
+
+### POST `/voz/sessoes/:id/encerrar`
+
+Recebe:
+
+- `motivo` ("pessoa_encerrou" ou "sem_fala" ou "terminou_o_tempo" ou "falhou", obrigatório)
+
 ### POST `/agentes/:id/voz`
 
 Recebe:
@@ -1775,7 +1813,7 @@ Recebe:
 Recebe:
 
 - `nome` (string, obrigatório): Nome da conta como aparece nas telas (ex.: Anthropic da Nolask).
-- `provedor` ("anthropic" | "compativel_openai" | "chatgpt" | "elevenlabs", obrigatório): anthropic, compativel_openai (OpenAI, OpenRouter, DeepSeek, Groq, Ollama e parecidos), chatgpt (só assinatura) ou elevenlabs (só voz).
+- `provedor` ("anthropic" | "compativel_openai" | "chatgpt" | "elevenlabs" | "google", obrigatório): anthropic, compativel_openai (OpenAI, OpenRouter, DeepSeek, Groq, Ollama e parecidos), chatgpt (só assinatura), elevenlabs (só voz) ou google (Gemini, só a voz em tempo real por enquanto).
 - `credencial` ("chave_de_api" | "assinatura"): chave_de_api (cobrada por uso) ou assinatura (o login de um plano, por conta e risco do administrador).
 - `endereco` (string ou null)
 - `chave` (string, obrigatório): Chave de API ou login do plano. Só entra: nunca é devolvida pela API.

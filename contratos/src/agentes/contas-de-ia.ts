@@ -17,12 +17,19 @@ import { conferir, DataHora, Id, OuNulo, type Problema, type Regra, Texto } from
  * compativel_openai: qualquer serviço que fale o formato da OpenAI (OpenAI, OpenRouter, DeepSeek, Groq, Ollama e
  * parecidos), pelo endereço e a chave. chatgpt (M4-10): o plano do ChatGPT, pelo login do Codex, só assinatura.
  * elevenlabs (M12-14, decisão 0132): só voz, por chave de API; não conversa (não tem modelos para os agentes).
- * Google, xAI e outros com API própria entram depois, cada um com o seu adaptador.
+ * google (M12-16, decisão 0134): o Gemini, por chave de API do Google AI Studio; por enquanto só a voz em tempo real
+ * (os planos de assinatura do Google não liberam a API para outros sistemas). xAI e outros entram depois.
  */
-export const PROVEDORES_DE_IA = ["anthropic", "compativel_openai", "chatgpt", "elevenlabs"] as const;
+export const PROVEDORES_DE_IA = [
+  "anthropic",
+  "compativel_openai",
+  "chatgpt",
+  "elevenlabs",
+  "google",
+] as const;
 export const ProvedorDeIa = Type.Enum(PROVEDORES_DE_IA, {
   description:
-    "anthropic, compativel_openai (OpenAI, OpenRouter, DeepSeek, Groq, Ollama e parecidos), chatgpt (só assinatura) ou elevenlabs (só voz).",
+    "anthropic, compativel_openai (OpenAI, OpenRouter, DeepSeek, Groq, Ollama e parecidos), chatgpt (só assinatura), elevenlabs (só voz) ou google (Gemini, só a voz em tempo real por enquanto).",
 });
 export type ProvedorDeIa = Static<typeof ProvedorDeIa>;
 
@@ -43,10 +50,18 @@ export const CREDENCIAIS_DO_PROVEDOR: Record<ProvedorDeIa, readonly TipoDeCreden
   compativel_openai: ["chave_de_api"],
   chatgpt: ["assinatura"],
   elevenlabs: ["chave_de_api"],
+  google: ["chave_de_api"],
 };
 
-/** Os provedores que só falam (voz das respostas): não conversam nem têm modelos para os agentes. */
-export const PROVEDORES_SO_DE_VOZ: readonly ProvedorDeIa[] = ["elevenlabs"];
+/** Os provedores que só falam (voz das respostas ou em tempo real): não têm modelos para os agentes conversarem. */
+export const PROVEDORES_SO_DE_VOZ: readonly ProvedorDeIa[] = ["elevenlabs", "google"];
+
+/** Os provedores da voz em tempo real com o coordenador (M12-16), sempre por chave de API. */
+export const PROVEDORES_DE_TEMPO_REAL: readonly ProvedorDeIa[] = [
+  "compativel_openai",
+  "elevenlabs",
+  "google",
+];
 
 /** Os provedores que falam as respostas dos agentes (M12-14), sempre por chave de API. */
 export const PROVEDORES_QUE_FALAM: readonly ProvedorDeIa[] = ["compativel_openai", "elevenlabs"];
@@ -150,6 +165,15 @@ export const ContaDeIa = Type.Object(
     ),
     /** A conta que fala as respostas dos agentes (M12-14): o modelo de voz e o preço por minuto (nulo: o de referência). */
     voz: Type.Optional(
+      OuNulo(
+        Type.Object(
+          { modelo: Type.String({ maxLength: 120 }), precoPorMinuto: OuNulo(Type.Integer({ minimum: 0 })) },
+          { additionalProperties: false },
+        ),
+      ),
+    ),
+    /** A conta da voz em tempo real com o coordenador (M12-16): o modelo e o preço por minuto (nulo: o de referência). */
+    tempoReal: Type.Optional(
       OuNulo(
         Type.Object(
           { modelo: Type.String({ maxLength: 120 }), precoPorMinuto: OuNulo(Type.Integer({ minimum: 0 })) },
@@ -560,3 +584,42 @@ export const PedidoDeLeImagens = Type.Object(
   { additionalProperties: false },
 );
 export type PedidoDeLeImagens = Static<typeof PedidoDeLeImagens>;
+
+// Voz em tempo real (M12-16, decisão 0134) ------------------------------------------------------------------------
+
+/** Usar esta conta para a voz em tempo real com o coordenador (uma por empresa). modelo nulo: deixa de ser. */
+export const PedidoDeTempoRealDaConta = Type.Object(
+  {
+    modelo: OuNulo(NomeDoModelo),
+    precoPorMinuto: Type.Optional(OuNulo(Type.Integer({ minimum: 0, maximum: 10_000_000 }))),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeTempoRealDaConta = Static<typeof PedidoDeTempoRealDaConta>;
+
+/**
+ * Preço de referência da voz em tempo real, em microdólares por minuto de sessão (19/12/2026). Os provedores cobram
+ * por token, e o custo cresce com a conversa: a referência fica no alto das estimativas, para o limite não estourar
+ * antes da fatura. Na ElevenLabs, os US$ 0,08 do minuto mais o modelo de texto.
+ */
+const PRECOS_DO_TEMPO_REAL: { comeco: string; porMinuto: number }[] = [
+  { comeco: "gpt-realtime-2.1-mini", porMinuto: 50_000 },
+  { comeco: "gpt-realtime-mini", porMinuto: 50_000 },
+  { comeco: "gpt-realtime", porMinuto: 150_000 },
+  { comeco: "eleven", porMinuto: 100_000 },
+  { comeco: "gemini-live", porMinuto: 30_000 },
+  { comeco: "gemini-4-live", porMinuto: 30_000 },
+];
+/** Sem referência: o mais caro da tabela (o custo nunca fica para menos). */
+export const PRECO_DO_TEMPO_REAL_SEM_REFERENCIA = 150_000;
+/** O modelo que a tela sugere em cada provedor. */
+export const MODELO_DE_TEMPO_REAL_SUGERIDO: Partial<Record<ProvedorDeIa, string>> = {
+  compativel_openai: "gpt-realtime-2.1-mini",
+  elevenlabs: "eleven_flash_v2_5",
+  google: "gemini-live-1",
+};
+
+export function precoDeReferenciaDoTempoReal(modelo: string): number | null {
+  const nome = modelo.toLowerCase().replace(/^.*\//, "");
+  return PRECOS_DO_TEMPO_REAL.find((p) => nome.startsWith(p.comeco))?.porMinuto ?? null;
+}

@@ -11,6 +11,7 @@ import {
 } from "@mago-os/contratos";
 import {
   ArrowLeft,
+  AudioLines,
   BookOpen,
   Bot,
   Brain,
@@ -174,6 +175,14 @@ export function Agentes({
               className="inline-flex h-10 items-center gap-1.5 rounded-md border border-linha px-3 text-sm font-medium hover:bg-suave"
             >
               <CircleDollarSign className="size-4" /> Custos
+            </a>
+          )}
+          {podeContasDeIa && (
+            <a
+              href="/agentes/voz"
+              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-linha px-3 text-sm font-medium hover:bg-suave"
+            >
+              <AudioLines className="size-4" /> Voz
             </a>
           )}
           {podeContasDeIa && (

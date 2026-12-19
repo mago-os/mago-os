@@ -130,6 +130,8 @@ export const ResumoDeCustos = Type.Object(
     tetoDaEmpresa: OuNulo(TetoMensal),
     /** A transcrição dos áudios das conversas no mês (M8-08). */
     transcricao: Type.Optional(Gasto),
+    /** A voz em tempo real com o coordenador no mês (M12-16). */
+    vozEmTempoReal: Type.Optional(Gasto),
     porAgente: Type.Array(
       Type.Object(
         {

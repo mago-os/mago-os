@@ -684,6 +684,17 @@ erDiagram
     uuid enviado_por_agente_id
     timestamp_with_time_zone enviado_em
   }
+  configuracoes_de_voz {
+    uuid empresa_id PK
+    text tempo_real
+    text[] perfis
+    uuid[] pessoas
+    text voz
+    integer limite_mensal
+    date avisou_no_mes
+    uuid atualizada_por FK
+    timestamp_with_time_zone atualizada_em
+  }
   configuracoes_do_atendimento {
     uuid empresa_id PK
     smallint dias_para_fechar
@@ -747,6 +758,7 @@ erDiagram
     integer segundos
     uuid tarefa_id
     boolean informado
+    uuid pessoa_id FK
   }
   contadores_da_api {
     uuid empresa_id FK
@@ -788,6 +800,9 @@ erDiagram
     integer preco_da_transcricao
     text modelo_de_voz
     integer preco_da_voz
+    text modelo_de_tempo_real
+    integer preco_do_tempo_real
+    text agente_no_provedor
   }
   contas_de_pagamentos {
     uuid id PK
@@ -1978,6 +1993,13 @@ erDiagram
     jsonb preferencias
     timestamp_with_time_zone atualizadas_em
   }
+  preferencias_de_voz {
+    uuid empresa_id PK
+    uuid pessoa_id PK
+    text voz
+    timestamp_with_time_zone aviso_aceito_em
+    timestamp_with_time_zone atualizada_em
+  }
   projetos {
     uuid id PK
     uuid empresa_id FK
@@ -2230,6 +2252,19 @@ erDiagram
     text sessao
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone usada_em
+  }
+  sessoes_de_voz {
+    uuid id PK
+    uuid empresa_id FK
+    uuid pessoa_id
+    uuid conta_id
+    text provedor
+    text modelo
+    timestamp_with_time_zone iniciada_em
+    timestamp_with_time_zone ultimo_sinal_em
+    timestamp_with_time_zone encerrada_em
+    integer minutos
+    text motivo_do_fim
   }
   sessoes_do_portal {
     uuid id PK
@@ -2721,10 +2756,13 @@ erDiagram
   empresas ||--o{ comentarios_com_o_cliente : "empresa_id"
   empresas ||--o{ comentarios_de_tarefa : "empresa_id"
   empresas ||--o{ comprovantes_financeiros : "empresa_id"
+  empresas ||--o{ configuracoes_de_voz : "empresa_id"
+  pessoas ||--o{ configuracoes_de_voz : "atualizada_por"
   empresas ||--o{ configuracoes_do_atendimento : "empresa_id"
   empresas ||--o{ confirmacoes_de_identidade : "empresa_id"
   empresas ||--o{ confirmacoes_de_voz : "empresa_id"
   empresas ||--o{ consumo_de_ia : "empresa_id"
+  pessoas ||--o{ consumo_de_ia : "pessoa_id"
   empresas ||--o{ contadores_da_api : "empresa_id"
   empresas ||--o{ contadores_de_agente : "empresa_id"
   empresas ||--o{ contas_de_ia : "empresa_id"
@@ -2823,6 +2861,7 @@ erDiagram
   empresas ||--o{ pessoas : "ultima_empresa_id"
   empresas ||--o{ portais_do_cliente : "empresa_id"
   empresas ||--o{ preferencias_de_notificacao : "empresa_id"
+  empresas ||--o{ preferencias_de_voz : "empresa_id"
   empresas ||--o{ projetos : "empresa_id"
   empresas ||--o{ propostas : "empresa_id"
   empresas ||--o{ provas : "empresa_id"
@@ -2842,6 +2881,7 @@ erDiagram
   empresas ||--o{ rotinas : "empresa_id"
   empresas ||--o{ seguidores_de_tarefa : "empresa_id"
   empresas ||--o{ sessoes_de_agente : "empresa_id"
+  empresas ||--o{ sessoes_de_voz : "empresa_id"
   empresas ||--o{ sessoes_do_portal : "empresa_id"
   empresas ||--o{ skills : "empresa_id"
   empresas ||--o{ skills_do_agente : "empresa_id"
@@ -3906,6 +3946,24 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | enviado_por_agente_id | uuid | não |  | sistema | Agente que enviou. |
 | enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi enviado. |
 
+### configuracoes_de_voz
+
+Quem pode usar a voz em tempo real paga na empresa (M12-16) e o limite mensal de gasto com ela.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | A empresa. Chave primária. |
+| tempo_real | text | sim | `'ninguem'::text` | empresa | Quem pode usar: ninguem (o padrão), todos ou alguns (os perfis e as pessoas da lista). |
+| perfis | text[] | sim | `'{}'::text[]` | empresa | Os perfis liberados, quando tempo_real = alguns. |
+| pessoas | uuid[] | sim | `'{}'::uuid[]` | empresa | As pessoas liberadas, quando tempo_real = alguns. |
+| voz | text | não |  | empresa | A voz do provedor (nula: a padrão dele). |
+| limite_mensal | integer | não |  | empresa | Limite mensal de gasto com a voz em tempo real, em centavos de dólar (nulo: só o teto da empresa). |
+| avisou_no_mes | date | não |  | sistema | O mês (dia 1) em que o aviso dos 80% do limite já foi, para avisar uma vez por mês. |
+| atualizada_por | uuid | não |  | sistema | Quem mudou por último. Aponta para pessoas.id. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Quando mudou por último. |
+
 ### configuracoes_do_atendimento
 
 Configurações do atendimento de cada empresa (M11-01). Sem linha, valem os padrões.
@@ -3993,10 +4051,11 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | custo_micros | bigint | sim | `0` | sistema | Custo em microdólares (zero na assinatura). |
 | sem_preco | boolean | sim | `false` | sistema | O modelo não tinha preço: o custo usou o maior da tabela. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando a chamada terminou. |
-| tipo | text | sim | `'modelo'::text` | sistema | modelo (uma chamada de agente), transcricao (um áudio, M8-08) ou voz (uma resposta falada pela voz paga, M12-14). |
+| tipo | text | sim | `'modelo'::text` | sistema | modelo (tokens), transcricao (minutos de áudio), voz (segundos falados, M12-14) ou voz_em_tempo_real (minutos de sessão com o coordenador, M12-16). |
 | segundos | integer | não |  | sistema | Na transcrição e na voz: os segundos de áudio. |
 | tarefa_id | uuid | não |  | sistema | O custo informado pelo agente externo: a tarefa em que ele trabalhou (M12-12). |
 | informado | boolean | sim | `false` | sistema | Custo informado pelo agente externo (informar_custo, M12-12): fora dos tetos e num bloco próprio no painel. |
+| pessoa_id | uuid | não |  | sistema | Na voz em tempo real, quem conversou (o gasto do mês por pessoa). Aponta para pessoas.id. |
 
 ### contadores_da_api
 
@@ -4037,7 +4096,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | id | uuid | sim | `uuidv7()` | sistema | Identificador da conta (UUID v7). Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa da conta. Aponta para empresas.id. |
 | nome | text | sim |  | empresa | Nome da conta nas telas (ex.: Anthropic da Nolask). |
-| provedor | text | sim |  | empresa | anthropic, compativel_openai (OpenAI e parecidos, pelo endereço), chatgpt (só assinatura) ou elevenlabs (só voz, M12-14). |
+| provedor | text | sim |  | empresa | anthropic, compativel_openai (OpenAI e parecidos, pelo endereço), chatgpt (só assinatura), elevenlabs (só voz, M12-14) ou google (Gemini, só a voz em tempo real por enquanto, M12-16). |
 | endereco | text | não |  | empresa | Endereço da API, só para compativel_openai. |
 | chave_cifrada | bytea | sim |  | sensivel | A chave do provedor cifrada com a chave de dados da empresa (AES-256-GCM). |
 | final_da_chave | text | sim |  | empresa | Os 4 últimos caracteres da chave, para reconhecer a conta. |
@@ -4059,6 +4118,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | preco_da_transcricao | integer | não |  | empresa | Preço da transcrição em microdólares por minuto, ajustado pelo administrador (nulo: o de referência). |
 | modelo_de_voz | text | não |  | empresa | O modelo que transforma as respostas dos agentes em fala (M12-14); nulo: esta conta não fala. |
 | preco_da_voz | integer | não |  | empresa | Preço da voz em microdólares por minuto de fala, ajustado pelo administrador (nulo: o de referência). |
+| modelo_de_tempo_real | text | não |  | empresa | O modelo da voz em tempo real com o coordenador (M12-16); nulo: esta conta não é a da voz em tempo real. |
+| preco_do_tempo_real | integer | não |  | empresa | Preço da voz em tempo real em microdólares por minuto de sessão, ajustado pelo administrador (nulo: o de referência). |
+| agente_no_provedor | text | não |  | sistema | Na ElevenLabs, o id do agente "Mago OS" que o sistema criou na conta dela para a voz em tempo real. |
 
 ### contas_de_pagamentos
 
@@ -5886,6 +5948,20 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | preferencias | jsonb | sim | `'{}'::jsonb` | pessoal | Preferências (contrato PreferenciasDeNotificacao). |
 | atualizadas_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
+### preferencias_de_voz
+
+A voz que cada pessoa usa na conversa falada (M12-16).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | A empresa. Chave primária. |
+| pessoa_id | uuid | sim |  | sistema | A pessoa. Chave primária. |
+| voz | text | sim | `'aparelho'::text` | pessoal | aparelho (o padrão, grátis) ou tempo_real (paga). |
+| aviso_aceito_em | timestamp with time zone | não |  | pessoal | Quando a pessoa viu o aviso de que o áudio vai para o provedor de voz. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Quando mudou por último. |
+
 ### projetos
 
 Projetos de um espaço, com um diretor (pessoa) e, se quiser, um gerente (pessoa ou agente).
@@ -6271,6 +6347,26 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | sessao | text | sim |  | sistema | O identificador que o agente devolveu (letras, números e . _ : -, até 200). Não aparece nas telas nem na auditoria. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi guardada a primeira vez. |
 | usada_em | timestamp with time zone | sim | `now()` | sistema | A última vez que foi guardada ou devolvida ao agente. |
+
+### sessoes_de_voz
+
+Cada conversa na voz em tempo real (M12-16): o áudio vai do aparelho direto ao provedor; aqui ficam os minutos.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da sessão. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| pessoa_id | uuid | sim |  | sistema | Quem conversou. |
+| conta_id | uuid | não |  | sistema | A conta de IA da voz em tempo real (nula se apagada). |
+| provedor | text | sim |  | sistema | O provedor (falso só nos testes). |
+| modelo | text | sim |  | sistema | O modelo usado. |
+| iniciada_em | timestamp with time zone | sim | `now()` | sistema | Quando a sessão abriu. |
+| ultimo_sinal_em | timestamp with time zone | sim | `now()` | sistema | O último minuto avisado pela tela; sem sinal por 2 minutos, a sessão é dada por encerrada. |
+| encerrada_em | timestamp with time zone | não |  | sistema | Quando a sessão terminou. |
+| minutos | integer | sim | `0` | sistema | Os minutos contados (cada um entra no consumo). |
+| motivo_do_fim | text | não |  | sistema | Por que terminou (a pessoa encerrou, sem sinal, sem fala, limite, 15 minutos). |
 
 ### sessoes_do_portal
 

@@ -249,6 +249,11 @@ export function Custos({ podeEditar }: { podeEditar: boolean }) {
               Transcrição de áudio das conversas: {dolares(r.transcricao?.custo ?? 0)}
             </p>
           )}
+          {(r.vozEmTempoReal?.custo ?? 0) > 0 && (
+            <p className="text-xs text-texto-2">
+              Voz em tempo real com o coordenador: {dolares(r.vozEmTempoReal?.custo ?? 0)}
+            </p>
+          )}
           <Barra usado={r.total.custo} limite={r.tetoDaEmpresa === null ? null : r.tetoDaEmpresa * 10_000} />
           <CampoDeTeto
             rotulo="Teto da empresa"

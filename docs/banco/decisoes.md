@@ -1333,3 +1333,20 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   compostas prendem a conversa, a pessoa, o agente e a execução à mesma empresa. Só quem pediu decide (conferido no
   código, como as conversas).
 - Migração 0134, compatível com a versão anterior da API (decisão 0044). Ver decisão 0133.
+
+## 138. A voz em tempo real com o coordenador (19/12/2026)
+
+- `contas_de_ia.provedor` aceita `google` (Gemini), só por chave de API e sem endereço. Por enquanto a conta do Google
+  serve só para a voz em tempo real: não tem modelos para os agentes.
+- `contas_de_ia.modelo_de_tempo_real` e `preco_do_tempo_real`: a conta da voz em tempo real (uma por empresa, índice
+  único parcial), de OpenAI, ElevenLabs ou Google, por chave. `agente_no_provedor`: na ElevenLabs, o agente que o Mago
+  OS criou na conta dela (trocar o modelo apaga, e a próxima sessão cria outro).
+- Tabelas novas `configuracoes_de_voz` (quem pode usar e o limite mensal, uma linha por empresa),
+  `preferencias_de_voz` (a escolha de cada pessoa e quando aceitou o aviso) e `sessoes_de_voz` (cada sessão, com os
+  minutos contados pelos avisos da tela). O áudio nunca passa pelo servidor nem é guardado.
+- `consumo_de_ia.tipo` ganha `voz_em_tempo_real`, sem agente e com `pessoa_id` (quem conversou); entra no teto da
+  empresa e no da conta. `avisos.tipo` ganha `voz_em_tempo_real_perto_do_limite` (aos 80%, uma vez por mês).
+- Isolamento: as três tabelas novas têm `empresa_id` com RLS (`ENABLE` e `FORCE`) e a política com `empresa_ativa()`;
+  as chaves estrangeiras prendem a pessoa (pelo vínculo) e a conta à mesma empresa. A sessão só é vista, avisada e
+  encerrada por quem a abriu (conferido no código).
+- Migração 0135, compatível com a versão anterior da API (decisão 0044). Ver decisão 0134.

@@ -24,6 +24,7 @@ import { AtivarDoisFatores, ConfirmarSegundoFator } from "./DoisFatores";
 import { Notificacoes } from "./Notificacoes";
 import { Telegram } from "./Telegram";
 import { usePasskeyPronta } from "./usePasskey";
+import { VozNaConversa } from "./Voz";
 import { WhatsappDaEquipe } from "./WhatsappDaEquipe";
 
 export const IDIOMAS = [
@@ -131,6 +132,7 @@ export function MeuPerfil() {
         aoMudar={carregar}
         aoAtivarApp={() => setAtivandoApp(true)}
       />
+      <VozNaConversa />
       <Telegram />
       <WhatsappDaEquipe />
       <Notificacoes />
