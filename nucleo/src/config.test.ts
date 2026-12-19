@@ -24,7 +24,6 @@ describe("configuração", () => {
       evolution: null,
       meta: null,
       vetores: null,
-      voz: null,
     });
   });
 

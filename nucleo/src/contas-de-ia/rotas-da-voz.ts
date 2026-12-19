@@ -8,7 +8,7 @@ import {
   type IdiomaDaConversa,
   PedidoDaVozDoAgente,
   PedidoDeAmostraDaVoz,
-  VOZES_GRATIS,
+  VOZ_PADRAO,
   VOZES_PAGAS,
   type VozDoAgente,
 } from "@mago-os/contratos";
@@ -88,8 +88,8 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
         const conta = await contaQueFala(c);
         return {
           voz: v.rows[0]?.voz ?? null,
-          gratis: { ligada: o.falador.gratis !== null, vozes: VOZES_GRATIS },
-          paga: conta ? { modelo: conta.modelo, vozes: VOZES_PAGAS } : null,
+          padrao: VOZ_PADRAO,
+          conta: conta ? { modelo: conta.modelo, vozes: VOZES_PAGAS } : null,
         };
       });
       return (
@@ -106,15 +106,11 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
       const r = conferir(PedidoDaVozDoAgente, pedido.body);
       if (!r.ok) return resposta.code(400).send({ code: "PEDIDO_INVALIDO", problemas: r.problemas });
       const voz = r.valor.voz;
-      if (voz?.paga && !voz.nome)
-        return resposta
-          .code(400)
-          .send({ code: "PEDIDO_INVALIDO", message: "Escolha uma voz da conta paga." });
       const feito = await naEmpresa(pedido, async (c) => {
         const agente = await buscarAgente(c, id, true);
         if (agente?.tipo !== "interno" || !(await alcanceCobreAgente(c, acessoDo(pedido).filtro, agente)))
           return "nao_encontrado" as const;
-        if (voz?.paga && !(await contaQueFala(c))) return "sem_conta" as const;
+        if (voz && !(await contaQueFala(c))) return "sem_conta" as const;
         await c.query("update agentes set voz = $2 where id = $1 and empresa_id = empresa_ativa()", [
           id,
           voz ? JSON.stringify(voz) : null,
@@ -129,7 +125,6 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
           message: "Escolha antes, em Contas de IA, a conta que fala as respostas.",
         });
       await registrar(pedido, "agente.escolheu_voz", id, {
-        paga: voz?.paga ?? false,
         nome: voz?.nome ?? null,
         velocidade: voz?.velocidade ?? 1,
       });
@@ -151,9 +146,8 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
       const preparo = await naEmpresa(pedido, async (c) => {
         const agente = await buscarAgente(c, id);
         if (agente?.tipo !== "interno") return "nao_encontrado" as const;
-        if (!voz.paga) return { paga: null };
         const conta = await contaQueFala(c);
-        if (!conta?.endereco || !voz.nome) return "sem_conta" as const;
+        if (!conta?.endereco) return "sem_conta" as const;
         const coordenador = (
           await c.query<{ id: string }>(
             "select id from agentes where empresa_id = empresa_ativa() and tipo = 'interno' and papel = 'coordenador'",
@@ -186,37 +180,24 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
           .code(409)
           .send({ code: "NO_TETO", message: `Sem amostra paga agora: ${preparo.teto}.` });
       try {
-        if (preparo.paga && voz.nome) {
-          const audio = await o.falador.paga({
-            endereco: preparo.paga.endereco,
-            chave: preparo.paga.chave,
-            modelo: preparo.paga.modelo,
-            voz: voz.nome,
-            velocidade: voz.velocidade,
-            texto,
-          });
-          const paga = preparo.paga;
-          await naEmpresa(pedido, (c) =>
-            registrarVoz(c, {
-              contaId: paga.contaId,
-              modelo: paga.modelo,
-              segundos: segundosFalados(texto, voz.velocidade),
-              agenteId: paga.coordenadorId,
-              execucaoId: null,
-            }),
-          );
-          return { mime: audio.mime, base64: audio.dados.toString("base64") };
-        }
-        if (!o.falador.gratis)
-          return resposta.code(503).send({
-            code: "VOZ_DESLIGADA",
-            message: "A voz grátis não está ligada neste servidor.",
-          });
-        const audio = await o.falador.gratis({
-          texto,
-          voz: VOZES_GRATIS[idioma][0],
+        const audio = await o.falador.falar({
+          endereco: preparo.paga.endereco,
+          chave: preparo.paga.chave,
+          modelo: preparo.paga.modelo,
+          voz: voz.nome ?? VOZ_PADRAO,
           velocidade: voz.velocidade,
+          texto,
         });
+        const paga = preparo.paga;
+        await naEmpresa(pedido, (c) =>
+          registrarVoz(c, {
+            contaId: paga.contaId,
+            modelo: paga.modelo,
+            segundos: segundosFalados(texto, voz.velocidade),
+            agenteId: paga.coordenadorId,
+            execucaoId: null,
+          }),
+        );
         return { mime: audio.mime, base64: audio.dados.toString("base64") };
       } catch (erro) {
         if (!(erro instanceof ErroDaVoz)) throw erro;

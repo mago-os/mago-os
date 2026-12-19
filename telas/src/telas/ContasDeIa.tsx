@@ -711,7 +711,7 @@ function Transcricao({
 /**
  * Falar as respostas dos agentes em áudio com a voz paga (M12-14, decisão 0132): uma conta compatível com OpenAI por
  * empresa, com o modelo de voz (ex.: gpt-4o-mini-tts). O custo é por minuto falado e entra no teto do agente. Sem ela,
- * os agentes usam a voz grátis do servidor.
+ * os agentes respondem por escrito.
  */
 function VozDaConta({
   conta,
@@ -747,11 +747,11 @@ function VozDaConta({
   }
   return (
     <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
-      <p className="font-medium">Voz paga nas respostas em áudio</p>
+      <p className="font-medium">Voz nas respostas em áudio</p>
       <p className="text-texto-2">
         {conta.voz
           ? `Esta conta fala as respostas dos agentes com ${conta.voz.modelo}. Cada agente escolhe a voz na página dele.`
-          : "Sem uma conta aqui (uma por empresa), os agentes respondem em áudio com a voz grátis do servidor."}{" "}
+          : "Sem uma conta que fala (uma por empresa), os agentes respondem por escrito."}{" "}
         O custo é por minuto falado e entra no teto do agente.
       </p>
       {mensagem && <Aviso {...mensagem} />}

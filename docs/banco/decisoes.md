@@ -1303,7 +1303,7 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   dúvida (M12-14).
 - `contas_de_ia.modelo_de_voz` e `preco_da_voz`: a conta que fala as respostas, como as colunas da transcrição, com o
   índice "uma conta por empresa fala".
-- `agentes.voz` (jsonb `{ paga, nome, velocidade }`; nulo é a voz grátis padrão do idioma).
+- `agentes.voz` (jsonb `{ nome, velocidade }`; nulo é a voz padrão da conta da empresa que fala).
 - `mensagens_com_contatos.falar`, `voz` e `texto_depois`: a resposta que vira fala no envio (a marca sai sempre, com
   áudio ou sem), a voz que falou e o texto que sai por escrito logo depois do áudio (links, valores, listas e códigos).
   O áudio gerado fica em `arquivos_de_conversa`, como a voz gravada da caixa, e a transcrição é o texto falado.

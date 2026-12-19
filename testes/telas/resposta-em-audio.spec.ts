@@ -1,7 +1,7 @@
 /**
- * A resposta em áudio (M12-14) na tela: o administrador escolhe no canal "sempre por escrito" e o idioma padrão, e na
- * página do agente a voz e a velocidade (sem o serviço voz no teste de tela, a amostra avisa). As regras do envio
- * estão em testes/src/resposta-em-audio.test.ts.
+ * A resposta em áudio (M12-14) na tela: o administrador escolhe no canal "sempre por escrito" e o idioma padrão; na
+ * página do agente, sem conta que fala, o cartão da voz avisa que as respostas saem por escrito. A escolha da voz e
+ * a amostra, com a conta que fala, estão em testes/src/resposta-em-audio.test.ts.
  */
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
@@ -74,7 +74,9 @@ test.describe("o agente responde em áudio", () => {
     await admin.limpar();
   });
 
-  test("o canal escolhe como o agente responde; o agente escolhe a voz", async ({ page }) => {
+  test("o canal escolhe como o agente responde; sem conta que fala, o agente avisa que responde por escrito", async ({
+    page,
+  }) => {
     await entrarComoAdministrador(page, admin.email);
 
     await page.goto("/canais");
@@ -90,20 +92,15 @@ test.describe("o agente responde em áudio", () => {
     );
     expect(canal.rows[0]).toEqual({ respostas_do_agente: "sempre_texto", idioma_padrao: "en" });
 
+    await c.end();
+
+    // Sem conta da empresa que fala, o cartão avisa que o agente responde por escrito.
     await page.goto(`/agentes/${agenteId}`);
     await expect(page.getByText("Voz nas respostas em áudio")).toBeVisible();
-    await expect(page.getByText(/Para vozes pagas, escolha em Agentes › Contas de IA/)).toBeVisible();
-    await page.getByLabel("Velocidade").selectOption("1.25");
-    await page.getByRole("button", { name: "Salvar voz" }).click();
-    await expect(page.getByText("Voz salva.")).toBeVisible();
-    const agente = await c.query("select voz from agentes where id = $1", [agenteId]);
-    expect(agente.rows[0]?.voz).toEqual({ paga: false, nome: null, velocidade: 1.25 });
-    await c.end();
-    // Sem o serviço voz no teste de tela, a amostra grátis avisa (sem quebrar a página).
-    await page.getByRole("button", { name: "Ouvir amostra" }).click();
     await expect(
-      page.getByText("A voz grátis não está ligada neste servidor.", { exact: true }),
+      page.getByText(/Nenhuma conta fala as respostas: o agente responde por escrito/),
     ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Salvar voz" })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 });

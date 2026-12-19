@@ -1,7 +1,7 @@
 /**
- * A voz de um agente interno nas respostas em áudio (M12-14, decisão 0132): a grátis do servidor ou, com uma conta da
- * empresa que fala, uma voz paga; a velocidade; e "Ouvir amostra". A resposta só sai em áudio nos canais de WhatsApp
- * que respondem em áudio, quando o cliente mandou áudio.
+ * A voz de um agente interno nas respostas em áudio (M12-14, decisão 0132): a voz da conta da empresa que fala (só voz
+ * paga), a velocidade e "Ouvir amostra". A resposta só sai em áudio nos canais de WhatsApp que respondem em áudio,
+ * quando o cliente mandou áudio. Sem conta que fala, as respostas saem por escrito.
  */
 import type { VozDoAgente as Voz } from "@mago-os/contratos";
 import { useEffect, useRef, useState } from "react";
@@ -12,15 +12,14 @@ import { Aviso } from "./Acesso";
 
 interface Situacao {
   voz: Voz | null;
-  gratis: { ligada: boolean };
-  paga: { modelo: string; vozes: string[] } | null;
+  padrao: string;
+  conta: { modelo: string; vozes: string[] } | null;
 }
 
 const VELOCIDADES = [0.75, 0.9, 1, 1.1, 1.25, 1.5];
 
 export function VozDoAgente({ agenteId }: { agenteId: string }) {
   const [situacao, setSituacao] = useState<Situacao | null>(null);
-  const [paga, setPaga] = useState(false);
   const [nome, setNome] = useState("");
   const [velocidade, setVelocidade] = useState(1);
   const [idioma, setIdioma] = useState<"pt" | "en">("pt");
@@ -34,8 +33,7 @@ export function VozDoAgente({ agenteId }: { agenteId: string }) {
       const r = await pedir<Situacao>("GET", `/agentes/${encodeURIComponent(agenteId)}/voz`);
       if (!r.ok || !r.dados) return;
       setSituacao(r.dados);
-      setPaga(r.dados.voz?.paga ?? false);
-      setNome(r.dados.voz?.nome ?? r.dados.paga?.vozes[0] ?? "");
+      setNome(r.dados.voz?.nome ?? r.dados.padrao);
       setVelocidade(r.dados.voz?.velocidade ?? 1);
     })();
   }, [agenteId]);
@@ -44,7 +42,7 @@ export function VozDoAgente({ agenteId }: { agenteId: string }) {
     if (audio) void tocador.current?.play().catch(() => {});
   }, [audio]);
 
-  const voz = (): Voz => ({ paga, nome: paga ? nome : null, velocidade });
+  const voz = (): Voz => ({ nome, velocidade });
 
   async function salvar() {
     const r = await pedir("POST", `/agentes/${encodeURIComponent(agenteId)}/voz`, { voz: voz() });
@@ -65,7 +63,6 @@ export function VozDoAgente({ agenteId }: { agenteId: string }) {
   }
 
   if (!situacao) return null;
-  const semVoz = !situacao.gratis.ligada && !situacao.paga;
   return (
     <Card className="gap-3">
       <CardTitulo>Voz nas respostas em áudio</CardTitulo>
@@ -73,76 +70,72 @@ export function VozDoAgente({ agenteId }: { agenteId: string }) {
         Quando o cliente manda áudio pelo WhatsApp, o agente responde em áudio com esta voz. Links, valores,
         listas e códigos vão também por escrito.
       </CardDescricao>
-      {semVoz && (
+      {!situacao.conta ? (
         <Aviso
           tipo="erro"
-          texto="A voz grátis não está ligada neste servidor e não há conta paga que fala. As respostas saem por escrito."
+          texto="Nenhuma conta fala as respostas: o agente responde por escrito. Escolha a conta que fala em Agentes › Contas de IA."
         />
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1.5 text-sm font-medium">
+              Voz
+              <select
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                className="h-11 w-full min-w-0 rounded-md border border-linha bg-cartao px-3 text-base font-normal"
+              >
+                {situacao.conta.vozes.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                    {v === situacao.padrao ? " (padrão)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-sm font-medium">
+              Velocidade
+              <select
+                value={String(velocidade)}
+                onChange={(e) => setVelocidade(Number(e.target.value))}
+                className="h-11 w-full min-w-0 rounded-md border border-linha bg-cartao px-3 text-base font-normal"
+              >
+                {VELOCIDADES.map((v) => (
+                  <option key={v} value={String(v)}>
+                    {String(v).replace(".", ",")}x
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-sm font-medium">
+              Idioma da amostra
+              <select
+                value={idioma}
+                onChange={(e) => setIdioma(e.target.value as "pt" | "en")}
+                className="h-11 w-full min-w-0 rounded-md border border-linha bg-cartao px-3 text-base font-normal"
+              >
+                <option value="pt">Português</option>
+                <option value="en">Inglês</option>
+              </select>
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="pequeno" onClick={() => void salvar()}>
+              Salvar voz
+            </Button>
+            <Button size="pequeno" variant="fantasma" disabled={ouvindo} onClick={() => void ouvir()}>
+              {ouvindo ? "Gerando..." : "Ouvir amostra"}
+            </Button>
+          </div>
+          <p className="text-xs text-texto-2">
+            Pela conta que fala ({situacao.conta.modelo}). A amostra conta no teto do coordenador.
+          </p>
+        </>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1.5 text-sm font-medium">
-          Voz
-          <select
-            value={paga ? `paga:${nome}` : "gratis"}
-            onChange={(e) => {
-              const v = e.target.value;
-              setPaga(v.startsWith("paga:"));
-              if (v.startsWith("paga:")) setNome(v.slice(5));
-            }}
-            className="h-11 w-full min-w-0 rounded-md border border-linha bg-cartao px-3 text-base font-normal"
-          >
-            <option value="gratis">Grátis do servidor (sem custo)</option>
-            {situacao.paga?.vozes.map((v) => (
-              <option key={v} value={`paga:${v}`}>
-                {v} ({situacao.paga?.modelo}, paga)
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Velocidade
-          <select
-            value={String(velocidade)}
-            onChange={(e) => setVelocidade(Number(e.target.value))}
-            className="h-11 w-full min-w-0 rounded-md border border-linha bg-cartao px-3 text-base font-normal"
-          >
-            {VELOCIDADES.map((v) => (
-              <option key={v} value={String(v)}>
-                {String(v).replace(".", ",")}x
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Idioma da amostra
-          <select
-            value={idioma}
-            onChange={(e) => setIdioma(e.target.value as "pt" | "en")}
-            className="h-11 w-full min-w-0 rounded-md border border-linha bg-cartao px-3 text-base font-normal"
-          >
-            <option value="pt">Português</option>
-            <option value="en">Inglês</option>
-          </select>
-        </label>
-      </div>
-      {!situacao.paga && (
-        <p className="text-xs text-texto-2">
-          Para vozes pagas, escolha em Agentes › Contas de IA a conta que fala as respostas.
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button size="pequeno" onClick={() => void salvar()}>
-          Salvar voz
-        </Button>
-        <Button size="pequeno" variant="fantasma" disabled={ouvindo} onClick={() => void ouvir()}>
-          {ouvindo ? "Gerando..." : "Ouvir amostra"}
-        </Button>
-      </div>
       {audio && (
         // biome-ignore lint/a11y/useMediaCaption: a amostra é uma frase fixa, escrita no próprio cartão.
         <audio ref={tocador} controls src={audio} className="w-full" aria-label="Amostra da voz" />
       )}
-      {paga && <p className="text-xs text-texto-2">A amostra paga conta no teto do coordenador.</p>}
       {mensagem && <Aviso {...mensagem} />}
     </Card>
   );

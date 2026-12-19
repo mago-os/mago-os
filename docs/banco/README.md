@@ -3017,7 +3017,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | pausado_por_limite | text | não |  | sistema | O agente externo foi pausado por passar do limite de leitura ou de pedidos (M12-12). Some quando a situação muda. |
 | pausado_por_limite_em | timestamp with time zone | não |  | sistema | Quando o agente externo passou do limite e foi pausado (M12-12). |
 | pausado_pela_chave_id | uuid | não |  | sistema | A chave que estava em uso quando o agente passou do limite, para o botão Revogar a chave (M12-12). |
-| voz | jsonb | não |  | empresa | A voz do agente nas respostas em áudio (M12-14): { paga, nome, velocidade }; nulo: a voz grátis padrão do idioma. |
+| voz | jsonb | não |  | empresa | A voz do agente nas respostas em áudio (M12-14): { nome, velocidade }; nulo: a voz padrão da conta da empresa que fala. |
 
 ### agentes_da_parada
 
@@ -5399,7 +5399,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | chave_de_api_id | uuid | não |  | sistema | A chave de API que mandou a mensagem pela API pública (M8-11). Nula: pela caixa, pelo agente ou pelo celular. |
 | texto_para_o_contato | text | não |  | sensivel | O texto que sai ao contato quando a equipe vê outro (o código do aceite da proposta, M9-08). |
 | falar | boolean | sim | `false` | sistema | A resposta do agente ainda vai virar fala no envio (M12-14); sem voz, sai por escrito. |
-| voz | text | não |  | sistema | A voz que falou a mensagem (M12-14), como "gratis:pt_BR-faber-medium" ou "paga:gpt-4o-mini-tts:alloy". |
+| voz | text | não |  | sistema | A voz que falou a mensagem (M12-14), como "gpt-4o-mini-tts:coral" (o modelo e a voz). |
 | texto_depois | text | não |  | empresa | O texto que sai por escrito logo depois do áudio (links, valores, listas e códigos, M12-14). |
 
 ### mensagens_de_conversa

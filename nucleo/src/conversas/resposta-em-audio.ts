@@ -1,12 +1,12 @@
 /**
  * A resposta do agente em áudio (M12-14, decisão 0132). O agente escreve a resposta como sempre; quando o canal manda
  * áudio e o cliente mandou um áudio, a mensagem sai marcada "falar". No envio, ela vira fala:
- * - a voz paga do agente (conta da empresa que fala, no teto dele) ou, sem ela ou com falha, a grátis do servidor;
- * - sem nenhuma voz, a resposta sai por escrito, como sempre;
+ * - a voz do agente pela conta da empresa que fala, no teto dele (só voz paga: ajuste de 19/12/2026);
+ * - sem conta que fala, com o teto no fim ou com falha, a resposta sai por escrito, como sempre;
  * - links, valores, listas e códigos não são falados: vão por escrito logo depois do áudio.
  */
 import type { VozDoAgente } from "@mago-os/contratos";
-import { VOZES_GRATIS } from "@mago-os/contratos";
+import { VOZ_PADRAO } from "@mago-os/contratos";
 import type pg from "pg";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
@@ -24,7 +24,7 @@ import {
 
 export interface OpcoesDaFala {
   falador: Falador;
-  /** Sem o cofre (as contas de IA desligadas), só a voz grátis. */
+  /** Sem o cofre (as contas de IA desligadas), a resposta sai por escrito. */
   cofre: Cofre | null;
   log: { warn(o: unknown, m?: string): void };
 }
@@ -80,9 +80,9 @@ export async function falarAntesDeEnviar(
     textoDepois: string | null;
     idioma: Idioma;
     voz: VozDoAgente | null;
-    agenteId: string | null;
+    agenteId: string;
     execucaoId: string | null;
-    paga: { contaId: string; endereco: string; modelo: string; chave: string } | null;
+    conta: { contaId: string; endereco: string; modelo: string; chave: string };
   };
   const preparo = await comEmpresa(poolApp, empresaId, async (c): Promise<Preparo | null> => {
     const r = await c.query<{
@@ -111,29 +111,24 @@ export async function falarAntesDeEnviar(
     const idiomaDaResposta = idiomaDoTexto(l.texto ?? "");
     const idioma = idiomaDaResposta ?? (await idiomaDaConversa(c, l.conversa_id));
     const fala = l.texto ? prepararFala(l.texto, idioma) : null;
-    if (!fala || !arquivos) {
+    if (!fala || !arquivos || !l.agente_id || !o.cofre) {
       await tirarMarca();
       return null;
     }
-    let paga: Preparo["paga"] = null;
-    if (l.voz?.paga && l.voz.nome && l.agente_id && o.cofre) {
-      const conta = (
-        await c.query<{ id: string; endereco: string | null; modelo: string }>(
-          `select id, endereco, modelo_de_voz as modelo from contas_de_ia
-            where empresa_id = empresa_ativa() and modelo_de_voz is not null
-              and provedor = 'compativel_openai' and credencial = 'chave_de_api'`,
-        )
-      ).rows[0];
-      if (conta?.endereco && !(await tetoDaVoz(c, conta.id, l.agente_id))) {
-        const cifrada = await chaveCifradaDaConta(c, conta.id);
-        if (cifrada)
-          paga = {
-            contaId: conta.id,
-            endereco: conta.endereco,
-            modelo: conta.modelo,
-            chave: await o.cofre.abrirChaveDeIa(c, empresaId, conta.id, cifrada),
-          };
-      }
+    const conta = (
+      await c.query<{ id: string; endereco: string | null; modelo: string }>(
+        `select id, endereco, modelo_de_voz as modelo from contas_de_ia
+          where empresa_id = empresa_ativa() and modelo_de_voz is not null
+            and provedor = 'compativel_openai' and credencial = 'chave_de_api'`,
+      )
+    ).rows[0];
+    const cifrada =
+      conta?.endereco && !(await tetoDaVoz(c, conta.id, l.agente_id))
+        ? await chaveCifradaDaConta(c, conta.id)
+        : null;
+    if (!conta?.endereco || !cifrada) {
+      await tirarMarca();
+      return null;
     }
     return {
       ...fala,
@@ -141,42 +136,32 @@ export async function falarAntesDeEnviar(
       voz: l.voz,
       agenteId: l.agente_id,
       execucaoId: l.execucao_id,
-      paga,
+      conta: {
+        contaId: conta.id,
+        endereco: conta.endereco,
+        modelo: conta.modelo,
+        chave: await o.cofre.abrirChaveDeIa(c, empresaId, conta.id, cifrada),
+      },
     };
   });
   if (!preparo || !arquivos) return;
 
   const velocidade = preparo.voz?.velocidade ?? 1;
+  const nome = preparo.voz?.nome ?? VOZ_PADRAO;
   let audio: AudioFalado | null = null;
   let voz: string | null = null;
-  let pagou = false;
-  if (preparo.paga && preparo.voz?.nome) {
-    try {
-      audio = await o.falador.paga({
-        endereco: preparo.paga.endereco,
-        chave: preparo.paga.chave,
-        modelo: preparo.paga.modelo,
-        voz: preparo.voz.nome,
-        velocidade,
-        texto: preparo.falado,
-      });
-      voz = `paga:${preparo.paga.modelo}:${preparo.voz.nome}`.slice(0, 160);
-      pagou = true;
-    } catch (erro) {
-      o.log.warn({ erro: (erro as Error).message, mensagemId }, "A voz paga falhou; vai a grátis");
-    }
-  }
-  if (!audio && o.falador.gratis) {
-    const nome = VOZES_GRATIS[preparo.idioma][0];
-    try {
-      audio = await o.falador.gratis({ texto: preparo.falado, voz: nome, velocidade });
-      voz = `gratis:${nome}`;
-    } catch (erro) {
-      o.log.warn(
-        { erro: (erro as Error).message, mensagemId },
-        "A voz grátis falhou; a resposta vai por escrito",
-      );
-    }
+  try {
+    audio = await o.falador.falar({
+      endereco: preparo.conta.endereco,
+      chave: preparo.conta.chave,
+      modelo: preparo.conta.modelo,
+      voz: nome,
+      velocidade,
+      texto: preparo.falado,
+    });
+    voz = `${preparo.conta.modelo}:${nome}`.slice(0, 160);
+  } catch (erro) {
+    o.log.warn({ erro: (erro as Error).message, mensagemId }, "A voz falhou; a resposta vai por escrito");
   }
   const arquivoId = crypto.randomUUID();
   const caminho = caminhoDoArquivo(empresaId, arquivoId);
@@ -201,14 +186,13 @@ export async function falarAntesDeEnviar(
         where id = $1 and empresa_id = empresa_ativa()`,
       [mensagemId, preparo.falado, voz, preparo.textoDepois],
     );
-    if (pagou && preparo.paga && preparo.agenteId)
-      await registrarVoz(c, {
-        contaId: preparo.paga.contaId,
-        modelo: preparo.paga.modelo,
-        segundos,
-        agenteId: preparo.agenteId,
-        execucaoId: preparo.execucaoId,
-      });
+    await registrarVoz(c, {
+      contaId: preparo.conta.contaId,
+      modelo: preparo.conta.modelo,
+      segundos,
+      agenteId: preparo.agenteId,
+      execucaoId: preparo.execucaoId,
+    });
   });
 }
 

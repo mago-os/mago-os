@@ -58,7 +58,7 @@ export interface OpcoesDasMensagens {
   log: Log;
   /** O agente do canal (M8-05): a mensagem do cliente pode virar trabalho para ele. */
   atendimento?: OpcoesDoAtendimento;
-  /** A resposta do agente em áudio (M12-14): a voz paga e a grátis. Sem ela, a resposta sai por escrito. */
+  /** A resposta do agente em áudio (M12-14): a voz da conta da empresa que fala. Sem ela, a resposta sai por escrito. */
   fala?: OpcoesDaFala;
   /** Leva uma mensagem nova à fila de envio (o texto que sai depois do áudio, M12-14). */
   enfileirar?: (empresaId: string, mensagemId: string) => Promise<void>;

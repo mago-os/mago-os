@@ -463,12 +463,7 @@ export function precoDeReferenciaDaVoz(modelo: string): number | null {
   return PRECOS_DA_VOZ.find((p) => nome.startsWith(p.comeco))?.porMinuto ?? null;
 }
 
-/** As vozes grátis do servidor (Piper), por idioma, e a padrão de cada um. */
-export const VOZES_GRATIS = {
-  pt: ["pt_BR-faber-medium"],
-  en: ["en_US-libritts_r-medium"],
-} as const;
-/** As vozes da conta compatível com OpenAI (gpt-4o-mini-tts). */
+/** As vozes da conta compatível com OpenAI (gpt-4o-mini-tts). Falam português e inglês. */
 export const VOZES_PAGAS = [
   "alloy",
   "ash",
@@ -481,12 +476,16 @@ export const VOZES_PAGAS = [
   "sage",
   "shimmer",
 ] as const;
+/** A voz de quem não escolheu outra. */
+export const VOZ_PADRAO = "coral";
 
-/** A voz do agente nas respostas em áudio: grátis (do servidor) ou paga (da conta que fala), e a velocidade. */
+/**
+ * A voz do agente nas respostas em áudio, pela conta da empresa que fala (só voz paga: decisão 0132, ajuste de
+ * 19/12/2026), e a velocidade. Sem conta que fala, a resposta sai por escrito.
+ */
 export const VozDoAgente = Type.Object(
   {
-    paga: Type.Boolean(),
-    /** Na paga, o nome da voz do provedor (ex.: alloy). Na grátis, ignorado: vale a do idioma. */
+    /** O nome da voz do provedor (ex.: coral). Nulo: a voz padrão. */
     nome: OuNulo(Type.String({ minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9_-]+$" })),
     velocidade: Type.Number({ minimum: 0.75, maximum: 1.5 }),
   },
@@ -494,7 +493,7 @@ export const VozDoAgente = Type.Object(
 );
 export type VozDoAgente = Static<typeof VozDoAgente>;
 
-/** Escolher a voz do agente (nula: a voz grátis padrão do idioma, na velocidade normal). */
+/** Escolher a voz do agente (nula: a voz padrão, na velocidade normal). */
 export const PedidoDaVozDoAgente = Type.Object({ voz: OuNulo(VozDoAgente) }, { additionalProperties: false });
 export type PedidoDaVozDoAgente = Static<typeof PedidoDaVozDoAgente>;
 

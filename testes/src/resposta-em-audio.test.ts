@@ -1,8 +1,8 @@
 /**
  * O agente responde em áudio (M12-14, decisão 0132), com a Evolution falsa e o falador falso: a regra do canal; a
- * resposta curta em áudio e a longa por escrito; o texto junto (link, valor, lista); a voz paga com custo no teto do
- * agente e a queda para a grátis; por escrito sem nenhuma voz; o idioma; a resposta fixa sem conta de transcrição
- * (uma vez a cada 24 horas); a voz do agente e a amostra; e o isolamento.
+ * resposta curta em áudio e a longa por escrito; o texto junto (link, valor, lista); a voz da conta que fala, com
+ * custo no teto do agente; por escrito sem conta que fala ou com a voz falhando; o idioma; a resposta fixa sem conta de
+ * transcrição (uma vez a cada 24 horas); a voz do agente e a amostra; e o isolamento.
  */
 import { randomBytes } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
@@ -68,12 +68,7 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
   const transcritor = transcritorFalso(() => respostaDoTranscritor);
   let roteiro = faladorFalso();
   // As rotas da voz usam o falador da vez (o teste troca o roteiro).
-  const falador: Falador = {
-    get gratis() {
-      return roteiro.falador.gratis;
-    },
-    paga: (p) => roteiro.falador.paga(p),
-  };
+  const falador: Falador = { falar: (p) => roteiro.falador.falar(p) };
 
   async function criarPessoa(empresa: string, nome: string, email: string) {
     const p = await dono.query<{ id: string }>(
@@ -301,27 +296,49 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
     await banco?.apagar();
   });
 
-  it("o cliente mandou áudio: a resposta curta sai em áudio, com a voz grátis e a transcrição igual ao texto falado", async () => {
-    await chegouAudio("Oi, tudo bem? Eu quero saber quanto custa o site");
+  it("sem conta que fala, a resposta sai por escrito; com ela, a resposta curta sai em áudio, no custo do agente", async () => {
+    await chegouAudio("Oi, tudo bem? Eu quero saber o prazo");
+    const escrita = await agenteResponde("Oi, Bia! O site fica pronto em duas semanas.");
+    expect(await mensagem(escrita)).toMatchObject({ tipo: "texto", entrega: "enviada" });
+    expect(roteiro.pedidos).toHaveLength(0);
+    // Sem conta que fala, a voz do agente também é recusada.
+    const sem = await pedir("POST", `/agentes/${ids.agente}/voz`, "ana@teste.invalid", {
+      voz: { nome: "nova", velocidade: 1.25 },
+    });
+    expect(sem.json().code).toBe("SEM_CONTA_DE_VOZ");
+
+    const conta = await pedir("POST", `/ia/contas/${ids.conta}/voz`, "ana@teste.invalid", {
+      modelo: "gpt-4o-mini-tts",
+    });
+    expect(conta.statusCode, conta.body).toBe(200);
+    await chegouAudio("E quanto custa o site?");
     const id = await agenteResponde(
       "Oi, Bia! O site fica pronto em duas semanas. Posso te ajudar com mais alguma coisa?",
     );
     expect(roteiro.pedidos.at(-1)).toMatchObject({
-      tipo: "gratis",
-      pedido: { voz: "pt_BR-faber-medium", velocidade: 1 },
+      chave: "sk-chave-da-voz-0001",
+      modelo: "gpt-4o-mini-tts",
+      voz: "coral",
+      velocidade: 1,
     });
     expect(falsa.enviadas.at(-1)).toMatchObject({ voz: true, para: "5511988887777" });
     expect(await mensagem(id)).toMatchObject({
       tipo: "audio",
       autor: "agente",
       entrega: "enviada",
-      voz: "gratis:pt_BR-faber-medium",
+      voz: "gpt-4o-mini-tts:coral",
       transcricao: {
         situacao: "pronta",
         texto: "Oi, Bia! O site fica pronto em duas semanas. Posso te ajudar com mais alguma coisa?",
       },
     });
     expect(filaDeEnvio).toHaveLength(0);
+    const consumo = await dono.query<{ agente_id: string; custo_micros: string }>(
+      "select agente_id, custo_micros from consumo_de_ia where tipo = 'voz'",
+    );
+    expect(consumo.rows).toHaveLength(1);
+    expect(consumo.rows[0]?.agente_id).toBe(ids.agente);
+    expect(Number(consumo.rows[0]?.custo_micros)).toBeGreaterThan(0);
   });
 
   it("link, valor e lista: o áudio avisa e a resposta inteira sai por escrito logo depois", async () => {
@@ -368,87 +385,58 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
     });
   });
 
-  it("sem nenhuma voz (o serviço fora do ar), a resposta sai por escrito, sem erro", async () => {
-    roteiro = faladorFalso({ gratisFalha: true });
+  it("a voz falhando (chave errada ou provedor fora do ar), a resposta sai por escrito, sem erro", async () => {
+    roteiro = faladorFalso({ falha: true });
     await chegouAudio("Vocês atendem sábado?");
     const id = await agenteResponde("Atendemos sim, das nove ao meio-dia.");
     expect(await mensagem(id)).toMatchObject({ tipo: "texto", entrega: "enviada" });
+    expect(roteiro.pedidos).toHaveLength(1);
     roteiro = faladorFalso();
   });
 
-  it("a voz do agente: a paga entra no custo do agente; com a chave falhando, usa a grátis", async () => {
-    // Sem conta que fala, a voz paga é recusada.
-    const sem = await pedir("POST", `/agentes/${ids.agente}/voz`, "ana@teste.invalid", {
-      voz: { paga: true, nome: "nova", velocidade: 1.25 },
-    });
-    expect(sem.json().code).toBe("SEM_CONTA_DE_VOZ");
-    const conta = await pedir("POST", `/ia/contas/${ids.conta}/voz`, "ana@teste.invalid", {
-      modelo: "gpt-4o-mini-tts",
-    });
-    expect(conta.statusCode, conta.body).toBe(200);
+  it("a voz do agente: o nome e a velocidade escolhidos", async () => {
     const r = await pedir("POST", `/agentes/${ids.agente}/voz`, "ana@teste.invalid", {
-      voz: { paga: true, nome: "nova", velocidade: 1.25 },
+      voz: { nome: "nova", velocidade: 1.25 },
     });
     expect(r.statusCode, r.body).toBe(200);
     const ver = await pedir("GET", `/agentes/${ids.agente}/voz`, "ana@teste.invalid");
     expect(ver.json()).toMatchObject({
-      voz: { paga: true, nome: "nova", velocidade: 1.25 },
-      gratis: { ligada: true },
-      paga: { modelo: "gpt-4o-mini-tts" },
+      voz: { nome: "nova", velocidade: 1.25 },
+      padrao: "coral",
+      conta: { modelo: "gpt-4o-mini-tts" },
     });
-
     await chegouAudio("Quero contratar");
-    const texto = "Que ótimo! Vou te passar para o comercial agora mesmo.";
-    const id = await agenteResponde(texto);
-    expect(roteiro.pedidos.at(-1)).toMatchObject({
-      tipo: "paga",
-      pedido: { chave: "sk-chave-da-voz-0001", modelo: "gpt-4o-mini-tts", voz: "nova", velocidade: 1.25 },
-    });
-    expect((await mensagem(id))?.voz).toBe("paga:gpt-4o-mini-tts:nova");
-    const consumo = await dono.query<{ agente_id: string; custo_micros: string; segundos: number }>(
-      "select agente_id, custo_micros, segundos from consumo_de_ia where tipo = 'voz'",
-    );
-    expect(consumo.rows).toHaveLength(1);
-    expect(consumo.rows[0]?.agente_id).toBe(ids.agente);
-    expect(Number(consumo.rows[0]?.custo_micros)).toBeGreaterThan(0);
-
-    roteiro = faladorFalso({ pagaFalha: true });
-    await chegouAudio("E o prazo?");
-    const caiu = await agenteResponde("Duas semanas, a contar da aprovação.");
-    expect(roteiro.pedidos.map((p) => p.tipo)).toEqual(["paga", "gratis"]);
-    expect((await mensagem(caiu))?.voz).toBe("gratis:pt_BR-faber-medium");
-    roteiro = faladorFalso();
+    const id = await agenteResponde("Que ótimo! Vou te passar para o comercial agora mesmo.");
+    expect(roteiro.pedidos.at(-1)).toMatchObject({ voz: "nova", velocidade: 1.25 });
+    expect((await mensagem(id))?.voz).toBe("gpt-4o-mini-tts:nova");
     await pedir("POST", `/agentes/${ids.agente}/voz`, "ana@teste.invalid", { voz: null });
   });
 
-  it("o idioma: a resposta em inglês usa a voz em inglês; o idioma padrão do canal vale na dúvida", async () => {
+  it("o idioma: o aviso dos detalhes sai em inglês; o idioma padrão do canal vale na dúvida", async () => {
     await chegouAudio("Hi, I would like to know the price of the website");
-    await agenteResponde("Hi Bia! The website takes two weeks and we can start on Monday.");
-    expect(roteiro.pedidos.at(-1)).toMatchObject({ pedido: { voz: "en_US-libritts_r-medium" } });
+    const id = await agenteResponde("Hi Bia! The price is on this page: https://preco.invalid/site");
+    expect((await mensagem(id))?.transcricao?.texto).toMatch(/I sent the details in writing\.$/);
+    filaDeEnvio.length = 0;
 
     await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { idiomaPadrao: "en" });
     await chegouAudio("Ok");
-    await agenteResponde("Ok!");
-    expect(roteiro.pedidos.at(-1)).toMatchObject({ pedido: { voz: "en_US-libritts_r-medium" } });
+    const ok = await agenteResponde("Ok! https://preco.invalid/site");
+    expect((await mensagem(ok))?.transcricao?.texto).toBe("Ok! I sent the details in writing.");
+    filaDeEnvio.length = 0;
     await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { idiomaPadrao: "pt" });
   });
 
-  it("a amostra da voz: grátis sem custo; paga no teto do coordenador", async () => {
-    const gratis = await pedir("POST", `/agentes/${ids.agente}/voz/amostra`, "ana@teste.invalid", {
-      voz: { paga: false, nome: null, velocidade: 1 },
-    });
-    expect(gratis.statusCode, gratis.body).toBe(200);
-    expect(gratis.json()).toMatchObject({ mime: "audio/wav" });
-    const paga = await pedir("POST", `/agentes/${ids.agente}/voz/amostra`, "ana@teste.invalid", {
-      voz: { paga: true, nome: "alloy", velocidade: 1 },
+  it("a amostra da voz: no teto do coordenador; a outra empresa não vê nem muda", async () => {
+    const amostra = await pedir("POST", `/agentes/${ids.agente}/voz/amostra`, "ana@teste.invalid", {
+      voz: { nome: "alloy", velocidade: 1 },
       idioma: "en",
     });
-    expect(paga.statusCode, paga.body).toBe(200);
+    expect(amostra.statusCode, amostra.body).toBe(200);
+    expect(amostra.json()).toMatchObject({ mime: "audio/ogg" });
     const consumo = await dono.query("select 1 from consumo_de_ia where tipo = 'voz' and agente_id = $1", [
       ids.coordenador,
     ]);
     expect(consumo.rowCount).toBe(1);
-    // A outra empresa não vê nem muda a voz do agente.
     expect((await pedir("GET", `/agentes/${ids.agente}/voz`, "olga@teste.invalid")).statusCode).toBe(404);
     expect(
       (await pedir("POST", `/agentes/${ids.agente}/voz`, "olga@teste.invalid", { voz: null })).statusCode,

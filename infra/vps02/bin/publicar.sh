@@ -27,8 +27,6 @@ REDE_BANCO=${PROJETO}_mago_db
 REDE_BORDA=${PROJETO}-borda
 # Busca por significado (M12-02, decisão 0121): o serviço vetores, só nesta rede interna, com o nome "vetores".
 REDE_VETORES=${PROJETO}-vetores
-# A voz grátis das respostas em áudio (M12-14, decisão 0132): o serviço voz, só nesta rede interna, com o nome "voz".
-REDE_VOZ=${PROJETO}-voz
 # Produção: backup antes de publicar; enquanto não há DNS, o Caddy usa certificado próprio (curl -k na conferência).
 BACKUP_ANTES_DE_PUBLICAR=${BACKUP_ANTES_DE_PUBLICAR:-0}
 CURL_EXTRA=${CURL_EXTRA:-}
@@ -75,20 +73,6 @@ cor_atual=$(cat "$ESTADO/cor" 2>/dev/null || echo verde)
 if [ "$cor_atual" = azul ]; then cor=verde; porta=$PORTA_VERDE; else cor=azul; porta=$PORTA_AZUL; fi
 docker network inspect "$REDE_BORDA" >/dev/null 2>&1 || docker network create "$REDE_BORDA" >/dev/null
 docker network inspect "$REDE_VETORES" >/dev/null 2>&1 || docker network create --internal "$REDE_VETORES" >/dev/null
-docker network inspect "$REDE_VOZ" >/dev/null 2>&1 || docker network create --internal "$REDE_VOZ" >/dev/null
-# O serviço voz (M12-14): um só por ambiente, trocado quando a versão nova pede outra imagem. A imagem não muda a cada
-# versão (só quando infra/voz muda). Sem ele no ar, as respostas saem por escrito: por isso não segura a publicação.
-voz_imagem=$(docker image inspect "$alvo" --format '{{index .Config.Labels "mago.voz.imagem"}}' 2>/dev/null || true)
-if [ -n "$voz_imagem" ] && [ "$(docker inspect "$PROJETO-voz" --format '{{.Config.Image}}' 2>/dev/null)" != "$voz_imagem" ]; then
-  if docker pull -q "$voz_imagem" >/dev/null 2>&1; then
-    docker rm -f "$PROJETO-voz" >/dev/null 2>&1 || true
-    docker run -d --name "$PROJETO-voz" --restart unless-stopped --network "$REDE_VOZ" --network-alias voz \
-      --memory 768m --cpus 0.5 --log-opt max-size=10m --log-opt max-file=3 "$voz_imagem" >/dev/null \
-      || log "Aviso: o serviço voz não subiu; as respostas saem por escrito."
-  else
-    log "Aviso: não deu para baixar a imagem da voz ($voz_imagem); as respostas saem por escrito."
-  fi
-fi
 # O serviço vetores da mesma versão (M12-02), ao lado do antigo: os dois respondem por "vetores" até a troca. Sem ele no
 # ar, a API busca só pelas palavras; por isso ele não segura a publicação.
 docker rm -f "$PROJETO-vetores-$cor" >/dev/null 2>&1 || true
@@ -98,11 +82,10 @@ docker run -d --name "$PROJETO-vetores-$cor" --restart unless-stopped \
 docker rm -f "$PROJETO-api-$cor" >/dev/null 2>&1 || true
 docker run -d --name "$PROJETO-api-$cor" --restart unless-stopped \
   --network "$REDE_BORDA" -p "127.0.0.1:$porta:3000" --env-file "$BASE/api.env" \
-  -e MAGO_VETORES_URL=http://vetores:3100 -e MAGO_VOZ_URL=http://voz:5000 \
+  -e MAGO_VETORES_URL=http://vetores:3100 \
   --memory 768m --cpus 1 --log-opt max-size=10m --log-opt max-file=3 "$alvo" >/dev/null
 docker network connect "$REDE_BANCO" "$PROJETO-api-$cor"
 docker network connect "$REDE_VETORES" "$PROJETO-api-$cor"
-docker network connect "$REDE_VOZ" "$PROJETO-api-$cor"
 # Antivírus dos anexos (M3-08), quando o container existir.
 if docker network inspect "${PROJETO}_mago_antivirus" >/dev/null 2>&1; then
   docker network connect "${PROJETO}_mago_antivirus" "$PROJETO-api-$cor"

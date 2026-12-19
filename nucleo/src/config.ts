@@ -54,11 +54,6 @@ export interface Config {
    * rede interna (ex.: http://vetores:3100). Sem ela, a busca usa só as palavras.
    */
   vetores?: string | null;
-  /**
-   * A voz grátis das respostas em áudio (M12-14, decisão 0132). Variável MAGO_VOZ_URL: onde a API alcança o serviço voz
-   * (Piper), pela rede interna (ex.: http://voz:5000). Sem ela, só a voz paga; sem nenhuma, a resposta vai por escrito.
-   */
-  voz?: string | null;
   meta?: {
     token: string;
     numeroId: string;
@@ -152,8 +147,6 @@ export function lerConfig(env: Record<string, string | undefined> = process.env)
   const vetores = env.MAGO_VETORES_URL?.trim() || null;
   if (vetores && !/^https?:\/\/[^\s]+$/.test(vetores))
     problemas.push("MAGO_VETORES_URL precisa começar com http://");
-  const voz = env.MAGO_VOZ_URL?.trim() || null;
-  if (voz && !/^https?:\/\/[^\s]+$/.test(voz)) problemas.push("MAGO_VOZ_URL precisa começar com http://");
 
   if (problemas.length > 0) {
     throw new ErroDeConfig(`Configuração inválida:\n- ${problemas.join("\n- ")}`);
@@ -173,7 +166,6 @@ export function lerConfig(env: Record<string, string | undefined> = process.env)
     evolution,
     meta,
     vetores,
-    voz,
   };
 }
 

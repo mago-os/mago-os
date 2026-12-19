@@ -233,7 +233,7 @@ export interface DependenciasDaApi {
   evolution?: ClienteDaEvolution;
   /** Nos testes: o transcritor falso (M8-08). Padrão: o de verdade (o endereço da conta de IA da empresa). */
   transcritor?: Transcritor;
-  /** Nos testes: o falador falso (M12-14). Padrão: o serviço voz do servidor e a conta da empresa que fala. */
+  /** Nos testes: o falador falso (M12-14). Padrão: a conta da empresa que fala. */
   falador?: Falador;
   /** Nos testes: a Meta falsa (M8-09). Padrão: a de verdade, quando configurada. */
   carteiroDaMeta?: CarteiroDaMeta;
@@ -343,8 +343,8 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     if (!config.cofre) app.log.warn("Contas de IA desligadas: MAGO_COFRE_CHAVE_MESTRA não foi informada");
     else if (config.cofre.deTeste) app.log.warn("Cofre com a chave fixa do Mac: só para dados falsos");
     const cofre = config.cofre ? criarCofre(config.cofre) : null;
-    // A resposta em áudio (M12-14): a voz grátis do serviço voz e a paga da conta da empresa que fala.
-    const falador = deps.falador ?? faladorDeVerdade(config.voz ?? null, config.ambiente);
+    // A resposta em áudio (M12-14): a voz da conta da empresa que fala.
+    const falador = deps.falador ?? faladorDeVerdade(config.ambiente);
     // Webhooks de saída (M7-03): as rotas e a entrega a cada 5 segundos (a fila do pg-boss vai de minuto em minuto, e
     // o aviso tem que sair logo; cada entrega é reivindicada no banco, então mais de uma cópia da API não repete).
     const opcoesDosWebhooks: OpcoesDaEntrega | null = cofre

@@ -901,14 +901,14 @@ export const ROTAS: Rota[] = [
     caminho: "/agentes/:id/voz",
     permissao: "agentes.ver",
     oQueFaz:
-      "A voz do agente interno nas respostas em áudio (nula: a grátis padrão do idioma), as vozes grátis do servidor e, com a conta que fala, as vozes pagas (M12-14).",
+      "A voz do agente interno nas respostas em áudio (nula: a padrão), a voz padrão e, com a conta da empresa que fala, o modelo e as vozes dela (M12-14).",
   },
   {
     metodo: "POST",
     caminho: "/agentes/:id/voz",
     permissao: "agentes.editar",
     oQueFaz:
-      "Escolher a voz (grátis ou paga) e a velocidade (0,75 a 1,5) do agente interno nas respostas em áudio; voz null volta para a grátis padrão (M12-14).",
+      "Escolher a voz e a velocidade (0,75 a 1,5) do agente interno nas respostas em áudio; pede a conta que fala; voz null volta para a padrão (M12-14).",
     recebe: PedidoDaVozDoAgente,
   },
   {
@@ -916,7 +916,7 @@ export const ROTAS: Rota[] = [
     caminho: "/agentes/:id/voz/amostra",
     permissao: "agentes.editar",
     oQueFaz:
-      "Ouvir uma amostra da voz, em português ou inglês: devolve o áudio em base64. A amostra paga conta no teto do coordenador (M12-14).",
+      "Ouvir uma amostra da voz, em português ou inglês: devolve o áudio em base64. A amostra conta no teto do coordenador (M12-14).",
     recebe: PedidoDeAmostraDaVoz,
   },
   {

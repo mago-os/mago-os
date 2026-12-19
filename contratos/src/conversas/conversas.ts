@@ -450,7 +450,7 @@ export const MensagemDaConversa = Type.Object(
     pagina: Type.Optional(OuNulo(PaginaDoSite)),
     /** Mandada pela API pública, por uma chave da empresa (M8-11, decisão 0060). Só vem quando é verdade. */
     pelaApi: Type.Optional(Type.Literal(true)),
-    /** Na resposta do agente em áudio (M12-14): a voz que falou (ex.: "gratis:pt_BR-faber-medium"). Só vem quando há. */
+    /** Na resposta do agente em áudio (M12-14): a voz que falou (ex.: "gpt-4o-mini-tts:coral"). Só vem quando há. */
     voz: Type.Optional(Type.String({ maxLength: 160 })),
     /** No áudio que chegou (M8-08) e na resposta em áudio (M12-14): a transcrição e a situação dela. */
     transcricao: Type.Optional(
