@@ -8,10 +8,12 @@ import {
   custoEmMicros,
   PERCENTUAL_DE_AVISO,
   PRECO_DA_TRANSCRICAO_SEM_REFERENCIA,
+  PRECO_DA_VOZ_SEM_REFERENCIA,
   PRECO_SEM_REFERENCIA,
   type PrecoDeModelo,
   precoDeReferencia,
   precoDeReferenciaDaTranscricao,
+  precoDeReferenciaDaVoz,
   type ResumoDeCustos,
   TETO_PADRAO_DA_EMPRESA,
   TETO_PADRAO_DO_AGENTE,
@@ -215,6 +217,44 @@ export async function tetoDaTranscricao(c: pg.PoolClient, contaId: string): Prom
   }
   const conta = await situacaoDaConta(c, contaId, inicio);
   return conta.parada ? conta.motivo : null;
+}
+
+/** A voz paga (M12-14): o custo pelos segundos falados, com o agente (entra na execução, no painel e no teto dele). */
+export async function registrarVoz(
+  c: pg.PoolClient,
+  d: { contaId: string; modelo: string; segundos: number; agenteId: string; execucaoId: string | null },
+): Promise<void> {
+  const r = await c.query<{ preco: number | null }>(
+    "select preco_da_voz as preco from contas_de_ia where id = $1 and empresa_id = empresa_ativa()",
+    [d.contaId],
+  );
+  const referencia = precoDeReferenciaDaVoz(d.modelo);
+  const porMinuto = r.rows[0]?.preco ?? referencia ?? PRECO_DA_VOZ_SEM_REFERENCIA;
+  const segundos = Math.max(1, Math.round(d.segundos));
+  await c.query(
+    `insert into consumo_de_ia (empresa_id, execucao_id, agente_id, conta_id, modelo, custo_micros, sem_preco, tipo, segundos)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, 'voz', $7)`,
+    [
+      d.execucaoId,
+      d.agenteId,
+      d.contaId,
+      d.modelo.slice(0, 120),
+      Math.ceil((porMinuto * segundos) / 60),
+      r.rows[0]?.preco == null && referencia === null,
+      segundos,
+    ],
+  );
+}
+
+/** A voz paga pode gastar? Os tetos da empresa, da conta e do agente (nulo: pode; senão, o motivo). */
+export async function tetoDaVoz(c: pg.PoolClient, contaId: string, agenteId: string): Promise<string | null> {
+  const motivo = await tetoDaTranscricao(c, contaId);
+  if (motivo) return motivo;
+  const teto = await tetoDe(c, agenteId);
+  if (teto === null) return null;
+  const { inicio } = await periodo(c);
+  const gasto = (await somar(c, inicio, { agenteId })).custo;
+  return teto === 0 || gasto >= micros(teto) ? "o agente chegou ao teto de gasto do mês" : null;
 }
 
 /** O teto da empresa (agenteId null) ou de um agente: o ajustado, ou o padrão; null = sem teto. */

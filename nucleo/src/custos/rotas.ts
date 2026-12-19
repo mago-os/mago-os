@@ -8,6 +8,7 @@ import {
   PedidoDePrecoDoModelo,
   PedidoDeTeto,
   PedidoDeTranscricao,
+  PedidoDeVozDaConta,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
@@ -183,6 +184,46 @@ export function registrarRotasDosCustos(
         message: "Só uma conta compatível com OpenAI, por chave de API, transcreve áudio.",
       });
     await registrar(pedido, "custos.mudou_transcricao", { tipo: "conta_de_ia", id }, r.valor);
+    return { modelo: r.valor.modelo, precoPorMinuto: r.valor.precoPorMinuto ?? null };
+  });
+
+  // A conta que fala as respostas dos agentes (M12-14, decisão 0132): uma por empresa, só "compatível com OpenAI" por chave.
+  app.post("/ia/contas/:id/voz", editar, async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    const r = conferir(PedidoDeVozDaConta, pedido.body);
+    if (!r.ok) return resposta.code(400).send({ code: "PEDIDO_INVALIDO", problemas: r.problemas });
+    if (!FORMATO_UUID.test(id)) return naoEncontrado(resposta, "Conta");
+    const feito = await naEmpresa(pedido, async (c) => {
+      const conta = await c.query<{ provedor: string; credencial: string }>(
+        "select provedor, credencial from contas_de_ia where id = $1 and empresa_id = empresa_ativa() for update",
+        [id],
+      );
+      const l = conta.rows[0];
+      if (!l) return null;
+      if (r.valor.modelo && (l.provedor !== "compativel_openai" || l.credencial !== "chave_de_api"))
+        return "nao_fala" as const;
+      // Uma conta só fala: escolher esta tira a escolha das outras.
+      if (r.valor.modelo)
+        await c.query(
+          `update contas_de_ia set modelo_de_voz = null, preco_da_voz = null
+            where empresa_id = empresa_ativa() and id <> $1 and modelo_de_voz is not null`,
+          [id],
+        );
+      await c.query(
+        `update contas_de_ia set modelo_de_voz = $2,
+                preco_da_voz = case when $2::text is null then null else $3::integer end, atualizada_em = now()
+          where id = $1 and empresa_id = empresa_ativa()`,
+        [id, r.valor.modelo, r.valor.precoPorMinuto ?? null],
+      );
+      return "ok" as const;
+    });
+    if (!feito) return naoEncontrado(resposta, "Conta");
+    if (feito === "nao_fala")
+      return resposta.code(400).send({
+        code: "NAO_FALA",
+        message: "Só uma conta compatível com OpenAI, por chave de API, fala as respostas.",
+      });
+    await registrar(pedido, "custos.mudou_voz", { tipo: "conta_de_ia", id }, r.valor);
     return { modelo: r.valor.modelo, precoPorMinuto: r.valor.precoPorMinuto ?? null };
   });
 

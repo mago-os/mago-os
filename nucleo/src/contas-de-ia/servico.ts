@@ -16,7 +16,7 @@ import { FORMATO_UUID } from "../comum.ts";
 
 const COLUNAS = `id, empresa_id, nome, provedor, credencial, endereco, final_da_chave, situacao, ultimo_erro,
   teto_mensal, termos_aceitos_por, termos_aceitos_em, limite_do_plano_ate, testada_em, criada_por, criada_em,
-  atualizada_em, modelo_de_transcricao, preco_da_transcricao`;
+  atualizada_em, modelo_de_transcricao, preco_da_transcricao, modelo_de_voz, preco_da_voz`;
 
 interface LinhaDaConta {
   id: string;
@@ -38,6 +38,8 @@ interface LinhaDaConta {
   atualizada_em: Date;
   modelo_de_transcricao: string | null;
   preco_da_transcricao: number | null;
+  modelo_de_voz: string | null;
+  preco_da_voz: number | null;
 }
 
 function paraConta(l: LinhaDaConta): ContaDeIa {
@@ -59,6 +61,7 @@ function paraConta(l: LinhaDaConta): ContaDeIa {
     transcricao: l.modelo_de_transcricao
       ? { modelo: l.modelo_de_transcricao, precoPorMinuto: l.preco_da_transcricao }
       : null,
+    voz: l.modelo_de_voz ? { modelo: l.modelo_de_voz, precoPorMinuto: l.preco_da_voz } : null,
     criadaPor: l.criada_por,
     criadaEm: l.criada_em.toISOString(),
     atualizadaEm: l.atualizada_em.toISOString(),

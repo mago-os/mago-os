@@ -915,6 +915,69 @@ function BalaoDoSite({
  * A assinatura das mensagens no WhatsApp (decisão 0065): o WhatsApp não mostra quem escreveu cada mensagem, então a
  * empresa pode pôr o nome em negrito no começo do texto. Sem nada escolhido, as mensagens saem como antes.
  */
+/** M12-14: como o agente responde (áudio quando o cliente mandar áudio, ou sempre texto) e o idioma padrão. */
+function RespostasEmAudio({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensagem) => void }) {
+  const [respostas, setRespostas] = useState(canal.respostasDoAgente ?? "audio_quando_o_cliente_mandar");
+  const [idioma, setIdioma] = useState(canal.idiomaPadrao ?? "pt");
+
+  async function salvar() {
+    const r = await pedir("POST", `/canais/${canal.id}`, {
+      ...(canal.provedor === "evolution" ? { respostasDoAgente: respostas } : {}),
+      idiomaPadrao: idioma,
+    });
+    aoMudar(
+      r.ok ? { tipo: "ok", texto: "Respostas do agente salvas." } : { tipo: "erro", texto: r.mensagem ?? "" },
+    );
+  }
+
+  return (
+    <form
+      className="grid gap-3 border-t border-linha pt-3 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void salvar();
+      }}
+    >
+      <span className="font-medium">Respostas do agente</span>
+      {canal.provedor === "evolution" && (
+        <label className="grid gap-1.5">
+          <span>Quando responder em áudio</span>
+          <select
+            className="h-10 rounded-md border border-linha bg-cartao px-3"
+            value={respostas}
+            onChange={(e) => setRespostas(e.target.value as typeof respostas)}
+          >
+            <option value="audio_quando_o_cliente_mandar">Em áudio quando o cliente mandar áudio</option>
+            <option value="sempre_texto">Sempre por escrito</option>
+          </select>
+          <span className="text-xs text-texto-2">
+            Respostas longas, e links, valores, listas e códigos, vão também por escrito.
+          </span>
+        </label>
+      )}
+      <label className="grid gap-1.5">
+        <span>Idioma padrão</span>
+        <select
+          className="h-10 rounded-md border border-linha bg-cartao px-3"
+          value={idioma}
+          onChange={(e) => setIdioma(e.target.value as typeof idioma)}
+        >
+          <option value="pt">Português</option>
+          <option value="en">Inglês</option>
+        </select>
+        <span className="text-xs text-texto-2">
+          Vale quando não dá para saber o idioma do cliente pelas mensagens dele.
+        </span>
+      </label>
+      <div>
+        <Button type="submit" size="pequeno">
+          Salvar as respostas
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function AssinaturaDoWhatsapp({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensagem) => void }) {
   const inicial = canal.assinaturaNoWhatsapp ?? ASSINATURA_NO_WHATSAPP_PADRAO;
   const [aberto, setAberto] = useState(false);
@@ -1497,6 +1560,13 @@ function CartaoDoCanal({
       {lendo && canal.provedor === "evolution" && <LerQr canal={canal} aoConectar={conectou} />}
       {canal.provedor === "site" && <BalaoDoSite canal={canal} whatsapps={whatsapps} aoMudar={aoMudar} />}
       {canal.provedor === "evolution" && <AssinaturaDoWhatsapp canal={canal} aoMudar={aoMudar} />}
+      {canal.provedor === "evolution" && canal.finalidade !== "equipe" && (
+        <RespostasEmAudio
+          key={`respostas-${canal.respostasDoAgente}-${canal.idiomaPadrao}`}
+          canal={canal}
+          aoMudar={aoMudar}
+        />
+      )}
       <AgenteDoCanal canal={canal} aoMudar={aoMudar} />
       {/* As chaves levam o nome do bloco: com as duas configurações desligadas, as duas seriam "null", e a chave repetida
           fazia o React repetir o bloco do suporte a cada vez que a tela recarregava. */}

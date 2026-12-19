@@ -29,10 +29,13 @@ RUN cd nucleo && MAGO_MODELOS=/app/modelos node src/vetores/baixar.ts
 
 FROM mirror.gcr.io/library/node:26-slim
 ARG MAGO_VERSAO=desconhecida
+# M12-14: a imagem do serviço voz que acompanha esta versão (vazia: sem voz grátis).
+ARG MAGO_VOZ_IMAGEM=
 ENV NODE_ENV=production MAGO_VERSAO=$MAGO_VERSAO PORTA=3000 HOST=0.0.0.0 MAGO_MODELOS=/app/modelos
 LABEL org.opencontainers.image.source="https://github.com/mago-os/mago-os" \
       org.opencontainers.image.description="Mago OS: API e tela" \
-      org.opencontainers.image.revision=$MAGO_VERSAO
+      org.opencontainers.image.revision=$MAGO_VERSAO \
+      mago.voz.imagem=$MAGO_VOZ_IMAGEM
 WORKDIR /app/nucleo
 COPY --from=nucleo /app /app
 COPY --from=tela /app/telas/dist /app/telas

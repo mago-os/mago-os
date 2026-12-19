@@ -115,6 +115,11 @@ export function Sobre() {
             </a>
             .
           </p>
+          <p className="text-sm text-texto-2">
+            As respostas em áudio usam o Piper (licença GPL-3.0), num serviço à parte, e as vozes "faber", em
+            português (domínio público), e "libritts_r", em inglês, treinada com o LibriTTS-R (CC BY 4.0, de
+            Koizumi e outros).
+          </p>
         </section>
       </main>
       <RodapePublico />

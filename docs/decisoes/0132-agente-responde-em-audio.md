@@ -1,7 +1,7 @@
 # 0132 O agente responde em áudio: voz grátis no servidor, voz paga opcional e o texto junto
 
 - **Data:** 19/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a G)
+- **Situação:** aceita (aprovada pelo Sandro em 19/12/2026, com as opções recomendadas nas perguntas A a G e o idioma padrão do canal na F)
 - **Tarefa:** M12-14, cartão #451
 
 ## Contexto
@@ -118,6 +118,27 @@ Com o serviço de voz falso e a Evolution falsa:
 - **o que fica guardado:** a transcrição e a voz do áudio enviado;
 - **idioma:** a voz em inglês numa conversa em inglês;
 - **telas:** a escolha do canal e a voz na página do agente, no computador e no celular.
+
+## Ajustes feitos na codificação (19/12/2026)
+
+- **Voz padrão:** as três vozes livres em português (faber, cadu e jeff) foram ouvidas no Mac e as amostras mandadas ao
+  Sandro; fica a `pt_BR-faber-medium` até ele escolher outra.
+- **Memória do serviço `voz`:** 768 MB em vez de 512 MB. No teste, com uma voz carregada, o Piper usou cerca de 300 MB;
+  com as duas (português e inglês), os 512 MB ficavam apertados. É o mesmo limite do `vetores`.
+- **Um serviço `voz` por ambiente, sem azul e verde:** a imagem da voz não muda a cada versão. Ela é marcada pelo
+  conteúdo de `infra/voz/` (só é montada de novo quando a pasta muda), e a imagem da API leva o nome dela
+  (`mago.voz.imagem`). O `publicar.sh` só troca o container quando o nome muda e nunca segura a publicação por causa
+  dela. As vozes têm commit fixo no repositório `rhasspy/piper-voices`.
+- **ElevenLabs num segundo PR:** o primeiro PR da M12-14 traz a voz paga pela conta "compatível com OpenAI"
+  (`/audio/speech`, que também serve a outros provedores com o mesmo formato). O provedor "ElevenLabs (voz)" (a
+  coluna `provedor`, a conta só de voz, as vozes dela e o preço por mil caracteres) vem no segundo PR da tarefa.
+- **O que vira fala:** o idioma sai primeiro do texto da resposta (a voz precisa ler o idioma em que a resposta foi
+  escrita); só na dúvida contam as últimas mensagens do cliente e, depois, o idioma padrão do canal.
+- **A resposta fixa sem transcrição** sai só quando o agente atende sozinho no canal (no modo "sugere", quem fala com o
+  cliente é a pessoa) e com a conversa com o agente.
+- **A mensagem de áudio guarda** a voz usada (`voz`), a transcrição igual ao texto falado e o texto que sai depois
+  (`texto_depois`). O texto original da resposta fica na mensagem escrita que sai depois, quando há detalhes.
+- **Crédito da CC BY 4.0** na página "Sobre" do Mago OS.
 
 ## Perguntas para o Sandro
 

@@ -1295,3 +1295,20 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   tabela nova e sem nada guardado entre a análise e a importação. O texto importado nunca vai para a auditoria (só a
   origem e quantas peças de cada tipo).
 - Migração 0131, compatível com a versão anterior da API (decisão 0044). Ver decisão 0131.
+
+## 135. O agente responde em áudio (19/12/2026)
+
+- `canais_de_contato.respostas_do_agente` (`audio_quando_o_cliente_mandar`, o padrão, ou `sempre_texto`) e
+  `idioma_padrao` (`pt` ou `en`): quando o agente responde em áudio e o idioma da conversa quando as regras ficam na
+  dúvida (M12-14).
+- `contas_de_ia.modelo_de_voz` e `preco_da_voz`: a conta que fala as respostas, como as colunas da transcrição, com o
+  índice "uma conta por empresa fala".
+- `agentes.voz` (jsonb `{ paga, nome, velocidade }`; nulo é a voz grátis padrão do idioma).
+- `mensagens_com_contatos.falar`, `voz` e `texto_depois`: a resposta que vira fala no envio (a marca sai sempre, com
+  áudio ou sem), a voz que falou e o texto que sai por escrito logo depois do áudio (links, valores, listas e códigos).
+  O áudio gerado fica em `arquivos_de_conversa`, como a voz gravada da caixa, e a transcrição é o texto falado.
+- `conversas_com_contatos.aviso_de_audio_em`: quando saiu a resposta fixa ao áudio sem conta de transcrição, para não
+  repetir em 24 horas.
+- `consumo_de_ia.tipo` ganha `voz`: a voz paga, sempre com o agente (entra no teto dele; a amostra, no do coordenador).
+- Nenhuma tabela nova: o isolamento entre empresas continua o das tabelas que já existem.
+- Migração 0132, compatível com a versão anterior da API (decisão 0044). Ver decisão 0132.

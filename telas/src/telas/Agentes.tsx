@@ -53,6 +53,7 @@ import { ModeloDoAgente } from "./ModeloDoAgente";
 import { PararTodosOsAgentes } from "./Parada";
 import { PersonalizarAgente } from "./PersonalizarAgente";
 import { RegrasDoAgente } from "./RegrasDoAgente";
+import { VozDoAgente } from "./VozDoAgente";
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
 
@@ -555,6 +556,8 @@ export function PaginaDoAgente({
           aoMudar={() => void carregar()}
         />
       )}
+      {/* M12-14: a voz nas respostas em áudio. */}
+      {podeEditar && agente.tipo === "interno" && !desligado && <VozDoAgente agenteId={agente.id} />}
       {podeEditar && agente.tipo === "externo" && (
         <ChavesDoAgente agenteId={agente.id} desligado={desligado} />
       )}

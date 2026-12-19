@@ -39,7 +39,7 @@ const ASSINATURAS: Record<string, string> = {
   // M9-07: a conversa ganhou agenteAtual (quem atende: o agente geral ou um especialista).
   listar_conversas: "a478a6e910fdf156",
   // M8-11: a mensagem ganhou "pelaApi" (decisão 0060).
-  ver_conversa: "d8ea58f233d8d992",
+  ver_conversa: "b624243464cea798",
   mandar_mensagem_ao_contato: "f0a56f23652e693c",
   escrever_nota_na_conversa: "86e28a058c9d4a02",
   atribuir_conversa: "11bc180dd9176e8f",

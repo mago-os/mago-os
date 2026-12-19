@@ -44,12 +44,38 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # M12-14: o serviço voz (Piper) tem imagem própria, marcada pelo conteúdo de infra/voz: só é montada quando muda.
+      - name: Escolher a imagem da voz
+        run: echo "IMAGEM_VOZ=ghcr.io/mago-os/mago-os-voz:$(git ls-files -s infra/voz | sha256sum | cut -c1-16)" >> "$GITHUB_ENV"
+      - name: Ver se a imagem da voz já existe
+        id: voz
+        run: |
+          if docker buildx imagetools inspect "$IMAGEM_VOZ" >/dev/null 2>&1; then echo "existe=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Montar e guardar a imagem da voz
+        if: steps.voz.outputs.existe != '1'
+        uses: docker/build-push-action@v7
+        with:
+          context: infra/voz
+          push: true
+          tags: ${{ env.IMAGEM_VOZ }}
+          cache-from: type=gha,scope=voz
+          cache-to: type=gha,scope=voz,mode=max
+      - name: Conferir a imagem da voz (Trivy, críticas)
+        if: steps.voz.outputs.existe != '1'
+        run: >-
+          docker run --rm -v "$HOME/.docker:/root/.docker:ro"
+          mirror.gcr.io/aquasec/trivy:0.76.2 image --quiet --severity CRITICAL --ignore-unfixed --exit-code 1
+          "$IMAGEM_VOZ"
+
       - name: Montar e guardar a imagem
         uses: docker/build-push-action@v7
         with:
           context: .
           push: true
-          build-args: MAGO_VERSAO=${{ env.VERSAO }}
+          # A imagem da API leva o nome da imagem da voz (o publicar.sh liga o serviço voz dessa imagem).
+          build-args: |
+            MAGO_VERSAO=${{ env.VERSAO }}
+            MAGO_VOZ_IMAGEM=${{ env.IMAGEM_VOZ }}
           # Só a tag da versão: a VPS baixa a ":teste", que só passa a apontar para esta imagem depois da conferência.
           tags: ${{ env.IMAGEM }}:${{ env.VERSAO }}
           cache-from: type=gha
