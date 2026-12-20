@@ -130,6 +130,24 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "executa",
     padraoExterno: null,
   },
+  // Navegação (M12-17, decisão 0135): leva quem pediu a uma tela ou a um formulário preenchido. Não muda dado nenhum:
+  // o formulário só salva no toque da pessoa.
+  {
+    acao: "abrir_tela",
+    area: "geral",
+    nome: "Abrir uma tela para quem pediu",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
+  {
+    acao: "abrir_formulario",
+    area: "geral",
+    nome: "Abrir um formulário preenchido para quem pediu",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
   {
     acao: "buscar",
     area: "geral",

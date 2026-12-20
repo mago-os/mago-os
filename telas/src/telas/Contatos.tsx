@@ -4,9 +4,11 @@
  * arquivar e apagar (com o segundo fator), e os contatos ligados a uma tarefa ou a um projeto.
  */
 import {
+  type CamposDoFormulario,
   type Contato,
   type Etiqueta,
   type FiltroDeContatos,
+  filtrosDoEndereco,
   type Identificador,
   NOMES_DOS_PAPEIS,
   PAPEIS_DE_CONTATO,
@@ -34,6 +36,7 @@ import { FichaDoContato } from "./FichaDoContato";
 import { HistoricoDoContato } from "./HistoricoDoContato";
 import { LancamentosLigados } from "./Lancamentos";
 import { PortalDoContato } from "./PortalDoContato";
+import { AVISO_DO_RASCUNHO_VENCIDO, AvisoDoRascunho, useRascunho } from "./Rascunho";
 import { Etiqueta as EtiquetaDeStatus, Filtro, usePessoas } from "./Tarefas";
 import { NegociosDoContato } from "./Vendas";
 
@@ -152,7 +155,11 @@ function ItemDaLista({ k, nomes }: { k: ResumoDoContato; nomes: Record<string, s
 }
 
 export function ListaDeContatos({ podeCriar }: { podeCriar: boolean }) {
-  const [filtro, setFiltro] = useState<FiltroDeContatos>({});
+  // M12-17: o coordenador pode abrir a lista já buscando (?texto=).
+  const [filtro, setFiltro] = useState<FiltroDeContatos>(() => {
+    const texto = filtrosDoEndereco("contatos", window.location.search).texto;
+    return texto ? { texto } : {};
+  });
   const [contatos, setContatos] = useState<ResumoDoContato[] | null>(null);
   const [visoes, setVisoes] = useState<VisaoDeContatos[]>([]);
   const [criando, setCriando] = useState(false);
@@ -160,6 +167,12 @@ export function ListaDeContatos({ podeCriar }: { podeCriar: boolean }) {
   const pessoas = usePessoas();
   const etiquetas = useEtiquetas();
   const nomes = Object.fromEntries(pessoas.map((p) => [p.id, p.nome]));
+  // M12-17: o formulário preenchido pelo coordenador (?rascunho=); nada salva sem o toque em salvar.
+  const rascunho = useRascunho("contato");
+  const inicial = rascunho.tipo === "pronto" ? rascunho.campos : undefined;
+  useEffect(() => {
+    if (inicial && podeCriar) setCriando(true);
+  }, [inicial, podeCriar]);
 
   const carregarVisoes = useCallback(async () => {
     const r = await pedir<{ visoes: VisaoDeContatos[] }>("GET", "/contatos-visoes");
@@ -214,8 +227,10 @@ export function ListaDeContatos({ podeCriar }: { podeCriar: boolean }) {
           </Button>
         )}
       </div>
+      {rascunho.tipo === "vencido" && <Aviso tipo="erro" texto={AVISO_DO_RASCUNHO_VENCIDO} />}
       {criando && (
         <FormularioDoContato
+          {...(inicial ? { inicial } : {})}
           aoCancelar={() => setCriando(false)}
           aoSalvar={(c) => {
             location.href = `/contatos/${c.id}`;
@@ -440,12 +455,35 @@ interface Rascunho {
   etiquetas: string[];
 }
 
-function rascunhoDe(c: Contato | null, nomesDasOrgs: Record<string, string>): Rascunho {
+function rascunhoDe(
+  c: Contato | null,
+  nomesDasOrgs: Record<string, string>,
+  inicial?: CamposDoFormulario,
+): Rascunho {
+  // M12-17: o contato novo preenchido pelo coordenador (nome, e-mail e telefone sugeridos).
+  const sugeridos: Identificador[] = c
+    ? []
+    : [
+        ...(inicial?.email
+          ? [{ tipo: "email" as const, valor: inicial.email.trim().toLowerCase(), principal: true }]
+          : []),
+        ...(inicial?.telefone
+          ? [
+              {
+                tipo: "telefone" as const,
+                valor: telefoneInternacional(inicial.telefone),
+                principal: true,
+                whatsapp: true,
+                rotulo: null,
+              },
+            ]
+          : []),
+      ];
   return {
     tipo: c?.tipo ?? "pessoa",
-    nome: c?.nome ?? "",
+    nome: c?.nome ?? inicial?.nome ?? "",
     papeis: c?.papeis.filter((p) => p !== "outro") ?? [],
-    identificadores: c?.identificadores ?? [],
+    identificadores: c?.identificadores ?? sugeridos,
     organizacoes:
       c?.organizacoes.map((o) => ({
         organizacaoId: o.organizacaoId,
@@ -464,13 +502,16 @@ export function FormularioDoContato({
   nomesDasOrgs = {},
   aoCancelar,
   aoSalvar,
+  inicial,
 }: {
   contato?: Contato | null;
+  /** M12-17: os campos que o coordenador sugeriu para o contato novo. */
+  inicial?: CamposDoFormulario;
   nomesDasOrgs?: Record<string, string>;
   aoCancelar: () => void;
   aoSalvar: (c: Contato, repetidos: AvisoDeRepetido[]) => void;
 }) {
-  const [r, setR] = useState<Rascunho>(() => rascunhoDe(contato, nomesDasOrgs));
+  const [r, setR] = useState<Rascunho>(() => rascunhoDe(contato, nomesDasOrgs, inicial));
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const [novo, setNovo] = useState<{ tipo: Identificador["tipo"]; valor: string; rede: Rede }>({
     tipo: "email",
@@ -538,6 +579,7 @@ export function FormularioDoContato({
   return (
     <Card className="gap-4">
       <CardTitulo>{contato ? "Editar contato" : "Novo contato"}</CardTitulo>
+      {inicial && !contato && <AvisoDoRascunho />}
       <form className="grid gap-4" onSubmit={(e) => void salvar(e)}>
         {!contato && (
           <div className="flex gap-2">

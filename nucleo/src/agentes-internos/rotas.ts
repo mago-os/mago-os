@@ -118,6 +118,30 @@ export function registrarRotasDaConversa(app: FastifyInstance, o: OpcoesDaConver
     return feito ?? naoEncontrada(resposta);
   });
 
+  // M12-17 (decisão 0135): os campos que o agente sugeriu para um formulário. Só quem pediu abre, por 1 hora.
+  app.get("/conversas/rascunhos/:id", { preHandler: exigir }, async (pedido, resposta) => {
+    const { id } = pedido.params as { id: string };
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return resposta.send({ rascunho: null });
+    const { sessao } = acessoDo(pedido);
+    const rascunho = await naEmpresa(pedido, async (c) => {
+      const r = await c.query<{
+        id: string;
+        formulario: string;
+        campos: Record<string, unknown>;
+        vence_em: Date;
+      }>(
+        `select id, formulario, campos, vence_em from rascunhos_de_formulario
+          where id = $1 and empresa_id = empresa_ativa() and pessoa_id = $2 and vence_em > now()`,
+        [id, sessao.pessoa.id],
+      );
+      const l = r.rows[0];
+      return l
+        ? { id: l.id, formulario: l.formulario, campos: l.campos, venceEm: l.vence_em.toISOString() }
+        : null;
+    });
+    return resposta.send({ rascunho });
+  });
+
   // O arquivo vem em base64 (até 25 MB, mais um terço): o mesmo limite do reembolso e da caixa de conversas.
   app.post(
     "/conversas/mensagens",

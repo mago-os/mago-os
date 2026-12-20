@@ -6,6 +6,7 @@
  * M9-09: as cadências de follow-up (a página fica em Cadencias.tsx; aqui, o botão, a etapa e o cartão na ficha).
  */
 import {
+  type CamposDoFormulario,
   FORMAS_DE_PAGAMENTO,
   type FormaDePagamento,
   type Funil,
@@ -63,6 +64,7 @@ import {
   QualificacaoNaFicha,
   useNotaDeLeadQuente,
 } from "./Qualificacao";
+import { AVISO_DO_RASCUNHO_VENCIDO, AvisoDoRascunho, useContatoSugerido, useRascunho } from "./Rascunho";
 import { usePessoas } from "./Tarefas";
 import { TimeDoFunil } from "./TimeDeVendas";
 
@@ -226,12 +228,19 @@ function NovoNegocio({
   contato: contatoFixo,
   aoCriar,
   aoFechar,
+  inicial,
 }: {
   contato?: { id: string; nome: string };
   aoCriar: (n: Negocio) => void;
   aoFechar: () => void;
+  /** M12-17: os campos que o coordenador sugeriu. */
+  inicial?: CamposDoFormulario;
 }) {
   const [contato, setContato] = useState<{ id: string; nome: string } | null>(contatoFixo ?? null);
+  const sugerido = useContatoSugerido(contatoFixo ? undefined : inicial?.contatoId);
+  useEffect(() => {
+    if (sugerido) setContato(sugerido);
+  }, [sugerido]);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   async function criar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -252,12 +261,23 @@ function NovoNegocio({
           <X />
         </Button>
       </div>
+      {inicial && <AvisoDoRascunho />}
       <form className="grid gap-3" onSubmit={(e) => void criar(e)}>
-        <Campo id="negocio-titulo" name="titulo" rotulo="O que está sendo vendido" required maxLength={200} />
+        <Campo
+          id="negocio-titulo"
+          name="titulo"
+          rotulo="O que está sendo vendido"
+          required
+          maxLength={200}
+          defaultValue={inicial?.titulo ?? ""}
+        />
         {contatoFixo ? (
           <p className="text-sm text-texto-2">Contato: {contatoFixo.nome}</p>
         ) : (
-          <EscolherContato aoEscolher={setContato} />
+          <>
+            {contato && <p className="text-sm text-texto-2">Contato: {contato.nome}</p>}
+            <EscolherContato aoEscolher={setContato} />
+          </>
         )}
         {mensagem && <Aviso {...mensagem} />}
         <Button type="submit" className="justify-self-start">
@@ -336,6 +356,12 @@ export function Vendas({
   const [fechados, setFechados] = useState<ResumoDoNegocio[]>([]);
   const [criando, setCriando] = useState(false);
   const [perdendo, setPerdendo] = useState<{ n: ResumoDoNegocio; etapaId: string } | null>(null);
+  // M12-17: o formulário preenchido pelo coordenador (?rascunho=); nada salva sem o toque em "Criar negócio".
+  const rascunho = useRascunho("negocio");
+  const inicialDoRascunho = rascunho.tipo === "pronto" ? rascunho.campos : undefined;
+  useEffect(() => {
+    if (inicialDoRascunho && podeCriar) setCriando(true);
+  }, [inicialDoRascunho, podeCriar]);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const funil = funis?.find((f) => f.id === funilId) ?? funis?.[0];
 
@@ -414,8 +440,10 @@ export function Vendas({
         </div>
       </header>
       {mensagem && <Aviso {...mensagem} />}
+      {rascunho.tipo === "vencido" && <Aviso tipo="erro" texto={AVISO_DO_RASCUNHO_VENCIDO} />}
       {criando && (
         <NovoNegocio
+          {...(inicialDoRascunho ? { inicial: inicialDoRascunho } : {})}
           aoFechar={() => setCriando(false)}
           aoCriar={(n) => {
             setCriando(false);

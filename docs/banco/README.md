@@ -1733,6 +1733,7 @@ erDiagram
     integer whatsapp_partes_enviadas
     uuid arquivo_recebido_id
     boolean por_voz
+    jsonb destino
   }
   mensagens_de_teste {
     uuid id PK
@@ -2078,6 +2079,17 @@ erDiagram
     uuid episodio_id
     text citacao
     timestamp_with_time_zone criada_em
+  }
+  rascunhos_de_formulario {
+    uuid id PK
+    uuid empresa_id FK
+    uuid pessoa_id
+    uuid agente_id
+    uuid execucao_id
+    text formulario
+    jsonb campos
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone vence_em
   }
   reembolsos {
     uuid id PK
@@ -2866,6 +2878,7 @@ erDiagram
   empresas ||--o{ propostas : "empresa_id"
   empresas ||--o{ provas : "empresa_id"
   empresas ||--o{ provas_de_fato : "empresa_id"
+  empresas ||--o{ rascunhos_de_formulario : "empresa_id"
   empresas ||--o{ reembolsos : "empresa_id"
   empresas ||--o{ regras_da_cobranca : "empresa_id"
   empresas ||--o{ regras_de_agente : "empresa_id"
@@ -5534,6 +5547,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | whatsapp_partes_enviadas | integer | sim | `0` | sistema | Partes da resposta longa já mandadas pelo WhatsApp. |
 | arquivo_recebido_id | uuid | não |  | sistema | O arquivo da caixa que veio com a mensagem da pessoa (M12-10): a imagem vai ao modelo na resposta a ela. |
 | por_voz | boolean | sim | `false` | sistema | A pessoa falou a mensagem na conversa falada com o coordenador (M12-15): só o texto reconhecido chega. |
+| destino | jsonb | não |  | sistema | O lugar do Mago OS que o agente abriu na resposta (M12-17): o caminho interno e o nome. |
 
 ### mensagens_de_teste
 
@@ -6068,6 +6082,24 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | episodio_id | uuid | sim |  | sistema | O episódio de onde saiu. |
 | citacao | text | sim |  | pessoal | A frase exata do episódio. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a prova entrou (a confirmação). |
+
+### rascunhos_de_formulario
+
+Campos que o agente sugeriu para um formulário de cadastro (M12-17): só quem pediu abre, por 1 hora, e nada é salvo sem o toque da pessoa.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do rascunho (vai no endereço da tela). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | A empresa. Aponta para empresas.id. |
+| pessoa_id | uuid | sim |  | sistema | Quem pediu: só ela abre o rascunho. |
+| agente_id | uuid | sim |  | sistema | O agente que preencheu. |
+| execucao_id | uuid | não |  | sistema | A execução do agente que preencheu. |
+| formulario | text | sim |  | sistema | Qual formulário: tarefa, contato, negocio, conta_a_pagar ou conta_a_receber. |
+| campos | jsonb | sim |  | pessoal | Os campos sugeridos (título, nome, e-mail, telefone, valor, vencimento...), para a pessoa conferir. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o agente preencheu. |
+| vence_em | timestamp with time zone | sim | `(now() + '01:00:00'::interval)` | sistema | Até quando abre (1 hora); depois é apagado. |
 
 ### reembolsos
 

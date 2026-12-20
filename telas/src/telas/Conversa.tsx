@@ -15,6 +15,10 @@
  * Voz em tempo real (M12-16, decisão 0134): quem escolheu a voz em tempo real (e a empresa liberou) conversa com o
  * provedor de voz direto do aparelho; os pedidos vão ao coordenador como mensagens faladas, com as mesmas regras e a
  * mesma confirmação. Sem conta, no limite ou com falha, a conversa volta para a voz do aparelho com o aviso.
+ *
+ * Navegação (M12-17, decisão 0135): a resposta pode levar um lugar do Mago OS (abrir_tela ou abrir_formulario). Se é
+ * a resposta do pedido que a pessoa acabou de fazer nesta tela, o app muda de tela sozinho; nos outros casos (resposta
+ * que chegou depois ou conversa antiga), aparece o botão "Abrir", e nada muda sem o toque.
  */
 
 import {
@@ -22,6 +26,7 @@ import {
   arquivoNoTextoDaMensagem,
   type ConfirmacaoDeVoz,
   type Conversa as ConversaDoContrato,
+  caminhoInterno,
   extensaoBloqueada,
   type FerramentaDaVoz,
   type MensagemDeConversa,
@@ -30,7 +35,19 @@ import {
   respostaDaConfirmacao,
   TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO,
 } from "@mago-os/contratos";
-import { ArrowLeft, Camera, FileText, Mic, MicOff, Paperclip, Plus, Send, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  FileText,
+  Mic,
+  MicOff,
+  Paperclip,
+  Plus,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AvaliarResposta } from "@/componentes/AvaliarResposta";
 import { Mago } from "@/componentes/Mago";
@@ -144,6 +161,23 @@ export function Conversa({ euId }: { euId: string }) {
   const ultimaFalada = useRef<string | null>(null);
   const abertaRef = useRef<Aberta | null>(null);
   abertaRef.current = aberta;
+  // M12-17: o pedido que a pessoa acabou de fazer aqui. A resposta dele que leva um lugar muda a tela sozinha.
+  const pedidoDoMomento = useRef<{ conversaId: string; mensagemId: string } | null>(null);
+  useEffect(() => {
+    const pedido = pedidoDoMomento.current;
+    if (!pedido || !aberta || aberta.conversa.id !== pedido.conversaId) return;
+    const inicio = aberta.mensagens.findIndex((m) => m.id === pedido.mensagemId);
+    if (inicio < 0) return;
+    const respostas = aberta.mensagens.slice(inicio + 1).filter((m) => m.autor.tipo === "agente");
+    const comDestino = respostas.find((m) => m.destino && caminhoInterno(m.destino.caminho));
+    if (comDestino?.destino) {
+      pedidoDoMomento.current = null;
+      window.location.assign(comDestino.destino.caminho);
+      return;
+    }
+    // A resposta chegou sem lugar: o que vier depois (outra tarefa) só mostra o botão "Abrir".
+    if (aberta.emAndamento === 0 && respostas.length > 0) pedidoDoMomento.current = null;
+  }, [aberta]);
   const falada = useConversaFalada((t) => void tratarFala(t));
   // M12-16: a voz da pessoa (aparelho ou tempo real) e a voz em tempo real.
   const [minhaVoz, setMinhaVoz] = useState<MinhaVoz | null>(null);
@@ -258,12 +292,16 @@ export function Conversa({ euId }: { euId: string }) {
         return setErro("Não foi possível ler o arquivo. Escolha de novo.");
       }
     }
-    const r = await pedir<{ conversa: ConversaDoContrato }>("POST", "/conversas/mensagens", {
-      ...(abertaId ? { conversaId: abertaId } : falarCom ? { agenteId: falarCom } : {}),
-      ...(limpo ? { texto: limpo } : {}),
-      ...(arquivo ? { arquivo } : {}),
-      ...(porVoz ? { porVoz: true } : {}),
-    });
+    const r = await pedir<{ conversa: ConversaDoContrato; mensagem: MensagemDeConversa }>(
+      "POST",
+      "/conversas/mensagens",
+      {
+        ...(abertaId ? { conversaId: abertaId } : falarCom ? { agenteId: falarCom } : {}),
+        ...(limpo ? { texto: limpo } : {}),
+        ...(arquivo ? { arquivo } : {}),
+        ...(porVoz ? { porVoz: true } : {}),
+      },
+    );
     setEnviando(false);
     if (!r.ok || !r.dados) {
       const mensagem = r.mensagem ?? "Não foi possível enviar.";
@@ -272,6 +310,7 @@ export function Conversa({ euId }: { euId: string }) {
     }
     setTexto("");
     setAnexo(null);
+    pedidoDoMomento.current = { conversaId: r.dados.conversa.id, mensagemId: r.dados.mensagem.id };
     if (r.dados.conversa.id !== abertaId) setAbertaId(r.dados.conversa.id);
     else void carregarAberta(r.dados.conversa.id);
     void carregarLista();
@@ -321,13 +360,18 @@ export function Conversa({ euId }: { euId: string }) {
       return esperarResposta(pendente.conversaId, desde);
     }
     if (!texto) return "Não entendi o pedido.";
-    const r = await pedir<{ conversa: ConversaDoContrato }>("POST", "/conversas/mensagens", {
-      ...(idAberto.current ? { conversaId: idAberto.current } : falarCom ? { agenteId: falarCom } : {}),
-      texto,
-      porVoz: true,
-    });
+    const r = await pedir<{ conversa: ConversaDoContrato; mensagem: MensagemDeConversa }>(
+      "POST",
+      "/conversas/mensagens",
+      {
+        ...(idAberto.current ? { conversaId: idAberto.current } : falarCom ? { agenteId: falarCom } : {}),
+        texto,
+        porVoz: true,
+      },
+    );
     if (!r.ok || !r.dados) return r.mensagem ?? "Não foi possível enviar.";
     const conversaId = r.dados.conversa.id;
+    pedidoDoMomento.current = { conversaId, mensagemId: r.dados.mensagem.id };
     if (conversaId !== idAberto.current) {
       idAberto.current = conversaId;
       setAbertaId(conversaId);
@@ -743,6 +787,15 @@ function BolhaDaMensagem({ mensagem, minha }: { mensagem: MensagemDeConversa; mi
           mensagem.texto
         )}
       </div>
+      {mensagem.destino && caminhoInterno(mensagem.destino.caminho) && (
+        <a
+          href={mensagem.destino.caminho}
+          className="inline-flex items-center gap-1.5 justify-self-start rounded-md border border-linha px-3 py-1.5 text-sm font-medium"
+        >
+          Abrir: {mensagem.destino.rotulo}
+          <ArrowRight className="size-4" />
+        </a>
+      )}
       {(mensagem.tarefas.length > 0 || (mensagem.execucaoId && !minha)) && (
         <div className="flex flex-wrap gap-2 text-xs">
           {mensagem.tarefas.map((id, i) => (

@@ -140,3 +140,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0132](0132-agente-responde-em-audio.md) | O agente responde em áudio: a voz da conta da empresa que fala (só voz paga) e o texto junto | Aceita |
 | [0133](0133-conversa-falada-com-o-coordenador.md) | Conversa falada com o coordenador pelo aparelho: reconhecimento e fala do navegador, respostas curtas com os detalhes na tela e confirmação falada | Aceita |
 | [0134](0134-voz-em-tempo-real.md) | Voz em tempo real paga: OpenAI Realtime pela conta da empresa, o coordenador como cérebro, gasto pelo tempo de sessão, liberação por perfil ou pessoa e limite mensal com volta para a voz do aparelho | Aceita |
+| [0135](0135-navegacao-por-voz.md) | Navegação por voz e pelo chat: lista fechada de destinos, ferramentas abrir_tela e abrir_formulario, mudança de tela automática no pedido do momento e link no WhatsApp e no Telegram | Aceita |

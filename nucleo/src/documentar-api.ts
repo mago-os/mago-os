@@ -623,6 +623,13 @@ export const ROTAS: Rota[] = [
     oQueFaz: "As mensagens de uma conversa da própria pessoa e quantas execuções ainda rodam.",
   },
   {
+    metodo: "GET",
+    caminho: "/conversas/rascunhos/:id",
+    permissao: "agentes.ver",
+    oQueFaz:
+      "Navegação (M12-17): os campos que o agente sugeriu para um formulário de cadastro (tarefa, contato, negócio, conta a pagar ou a receber). Só quem pediu abre, por 1 hora; nada é salvo sem o toque da pessoa. Sem rascunho válido, devolve rascunho null.",
+  },
+  {
     metodo: "POST",
     caminho: "/conversas/mensagens",
     permissao: "agentes.ver",

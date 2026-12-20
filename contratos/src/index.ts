@@ -50,6 +50,7 @@ export * from "./conversas/conversa-falada.ts";
 export * from "./conversas/conversas.ts";
 export * from "./conversas/especialistas.ts";
 export * from "./conversas/fala.ts";
+export * from "./conversas/navegacao.ts";
 export * from "./conversas/voz-em-tempo-real.ts";
 export * from "./financeiro/agentes.ts";
 export * from "./financeiro/canais.ts";

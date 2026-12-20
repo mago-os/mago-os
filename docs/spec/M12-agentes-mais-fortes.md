@@ -383,15 +383,15 @@ Precisa da aprovação do Sandro (serviço pago e a exceção da regra 14, decis
 
 ### M12-17 Navegação por voz
 
-- [ ] "Abre o financeiro", "mostra o kanban do projeto X só com as atrasadas", "abre a ficha do João": o app muda de
+- [x] "Abre o financeiro", "mostra o kanban do projeto X só com as atrasadas", "abre a ficha do João": o app muda de
   tela já com os filtros, pela voz e também pelo chat escrito
-- [ ] "Cria uma tarefa para a Ana revisar o contrato até sexta" abre o formulário preenchido na tela, e nada é salvo
+- [x] "Cria uma tarefa para a Ana revisar o contrato até sexta" abre o formulário preenchido na tela, e nada é salvo
   sem confirmação
-- [ ] No WhatsApp e no Telegram, sem tela, ele manda o link direto para o lugar certo
-- [ ] Só abre o que a pessoa pode ver
-- [ ] "Abre isso no computador" (mandar a tela para outro aparelho logado) fica como item opcional desta tarefa, se
+- [x] No WhatsApp e no Telegram, sem tela, ele manda o link direto para o lugar certo
+- [x] Só abre o que a pessoa pode ver
+- [ ] (depois, decisão 0135) "Abre isso no computador" (mandar a tela para outro aparelho logado) fica como item opcional desta tarefa, se
   couber; senão, vai para depois
-- [ ] Testes de tela: abrir com filtro, formulário preenchido sem salvar, e tela sem permissão recusada
+- [x] Testes de tela: abrir com filtro, formulário preenchido sem salvar, e tela sem permissão recusada
 
 ### M12-18 Rosto animado do mago
 

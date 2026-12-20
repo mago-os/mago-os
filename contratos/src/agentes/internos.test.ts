@@ -21,6 +21,8 @@ const OUTRO = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
 const AGORA = "2026-11-20T18:00:00Z";
 
 const ASSINATURAS: Record<string, string> = {
+  abrir_tela: "5942b9b4e757e28c",
+  abrir_formulario: "9ae638ff02da9903",
   ver_tarefa: "8f8e1c5de2161eef",
   comentar: "4d44efce1e4873a0",
   procurar_pessoa: "1cdd4de2d11c5aef",

@@ -7,6 +7,7 @@
 import {
   type AlcanceDaMudanca,
   type EventoDaAgenda,
+  filtrosDoEndereco,
   NOMES_DAS_RESPOSTAS,
   type OcorrenciaNaAgenda,
   type PedidoDeEvento,
@@ -161,7 +162,10 @@ function colunasDoDia(itens: { o: OcorrenciaNaAgenda; de: number; ate: number }[
 
 export function Agenda({ euId }: { euId: string }) {
   const [visao, setVisao] = useState<Visao>(lerVisao);
-  const [referencia, setReferencia] = useState(diaLocal(new Date()));
+  // M12-17: o coordenador pode abrir a agenda num dia (?dia=AAAA-MM-DD).
+  const [referencia, setReferencia] = useState(
+    () => filtrosDoEndereco("agenda", window.location.search).dia ?? diaLocal(new Date()),
+  );
   const [pessoas, setPessoas] = useState<string[]>([euId]);
   const [ocorrencias, setOcorrencias] = useState<OcorrenciaNaAgenda[] | null>(null);
   const [criando, setCriando] = useState<{ dia: string; hora?: string } | null>(null);
