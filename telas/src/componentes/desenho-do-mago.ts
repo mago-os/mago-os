@@ -1,21 +1,37 @@
 /**
  * Desenho do mago em meio-tom: chapéu, sobrancelhas, barba longa e olhos que brilham na cor secundária.
  * Portado do design aprovado (mago-os-design.html). Roda no aparelho do usuário, sem IA nem servidor.
+ * M12-18 (decisão 0136): o mesmo motor desenha os outros personagens da galeria (`personagens.ts`), e o "ouvindo" e
+ * o "falando" podem seguir o volume de verdade (o `nivel`, de 0 a 1). Este arquivo não importa nada: o gerador dos
+ * ícones do app o roda sozinho no navegador.
  */
 
 export type EstadoDoMago = "parado" | "ouvindo" | "pensando" | "falando";
 
-interface Parametros {
+export interface Parametros {
   piscar: number;
   boca: number;
+  /** O tempo, em segundos (os personagens abstratos se mexem com ele). */
+  t: number;
 }
 
-const limitar = (v: number) => Math.min(1, Math.max(0, v));
-function suave(e0: number, e1: number, v: number): number {
+/** Um personagem: a sombra de cada ponto, os pontos que mudam a cada quadro e o centro da boca. */
+export interface Personagem {
+  sombra(x: number, y: number, p: Parametros): [brilho: number, marca: number];
+  /** Os pontos dos olhos e da boca, que mudam ao piscar e ao falar. */
+  muda(x: number, y: number): boolean;
+  /** Personagem que se mexe inteiro (esfera, onda): todos os pontos de `muda` mudam a cada quadro. */
+  animado?: boolean;
+  /** De onde sai a onda do "ouvindo". */
+  boca: { x: number; y: number };
+}
+
+export const limitar = (v: number) => Math.min(1, Math.max(0, v));
+export function suave(e0: number, e1: number, v: number): number {
   const t = limitar((v - e0) / (e1 - e0));
   return t * t * (3 - 2 * t);
 }
-function elipse(x: number, y: number, cx: number, cy: number, rx: number, ry: number): number {
+export function elipse(x: number, y: number, cx: number, cy: number, rx: number, ry: number): number {
   const u = (x - cx) / rx;
   const v = (y - cy) / ry;
   return u * u + v * v;
@@ -98,6 +114,13 @@ export function sombra(x: number, y: number, p: Parametros): [brilho: number, ma
   return [b, marca];
 }
 
+export const MAGO: Personagem = {
+  sombra,
+  muda: (x, y) =>
+    (Math.abs(y - 0.27) < 0.12 && Math.abs(x) < 0.16) || (Math.abs(y + 0.06) < 0.07 && Math.abs(x) < 0.25),
+  boca: { x: 0, y: 0.27 },
+};
+
 interface Ponto {
   px: number;
   py: number;
@@ -116,11 +139,20 @@ export class DesenhoDoMago {
   private readonly lado: number;
   private readonly passo: number;
   private readonly pontos: Ponto[] = [];
+  private readonly personagem: Personagem;
 
-  constructor(canvas: HTMLCanvasElement, tamanho: number, corVar: "--ink" | "--on-ink") {
+  /** `leve`: aparelho fraco, com menos pontos. */
+  constructor(
+    canvas: HTMLCanvasElement,
+    tamanho: number,
+    corVar: "--ink" | "--on-ink",
+    personagem: Personagem = MAGO,
+    leve = false,
+  ) {
     this.canvas = canvas;
     this.tamanho = tamanho;
     this.corVar = corVar;
+    this.personagem = personagem;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = tamanho * dpr;
     canvas.height = tamanho * dpr;
@@ -128,7 +160,7 @@ export class DesenhoDoMago {
     if (!ctx) throw new Error("Canvas sem contexto 2D");
     this.ctx = ctx;
     // passo dos pontos: ~72 colunas no tamanho grande, mínimo de 1,7 px nos ícones
-    this.passo = Math.max(1.7, tamanho / 72) * dpr;
+    this.passo = Math.max(1.7, tamanho / (leve ? 52 : 72)) * dpr;
     this.lado = tamanho * dpr;
     const escala = this.lado * 0.47;
     let linha = 0;
@@ -136,10 +168,8 @@ export class DesenhoDoMago {
       for (let px = linha % 2 ? this.passo : this.passo / 2; px < this.lado; px += this.passo) {
         const x = (px - this.lado / 2) / escala;
         const y = (py - this.lado / 2 - this.lado * 0.02) / escala;
-        const [b, marca] = sombra(x, y, { piscar: 1, boca: 0 });
-        const muda =
-          (Math.abs(y - 0.27) < 0.12 && Math.abs(x) < 0.16) ||
-          (Math.abs(y + 0.06) < 0.07 && Math.abs(x) < 0.25);
+        const [b, marca] = personagem.sombra(x, y, { piscar: 1, boca: 0, t: 0 });
+        const muda = personagem.muda(x, y);
         if (b < 0.04 && !muda) continue;
         this.pontos.push({ px, py, x, y, b, marca, muda });
       }
@@ -150,7 +180,8 @@ export class DesenhoDoMago {
     return this.pontos.length;
   }
 
-  desenhar(tempoMs: number, estado: EstadoDoMago, semMovimento: boolean): void {
+  /** `nivel`: o volume de verdade (0 a 1) da voz que ouve ou fala; sem ele, a animação de sempre. */
+  desenhar(tempoMs: number, estado: EstadoDoMago, semMovimento: boolean, nivel: number | null = null): void {
     const { ctx, lado } = this;
     const css = getComputedStyle(this.canvas);
     const cor = css.getPropertyValue(this.corVar).trim();
@@ -159,7 +190,16 @@ export class DesenhoDoMago {
     const st = semMovimento ? "parado" : estado;
     const T = semMovimento ? 0 : tempoMs / 1000;
     const piscar = !semMovimento && T % 4.6 < 0.14 ? 0.1 : 1;
-    const boca = st === "falando" ? 0.02 + 0.05 * Math.abs(Math.sin(T * 9) * Math.sin(T * 3.3)) : 0;
+    const boca =
+      st !== "falando"
+        ? 0
+        : nivel !== null
+          ? 0.006 + 0.075 * Math.min(1, nivel)
+          : 0.02 + 0.05 * Math.abs(Math.sin(T * 9) * Math.sin(T * 3.3));
+    const forcaDoOuvir = nivel !== null ? 0.35 + 1.1 * Math.min(1, nivel) : 1;
+    const { personagem } = this;
+    const bx = personagem.boca.x;
+    const by = personagem.boca.y;
     const raioMax = this.passo * 0.52;
     const grande = this.tamanho >= 90;
     // ponto escuro sobre fundo claro: o tamanho segue a sombra, como numa impressão em meio-tom
@@ -170,12 +210,16 @@ export class DesenhoDoMago {
     const olhos: number[] = [];
     for (const d of this.pontos) {
       let { b, marca } = d;
-      if (d.muda && (piscar < 1 || boca > 0)) [b, marca] = sombra(d.x, d.y, { piscar, boca });
+      if (d.muda && (personagem.animado || piscar < 1 || boca > 0))
+        [b, marca] = personagem.sombra(d.x, d.y, { piscar, boca, t: T });
+      // Fora do desenho (os personagens que se mexem inteiros guardam todos os pontos): nada a desenhar.
+      if (personagem.animado && b < 0.04) continue;
       const yy = (d.y + 1) / 2;
       if (st === "parado") b += 0.18 * Math.max(0, 1 - Math.abs(yy - faixa) * 9) + 0.04 * Math.sin(T * 1.6);
       if (st === "ouvindo") {
-        const dist = Math.hypot(d.x, d.y - 0.27);
-        b += 0.3 * Math.max(0, Math.sin(T * 7 - dist * 14)) * (0.55 + 0.45 * Math.sin(T * 2.3));
+        const dist = Math.hypot(d.x - bx, d.y - by);
+        b +=
+          0.3 * forcaDoOuvir * Math.max(0, Math.sin(T * 7 - dist * 14)) * (0.55 + 0.45 * Math.sin(T * 2.3));
       }
       if (st === "pensando") b += 0.28 * Math.max(0, Math.sin((d.x * 0.8 + d.y) * 7 - T * 4));
       if (st === "falando" && marca === 3) b += 0.12 * Math.abs(Math.sin(T * 9 + d.y * 6));

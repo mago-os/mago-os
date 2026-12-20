@@ -395,14 +395,14 @@ Precisa da aprovação do Sandro (serviço pago e a exceção da regra 14, decis
 
 ### M12-18 Rosto animado do mago
 
-- [ ] O rosto de pontos (cerca de 2.000 pontos, 30 quadros por segundo, desenhado no navegador, sem IA nem servidor),
+- [x] O rosto de pontos (cerca de 2.000 pontos, 30 quadros por segundo, desenhado no navegador, sem IA nem servidor),
   com os estados parado, ouvindo (reage ao volume), pensando e falando (a boca acompanha o áudio)
-- [ ] Pausa quando a tela não está visível, menos movimento em aparelho fraco ou com "reduzir movimento"
-- [ ] **Galeria pronta:** o mago (padrão) e os outros personagens do plano no mesmo estilo (robô, coruja, gato,
+- [x] Pausa quando a tela não está visível, menos movimento em aparelho fraco ou com "reduzir movimento"
+- [x] **Galeria pronta:** o mago (padrão) e os outros personagens do plano no mesmo estilo (robô, coruja, gato,
   cachorro, leão, senhor de idade, mulher, homem, alienígena, esfera e onda), sem custo; o administrador define o padrão
   da empresa e se cada pessoa pode escolher; dá para desligar e ficar só um ícone
-- [ ] Aparece na conversa falada e no chat com o coordenador, nunca nas telas de trabalho
-- [ ] Testes: os estados, a pausa fora da tela e a preferência de desligar
+- [x] Aparece na conversa falada e no chat com o coordenador, nunca nas telas de trabalho
+- [x] Testes: os estados, a pausa fora da tela e a preferência de desligar
 
 ## Decisões do Sandro (17/12/2026)
 
