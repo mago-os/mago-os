@@ -1363,3 +1363,11 @@ O login (`mago_acesso`) não lê papéis nem as regras da plataforma direto. As 
   chaves estrangeiras prendem a pessoa (pelo vínculo), o agente e a execução à mesma empresa. Só quem pediu lê o
   rascunho (conferido no código).
 - Migração 0136, compatível com a versão anterior da API (decisão 0044). Ver decisão 0135.
+
+## 140. O rosto da conversa (20/12/2026)
+
+A M12-18 (decisão 0136) guarda o personagem do rosto animado nas tabelas da voz, que já isolam as empresas
+(`configuracoes_de_voz` e `preferencias_de_voz`, migração 0135). A empresa ganha o personagem padrão
+(`personagem`, o mago por padrão) e se cada pessoa pode escolher (`pessoas_escolhem_personagem`, sim por padrão); a
+pessoa ganha `rosto`, com o personagem dela ou `desligado` (nulo: o padrão da empresa). As duas listas de personagens
+ficam num CHECK, iguais às do contrato. Sem tabela nova nem política nova: as colunas herdam a RLS das tabelas.

@@ -27,6 +27,48 @@ export type PerfilQueUsaAVoz = Static<typeof PerfilQueUsaAVoz>;
 /** O nome da voz no provedor (ex.: marin, coral) ou, na ElevenLabs, o id da voz da biblioteca. */
 export const NomeDaVozEmTempoReal = Type.String({ minLength: 1, maxLength: 60, pattern: "^[A-Za-z0-9_-]+$" });
 
+// O rosto da conversa (M12-18, decisão 0136) ---------------------------------------------------------------------
+
+/** Os personagens da galeria: o mago é o padrão; todos desenhados em pontos no navegador, sem custo. */
+export const PERSONAGENS = [
+  "mago",
+  "robo",
+  "coruja",
+  "gato",
+  "cachorro",
+  "leao",
+  "senhor",
+  "mulher",
+  "homem",
+  "alienigena",
+  "esfera",
+  "onda",
+] as const;
+export type Personagem = (typeof PERSONAGENS)[number];
+export const Personagem = Type.Unsafe<Personagem>(
+  Type.Union(
+    PERSONAGENS.map((p) => Type.Literal(p)),
+    { description: "O personagem do rosto animado da conversa." },
+  ),
+);
+export const NOMES_DOS_PERSONAGENS: Record<Personagem, string> = {
+  mago: "Mago",
+  robo: "Robô",
+  coruja: "Coruja",
+  gato: "Gato",
+  cachorro: "Cachorro",
+  leao: "Leão",
+  senhor: "Senhor de idade",
+  mulher: "Mulher",
+  homem: "Homem",
+  alienigena: "Alienígena",
+  esfera: "Esfera",
+  onda: "Onda",
+};
+/** A escolha da pessoa: um personagem ou "desligado" (fica só o ícone). */
+export const RostoDaConversa = Type.Union([Personagem, Type.Literal("desligado")]);
+export type RostoDaConversa = Static<typeof RostoDaConversa>;
+
 /** O limite mensal da voz em tempo real, em centavos de dólar (US$ 20 = 2000). */
 export const LimiteDaVoz = Type.Integer({ minimum: 0, maximum: 10_000_000 });
 
@@ -39,8 +81,15 @@ export const ConfiguracaoDeVoz = Type.Object(
     voz: OuNulo(NomeDaVozEmTempoReal),
     /** Nulo: sem limite próprio (o teto de IA da empresa continua valendo). */
     limiteMensal: OuNulo(LimiteDaVoz),
+    /** M12-18: o personagem padrão da empresa (sem o campo, fica o que estava). */
+    personagem: Type.Optional(Personagem),
+    /** M12-18: se cada pessoa pode escolher o próprio personagem (sem o campo, fica o que estava). */
+    pessoasEscolhemPersonagem: Type.Optional(Type.Boolean()),
   },
-  { additionalProperties: false, description: "Quem pode usar a voz em tempo real e o limite mensal." },
+  {
+    additionalProperties: false,
+    description: "Quem pode usar a voz em tempo real, o limite mensal e o rosto.",
+  },
 );
 export type ConfiguracaoDeVoz = Static<typeof ConfiguracaoDeVoz>;
 
@@ -61,6 +110,8 @@ export const CONFIGURACAO_DE_VOZ_PADRAO: ConfiguracaoDeVoz = {
   pessoas: [],
   voz: null,
   limiteMensal: null,
+  personagem: "mago",
+  pessoasEscolhemPersonagem: true,
 };
 
 /** A tela Agentes › Voz: a configuração, a conta (se houver) e o gasto do mês. */
@@ -91,7 +142,13 @@ export const VozDaConversa = Type.Union([Type.Literal("aparelho"), Type.Literal(
 export type VozDaConversa = Static<typeof VozDaConversa>;
 
 export const PedidoDePreferenciaDeVoz = Type.Object(
-  { voz: VozDaConversa, aceitoOAviso: Type.Optional(Type.Literal(true)) },
+  {
+    /** Sem o campo, a voz fica a que estava. */
+    voz: Type.Optional(VozDaConversa),
+    aceitoOAviso: Type.Optional(Type.Literal(true)),
+    /** M12-18: o personagem da pessoa, "desligado" (só o ícone) ou nulo (volta ao padrão da empresa). */
+    rosto: Type.Optional(OuNulo(RostoDaConversa)),
+  },
   { additionalProperties: false },
 );
 export type PedidoDePreferenciaDeVoz = Static<typeof PedidoDePreferenciaDeVoz>;
@@ -107,6 +164,16 @@ export const MinhaVoz = Type.Object(
         /** Por que não dá agora (sem conta, não liberada, limite), em texto para a tela. */
         motivo: OuNulo(Type.String({ maxLength: 200 })),
         provedor: OuNulo(Type.String()),
+      },
+      { additionalProperties: false },
+    ),
+    /** M12-18: o rosto que aparece para a pessoa, a escolha dela, o padrão da empresa e se ela pode escolher. */
+    rosto: Type.Object(
+      {
+        efetivo: RostoDaConversa,
+        escolhido: OuNulo(RostoDaConversa),
+        padrao: Personagem,
+        podeEscolher: Type.Boolean(),
       },
       { additionalProperties: false },
     ),

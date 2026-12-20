@@ -52,7 +52,7 @@ test.describe("voz em tempo real", () => {
     await page.getByLabel("Alguns perfis e pessoas").check();
     await page.getByLabel("Funcionários").check();
     await page.getByLabel("Limite do mês em US$ (vazio: sem limite próprio)").fill("12,50");
-    await page.getByRole("button", { name: "Salvar" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Configuração da voz salva.")).toBeVisible();
 
     await page.reload();

@@ -1,7 +1,7 @@
 # 0136 Rosto animado do mago e a galeria de personagens
 
 - **Data:** 20/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a G)
+- **Situação:** aceita (aprovada pelo Sandro em 20/12/2026, com as opções recomendadas nas perguntas A a G)
 - **Tarefa:** M12-18
 
 ## Contexto
@@ -65,3 +65,14 @@ núcleos ou menos, ou pouca memória), cai para 15 quadros por segundo e menos p
 ### Testes
 O motor de cada personagem (desenha pontos e muda nos quatro estados), a boca seguindo o volume, a pausa fora da tela,
 o "reduzir movimento", a escolha na empresa e na pessoa, o "Desligado" e o rosto ausente nas telas de trabalho.
+
+## Ajustes feitos na codificação (20/12/2026)
+
+- **Onde ficou a escolha:** no cartão "Rosto da conversa" de Agentes › Voz (o padrão e se a pessoa escolhe) e no cartão
+  "Voz na conversa" do Perfil (o da empresa, escolher o meu, ou desligado). Sem poder escolher, vale o padrão da
+  empresa; o "desligado" a pessoa sempre pode.
+- **Os pontos:** de 1.300 a 3.500 por personagem no tamanho grande (160 px), conforme o desenho; em aparelho fraco, o
+  passo dos pontos aumenta e o desenho cai para 15 quadros por segundo. O cachorro, o senhor e o robô são desenhados um
+  pouco maiores, para todos ocuparem o quadro por igual.
+- **O volume:** um medidor só (`nivel-da-voz.ts`) recebe o microfone e o áudio que toca na voz em tempo real, e os
+  pulsos das palavras na voz do aparelho. O ícone do app, o menu e a tela de entrada continuam com o mago parado.

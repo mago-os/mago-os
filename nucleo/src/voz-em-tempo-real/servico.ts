@@ -10,6 +10,8 @@ import {
   MINUTOS_POR_SESSAO,
   type MinhaVoz,
   type PainelDaVoz,
+  type Personagem,
+  type RostoDaConversa,
   SEGUNDOS_SEM_SINAL,
   type VozDaConversa,
 } from "@mago-os/contratos";
@@ -32,6 +34,8 @@ interface LinhaDaConfiguracao {
   voz: string | null;
   limite_mensal: number | null;
   avisou_no_mes: string | null;
+  personagem: Personagem;
+  pessoas_escolhem_personagem: boolean;
 }
 
 export async function configuracaoDeVoz(
@@ -39,7 +43,8 @@ export async function configuracaoDeVoz(
 ): Promise<ConfiguracaoDeVoz & { avisouNoMes: string | null }> {
   const l = (
     await c.query<LinhaDaConfiguracao>(
-      `select tempo_real, perfis, pessoas, voz, limite_mensal, to_char(avisou_no_mes, 'YYYY-MM-DD') as avisou_no_mes
+      `select tempo_real, perfis, pessoas, voz, limite_mensal, to_char(avisou_no_mes, 'YYYY-MM-DD') as avisou_no_mes,
+              personagem, pessoas_escolhem_personagem
          from configuracoes_de_voz where empresa_id = empresa_ativa()`,
     )
   ).rows[0];
@@ -50,6 +55,8 @@ export async function configuracaoDeVoz(
     pessoas: l.pessoas,
     voz: l.voz,
     limiteMensal: l.limite_mensal,
+    personagem: l.personagem,
+    pessoasEscolhemPersonagem: l.pessoas_escolhem_personagem,
     avisouNoMes: l.avisou_no_mes,
   };
 }
@@ -70,17 +77,38 @@ export async function salvarConfiguracaoDeVoz(
           )
         ).rows.map((l) => l.pessoa_id);
   const alguns = cfg.tempoReal === "alguns";
+  // M12-18: sem os campos do rosto, fica o que estava.
+  const antes = await configuracaoDeVoz(c);
+  const personagem = cfg.personagem ?? antes.personagem ?? "mago";
+  const escolhem = cfg.pessoasEscolhemPersonagem ?? antes.pessoasEscolhemPersonagem ?? true;
   await c.query(
-    `insert into configuracoes_de_voz (empresa_id, tempo_real, perfis, pessoas, voz, limite_mensal, atualizada_por)
-     values (empresa_ativa(), $1, $2, $3, $4, $5, $6)
+    `insert into configuracoes_de_voz (empresa_id, tempo_real, perfis, pessoas, voz, limite_mensal, atualizada_por,
+                                       personagem, pessoas_escolhem_personagem)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8)
      on conflict (empresa_id) do update set tempo_real = excluded.tempo_real, perfis = excluded.perfis,
         pessoas = excluded.pessoas, voz = excluded.voz, limite_mensal = excluded.limite_mensal,
+        personagem = excluded.personagem, pessoas_escolhem_personagem = excluded.pessoas_escolhem_personagem,
         atualizada_por = excluded.atualizada_por, atualizada_em = now(),
         avisou_no_mes = case when configuracoes_de_voz.limite_mensal is distinct from excluded.limite_mensal
                              then null else configuracoes_de_voz.avisou_no_mes end`,
-    [cfg.tempoReal, alguns ? cfg.perfis : [], alguns ? pessoas : [], cfg.voz, cfg.limiteMensal, pessoaId],
+    [
+      cfg.tempoReal,
+      alguns ? cfg.perfis : [],
+      alguns ? pessoas : [],
+      cfg.voz,
+      cfg.limiteMensal,
+      pessoaId,
+      personagem,
+      escolhem,
+    ],
   );
-  return { ...cfg, perfis: alguns ? cfg.perfis : [], pessoas: alguns ? pessoas : [] };
+  return {
+    ...cfg,
+    perfis: alguns ? cfg.perfis : [],
+    pessoas: alguns ? pessoas : [],
+    personagem,
+    pessoasEscolhemPersonagem: escolhem,
+  };
 }
 
 interface LinhaDaConta {
@@ -151,13 +179,22 @@ async function podeUsar(
 
 export async function minhaVoz(c: pg.PoolClient, pessoaId: string): Promise<MinhaVoz> {
   const pref = (
-    await c.query<{ voz: VozDaConversa; aviso_aceito_em: Date | null }>(
-      "select voz, aviso_aceito_em from preferencias_de_voz where empresa_id = empresa_ativa() and pessoa_id = $1",
+    await c.query<{ voz: VozDaConversa; aviso_aceito_em: Date | null; rosto: RostoDaConversa | null }>(
+      `select voz, aviso_aceito_em, rosto from preferencias_de_voz
+        where empresa_id = empresa_ativa() and pessoa_id = $1`,
       [pessoaId],
     )
   ).rows[0];
   const pode = await podeUsar(c, pessoaId);
+  const cfg = await configuracaoDeVoz(c);
+  const padrao = cfg.personagem ?? "mago";
+  const podeEscolher = cfg.pessoasEscolhemPersonagem ?? true;
+  const escolhido = pref?.rosto ?? null;
+  // Sem poder escolher, vale o padrão; "desligado" a pessoa sempre pode (é só não ver o rosto).
+  const efetivo: RostoDaConversa =
+    escolhido === "desligado" ? "desligado" : podeEscolher && escolhido ? escolhido : padrao;
   return {
+    rosto: { efetivo, escolhido, padrao, podeEscolher },
     preferencia: pref?.voz ?? "aparelho",
     avisoAceito: pref?.aviso_aceito_em != null,
     tempoReal: {
@@ -171,15 +208,18 @@ export async function minhaVoz(c: pg.PoolClient, pessoaId: string): Promise<Minh
 export async function salvarPreferenciaDeVoz(
   c: pg.PoolClient,
   pessoaId: string,
-  voz: VozDaConversa,
+  voz: VozDaConversa | undefined,
   aceitoOAviso: boolean,
+  rosto?: RostoDaConversa | null,
 ): Promise<void> {
+  // Sem a voz ou sem o rosto no pedido, fica o que estava (M12-18).
   await c.query(
-    `insert into preferencias_de_voz (empresa_id, pessoa_id, voz, aviso_aceito_em)
-     values (empresa_ativa(), $1, $2, case when $3 then now() end)
-     on conflict (empresa_id, pessoa_id) do update set voz = excluded.voz, atualizada_em = now(),
+    `insert into preferencias_de_voz (empresa_id, pessoa_id, voz, aviso_aceito_em, rosto)
+     values (empresa_ativa(), $1, coalesce($2, 'aparelho'), case when $3 then now() end, $5)
+     on conflict (empresa_id, pessoa_id) do update set voz = coalesce($2, preferencias_de_voz.voz),
+        rosto = case when $4 then excluded.rosto else preferencias_de_voz.rosto end, atualizada_em = now(),
         aviso_aceito_em = coalesce(preferencias_de_voz.aviso_aceito_em, excluded.aviso_aceito_em)`,
-    [pessoaId, voz, aceitoOAviso],
+    [pessoaId, voz ?? null, aceitoOAviso, rosto !== undefined, rosto ?? null],
   );
 }
 

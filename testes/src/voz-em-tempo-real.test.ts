@@ -291,6 +291,59 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
     );
   });
 
+  it("o rosto da conversa: o padrão da empresa, a escolha da pessoa e o desligado (M12-18)", async () => {
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto).toEqual({
+      efetivo: "mago",
+      escolhido: null,
+      padrao: "mago",
+      podeEscolher: true,
+    });
+    // A pessoa escolhe o gato; a voz fica a que estava.
+    const gato = await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "gato" });
+    expect(gato.json()).toMatchObject({
+      preferencia: "tempo_real",
+      rosto: { efetivo: "gato", escolhido: "gato" },
+    });
+    expect((await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "dragao" })).statusCode).toBe(
+      400,
+    );
+    // Mudar a voz não mexe no rosto.
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "aparelho" });
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto.efetivo).toBe("gato");
+
+    // A empresa muda o padrão e tira a escolha: vale o padrão; o "desligado" a pessoa sempre pode.
+    const atual = (await pedir("GET", "/voz", "ana@voz.invalid")).json().configuracao;
+    expect(atual).toMatchObject({ personagem: "mago", pessoasEscolhemPersonagem: true });
+    const salvo = await pedir("POST", "/voz/configuracao", "ana@voz.invalid", {
+      ...atual,
+      personagem: "robo",
+      pessoasEscolhemPersonagem: false,
+    });
+    expect(salvo.json()).toMatchObject({ personagem: "robo", pessoasEscolhemPersonagem: false });
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto).toEqual({
+      efetivo: "robo",
+      escolhido: "gato",
+      padrao: "robo",
+      podeEscolher: false,
+    });
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "desligado" });
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto.efetivo).toBe("desligado");
+    // Salvar sem os campos do rosto mantém o que estava.
+    const { personagem: _p, pessoasEscolhemPersonagem: _e, ...semRosto } = atual;
+    expect(
+      (
+        await pedir("POST", "/voz/configuracao", "ana@voz.invalid", {
+          ...semRosto,
+          pessoasEscolhemPersonagem: true,
+        })
+      ).json().personagem,
+    ).toBe("robo");
+    // Voltar ao padrão da empresa.
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: null });
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto.efetivo).toBe("robo");
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "tempo_real" });
+  });
+
   it("a sessão conta o primeiro minuto, cada minuto avisado e fecha sem sinal", async () => {
     const s = await pedir("POST", "/voz/sessoes", "flora@voz.invalid");
     expect(s.statusCode).toBe(201);

@@ -2,19 +2,25 @@
  * Agentes › Voz (M12-16, decisão 0134): quem pode usar a voz em tempo real com o coordenador, a voz do provedor e o
  * limite mensal, com o gasto do mês. A voz do aparelho (grátis) continua liberada para todos. E o cartão "Voz na
  * conversa" do Perfil: a escolha de cada pessoa, com o aviso da primeira vez.
+ * M12-18 (decisão 0136): o rosto animado da conversa, com o personagem padrão da empresa e a escolha de cada pessoa.
  */
 import {
   AVISO_DA_VOZ_EM_TEMPO_REAL,
   type ConfiguracaoDeVoz,
   type MinhaVoz,
+  NOMES_DOS_PERSONAGENS,
   NOMES_DOS_PROVEDORES_DE_VOZ,
   type PainelDaVoz,
+  PERSONAGENS,
   type PerfilQueUsaAVoz,
+  type Personagem,
   type QuemUsaAVozEmTempoReal,
+  type RostoDaConversa,
 } from "@mago-os/contratos";
 import { ArrowLeft, AudioLines } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { listarPessoas, type PessoaDaEmpresa } from "@/acesso";
+import { Mago } from "@/componentes/Mago";
 import { Button } from "@/componentes/ui/button";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
@@ -39,6 +45,44 @@ export function avisoDoProvedor(provedor: string | null): string {
   return AVISO_DA_VOZ_EM_TEMPO_REAL.replace(
     "{provedor}",
     provedor ? (NOMES_DOS_PROVEDORES_DE_VOZ[provedor] ?? provedor) : "OpenAI, ElevenLabs ou Google",
+  );
+}
+
+/** A galeria de personagens para escolher: cada um com a amostra animada, como um grupo de opções. */
+function GaleriaDePersonagens({
+  nome,
+  escolhido,
+  aoEscolher,
+  desabilitada = false,
+}: {
+  nome: string;
+  escolhido: Personagem | null;
+  aoEscolher(p: Personagem): void;
+  desabilitada?: boolean;
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+      {PERSONAGENS.map((p) => (
+        <label
+          key={p}
+          className={`grid cursor-pointer justify-items-center gap-1 rounded-md border p-2 text-xs ${
+            escolhido === p ? "border-tinta bg-suave font-medium" : "border-linha"
+          }`}
+        >
+          <input
+            type="radio"
+            name={nome}
+            className="sr-only"
+            checked={escolhido === p}
+            disabled={desabilitada}
+            onChange={() => aoEscolher(p)}
+            aria-label={NOMES_DOS_PERSONAGENS[p]}
+          />
+          <Mago tamanho={56} personagem={p} />
+          {NOMES_DOS_PERSONAGENS[p]}
+        </label>
+      ))}
+    </div>
   );
 }
 
@@ -219,6 +263,33 @@ export function Voz({ podeEditar }: { podeEditar: boolean }) {
               </div>
             )}
           </Card>
+          <Card className="gap-3">
+            <CardTitulo>Rosto da conversa</CardTitulo>
+            <CardDescricao>
+              O personagem animado que aparece na conversa falada e no chat com o coordenador. Ele é desenhado
+              no aparelho, sem custo, e nunca aparece nas telas de trabalho.
+            </CardDescricao>
+            <GaleriaDePersonagens
+              nome="personagem-da-empresa"
+              escolhido={cfg.personagem ?? "mago"}
+              desabilitada={!podeEditar}
+              aoEscolher={(p) => setCfg({ ...cfg, personagem: p })}
+            />
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={cfg.pessoasEscolhemPersonagem ?? true}
+                disabled={!podeEditar}
+                onChange={(e) => setCfg({ ...cfg, pessoasEscolhemPersonagem: e.target.checked })}
+              />
+              Cada pessoa pode escolher o próprio personagem no Perfil
+            </label>
+            {podeEditar && (
+              <div>
+                <Button onClick={() => void salvar()}>Salvar o rosto</Button>
+              </div>
+            )}
+          </Card>
         </>
       )}
     </main>
@@ -238,6 +309,14 @@ export function VozNaConversa() {
   useEffect(() => {
     void carregar();
   }, [carregar]);
+
+  async function escolherRosto(rosto: RostoDaConversa | null) {
+    const r = await pedir<MinhaVoz>("POST", "/voz/minha", { rosto });
+    if (r.ok && r.dados) {
+      setMinha(r.dados);
+      setMensagem(null);
+    } else setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+  }
 
   async function escolher(voz: "aparelho" | "tempo_real", aceitoOAviso = false) {
     if (voz === "tempo_real" && minha && !minha.avisoAceito && !aceitoOAviso) {
@@ -302,6 +381,52 @@ export function VozNaConversa() {
             </Button>
           </div>
         </section>
+      )}
+      {minha.rosto && (
+        <fieldset className="grid gap-2">
+          <legend className="text-sm font-medium">Rosto da conversa</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="rosto-modo"
+              checked={
+                minha.rosto.escolhido !== "desligado" &&
+                (minha.rosto.escolhido === null || !minha.rosto.podeEscolher)
+              }
+              onChange={() => void escolherRosto(null)}
+            />
+            O da empresa ({NOMES_DOS_PERSONAGENS[minha.rosto.padrao]})
+          </label>
+          {minha.rosto.podeEscolher && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="rosto-modo"
+                checked={minha.rosto.escolhido !== null && minha.rosto.escolhido !== "desligado"}
+                onChange={() => void escolherRosto(minha.rosto.padrao)}
+              />
+              Escolher o meu
+            </label>
+          )}
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="rosto-modo"
+              checked={minha.rosto.escolhido === "desligado"}
+              onChange={() => void escolherRosto("desligado")}
+            />
+            Desligado, só o ícone
+          </label>
+          {minha.rosto.podeEscolher &&
+            minha.rosto.escolhido !== null &&
+            minha.rosto.escolhido !== "desligado" && (
+              <GaleriaDePersonagens
+                nome="meu-personagem"
+                escolhido={minha.rosto.escolhido}
+                aoEscolher={(p) => void escolherRosto(p)}
+              />
+            )}
+        </fieldset>
       )}
     </Card>
   );

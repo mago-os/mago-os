@@ -15,6 +15,7 @@ import {
   type SessaoDeVoz,
 } from "@mago-os/contratos";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { medirFluxo, medirVolume } from "@/componentes/nivel-da-voz";
 import { pedir } from "@/tarefas";
 
 export type EstadoDoTempoReal = "desligado" | "conectando" | "ouvindo" | "falando" | "esperando";
@@ -101,6 +102,10 @@ async function microfoneEmPcm(stream: MediaStream, enviar: (b64: string) => void
 
 function tocador(aoTerminar: () => void) {
   const ctx = new AudioContext();
+  // M12-18: o rosto acompanha o volume do que toca.
+  const saida = ctx.createGain();
+  saida.connect(ctx.destination);
+  const pararDeMedir = medirVolume(ctx, saida, "saida");
   let proximo = 0;
   const tocando = new Set<AudioBufferSourceNode>();
   return {
@@ -111,7 +116,7 @@ function tocador(aoTerminar: () => void) {
       buf.copyToChannel(dados, 0);
       const fonte = ctx.createBufferSource();
       fonte.buffer = buf;
-      fonte.connect(ctx.destination);
+      fonte.connect(saida);
       const quando = Math.max(proximo, ctx.currentTime);
       fonte.start(quando);
       proximo = quando + buf.duration;
@@ -128,6 +133,7 @@ function tocador(aoTerminar: () => void) {
     },
     fechar() {
       this.parar();
+      pararDeMedir();
       void ctx.close();
     },
   };
@@ -141,8 +147,12 @@ async function ligarOpenAi(
   const pc = new RTCPeerConnection();
   const som = new Audio();
   som.autoplay = true;
+  let pararDeMedir = () => {};
   pc.ontrack = (e) => {
     som.srcObject = e.streams[0] ?? null;
+    // M12-18: o rosto acompanha o volume da voz que chega.
+    pararDeMedir();
+    if (e.streams[0]) pararDeMedir = medirFluxo(e.streams[0], "saida");
   };
   for (const t of mic.getAudioTracks()) pc.addTrack(t, mic);
   const canal = pc.createDataChannel("oai-events");
@@ -199,6 +209,7 @@ async function ligarOpenAi(
     fechar() {
       canal.close();
       pc.close();
+      pararDeMedir();
       som.srcObject = null;
     },
   };
@@ -383,6 +394,7 @@ export function useVozEmTempoReal(o: {
   const sessao = useRef<SessaoDeVoz | null>(null);
   const ligacao = useRef<Ligacao | null>(null);
   const mic = useRef<MediaStream | null>(null);
+  const pararDeMedirOMic = useRef<() => void>(() => {});
   const relogio = useRef<number | null>(null);
   const ultimaFala = useRef(Date.now());
   const ganchos = useRef(o);
@@ -398,6 +410,8 @@ export function useVozEmTempoReal(o: {
     relogio.current = null;
     ligacao.current?.fechar();
     ligacao.current = null;
+    pararDeMedirOMic.current();
+    pararDeMedirOMic.current = () => {};
     for (const t of mic.current?.getTracks() ?? []) t.stop();
     mic.current = null;
   }, []);
@@ -459,6 +473,9 @@ export function useVozEmTempoReal(o: {
         mic.current ??= await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true },
         });
+        // M12-18: o rosto acompanha o volume de quem fala.
+        pararDeMedirOMic.current();
+        pararDeMedirOMic.current = medirFluxo(mic.current, "entrada");
         ligacao.current =
           c.tipo === "openai"
             ? await ligarOpenAi(c, mic.current, g)

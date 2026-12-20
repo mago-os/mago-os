@@ -93,6 +93,8 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
         perfis: salva.perfis.length,
         pessoas: salva.pessoas.length,
         limiteMensal: salva.limiteMensal,
+        personagem: salva.personagem,
+        pessoasEscolhemPersonagem: salva.pessoasEscolhemPersonagem,
       },
     );
     return salva;
@@ -113,7 +115,7 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
           code: "AVISO_NAO_ACEITO",
           message: "Na primeira vez, aceite o aviso de que o áudio vai para o provedor de voz.",
         });
-      await salvarPreferenciaDeVoz(c, pessoaId, r.valor.voz, r.valor.aceitoOAviso === true);
+      await salvarPreferenciaDeVoz(c, pessoaId, r.valor.voz, r.valor.aceitoOAviso === true, r.valor.rosto);
       return minhaVoz(c, pessoaId);
     });
   });

@@ -1782,13 +1782,16 @@ Recebe:
 - `pessoas` (lista de id, obrigatório)
 - `voz` (string ou null, obrigatório)
 - `limiteMensal` (integer ou null, obrigatório)
+- `personagem` ("mago" ou "robo" ou "coruja" ou "gato" ou "cachorro" ou "leao" ou "senhor" ou "mulher" ou "homem" ou "alienigena" ou "esfera" ou "onda"): O personagem do rosto animado da conversa.
+- `pessoasEscolhemPersonagem` (boolean)
 
 ### POST `/voz/minha`
 
 Recebe:
 
-- `voz` ("aparelho" ou "tempo_real", obrigatório): aparelho (o padrão, grátis) ou tempo_real (paga, se a empresa liberar).
+- `voz` ("aparelho" ou "tempo_real"): aparelho (o padrão, grátis) ou tempo_real (paga, se a empresa liberar).
 - `aceitoOAviso` (true)
+- `rosto` ("mago" ou "robo" ou "coruja" ou "gato" ou "cachorro" ou "leao" ou "senhor" ou "mulher" ou "homem" ou "alienigena" ou "esfera" ou "onda" ou "desligado" ou null)
 
 ### POST `/voz/sessoes/:id/encerrar`
 

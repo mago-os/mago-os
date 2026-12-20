@@ -31,6 +31,7 @@ import {
   type FerramentaDaVoz,
   type MensagemDeConversa,
   type MinhaVoz,
+  NOMES_DOS_PERSONAGENS,
   prepararFala,
   respostaDaConfirmacao,
   TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO,
@@ -45,11 +46,13 @@ import {
   Paperclip,
   Plus,
   Send,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AvaliarResposta } from "@/componentes/AvaliarResposta";
+import type { EstadoDoMago } from "@/componentes/desenho-do-mago";
 import { Mago } from "@/componentes/Mago";
 import { Button } from "@/componentes/ui/button";
 import { cn } from "@/lib/utils";
@@ -142,6 +145,14 @@ const SUGESTOES = [
   "Planeja a migração do blog para o WordPress novo, com prazo sexta",
   "Cria uma tarefa para revisar o contrato do cliente até amanhã",
 ];
+
+/** O estado do rosto pelo estado da voz: esperando a resposta (ou o coordenador trabalhando) é "pensando". */
+function estadoDoRosto(voz: string, pensando: boolean): EstadoDoMago {
+  if (voz === "falando") return "falando";
+  if (voz === "conectando" || voz === "esperando" || pensando) return "pensando";
+  if (voz === "ouvindo") return "ouvindo";
+  return "parado";
+}
 
 export function Conversa({ euId }: { euId: string }) {
   const [lista, setLista] = useState<Lista | null>(null);
@@ -248,6 +259,8 @@ export function Conversa({ euId }: { euId: string }) {
   // de uma tarefa demorada chega depois e é falada).
   const trabalhando = (aberta?.emAndamento ?? 0) > 0;
   const ligada = falada.ligada;
+  // M12-18: o personagem da pessoa (ou o padrão da empresa); "desligado" fica só o ícone.
+  const rosto = minhaVoz?.rosto?.efetivo ?? "mago";
   useEffect(() => {
     if (!abertaId || (!trabalhando && !ligada)) return;
     const t = window.setInterval(() => void carregarAberta(abertaId), trabalhando ? 2000 : 3000);
@@ -514,7 +527,15 @@ export function Conversa({ euId }: { euId: string }) {
               <ArrowLeft className="size-5" />
             </button>
           )}
-          <Mago tamanho={32} estado={pensando ? "pensando" : enviando ? "ouvindo" : "parado"} />
+          {rosto === "desligado" ? (
+            <Sparkles className="size-8 shrink-0 p-1" aria-hidden="true" />
+          ) : (
+            <Mago
+              tamanho={32}
+              personagem={rosto}
+              estado={pensando ? "pensando" : enviando ? "ouvindo" : "parado"}
+            />
+          )}
           <div className="min-w-0">
             <h1 className="truncate text-lg font-semibold">
               {aberta?.conversa.titulo ?? `Fale com o ${nome}`}
@@ -618,6 +639,20 @@ export function Conversa({ euId }: { euId: string }) {
                 </Button>
               </div>
             </section>
+          )}
+          {rosto !== "desligado" && (falada.estado !== "desligado" || tempoReal.estado !== "desligado") && (
+            <div className="flex justify-center py-2">
+              <Mago
+                tamanho={160}
+                personagem={rosto}
+                seguirAVoz
+                rotulo={`Rosto animado: ${NOMES_DOS_PERSONAGENS[rosto]}`}
+                estado={estadoDoRosto(
+                  tempoReal.estado !== "desligado" ? tempoReal.estado : falada.estado,
+                  pensando,
+                )}
+              />
+            </div>
           )}
           {falada.estado !== "desligado" && (
             <PainelDaConversaFalada

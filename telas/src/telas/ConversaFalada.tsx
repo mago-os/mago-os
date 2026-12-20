@@ -7,6 +7,7 @@
 import { AVISO_DO_RECONHECIMENTO, type ConfirmacaoDeVoz } from "@mago-os/contratos";
 import { Check, Mic, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { pulsar } from "@/componentes/nivel-da-voz";
 import { Button } from "@/componentes/ui/button";
 
 /** O mínimo do reconhecimento de fala do navegador (o Chrome ainda usa o nome com webkit). */
@@ -123,6 +124,8 @@ export function useConversaFalada(aoOuvir: (texto: string) => void) {
         mudar("ouvindo");
       }
       if (estadoRef.current !== "ouvindo") return;
+      // M12-18: cada pedaço de fala ouvido mexe o rosto.
+      pulsar();
       if (!ultimo.isFinal) return setParcial(texto);
       setParcial("");
       aoOuvirRef.current(texto);
@@ -178,6 +181,8 @@ export function useConversaFalada(aoOuvir: (texto: string) => void) {
         };
         fala.onend = fim;
         fala.onerror = fim;
+        // M12-18: a boca do rosto abre a cada palavra (a voz do aparelho não entrega o áudio).
+        fala.onboundary = () => pulsar();
         mudar("falando");
         sintese.speak(fala);
       }),
