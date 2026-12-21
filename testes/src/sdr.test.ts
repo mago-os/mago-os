@@ -437,6 +437,8 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
     const execucaoId = await rodarFila();
     const sistema = pedidos.at(-1)?.sistema ?? "";
     expect(sistema).toContain("Você é o SDR da empresa");
+    // No atendimento quem fala é o cliente: o bloco de quem pediu (a pessoa da equipe) não entra.
+    expect(sistema).not.toContain("# Quem está falando com você");
     expect(sistema).toContain("# Perfil de cliente ideal da empresa");
     expect(sistema).toContain("Clínicas odontológicas que querem um site novo.");
     expect(sistema).toContain("Orçamento mínimo: R$");
