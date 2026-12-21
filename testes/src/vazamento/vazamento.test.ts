@@ -740,6 +740,11 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     ids.etiqueta = (await usar(x, admin, "POST", "/etiquetas", { nome: `Etiqueta ${M}`, cor: "#3b82f6" })).id;
     ids.etiqueta2 = (await usar(x, admin, "POST", "/etiquetas", { nome: `Sobra ${M}`, cor: "#3b82f6" })).id;
     await usar(x, admin, "GET", "/etiquetas");
+    // Decisão 0137: renomear, onde é usada e juntar (a terceira some dentro da primeira).
+    await usar(x, admin, "POST", `/etiquetas/${ids.etiqueta2}`, { nome: `Sobra ${M} 2`, cor: "#2f6fde" });
+    const junta = (await usar(x, admin, "POST", "/etiquetas", { nome: `Junta ${M}`, cor: "#7c4ddb" })).id;
+    await usar(x, admin, "POST", `/etiquetas/${junta}/juntar`, { ficaCom: ids.etiqueta });
+    await usar(x, admin, "GET", "/etiquetas/uso");
     ids.tarefa = (
       await usar(x, admin, "POST", "/tarefas", { titulo: `Tarefa ${M}`, projetoId: ids.projeto })
     ).id;
@@ -2199,6 +2204,7 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
           },
         },
       ],
+      ["listar_etiquetas", {}],
       ["listar_categorias_financeiras", { texto: M }],
       ["listar_contas_financeiras", {}],
       ["ver_fluxo_de_caixa", { agrupar: "mes" }],

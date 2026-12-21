@@ -14,10 +14,11 @@ import {
 } from "@mago-os/contratos";
 import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { NovaEtiqueta, useEtiquetasDaEmpresa } from "@/componentes/NovaEtiqueta";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
-import { listarEtiquetas, pedir } from "@/tarefas";
+import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -51,14 +52,6 @@ function tipoDoArquivo(arquivo: File): string {
   return arquivo.type;
 }
 
-function useEtiquetas() {
-  const [etiquetas, setEtiquetas] = useState<Etiqueta[]>([]);
-  useEffect(() => {
-    void listarEtiquetas().then((r) => setEtiquetas(r.dados?.etiquetas ?? []));
-  }, []);
-  return etiquetas;
-}
-
 /** Escolha das etiquetas, uma caixa por etiqueta da empresa. */
 function EscolhaDeEtiquetas({
   etiquetas,
@@ -71,14 +64,13 @@ function EscolhaDeEtiquetas({
   aoMudar: (ids: string[]) => void;
   rotulo: string;
 }) {
-  if (etiquetas.length === 0)
-    return (
-      <p className="text-sm text-texto-2">A empresa ainda não tem etiquetas. Crie em Tarefas e volte aqui.</p>
-    );
   return (
     <fieldset className="grid gap-1.5">
       <legend className="mb-1 text-sm font-medium">{rotulo}</legend>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
+      {etiquetas.length === 0 && (
+        <p className="text-sm text-texto-2">A empresa ainda não tem etiquetas. Crie a primeira aqui.</p>
+      )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {etiquetas.map((e) => (
           <label key={e.id} className="flex min-h-9 items-center gap-2 text-sm">
             <input
@@ -92,6 +84,7 @@ function EscolhaDeEtiquetas({
             {e.nome}
           </label>
         ))}
+        <NovaEtiqueta aoCriar={(nova) => aoMudar([...marcadas, nova.id])} />
       </div>
     </fieldset>
   );
@@ -116,7 +109,7 @@ function NomesDasEtiquetas({ ids, etiquetas }: { ids: string[]; etiquetas: Etiqu
 
 /** Agentes > Base de conhecimento. */
 export function BaseDeConhecimento({ podeCriar, podeEditar }: { podeCriar: boolean; podeEditar: boolean }) {
-  const etiquetas = useEtiquetas();
+  const etiquetas = useEtiquetasDaEmpresa();
   const [documentos, setDocumentos] = useState<DocumentoDaBase[] | null>(null);
   const [texto, setTexto] = useState("");
   const [etiqueta, setEtiqueta] = useState("");
@@ -488,7 +481,7 @@ function Documento({
 
 /** Na página do agente interno: as etiquetas que ele consulta na base. */
 export function ConhecimentoNoAgente({ agenteId, podeEditar }: { agenteId: string; podeEditar: boolean }) {
-  const etiquetas = useEtiquetas();
+  const etiquetas = useEtiquetasDaEmpresa();
   const [atual, setAtual] = useState<ConhecimentoDoAgente | null>(null);
   const [marcadas, setMarcadas] = useState<string[]>([]);
   const [mensagem, setMensagem] = useState<Mensagem>(null);

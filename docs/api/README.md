@@ -1251,9 +1251,12 @@ Todas com o prefixo `/api` no site, menos `/mcp`, que fica em `https://teste.osm
 | GET | `/visoes` | tarefas.ver | Lista as visões salvas da pessoa (só as dela). |
 | POST | `/visoes` | tarefas.ver | Salva uma visão (nome, tipo, filtros e agrupamento). |
 | DELETE | `/visoes/:id` | tarefas.ver | Apaga uma visão da pessoa. |
-| GET | `/etiquetas` | tarefas.ver | Lista as etiquetas da empresa. |
-| POST | `/etiquetas` | tarefas.editar | Cria uma etiqueta (nome único na empresa). |
-| DELETE | `/etiquetas/:id` | tarefas.excluir (todas) | Apaga a etiqueta e tira de todas as tarefas. |
+| GET | `/etiquetas` | ver em algum módulo com etiqueta (tarefas, contatos, vendas, catálogo ou base) | Lista as etiquetas da empresa. |
+| GET | `/etiquetas/uso` | administrador | Lista as etiquetas e onde cada uma é usada (página Etiquetas). |
+| POST | `/etiquetas` | editar em algum módulo com etiqueta | Cria uma etiqueta (nome único na empresa). |
+| POST | `/etiquetas/:id` | administrador | Renomeia ou troca a cor da etiqueta. |
+| POST | `/etiquetas/:id/juntar` | administrador | Passa tudo da etiqueta para outra (ficaCom) e apaga a da rota. |
+| DELETE | `/etiquetas/:id` | administrador | Apaga a etiqueta de todos os módulos; a rotina que filtrava por ela perde o filtro e o dono é avisado. |
 | POST | `/tarefas/:id/lista` | tarefas.editar | Muda a tarefa de lista, no mesmo projeto (a subtarefa segue a mãe). |
 | POST | `/tarefas/:id/checklist` | tarefas.editar | Acrescenta um item no fim do checklist (travada, só quem pegou). |
 | POST | `/tarefas/:id/checklist/:itemId` | tarefas.editar | Muda o texto, a posição, ou marca e desmarca um item do checklist. |
@@ -1476,6 +1479,19 @@ Recebe:
 
 - `nome` (string, obrigatório): Nome da etiqueta (ex.: Cliente, Urgente do mês).
 - `cor` (string, obrigatório): Cor no formato #rrggbb, em minúsculas.
+
+### POST `/etiquetas/:id`
+
+Recebe:
+
+- `nome` (string): Nome da etiqueta (ex.: Cliente, Urgente do mês).
+- `cor` (string): Cor no formato #rrggbb, em minúsculas.
+
+### POST `/etiquetas/:id/juntar`
+
+Recebe:
+
+- `ficaCom` (id, obrigatório): Identificador (UUID).
 
 ### POST `/tarefas/:id/lista`
 

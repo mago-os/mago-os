@@ -107,6 +107,14 @@ export interface Verificador {
     modulo: string,
     acao: AcaoNoModulo,
   ): (pedido: FastifyRequest, resposta: FastifyReply) => Promise<unknown>;
+  /**
+   * Passa se a pessoa pode a ação em pelo menos um dos módulos (decisão 0137: as etiquetas são de vários módulos).
+   * O acesso do pedido fica com o primeiro módulo da lista que deu certo.
+   */
+  exigirEmAlgum(
+    modulos: string[],
+    acao: AcaoNoModulo,
+  ): (pedido: FastifyRequest, resposta: FastifyReply) => Promise<unknown>;
   catalogo: Map<string, DeclaracaoDeModulo>;
 }
 
@@ -125,10 +133,16 @@ export function criarVerificador(
   poolApp: pg.Pool,
   catalogo: Map<string, DeclaracaoDeModulo>,
 ): Verificador {
-  return {
+  const verificador: Verificador = {
     catalogo,
     exigir(modulo, acao) {
-      if (!catalogo.has(modulo)) throw new Error(`Módulo desconhecido na rota: ${modulo}`);
+      return verificador.exigirEmAlgum([modulo], acao);
+    },
+    exigirEmAlgum(modulos, acao) {
+      if (modulos.length === 0) throw new Error("Rota sem módulo");
+      for (const modulo of modulos) {
+        if (!catalogo.has(modulo)) throw new Error(`Módulo desconhecido na rota: ${modulo}`);
+      }
       return async (pedido, resposta) => {
         // A API pública (M7-02): o pedido interno da chave de API vem com o bilhete da ponte, em nome da pessoa da
         // chave; não há sessão nem segundo fator (a chave é o fator). As ações perigosas, que pedem o segundo fator
@@ -165,11 +179,18 @@ export function criarVerificador(
             .send({ code: "EMPRESA_NAO_ESCOLHIDA", message: "Escolha uma empresa para continuar." });
         }
         const permissoes = await permissoesNaEmpresa(poolApp, sessao.pessoa.id, sessao.empresaId, catalogo);
+        const modulo =
+          modulos.find(
+            (m) => permissoes?.modulos.get(m) && filtroDaAcao(permissoes, sessao.pessoa.id, m, acao),
+          ) ?? (modulos[0] as string);
         const permissao = permissoes?.modulos.get(modulo);
         const alcance = permissao?.acoes[acao] ?? "nada";
         const filtro = permissoes ? filtroDaAcao(permissoes, sessao.pessoa.id, modulo, acao) : null;
         if (!permissoes || !permissao || !filtro) {
-          pedido.log.warn({ evento: "permissao.negou", modulo, acao }, "Ação sem permissão");
+          pedido.log.warn(
+            { evento: "permissao.negou", modulo: modulos.join(","), acao },
+            "Ação sem permissão",
+          );
           return resposta
             .code(403)
             .send({ code: "SEM_PERMISSAO", message: "Você não tem permissão para isso." });
@@ -185,4 +206,5 @@ export function criarVerificador(
       };
     },
   };
+  return verificador;
 }

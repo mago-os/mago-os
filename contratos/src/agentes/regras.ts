@@ -520,6 +520,15 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "pede_aprovacao",
     padraoExterno: "pede_aprovacao",
   },
+  // Etiquetas da empresa (decisão 0137): listar executa (só leitura). Criar, juntar e apagar não viram ferramenta.
+  {
+    acao: "listar_etiquetas",
+    area: "tarefas",
+    nome: "Listar as etiquetas da empresa",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: "executa",
+  },
   // Financeiro (M10-01, decisão 0084): listar executa (só leitura). Configurar o financeiro não vira ferramenta.
   {
     acao: "listar_categorias_financeiras",

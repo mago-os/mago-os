@@ -98,6 +98,7 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   agente_prova_caiu: "A nota da prova do agente caiu",
   agente_prova_sem_rodar: "A prova do agente não rodou",
   voz_em_tempo_real_perto_do_limite: "A voz em tempo real passou de 80% do limite do mês",
+  rotina_sem_etiqueta: "Uma rotina perdeu o filtro de etiqueta",
 };
 
 /**

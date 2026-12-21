@@ -4,7 +4,6 @@
  */
 import {
   conferirRegraDeRecorrencia,
-  type Etiqueta,
   type PedidoDePlanejamento,
   type RegraDeRecorrencia,
   type Tarefa,
@@ -240,44 +239,4 @@ export async function recorrerSePreciso(c: pg.PoolClient, tarefa: Tarefa): Promi
     [tarefa.id, nova],
   );
   return nova;
-}
-
-// Etiquetas da empresa ------------------------------------------------------------------------------------------
-
-const paraEtiqueta = (l: {
-  id: string;
-  empresa_id: string;
-  nome: string;
-  cor: string;
-  criada_em: Date;
-}): Etiqueta => ({
-  id: l.id,
-  empresaId: l.empresa_id,
-  nome: l.nome,
-  cor: l.cor,
-  criadaEm: l.criada_em.toISOString(),
-});
-
-export async function listarEtiquetas(c: pg.PoolClient): Promise<Etiqueta[]> {
-  const r = await c.query(
-    "select id, empresa_id, nome, cor, criada_em from etiquetas where empresa_id = empresa_ativa() order by lower(nome)",
-  );
-  return r.rows.map(paraEtiqueta);
-}
-
-/** Cria a etiqueta; nome repetido (sem diferença de maiúsculas) devolve nulo. */
-export async function criarEtiqueta(c: pg.PoolClient, nome: string, cor: string): Promise<Etiqueta | null> {
-  const r = await c.query(
-    `insert into etiquetas (empresa_id, nome, cor) values (empresa_ativa(), $1, $2)
-     on conflict (empresa_id, lower(nome)) do nothing returning id, empresa_id, nome, cor, criada_em`,
-    [nome.trim(), cor],
-  );
-  return r.rows[0] ? paraEtiqueta(r.rows[0]) : null;
-}
-
-/** Exclui a etiqueta (sai de todas as tarefas). Devolve falso se não existe nesta empresa. */
-export async function excluirEtiqueta(c: pg.PoolClient, id: string): Promise<boolean> {
-  if (!FORMATO_UUID.test(id)) return false;
-  const r = await c.query("delete from etiquetas where id = $1 and empresa_id = empresa_ativa()", [id]);
-  return (r.rowCount ?? 0) > 0;
 }

@@ -17,11 +17,12 @@ import {
 } from "@mago-os/contratos";
 import { Archive, ArchiveRestore, Package, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { NovaEtiqueta, useEtiquetasDaEmpresa } from "@/componentes/NovaEtiqueta";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
-import { listarEtiquetas, pedir } from "@/tarefas";
+import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -197,28 +198,27 @@ function FichaDoItem({
             </select>
           </div>
         </div>
-        {etiquetas.length > 0 && (
-          <fieldset className="grid gap-1.5">
-            <legend className="text-sm font-medium">Etiquetas</legend>
-            <div className="flex flex-wrap gap-2">
-              {etiquetas.map((et) => (
-                <label
-                  key={et.id}
-                  className="flex min-h-11 items-center gap-2 rounded-md border border-linha px-3 text-sm"
-                >
-                  <input
-                    type="checkbox"
-                    checked={escolhidas.includes(et.id)}
-                    onChange={(e) =>
-                      setEscolhidas((l) => (e.target.checked ? [...l, et.id] : l.filter((x) => x !== et.id)))
-                    }
-                  />
-                  {et.nome}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
+        <fieldset className="grid gap-1.5">
+          <legend className="text-sm font-medium">Etiquetas</legend>
+          <div className="flex flex-wrap items-center gap-2">
+            {etiquetas.map((et) => (
+              <label
+                key={et.id}
+                className="flex min-h-11 items-center gap-2 rounded-md border border-linha px-3 text-sm"
+              >
+                <input
+                  type="checkbox"
+                  checked={escolhidas.includes(et.id)}
+                  onChange={(e) =>
+                    setEscolhidas((l) => (e.target.checked ? [...l, et.id] : l.filter((x) => x !== et.id)))
+                  }
+                />
+                {et.nome}
+              </label>
+            ))}
+            <NovaEtiqueta aoCriar={(nova) => setEscolhidas((l) => [...l, nova.id])} />
+          </div>
+        </fieldset>
         {mensagem && <Aviso {...mensagem} />}
         <Button type="submit" className="justify-self-start">
           {item ? "Salvar" : "Cadastrar"}
@@ -423,12 +423,8 @@ export function Catalogo({ podeEditar }: { podeEditar: boolean }) {
   const [lista, setLista] = useState<ResumoDoCatalogo[] | null>(null);
   const [ativos, setAtivos] = useState<ResumoDoCatalogo[]>([]);
   const [aberto, setAberto] = useState<Aberto>(null);
-  const [etiquetas, setEtiquetas] = useState<Etiqueta[]>([]);
+  const etiquetas = useEtiquetasDaEmpresa();
   const [mensagem, setMensagem] = useState<Mensagem>(null);
-
-  useEffect(() => {
-    void listarEtiquetas().then((r) => setEtiquetas(r.dados?.etiquetas ?? []));
-  }, []);
 
   const carregar = useCallback(async () => {
     const q = new URLSearchParams();

@@ -13,10 +13,11 @@ import {
   type Tarefa,
 } from "@mago-os/contratos";
 import { useEffect, useState } from "react";
+import { NovaEtiqueta, useEtiquetasDaEmpresa } from "@/componentes/NovaEtiqueta";
 import { Button } from "@/componentes/ui/button";
 import { Card, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
-import { criarEtiqueta, listarEtiquetas, planejarTarefa } from "@/tarefas";
+import { planejarTarefa } from "@/tarefas";
 import { Aviso } from "./Acesso";
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
@@ -81,13 +82,6 @@ const NOMES_FREQUENCIA: Record<Frequencia, string> = {
   anual: "Todo ano",
 };
 
-export function useEtiquetas() {
-  const [etiquetas, setEtiquetas] = useState<Etiqueta[]>([]);
-  const recarregar = () => void listarEtiquetas().then((r) => setEtiquetas(r.dados?.etiquetas ?? []));
-  useEffect(recarregar, []);
-  return { etiquetas, recarregar };
-}
-
 export function PlanejamentoDaTarefa({
   tarefa,
   podeEditar,
@@ -97,7 +91,7 @@ export function PlanejamentoDaTarefa({
   podeEditar: boolean;
   aoMudar: () => void;
 }) {
-  const { etiquetas, recarregar } = useEtiquetas();
+  const etiquetas = useEtiquetasDaEmpresa();
   const [editando, setEditando] = useState(false);
   const [prioridade, setPrioridade] = useState<Prioridade | "">(tarefa.prioridade ?? "");
   const [dia, setDia] = useState(tarefa.prazo?.dia ?? "");
@@ -131,15 +125,6 @@ export function PlanejamentoDaTarefa({
     setMensagem(r.ok ? null : { tipo: "erro", texto: r.mensagem ?? "" });
     if (r.ok) setEditando(false);
     aoMudar();
-  }
-
-  async function aoCriarEtiqueta() {
-    const nome = window.prompt("Nome da nova etiqueta")?.trim();
-    if (!nome) return;
-    const r = await criarEtiqueta(nome, "#1aa39a");
-    if (!r.ok || !r.dados) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
-    setMarcadas((l) => [...l, r.dados?.id as string]);
-    recarregar();
   }
 
   const nomesDasEtiquetas = tarefa.etiquetas
@@ -257,9 +242,7 @@ export function PlanejamentoDaTarefa({
               </button>
             );
           })}
-          <Button type="button" variant="fantasma" size="pequeno" onClick={() => void aoCriarEtiqueta()}>
-            Nova etiqueta
-          </Button>
+          <NovaEtiqueta aoCriar={(nova) => setMarcadas((l) => [...l, nova.id])} />
         </div>
       </fieldset>
 

@@ -78,6 +78,7 @@ import { registrarRotasDosConvites } from "./convites/rotas.ts";
 import { registrarRotasDosCustos } from "./custos/index.ts";
 import { registrarRotasDosDadosDaEmpresa } from "./dados-da-empresa/index.ts";
 import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
+import { registrarRotasDasEtiquetas } from "./etiquetas/rotas.ts";
 import { registrarRotasDosAgentesNoFinanceiro } from "./financeiro/agentes.ts";
 import { conferirContasDePagamentos } from "./financeiro/baixa-automatica.ts";
 import { enviarEmailsAosContatos } from "./financeiro/emails.ts";
@@ -319,6 +320,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
         .catch((erro) => app.log.warn({ erro }, "Fila dos anexos não acordou"));
     };
     registrarRotasDasTarefas(app, verificador, banco.pool, { acordarAgente });
+    registrarRotasDasEtiquetas(app, verificador, banco.pool);
     registrarRotasDosProjetos(app, verificador, banco.pool);
     registrarRotaDaBusca(app, verificador, banco.pool);
     registrarRotasDosLayouts(app, verificador, banco.pool);

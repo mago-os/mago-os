@@ -9,6 +9,7 @@
     "./banco-temporario": "./src/banco-temporario.ts",
     "./documentar-banco": "./src/documentar-banco.ts",
     "./empresa": "./src/empresa.ts",
+    "./etiquetas": "./src/etiquetas/index.ts",
     "./migrar": "./src/migrar.ts",
     "./plataforma": "./src/plataforma.ts",
     "./acesso": "./src/acesso/index.ts",

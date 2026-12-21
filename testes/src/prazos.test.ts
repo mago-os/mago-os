@@ -4,6 +4,7 @@
  */
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
+import { registrarRotasDasEtiquetas } from "@mago-os/nucleo/etiquetas";
 import { catalogoDeModulos, criarVerificador } from "@mago-os/nucleo/permissoes";
 import { registrarRotasDosProjetos } from "@mago-os/nucleo/projetos";
 import { registrarRotasDasTarefas } from "@mago-os/nucleo/tarefas";
@@ -120,6 +121,7 @@ describe.skipIf(!bancoDisponivel)("prioridade, prazo, etiquetas e recorrência",
     registrarRotasDoLogin(app, login, poolAcesso);
     const verificador = criarVerificador(login, poolAcesso, poolApp, catalogoDeModulos());
     registrarRotasDasTarefas(app, verificador, poolApp);
+    registrarRotasDasEtiquetas(app, verificador, poolApp);
     registrarRotasDosProjetos(app, verificador, poolApp);
     await app.ready();
   });
@@ -289,7 +291,7 @@ describe.skipIf(!bancoDisponivel)("prioridade, prazo, etiquetas e recorrência",
     ]);
   });
 
-  it("só quem exclui todas apaga etiqueta, e uma empresa não vê as etiquetas da outra", async () => {
+  it("só o administrador apaga etiqueta, e uma empresa não vê as etiquetas da outra", async () => {
     const ana = await como("ana@teste.invalid");
     const e = (await pedir("POST", "/etiquetas", ana, { nome: "Apagar", cor: "#ef4444" })).json();
     expect((await pedir("DELETE", `/etiquetas/${e.id}`, await como("gil@teste.invalid"))).statusCode).toBe(

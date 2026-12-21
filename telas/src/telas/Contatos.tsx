@@ -22,11 +22,12 @@ import {
 } from "@mago-os/contratos";
 import { ArrowLeft, Building2, Check, Plus, Trash2, TriangleAlert, User, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { NovaEtiqueta, useEtiquetasDaEmpresa } from "@/componentes/NovaEtiqueta";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
-import { listarEtiquetas, pedir } from "@/tarefas";
+import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { ChamadosLigados } from "./Chamados";
 import { ContratosDoContato } from "./Contratos";
@@ -117,14 +118,6 @@ function queryDoFiltro(f: FiltroDeContatos): string {
 const buscarContatos = (f: FiltroDeContatos) =>
   pedir<{ contatos: ResumoDoContato[] }>("GET", `/contatos${queryDoFiltro(f)}`);
 
-function useEtiquetas() {
-  const [etiquetas, setEtiquetas] = useState<Etiqueta[]>([]);
-  useEffect(() => {
-    void listarEtiquetas().then((r) => setEtiquetas(r.dados?.etiquetas ?? []));
-  }, []);
-  return etiquetas;
-}
-
 function ItemDaLista({ k, nomes }: { k: ResumoDoContato; nomes: Record<string, string> }) {
   return (
     <a
@@ -165,7 +158,7 @@ export function ListaDeContatos({ podeCriar }: { podeCriar: boolean }) {
   const [criando, setCriando] = useState(false);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const pessoas = usePessoas();
-  const etiquetas = useEtiquetas();
+  const etiquetas = useEtiquetasDaEmpresa();
   const nomes = Object.fromEntries(pessoas.map((p) => [p.id, p.nome]));
   // M12-17: o formulário preenchido pelo coordenador (?rascunho=); nada salva sem o toque em salvar.
   const rascunho = useRascunho("contato");
@@ -519,7 +512,7 @@ export function FormularioDoContato({
     rede: "instagram",
   });
   const pessoas = usePessoas();
-  const etiquetas = useEtiquetas();
+  const etiquetas = useEtiquetasDaEmpresa();
 
   function acrescentar() {
     const valor = novo.valor.trim();
@@ -791,30 +784,30 @@ export function FormularioDoContato({
             onChange={(e) => setR({ ...r, documento: e.target.value })}
           />
         </div>
-
-        {etiquetas.length > 0 && (
-          <fieldset className="grid gap-2">
-            <legend className="text-sm font-medium">Etiquetas</legend>
-            <div className="flex flex-wrap gap-2">
-              {etiquetas.map((e) => (
-                <Filtro
-                  key={e.id}
-                  ativo={r.etiquetas.includes(e.id)}
-                  aoClicar={() =>
-                    setR({
-                      ...r,
-                      etiquetas: r.etiquetas.includes(e.id)
-                        ? r.etiquetas.filter((x) => x !== e.id)
-                        : [...r.etiquetas, e.id],
-                    })
-                  }
-                >
-                  {e.nome}
-                </Filtro>
-              ))}
-            </div>
-          </fieldset>
-        )}
+        <fieldset className="grid gap-2">
+          <legend className="text-sm font-medium">Etiquetas</legend>
+          <div className="flex flex-wrap items-center gap-2">
+            {etiquetas.map((e) => (
+              <Filtro
+                key={e.id}
+                ativo={r.etiquetas.includes(e.id)}
+                aoClicar={() =>
+                  setR({
+                    ...r,
+                    etiquetas: r.etiquetas.includes(e.id)
+                      ? r.etiquetas.filter((x) => x !== e.id)
+                      : [...r.etiquetas, e.id],
+                  })
+                }
+              >
+                {e.nome}
+              </Filtro>
+            ))}
+            <NovaEtiqueta
+              aoCriar={(nova) => setR((atual) => ({ ...atual, etiquetas: [...atual.etiquetas, nova.id] }))}
+            />
+          </div>
+        </fieldset>
 
         <div className="grid gap-1.5">
           <label htmlFor="contato-observacoes" className="text-sm font-medium">
