@@ -323,6 +323,8 @@ describe.skipIf(!bancoDisponivel)("área de testes do agente", () => {
     const primeira = pedidos[0]?.partes[0];
     expect(primeira?.papel === "usuario" && primeira.texto).toContain("<conteudo_externo>");
     expect(pedidos[0]?.sistema).toContain("Joana Teste");
+    // Quem testa faz o papel do cliente fictício: o nome de quem testa não vai como "quem está falando".
+    expect(pedidos[0]?.sistema).not.toContain("# Quem está falando com você");
     const ficha = pedidos[1]?.partes.find((p) => p.papel === "resultado");
     expect(ficha?.papel === "resultado" && ficha.conteudo).toContain("Joana Teste");
     expect(await contar("mensagens_com_contatos")).toBe(saidasAntes);

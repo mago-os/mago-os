@@ -1153,6 +1153,11 @@ describe.skipIf(!bancoDisponivel)("agentes internos", () => {
     expect(recusa).toContain("não existe");
     expect(modelos.pedidos.at(-1)?.sistema).toContain("excluir projetos e espaços: em Projetos");
     expect(modelos.pedidos.at(-1)?.sistema).toContain("ver a auditoria: em Auditoria");
+    // Quem está falando com o agente vem do login (teste do marco do M12): o nome e o perfil, sem o e-mail.
+    expect(modelos.pedidos.at(-1)?.sistema).toContain(
+      "# Quem está falando com você\n\nAna Admin, administrador",
+    );
+    expect(modelos.pedidos.at(-1)?.sistema).not.toContain("ana@teste.invalid");
     expect((await dono.query("select 1 from projetos where id = $1", [ids.projeto])).rowCount).toBe(1);
   });
 
