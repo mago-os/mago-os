@@ -78,7 +78,10 @@ docker network inspect "$REDE_VETORES" >/dev/null 2>&1 || docker network create 
 docker rm -f "$PROJETO-vetores-$cor" >/dev/null 2>&1 || true
 docker run -d --name "$PROJETO-vetores-$cor" --restart unless-stopped \
   --network "$REDE_VETORES" --network-alias vetores \
-  --memory 768m --cpus 0.5 --log-opt max-size=10m --log-opt max-file=3 "$alvo" node src/vetores/servidor.ts >/dev/null
+  --memory 768m --cpus 0.5 --log-opt max-size=10m --log-opt max-file=3 \
+  --health-cmd "node -e \"fetch('http://127.0.0.1:3100/saude').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))\"" \
+  --health-interval 30s --health-timeout 3s --health-start-period 60s --health-retries 3 \
+  "$alvo" node src/vetores/servidor.ts >/dev/null
 docker rm -f "$PROJETO-api-$cor" >/dev/null 2>&1 || true
 docker run -d --name "$PROJETO-api-$cor" --restart unless-stopped \
   --network "$REDE_BORDA" -p "127.0.0.1:$porta:3000" --env-file "$BASE/api.env" \
