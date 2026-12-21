@@ -4709,7 +4709,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 
 ### etiquetas
 
-Etiquetas da empresa, para marcar tarefas.
+Etiquetas da empresa, usadas em tarefas, contatos, catálogo, mídias e base de conhecimento.
 
 Isolamento por empresa (Row Level Security): ligado e forçado.
 

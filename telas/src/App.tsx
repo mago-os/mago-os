@@ -14,6 +14,7 @@ import {
   Package,
   ScrollText,
   Shield,
+  Tags,
   Users,
   Wallet,
 } from "lucide-react";
@@ -67,6 +68,7 @@ import { Custos } from "./telas/Custos";
 import { DadosDaEmpresa } from "./telas/DadosDaEmpresa";
 import { AtivarDoisFatores, ConfirmarSegundoFator } from "./telas/DoisFatores";
 import { Empresas } from "./telas/Empresas";
+import { Etiquetas } from "./telas/Etiquetas";
 import { PaginaDaExecucao } from "./telas/Execucoes";
 import { ExemplosDoAgente } from "./telas/ExemplosDoAgente";
 import { ConfigDoFinanceiro } from "./telas/Financeiro";
@@ -408,6 +410,9 @@ export function App() {
     ...(pode("empresa", "ver")
       ? [{ caminho: "/dados-da-empresa", nome: "Dados da empresa", icone: Landmark }]
       : []),
+    ...(permissoes?.perfil === "administrador"
+      ? [{ caminho: "/etiquetas", nome: "Etiquetas", icone: Tags }]
+      : []),
     ...(pode("api", "ver") && permissoes?.modulos.api?.acoes.ver === "tudo"
       ? [
           { caminho: "/chaves-de-api", nome: "Chaves de API", icone: KeyRound },
@@ -719,6 +724,8 @@ export function App() {
   else if (caminho === "/prioridades" && temEmpresaAtiva) conteudo = <Prioridades />;
   else if (caminho === "/dados-da-empresa" && temEmpresaAtiva && pode("empresa", "ver"))
     conteudo = <DadosDaEmpresa />;
+  else if (caminho === "/etiquetas" && temEmpresaAtiva && permissoes?.perfil === "administrador")
+    conteudo = <Etiquetas />;
   else if (caminho === "/paineis" && temEmpresaAtiva)
     conteudo = (
       <Paineis

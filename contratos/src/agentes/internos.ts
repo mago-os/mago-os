@@ -840,6 +840,14 @@ export const FERRAMENTAS_INTERNAS = [
     entrada: Type.Object({ id: Id, mudancas: PedidoDeMudarItemDoCatalogo }, { additionalProperties: false }),
     papeis: ["coordenador", "especialista"],
   },
+  // Etiquetas da empresa (decisão 0137): só leitura, para achar o id pelo nome.
+  {
+    nome: "listar_etiquetas",
+    descricao:
+      "Lista as etiquetas da empresa (nome, cor e id), as mesmas de tarefas, contatos, catálogo, mídias e base de conhecimento. Use para achar o id de uma etiqueta pelo nome antes de filtrar ou marcar; nunca invente uma. Criar, renomear e apagar etiquetas é com as pessoas.",
+    entrada: Type.Object({}, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
   // Financeiro (M10-01, decisão 0084): só leitura; os dados sensíveis só para quem os vê.
   {
     nome: "listar_categorias_financeiras",

@@ -89,6 +89,7 @@ const ASSINATURAS: Record<string, string> = {
   criar_item_do_catalogo: "fb1996ee2e837f24",
   atualizar_item_do_catalogo: "b58bbdf4b5f8906b",
   // M10-01: a base do financeiro (decisão 0084).
+  listar_etiquetas: "9b19f5923e917a9e",
   listar_categorias_financeiras: "52fbcd3ce8b7e0d8",
   listar_contas_financeiras: "9838863cfb74ba01",
   listar_lancamentos: "3fc128e1a719b109",

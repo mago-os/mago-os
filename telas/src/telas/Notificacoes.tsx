@@ -96,6 +96,7 @@ const NOMES: Record<TipoDeAviso, string> = {
   agente_prova_caiu: "Nota da prova caiu",
   agente_prova_sem_rodar: "Prova não rodou",
   voz_em_tempo_real_perto_do_limite: "Voz em tempo real perto do limite",
+  rotina_sem_etiqueta: "Rotina sem o filtro de etiqueta",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

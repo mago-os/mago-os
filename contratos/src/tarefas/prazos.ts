@@ -101,25 +101,6 @@ export function conferirRegraDeRecorrencia(valor: unknown) {
   ]);
 }
 
-const NomeDaEtiqueta = Texto(40, "Nome da etiqueta (ex.: Cliente, Urgente do mês).");
-
-export const Etiqueta = Type.Object(
-  { id: Id, empresaId: Id, nome: NomeDaEtiqueta, cor: Cor, criadaEm: DataHora },
-  { additionalProperties: false, description: "Etiqueta da empresa, para marcar tarefas." },
-);
-export type Etiqueta = Static<typeof Etiqueta>;
-
-export function conferirEtiqueta(valor: unknown) {
-  return conferir(Etiqueta, valor);
-}
-
-/** Criar uma etiqueta (quem edita tarefas). */
-export const PedidoDeEtiqueta = Type.Object(
-  { nome: NomeDaEtiqueta, cor: Cor },
-  { additionalProperties: false },
-);
-export type PedidoDeEtiqueta = Static<typeof PedidoDeEtiqueta>;
-
 /** Prioridade, prazo, início, etiquetas e recorrência de uma tarefa. Só o que veio muda; nulo apaga. */
 export const PedidoDePlanejamento = Type.Object(
   {

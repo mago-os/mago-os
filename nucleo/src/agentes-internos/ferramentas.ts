@@ -71,6 +71,8 @@ import { eFerramentaDeConversas, executarFerramentaDeConversas } from "../conver
 import { quemOlhaConversas, RecusaDasConversas } from "../conversas/servico.ts";
 import { resumoDeCustos } from "../custos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
+import { MODULOS_COM_ETIQUETAS } from "../etiquetas/rotas.ts";
+import { listarEtiquetas } from "../etiquetas/servico.ts";
 import {
   type ContextoDoAgenteNoFinanceiro,
   conferirTravas,
@@ -353,6 +355,9 @@ function fontesDaFerramenta(
     case "ver_item_do_catalogo":
     case "criar_item_do_catalogo":
     case "atualizar_item_do_catalogo":
+      return null;
+    // Etiquetas (decisão 0137): nomes da empresa, postos pelas pessoas da equipe.
+    case "listar_etiquetas":
       return null;
     // Financeiro (M10-01): cadastros da empresa, mantidos por quem configura o financeiro.
     case "listar_categorias_financeiras":
@@ -845,6 +850,15 @@ async function executarSemMarca(
             : {}),
         },
       };
+    }
+    // Etiquetas (decisão 0137): quem pediu e o responsável pelo agente veem algum módulo que usa etiqueta.
+    case "listar_etiquetas": {
+      const veem = [ctx.permissoes, ...(responsavel ? [responsavel.permissoes] : [])].every((p) =>
+        MODULOS_COM_ETIQUETAS.some((m) => (p.modulos.get(m)?.acoes.ver ?? "nada") !== "nada"),
+      );
+      if (!veem) throw new RecusaDaFerramenta("Quem você atende não pode ver as etiquetas da empresa.");
+      const etiquetas = await naEmpresa((c) => listarEtiquetas(c));
+      return { conteudo: { etiquetas: etiquetas.map((e) => ({ id: e.id, nome: e.nome, cor: e.cor })) } };
     }
     // Mídias (M9-05): a lista para quem vê vendas (quem pediu e o responsável pelo agente).
     case "listar_midias": {

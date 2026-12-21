@@ -4,6 +4,7 @@
  */
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
+import { registrarRotasDasEtiquetas } from "@mago-os/nucleo/etiquetas";
 import { catalogoDeModulos, criarVerificador } from "@mago-os/nucleo/permissoes";
 import { registrarRotasDosProjetos } from "@mago-os/nucleo/projetos";
 import { registrarRotasDasTarefas } from "@mago-os/nucleo/tarefas";
@@ -120,6 +121,7 @@ describe.skipIf(!bancoDisponivel)("visões e filtros", () => {
     registrarRotasDoLogin(app, login, poolAcesso);
     const verificador = criarVerificador(login, poolAcesso, poolApp, catalogoDeModulos());
     registrarRotasDasTarefas(app, verificador, poolApp);
+    registrarRotasDasEtiquetas(app, verificador, poolApp);
     registrarRotasDosProjetos(app, verificador, poolApp);
     await app.ready();
   });

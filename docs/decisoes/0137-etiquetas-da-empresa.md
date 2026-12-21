@@ -1,7 +1,7 @@
 # 0137 Etiquetas da empresa, criadas e cuidadas fora das tarefas
 
 - **Data:** 21/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a F)
+- **Situação:** aceita (aprovada pelo Sandro em 21/12/2026, com as opções recomendadas nas perguntas A a F)
 - **Tarefa:** correção achada no teste do marco do M12 (passo 1.6 do plano de teste)
 
 ## Contexto
@@ -82,3 +82,17 @@ sistema, não só nas tarefas.
 - Isolamento: uma empresa não vê, não junta e não apaga etiqueta de outra (teste de vazamento).
 - Telas: criar uma etiqueta na base de conhecimento sem nunca abrir Tarefas, com um funcionário que não vê tarefas; a
   página Etiquetas renomeia, junta e apaga com a confirmação.
+
+## Como ficou na codificação (21/12/2026)
+
+- Rotas em `nucleo/src/etiquetas/`: `GET /etiquetas`, `POST /etiquetas`, `GET /etiquetas/uso`, `POST /etiquetas/:id`
+  (renomear e trocar a cor; o projeto não usa PATCH), `POST /etiquetas/:id/juntar` e `DELETE /etiquetas/:id`. O
+  verificador ganhou `exigirEmAlgum(modulos, acao)`, que passa se a pessoa pode a ação em pelo menos um dos módulos.
+- Juntar e apagar também cuidam das visões salvas (tarefas e contatos), que guardam ids de etiqueta no filtro: juntar
+  troca o id, apagar tira (e some com o filtro de etiqueta se era o único).
+- O aviso da rotina que perdeu o filtro é um tipo novo, `rotina_sem_etiqueta` (migração 0138, com a descrição nova da
+  tabela). Se o dono da rotina não estiver mais ativo, o aviso vai para quem apagou.
+- As telas dividem a mesma lista de etiquetas (`telas/src/componentes/NovaEtiqueta.tsx`): a criada numa tela aparece
+  nas outras sem recarregar. O `window.prompt` do Planejamento saiu.
+- Mídias comerciais não têm escolha de etiqueta na tela hoje, então o "Nova etiqueta" entrou em tarefas, contatos,
+  catálogo, documentos da base e página do agente.

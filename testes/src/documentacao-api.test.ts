@@ -14,6 +14,7 @@ describe("documentação da API", () => {
   it("a tabela de rotas é igual às rotas registradas no código (tarefas, projetos, agentes, contas de IA, avisos, anexos, importação e MCP)", () => {
     const arquivos = [
       "tarefas/rotas.ts",
+      "etiquetas/rotas.ts",
       "projetos/rotas.ts",
       "agentes/rotas.ts",
       "avisos/index.ts",

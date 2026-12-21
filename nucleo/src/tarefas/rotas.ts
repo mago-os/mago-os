@@ -17,7 +17,6 @@ import {
   PedidoDeDestravar,
   PedidoDeEditarComentario,
   PedidoDeEditarItemDeChecklist,
-  PedidoDeEtiqueta,
   PedidoDeItemDeChecklist,
   PedidoDeMudarLista,
   PedidoDeMudarProjeto,
@@ -51,15 +50,7 @@ import {
   mencionaveis,
   registrarAcontecimento,
 } from "./linha-do-tempo.ts";
-import {
-  criarEtiqueta,
-  excluirEtiqueta,
-  fusoDaEmpresa,
-  listarEtiquetas,
-  planejar,
-  recorrerSePreciso,
-  recusaDoPlanejamento,
-} from "./planejamento.ts";
+import { fusoDaEmpresa, planejar, recorrerSePreciso, recusaDoPlanejamento } from "./planejamento.ts";
 import {
   adiarPrioridade,
   CHAVE_VALIDA,
@@ -765,75 +756,6 @@ export function registrarRotasDasTarefas(
       const ok = await naEmpresa(pedido, (c) => excluirVisao(c, id));
       if (!ok)
         return resposta.code(404).send({ code: "VISAO_NAO_ENCONTRADA", message: "Visão não encontrada." });
-      return { ok: true };
-    },
-  );
-
-  // Etiquetas da empresa (M3-03): todos que veem tarefas veem; quem edita tarefas cria; só quem exclui todas apaga.
-  app.get("/etiquetas", { preHandler: verificador.exigir("tarefas", "ver") }, async (pedido) =>
-    naEmpresa(pedido, async (c) => ({ etiquetas: await listarEtiquetas(c) })),
-  );
-
-  app.post(
-    "/etiquetas",
-    { preHandler: verificador.exigir("tarefas", "editar") },
-    async (pedido, resposta) => {
-      const r = conferir(PedidoDeEtiqueta, pedido.body);
-      if (!r.ok) return invalido(resposta, r.problemas);
-      const etiqueta = await naEmpresa(pedido, (c) => criarEtiqueta(c, r.valor.nome, r.valor.cor));
-      if (!etiqueta) {
-        return resposta
-          .code(409)
-          .send({ code: "ETIQUETA_REPETIDA", message: "Já existe uma etiqueta com esse nome." });
-      }
-      const { sessao } = acessoDo(pedido);
-      await auditar(
-        poolApp,
-        {
-          empresaId: sessao.empresaId,
-          ator: { tipo: "pessoa", pessoaId: sessao.pessoa.id },
-          acao: "etiqueta.criou",
-          alvo: { tipo: "etiqueta", id: etiqueta.id },
-          origem: origemDoPedido(pedido),
-          rastreio: pedido.id,
-          detalhes: {},
-        },
-        pedido.log,
-      );
-      return resposta.code(201).send(etiqueta);
-    },
-  );
-
-  app.delete(
-    "/etiquetas/:id",
-    { preHandler: verificador.exigir("tarefas", "excluir") },
-    async (pedido, resposta) => {
-      const { id } = pedido.params as { id: string };
-      const { sessao, filtro } = acessoDo(pedido);
-      // A etiqueta é da empresa toda: só quem exclui qualquer tarefa (o administrador, por padrão) apaga.
-      if (filtro.tipo !== "tudo") {
-        return resposta
-          .code(403)
-          .send({ code: "SEM_PERMISSAO", message: "Você não tem permissão para isso." });
-      }
-      const ok = await naEmpresa(pedido, (c) => excluirEtiqueta(c, id));
-      if (!ok)
-        return resposta
-          .code(404)
-          .send({ code: "ETIQUETA_NAO_ENCONTRADA", message: "Etiqueta não encontrada." });
-      await auditar(
-        poolApp,
-        {
-          empresaId: sessao.empresaId,
-          ator: { tipo: "pessoa", pessoaId: sessao.pessoa.id },
-          acao: "etiqueta.excluiu",
-          alvo: { tipo: "etiqueta", id },
-          origem: origemDoPedido(pedido),
-          rastreio: pedido.id,
-          detalhes: {},
-        },
-        pedido.log,
-      );
       return { ok: true };
     },
   );
