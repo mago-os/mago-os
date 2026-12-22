@@ -328,6 +328,38 @@ const PONTO_DA_SITUACAO: Record<SituacaoDeConversa, string> = {
   aberta: "bg-tinta",
 };
 
+/**
+ * O cliente escreveu na folga de 1 hora depois de resolver: a conversa segue resolvida, mas a equipe precisa ver
+ * (regra 13). Vale quando a última mensagem é do contato e veio depois da resolução.
+ */
+export function mensagemDepoisDeResolver(c: {
+  situacao: SituacaoDeConversa;
+  ultimoAResponder: "contato" | "agente" | "pessoa" | null;
+  ultimaMensagemEm: string | null;
+  resolvidaEm: string | null;
+}): boolean {
+  return (
+    c.situacao === "resolvida" &&
+    c.ultimoAResponder === "contato" &&
+    c.ultimaMensagemEm !== null &&
+    c.resolvidaEm !== null &&
+    new Date(c.ultimaMensagemEm).getTime() > new Date(c.resolvidaEm).getTime()
+  );
+}
+
+function MensagemDepoisDeResolver({ pequena }: { pequena?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-full border border-alerta/40 bg-alerta/10 font-medium whitespace-nowrap text-alerta-texto",
+        pequena ? "px-2 py-px text-[11px]" : "px-2.5 py-0.5 text-xs",
+      )}
+    >
+      Mensagem depois de resolver
+    </span>
+  );
+}
+
 function EtiquetaDaSituacao({ situacao, pequena }: { situacao: SituacaoDeConversa; pequena?: boolean }) {
   return (
     <span
@@ -375,8 +407,9 @@ function EtiquetasDaConversa({
     <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" aria-label="Situação da conversa">
       <div className="flex items-center gap-1.5">
         <dt className="text-xs text-texto-2">Situação</dt>
-        <dd>
+        <dd className="flex flex-wrap items-center gap-1.5">
           <EtiquetaDaSituacao situacao={c.situacao} />
+          {mensagemDepoisDeResolver(c) && <MensagemDepoisDeResolver />}
         </dd>
       </div>
       <div className="flex min-w-0 items-center gap-1.5">
@@ -626,6 +659,7 @@ function Lista({
                     {/* Compacto: a situação na etiqueta colorida, com quem está e o canal com o ícone, para não se confundirem. */}
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-texto-2">
                       <EtiquetaDaSituacao situacao={c.situacao} pequena />
+                      {mensagemDepoisDeResolver(c) && <MensagemDepoisDeResolver pequena />}
                       <span
                         className={cn("inline-flex items-center gap-1", c.comAgente && "text-agente-texto")}
                       >
@@ -1099,8 +1133,9 @@ function Ficha({
         )}
         <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
           <dt className="text-texto-2">Situação</dt>
-          <dd>
+          <dd className="flex flex-wrap items-center gap-1.5">
             <EtiquetaDaSituacao situacao={c.situacao} />
+            {mensagemDepoisDeResolver(c) && <MensagemDepoisDeResolver />}
           </dd>
           <dt className="text-texto-2">Com quem</dt>
           <dd className={cn("min-w-0 truncate", c.comAgente && "text-agente-texto")}>{com}</dd>
