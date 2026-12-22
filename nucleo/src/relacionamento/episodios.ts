@@ -43,11 +43,36 @@ export function cortarFalas(falas: Fala[], limite = CARACTERES_DO_EPISODIO): Fal
   return fica;
 }
 
-/** A conversa é curta demais para ensinar algo (pergunta D): menos de 3 mensagens ou 200 caracteres do cliente. */
+/** Sem acento e em minúsculas, para as marcas abaixo. */
+const simples = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/**
+ * O cliente contou algo sobre ele (ajuste do teste do marco do M12): família, preferência, nome, onde mora, data,
+ * gosto. Uma marca barata, sem IA; errar para mais custa uma extração, errar para menos perde o fato.
+ */
+const DADO_DO_CLIENTE =
+  /\b(meu|minha|meus|minhas|prefiro|preferimos|se chama|me chamo|moro|moramos|trabalho|nasci|aniversario|sou|tenho|temos|gosto|gostamos|odeio|alergic[oa]|casad[oa]|filh[oa]s?|esposa|marido|empresa)\b/;
+
+/** O nosso lado prometeu algo com prazo ou retorno (regra 13: o compromisso precisa virar tarefa). */
+const PROMESSA_NOSSA =
+  /\b(prometo|prometemos|mando|mandamos|envio|enviamos|retorno|retornamos|vou (mandar|enviar|ligar|retornar|verificar|confirmar)|vamos (mandar|enviar|ligar|retornar|verificar|confirmar)|ate (segunda|terca|quarta|quinta|sexta|sabado|domingo|amanha|hoje|o dia))\b/;
+
+/**
+ * A conversa é curta demais para ensinar algo (pergunta D): menos de 3 mensagens ou 200 caracteres do cliente, e
+ * sem um dado do cliente nem uma promessa nossa. "Oi" e "obrigado" não vão para a IA; "meu filho se chama João" vai.
+ */
 export function conversaCurta(falas: Fala[]): boolean {
   const doCliente = falas.filter((f) => f.quem === "contato");
   const caracteres = doCliente.reduce((s, f) => s + f.texto.trim().length, 0);
-  return doCliente.length < MENSAGENS_MINIMAS_DO_CLIENTE || caracteres < CARACTERES_MINIMOS_DO_CLIENTE;
+  if (doCliente.length >= MENSAGENS_MINIMAS_DO_CLIENTE && caracteres >= CARACTERES_MINIMOS_DO_CLIENTE)
+    return false;
+  if (doCliente.some((f) => DADO_DO_CLIENTE.test(simples(f.texto)))) return false;
+  if (falas.some((f) => f.quem !== "contato" && PROMESSA_NOSSA.test(simples(f.texto)))) return false;
+  return true;
 }
 
 const iso = (d: Date | string) => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
