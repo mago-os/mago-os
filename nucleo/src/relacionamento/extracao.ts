@@ -2,7 +2,8 @@
  * A extração dos fatos de um episódio (M12-03, decisão 0122, itens 2 a 5). A rotina do sistema (a cada minuto) manda
  * ao modelo o episódio e os fatos que já valem para o contato, e o modelo devolve fatos novos, confirmações e mudanças.
  * Travas, sem IA: a frase citada precisa estar na fala apontada; CPF, cartão e senhas são mascarados; saúde é
- * descartada; um fato novo quase igual (pelo significado) a um que já vale vira confirmação. A promessa do nosso lado
+ * descartada; um fato novo quase igual (pelo significado, e com os mesmos nomes e números) a um que já vale vira
+ * confirmação. A promessa do nosso lado
  * com prazo vira tarefa com responsável (regra 13).
  */
 import {
@@ -281,6 +282,41 @@ async function extrairUm(o: OpcoesDoRelacionamento, empresaId: string, episodioI
 
 const produto = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * (b[i] ?? 0), 0);
 
+const semAcento = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+/** Palavras que abrem frase e não são nome. */
+const ABERTURAS = new Set([
+  "o",
+  "a",
+  "os",
+  "as",
+  "um",
+  "uma",
+  "ele",
+  "ela",
+  "eles",
+  "elas",
+  "nosso",
+  "nossa",
+]);
+
+/**
+ * Os nomes e números do fato novo estão todos no fato que já vale (ajuste do teste do marco do M12). O significado
+ * sozinho não basta: "o filho se chama João" e "o filho se chama Pedro Henrique" ficam a 93% e diferem só no nome.
+ */
+export function nomesENumerosBatem(novo: string, existente: string): boolean {
+  const palavras = novo.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const doExistente = new Set(semAcento(existente).match(/[\p{L}\p{N}]+/gu) ?? []);
+  return palavras.every((p, i) => {
+    const nome = /^\p{Lu}/u.test(p) && !(i === 0 && ABERTURAS.has(semAcento(p)));
+    const numero = /\p{N}/u.test(p);
+    return !(nome || numero) || doExistente.has(semAcento(p));
+  });
+}
+
 /** Guarda extra contra repetição: o fato novo quase igual a um que já vale (do mesmo tipo) vira confirmação. */
 async function semRepetidos(
   itens: ItemDaExtracao[],
@@ -300,7 +336,7 @@ async function semRepetidos(
       let qual: FatoQueVale | null = null;
       dosFatos.forEach((vf, k) => {
         const f = fatos[k] as FatoQueVale;
-        if (f.tipo !== item.tipo) return;
+        if (f.tipo !== item.tipo || !nomesENumerosBatem(item.texto, f.texto)) return;
         const s = produto(vi, vf);
         if (s > melhor) {
           melhor = s;
