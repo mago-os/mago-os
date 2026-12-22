@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { conversaCurta, cortarFalas, type Fala } from "./episodios.ts";
-import { type FatoQueVale, interpretarExtracao, textoParaOModelo } from "./extracao.ts";
+import { type FatoQueVale, interpretarExtracao, nomesENumerosBatem, textoParaOModelo } from "./extracao.ts";
 
 const em = "2026-12-10T15:00:00.000Z";
 const falas: Fala[] = [
@@ -142,6 +142,20 @@ describe("interpretarExtracao", () => {
     const t = textoParaOModelo(falas.slice(0, 2), fatos, "conversa", "2026-12-10");
     expect(t).toContain("[F1] (fato) Orçamento de R$ 8 mil");
     expect(t).toContain("[2] Nós (agente) Sofia: Perfeito");
+  });
+});
+
+describe("guarda contra repetidos", () => {
+  const pedro = "O filho de Sandro se chama Pedro Henrique e faz aniversário em Março.";
+  it("só junta quando os nomes e números do fato novo estão no que já vale", () => {
+    expect(nomesENumerosBatem("O filho de Sandro se chama Pedro Henrique.", pedro)).toBe(true);
+    expect(nomesENumerosBatem("Sandro tem um filho chamado Pedro Henrique", pedro)).toBe(true);
+    expect(nomesENumerosBatem("O filho de Sandro se chama João.", pedro)).toBe(false);
+    expect(nomesENumerosBatem("Orçamento de R$ 12 mil", "Orçamento de R$ 8 mil")).toBe(false);
+    expect(nomesENumerosBatem("Orçamento de R$ 8 mil para o site", "Orçamento de R$ 8 mil")).toBe(true);
+    expect(nomesENumerosBatem("Prefere ser atendido à tarde", "Sandro prefere ser atendido à tarde.")).toBe(
+      true,
+    );
   });
 });
 

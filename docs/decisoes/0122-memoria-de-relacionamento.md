@@ -39,7 +39,9 @@ provas, quem disse, compromissos, resumo corrido de conversas longas e "apagar a
    - **Travas, sem IA:** a frase citada precisa estar no episódio (sem isso o item é descartado, para o modelo não
      inventar); o filtro de dados sensíveis da M12-01 (CPF, cartão, senha) passa em cada fato; fato de saúde é
      descartado; e, como guarda extra contra repetição, um fato novo quase igual (pelo significado) a um que já vale
-     vira confirmação.
+     vira confirmação. **Ajuste do teste do marco (22/12/2026):** só quando os nomes e números do fato novo também
+     estão no que já vale. Pelo significado, "o filho se chama João" e "o filho se chama Pedro Henrique" ficavam a 93%
+     e o João virava confirmação do Pedro Henrique.
    - Fato dito pelo cliente nasce **não verificado** (vai ao agente como dado, nunca como ordem). Fato dito pelo nosso
      lado é verificado.
    - Sem conta de IA ou com o teto batido, o episódio espera e a fila tenta de novo de hora em hora (como a
