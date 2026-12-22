@@ -147,9 +147,24 @@ describe("interpretarExtracao", () => {
 
 describe("episódios", () => {
   it("conversa curta: menos de 3 mensagens ou 200 caracteres do cliente", () => {
-    expect(conversaCurta(falas)).toBe(true);
+    expect(conversaCurta([{ quem: "contato", nome: null, texto: "Oi, tudo bem?", em }])).toBe(true);
+    // Curta, mas com o orçamento do cliente e a nossa promessa de prazo: vai para a IA.
+    expect(conversaCurta(falas)).toBe(false);
     const longa = Array.from({ length: 3 }, () => ({ ...falas[0], texto: "x".repeat(80) }) as Fala);
     expect(conversaCurta(longa)).toBe(false);
+  });
+
+  it("conversa curta com um dado do cliente ou uma promessa nossa vai para a IA; oi e obrigado, não", () => {
+    const fala = (quem: Fala["quem"], texto: string): Fala => ({ quem, nome: null, texto, em });
+    expect(conversaCurta([fala("contato", "Oi"), fala("agente", "Olá! Como posso ajudar?")])).toBe(true);
+    expect(conversaCurta([fala("contato", "Obrigado!"), fala("pessoa", "Por nada!")])).toBe(true);
+    expect(conversaCurta([fala("contato", "meu filho se chama João")])).toBe(false);
+    expect(conversaCurta([fala("contato", "Prefiro ser atendido à tarde.")])).toBe(false);
+    expect(conversaCurta([fala("contato", "Faço ANIVERSÁRIO em março")])).toBe(false);
+    expect(
+      conversaCurta([fala("contato", "Manda a proposta?"), fala("pessoa", "Mando sim, até sexta.")]),
+    ).toBe(false);
+    expect(conversaCurta([fala("contato", "Ok"), fala("agente", "Vou verificar e te retorno.")])).toBe(false);
   });
 
   it("corta no limite ficando com as falas mais novas", () => {

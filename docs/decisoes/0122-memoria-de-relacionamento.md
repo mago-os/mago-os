@@ -24,7 +24,10 @@ provas, quem disse, compromissos, resumo corrido de conversas longas e "apagar a
      caracteres (as partes mais novas, quando passa disso). As **notas internas não entram** (pergunta B), nem as
      conversas da equipe com o coordenador.
    - Conversa curta (menos de 3 mensagens do cliente ou menos de 200 caracteres dele) vira episódio, mas **não vai para
-     a IA** (pergunta D): não tem o que extrair e não gasta.
+     a IA** (pergunta D): não tem o que extrair e não gasta. **Ajuste do teste do marco (22/12/2026, pedido do
+     Sandro):** a conversa curta vai para a IA quando o cliente conta algo sobre ele ("meu", "minha", "prefiro", "se
+     chama", "moro", "aniversário"...) ou quando o nosso lado promete algo ("mando", "vou verificar", "até sexta"...).
+     A marca é uma lista de palavras, sem IA. "Meu filho se chama João" numa mensagem só não se perdia mais.
 2. **Extração dos fatos, pela fila**, com o modelo do agente que atende o canal (sem ele, o coordenador), pelo
    `pedirComFerramenta` (regra 14) e dentro dos tetos de gasto do agente (pergunta F). O modelo recebe o episódio e os
    fatos que já valem para aquele contato, e devolve uma lista em que cada item é:
