@@ -122,6 +122,17 @@ test.describe("caixa de conversas", () => {
        values ($1, $2, $3, 'saiu', 'pessoa', $4, 'texto', 'Oi Elisa, já separei o seu pedido.', 'enviada')`,
       [pessoa.empresaId, comAdminId, canal.rows[0]?.id, adminId],
     );
+    // Uma conversa resolvida em que o cliente escreveu de novo na folga de 1 hora (regra 13).
+    const quarto = await c.query<{ id: string }>(
+      "insert into contatos (empresa_id, tipo, nome, criado_por) values ($1, 'pessoa', 'Fabio Cliente', $2) returning id",
+      [pessoa.empresaId, quem],
+    );
+    await c.query(
+      `insert into conversas_com_contatos (empresa_id, canal_id, contato_id, identificador, situacao, ultimo_a_responder,
+                                           ultima_mensagem_em, resolvida_em)
+       values ($1, $2, $3, '+5511955551111', 'resolvida', 'contato', now(), now() - interval '10 minutes')`,
+      [pessoa.empresaId, canal.rows[0]?.id, quarto.rows[0]?.id],
+    );
     await c.end();
   });
 
@@ -202,6 +213,14 @@ test.describe("caixa de conversas", () => {
 
     await aberta.getByRole("button", { name: "Resolver" }).click();
     await expect(aberta.getByText(/Conversa resolvida. Reabra para responder./)).toBeVisible();
+  });
+
+  test("a conversa resolvida em que o cliente escreveu de novo mostra a marca", async ({ page }) => {
+    await entrar(page, pessoa.email);
+    await page.goto("/conversas");
+    await page.getByRole("tab", { name: "Resolvidas" }).click();
+    const item = page.getByRole("button", { name: /Fabio Cliente/ });
+    await expect(item.getByText("Mensagem depois de resolver")).toBeVisible();
   });
 
   test("a sugestão que chega em tempo real não empurra o campo de resposta", async ({ page }) => {

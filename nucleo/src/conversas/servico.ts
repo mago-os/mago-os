@@ -744,7 +744,7 @@ export async function receberMensagem(c: pg.PoolClient, m: MensagemQueChegou): P
     );
     // O chamado da conversa (M11-04): a mensagem entra no chamado em andamento, ou o canal de suporte abre um.
     await mensagemDoClienteNaConversa(c, conversaId, { mensagemId, tipo: m.tipo, texto: m.texto ?? null });
-    await avisarDaMensagemNova(c, conversaId, conversaNova);
+    await avisarDaMensagemNova(c, conversaId, conversaNova, naFolga);
   }
   return { conversaId, contatoId, mensagemId, contatoNovo, conversaNova, naFolga };
 }
@@ -752,9 +752,16 @@ export async function receberMensagem(c: pg.PoolClient, m: MensagemQueChegou): P
 /**
  * Os avisos da caixa (M8-04, decisão 0054): a conversa nova sem dono vai para a equipe do canal (sem equipe, os
  * administradores e os gestores); a mensagem nova numa conversa com dono vai para o dono, no máximo uma vez a cada 5
- * minutos por conversa. O texto do aviso nunca leva o que o cliente escreveu.
+ * minutos por conversa. A mensagem que cai na folga depois de resolver (regra 13) avisa o dono ou, sem dono, a equipe
+ * do canal, também no máximo uma vez a cada 5 minutos. O texto do aviso nunca leva o que o cliente escreveu.
  */
-async function avisarDaMensagemNova(c: pg.PoolClient, conversaId: string, conversaNova: boolean) {
+async function avisarDaMensagemNova(
+  c: pg.PoolClient,
+  conversaId: string,
+  conversaNova: boolean,
+  /** A mensagem caiu na folga de 1 hora depois de resolver: a conversa segue resolvida, mas alguém precisa saber. */
+  naFolga = false,
+) {
   const r = await c.query<{
     dono_id: string | null;
     com_agente: boolean;
@@ -762,7 +769,10 @@ async function avisarDaMensagemNova(c: pg.PoolClient, conversaId: string, conver
     canal: string;
     contato: string;
   }>(
-    `select cv.dono_id, cv.com_agente, cn.area, cn.nome as canal, k.nome as contato
+    // O dono que saiu da empresa conta como sem dono (regra 13: o aviso precisa chegar a alguém).
+    `select case when exists (select 1 from vinculos v where v.empresa_id = cv.empresa_id
+                                and v.pessoa_id = cv.dono_id and v.situacao = 'ativo') then cv.dono_id end as dono_id,
+            cv.com_agente, cn.area, cn.nome as canal, k.nome as contato
        from conversas_com_contatos cv
        join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
        join contatos k on k.id = cv.contato_id and k.empresa_id = cv.empresa_id
@@ -772,34 +782,48 @@ async function avisarDaMensagemNova(c: pg.PoolClient, conversaId: string, conver
   const cv = r.rows[0];
   if (!cv) return;
   const link = `/conversas/${conversaId}`;
-  if (conversaNova && !cv.dono_id && !cv.com_agente) {
+  /** No máximo um aviso a cada 5 minutos por conversa (a mensagem nova para o dono e a da folga). */
+  const podeAvisar = async () =>
+    ((
+      await c.query(
+        `update conversas_com_contatos set avisado_em = now()
+          where id = $1 and empresa_id = empresa_ativa()
+            and (avisado_em is null or avisado_em < now() - make_interval(mins => $2)) returning id`,
+        [conversaId, MINUTOS_ENTRE_AVISOS_DA_CONVERSA],
+      )
+    ).rowCount ?? 0) > 0;
+  if ((conversaNova || naFolga) && !cv.dono_id && !cv.com_agente) {
+    if (naFolga && !(await podeAvisar())) return;
+    // A equipe da área do canal; sem ninguém ativo nela (ou canal sem área), os administradores e os gestores.
     const equipe = await c.query<{ pessoa_id: string }>(
-      `select pessoa_id from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo'
-          and (case when $1::text is null then perfil in ('administrador', 'gestor_area') else exists (
-            select 1 from areas_do_vinculo av where av.vinculo_id = vinculos.id and av.area = $1) end)`,
+      `with da_area as (
+         select pessoa_id from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo' and $1::text is not null
+            and exists (select 1 from areas_do_vinculo av where av.vinculo_id = vinculos.id and av.area = $1))
+       select pessoa_id from da_area
+       union
+       select pessoa_id from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo'
+          and perfil in ('administrador', 'gestor_area') and not exists (select 1 from da_area)`,
       [cv.area],
     );
     for (const p of equipe.rows)
       await criarAviso(c, {
         pessoaId: p.pessoa_id,
-        tipo: "conversa_nova",
-        texto: `Conversa nova de "${cv.contato}" no canal "${cv.canal}", esperando a equipe.`,
+        tipo: naFolga ? "mensagem_na_conversa" : "conversa_nova",
+        texto: naFolga
+          ? `"${cv.contato}" mandou mensagem depois de a conversa no canal "${cv.canal}" ser resolvida.`
+          : `Conversa nova de "${cv.contato}" no canal "${cv.canal}", esperando a equipe.`,
         link,
       });
     return;
   }
   if (!cv.dono_id) return;
-  const pode = await c.query(
-    `update conversas_com_contatos set avisado_em = now()
-      where id = $1 and empresa_id = empresa_ativa()
-        and (avisado_em is null or avisado_em < now() - make_interval(mins => $2)) returning id`,
-    [conversaId, MINUTOS_ENTRE_AVISOS_DA_CONVERSA],
-  );
-  if ((pode.rowCount ?? 0) > 0)
+  if (await podeAvisar())
     await criarAviso(c, {
       pessoaId: cv.dono_id,
       tipo: "mensagem_na_conversa",
-      texto: `"${cv.contato}" mandou mensagem nova na conversa do canal "${cv.canal}".`,
+      texto: naFolga
+        ? `"${cv.contato}" mandou mensagem depois de a conversa no canal "${cv.canal}" ser resolvida.`
+        : `"${cv.contato}" mandou mensagem nova na conversa do canal "${cv.canal}".`,
       link,
     });
 }

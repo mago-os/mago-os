@@ -354,6 +354,45 @@ describe.skipIf(!bancoDisponivel)("caixa única", () => {
     );
   });
 
+  it("mensagem na folga depois de resolver: segue resolvida, mas avisa a equipe (sem dono) ou o dono", async () => {
+    // Sem dono: a equipe do canal (a Rita, do comercial) recebe um aviso, no máximo um a cada 5 minutos.
+    const sem = await chegou("Oi", "5511977776666", "Caio Folga");
+    await pedir("POST", `/conversas-com-contatos/${sem.conversaId}/resolver`, "ana@teste.invalid");
+    const depois = await chegou("Esqueci de perguntar o prazo", "5511977776666", "Caio Folga");
+    expect(depois).toMatchObject({ conversaId: sem.conversaId, naFolga: true });
+    const situacao = await dono.query("select situacao from conversas_com_contatos where id = $1", [
+      sem.conversaId,
+    ]);
+    expect(situacao.rows[0]?.situacao).toBe("resolvida");
+    const daRita = (await avisos(ids.rita as string, "mensagem_na_conversa")).filter((a) =>
+      a.texto.includes("Caio Folga"),
+    );
+    expect(daRita).toEqual([
+      {
+        texto:
+          '"Caio Folga" mandou mensagem depois de a conversa no canal "WhatsApp comercial" ser resolvida.',
+        link: `/conversas/${sem.conversaId}`,
+      },
+    ]);
+    expect(JSON.stringify(daRita)).not.toContain("prazo");
+    await chegou("E o preço?", "5511977776666", "Caio Folga");
+    expect(
+      (await avisos(ids.rita as string, "mensagem_na_conversa")).filter((a) =>
+        a.texto.includes("Caio Folga"),
+      ),
+    ).toHaveLength(1);
+
+    // Com dono: o aviso vai para o dono.
+    const com = await chegou("Oi", "5511966665555", "Duda Folga");
+    await pedir("POST", `/conversas-com-contatos/${com.conversaId}/assumir`, "ana@teste.invalid");
+    await pedir("POST", `/conversas-com-contatos/${com.conversaId}/resolver`, "ana@teste.invalid");
+    await dono.query("update conversas_com_contatos set avisado_em = null where id = $1", [com.conversaId]);
+    await chegou("Mais uma coisa", "5511966665555", "Duda Folga");
+    expect(
+      (await avisos(ids.ana as string, "mensagem_na_conversa")).filter((a) => a.texto.includes("Duda Folga")),
+    ).toHaveLength(1);
+  });
+
   it("respostas prontas: todos que respondem usam; só administrador e gestor cuidam", async () => {
     const r = await pedir("POST", "/respostas-prontas", "ana@teste.invalid", {
       nome: "horario",
