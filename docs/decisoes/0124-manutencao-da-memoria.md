@@ -53,6 +53,8 @@ de mais de 12 meses). A manutenção junta tudo num relatório e acrescenta o qu
      a tudo). Contato arquivado ou juntado não entra. Ligação que já existe não muda, e uma pessoa que tira um indício
      não o vê voltar.
    - Na tela, o indício aparece com a marca "indício" e um botão para confirmar (vira `pessoa`) ou tirar.
+     **Ajuste do teste do marco (22/12/2026, pedido do Sandro):** o indício já vale como ligação, então o confirmar
+     saiu. A marca virou "ligado pelo sistema" e o x ("Não é deste contato") tira a ligação, que não volta.
 
 8. **Quem recebe o relatório** (pergunta F): uma configuração nova da empresa, "Responsável pela memória", com uma
    pessoa ativa. Sem ela, todos os administradores ativos (regra 13: nunca sem dono). O relatório é um aviso no sino e

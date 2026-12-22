@@ -95,22 +95,6 @@ export async function ligarIndicios(
   return feitas;
 }
 
-/** Confirma um indício (a ligação passa a ser de pessoa). Devolve se havia o indício. */
-export async function confirmarIndicio(
-  c: pg.PoolClient,
-  alvo: { tipo: "tarefa" | "projeto"; id: string },
-  contatoId: string,
-): Promise<boolean> {
-  const tabela = alvo.tipo === "tarefa" ? "contatos_de_tarefa" : "contatos_de_projeto";
-  const col = alvo.tipo === "tarefa" ? "tarefa_id" : "projeto_id";
-  const r = await c.query(
-    `update ${tabela} set origem = 'pessoa'
-      where empresa_id = empresa_ativa() and ${col} = $1 and contato_id = $2 and origem = 'indicio'`,
-    [alvo.id, contatoId],
-  );
-  return (r.rowCount ?? 0) > 0;
-}
-
 /** Tira um indício e guarda, para a rotina não o criar de novo. Devolve se havia o indício. */
 export async function tirarIndicio(
   c: pg.PoolClient,

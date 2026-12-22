@@ -11,7 +11,6 @@ import { ligarContatos } from "@mago-os/nucleo/contatos";
 import { comEmpresa } from "@mago-os/nucleo/empresa";
 import {
   achadosDaMemoria,
-  confirmarIndicio,
   ligarIndicios,
   manterMemoriaDaEmpresa,
   manterMemorias,
@@ -289,9 +288,8 @@ describe.skipIf(!bancoDisponivel)("manutenção da memória", () => {
     // Rodar de novo não repete.
     expect(await ligarIndicios(poolApp, log)).toBe(0);
 
-    // Confirmar vira ligação de pessoa; tirar guarda, e um comentário novo não traz de volta.
+    // O indício já vale como ligação (não há confirmar); tirar guarda, e um comentário novo não traz de volta.
     await comEmpresa(poolApp, ids.um, async (c) => {
-      expect(await confirmarIndicio(c, { tipo: "tarefa", id: t }, empresaAcme)).toBe(true);
       expect(await tirarIndicio(c, { tipo: "tarefa", id: t }, marcos)).toBe(true);
     });
     await dono.query(
@@ -303,7 +301,7 @@ describe.skipIf(!bancoDisponivel)("manutenção da memória", () => {
       "select contato_id, origem from contatos_de_tarefa where tarefa_id = $1",
       [t],
     );
-    expect(final.rows).toEqual([{ contato_id: empresaAcme, origem: "pessoa" }]);
+    expect(final.rows).toEqual([{ contato_id: empresaAcme, origem: "indicio" }]);
   });
 
   it("tirar o indício pela lista também guarda, e o indício que fica continua indício", async () => {
