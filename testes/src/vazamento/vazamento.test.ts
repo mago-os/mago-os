@@ -1073,17 +1073,6 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "GET", `/tarefas/${ids.tarefa}/contatos`);
     await usar(x, admin, "POST", `/projetos/${ids.projeto}/contatos`, { contatos: [ids.organizacao] });
     await usar(x, admin, "GET", `/projetos/${ids.projeto}/contatos`);
-    // M12-05: confirmar o contato que entrou por indício, na tarefa e no projeto.
-    await dono.query(
-      "update contatos_de_tarefa set origem = 'indicio' where tarefa_id = $1 and contato_id = $2",
-      [ids.tarefa, ids.organizacao],
-    );
-    await usar(x, admin, "POST", `/tarefas/${ids.tarefa}/contatos/${ids.organizacao}/confirmar`, {});
-    await dono.query(
-      "update contatos_de_projeto set origem = 'indicio' where projeto_id = $1 and contato_id = $2",
-      [ids.projeto, ids.organizacao],
-    );
-    await usar(x, admin, "POST", `/projetos/${ids.projeto}/contatos/${ids.organizacao}/confirmar`, {});
     ids.visaoDeContatos = (
       await usar(x, admin, "POST", "/contatos-visoes", {
         nome: `Visão ${M}`,

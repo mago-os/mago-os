@@ -101,4 +101,37 @@ test.describe("contatos", () => {
     await page.goto(primeiraUrl);
     await expect(page.getByRole("link", { name: /^Proposta para a Beatriz/ })).toBeVisible();
   });
+
+  test("o contato ligado pelo sistema já vale e só tem o x para tirar", async ({ page }) => {
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    const quem = (
+      await c.query<{ pessoa_id: string }>("select pessoa_id from vinculos where empresa_id = $1 limit 1", [
+        pessoa.empresaId,
+      ])
+    ).rows[0]?.pessoa_id;
+    const k = await c.query<{ id: string }>(
+      "insert into contatos (empresa_id, tipo, nome, criado_por) values ($1, 'pessoa', 'Carla Indício', $2) returning id",
+      [pessoa.empresaId, quem],
+    );
+    const t = await c.query<{ id: string }>(
+      `insert into tarefas (empresa_id, titulo, criada_por_pessoa_id) values ($1, 'Ligar para Carla Indício', $2) returning id`,
+      [pessoa.empresaId, quem],
+    );
+    await c.query(
+      `insert into contatos_de_tarefa (empresa_id, tarefa_id, contato_id, ordem, origem)
+       values ($1, $2, $3, 0, 'indicio')`,
+      [pessoa.empresaId, t.rows[0]?.id, k.rows[0]?.id],
+    );
+    await c.end();
+
+    await entrar(page, pessoa.email);
+    await page.goto(`/tarefas/${t.rows[0]?.id}`);
+    const secao = page.getByRole("region", { name: "Contatos" });
+    await expect(secao.getByRole("link", { name: "Carla Indício" })).toBeVisible();
+    await expect(secao.getByText("ligado pelo sistema")).toBeVisible();
+    await expect(secao.getByRole("button", { name: /Confirmar/ })).toHaveCount(0);
+    await secao.getByRole("button", { name: "Não é deste contato: Carla Indício" }).click();
+    await expect(secao.getByRole("link", { name: "Carla Indício" })).toHaveCount(0);
+  });
 });

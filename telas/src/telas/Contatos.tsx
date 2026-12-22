@@ -20,7 +20,7 @@ import {
   type TipoDeContato,
   type VisaoDeContatos,
 } from "@mago-os/contratos";
-import { ArrowLeft, Building2, Check, Plus, Trash2, TriangleAlert, User, X } from "lucide-react";
+import { ArrowLeft, Building2, Plus, Trash2, TriangleAlert, User, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { NovaEtiqueta, useEtiquetasDaEmpresa } from "@/componentes/NovaEtiqueta";
 import { Button } from "@/componentes/ui/button";
@@ -1219,7 +1219,7 @@ export function ContatosLigados({
   podeMudar: boolean;
 }) {
   const [contatos, setContatos] = useState<ResumoDoContato[] | null>(null);
-  // M12-05: os que entraram por indício (o nome foi citado), com a marca e o confirmar.
+  // M12-05: os que entraram por indício (o nome foi citado). Já valem; a marca só mostra que foi o sistema, e o x tira.
   const [indicios, setIndicios] = useState<string[]>([]);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const caminho = `/${alvo.tipo}/${alvo.id}/contatos`;
@@ -1243,12 +1243,6 @@ export function ContatosLigados({
     setIndicios((atuais) => atuais.filter((id) => ids.includes(id)));
   }
 
-  async function confirmar(contatoId: string) {
-    const r = await pedir("POST", `${caminho}/${contatoId}/confirmar`, {});
-    if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
-    setIndicios((atuais) => atuais.filter((id) => id !== contatoId));
-  }
-
   // Sem permissão para ver contatos, a parte não aparece.
   if (contatos === null) return null;
   if (contatos.length === 0 && !podeMudar) return null;
@@ -1269,25 +1263,16 @@ export function ContatosLigados({
             {indicios.includes(k.id) && (
               <span
                 className="rounded-full bg-alerta/15 px-1.5 text-xs text-texto-2"
-                title="Ligado pelo sistema porque o nome foi citado. Confirme ou tire."
+                title="O sistema ligou porque o nome foi citado. Se não for deste contato, tire no x."
               >
-                indício
+                ligado pelo sistema
               </span>
-            )}
-            {podeMudar && indicios.includes(k.id) && (
-              <button
-                type="button"
-                aria-label={`Confirmar ${k.nome}`}
-                className="text-texto-2 hover:text-ok"
-                onClick={() => void confirmar(k.id)}
-              >
-                <Check className="size-3.5" />
-              </button>
             )}
             {podeMudar && (
               <button
                 type="button"
-                aria-label={`Tirar ${k.nome}`}
+                aria-label={indicios.includes(k.id) ? `Não é deste contato: ${k.nome}` : `Tirar ${k.nome}`}
+                title={indicios.includes(k.id) ? "Não é deste contato" : undefined}
                 className="text-texto-2 hover:text-perigo"
                 onClick={() => void trocar(contatos.filter((x) => x.id !== k.id).map((x) => x.id))}
               >
