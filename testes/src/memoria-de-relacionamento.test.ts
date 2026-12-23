@@ -22,6 +22,8 @@ import {
   lerFicha,
   refazerFichas,
   resumirConversasLongas,
+  SemSugestao,
+  sugerirCorrecao,
   textoDosFatos,
 } from "@mago-os/nucleo/relacionamento";
 import pg from "pg";
@@ -832,6 +834,59 @@ describe.skipIf(!bancoDisponivel)("memória de relacionamento", () => {
     const ficha = await comEmpresa(poolApp, ids.um, (c) => lerFicha(c, ids.maria, false));
     expect(ficha.faltando.find((p) => p.tipo === "compromisso_vencido")?.fatoId).toBe(id);
     expect(ficha.fatos[0]?.tipo).toBe("compromisso");
+  });
+
+  it("sugerir correção: o coordenador só sugere, com os fatos que existem; nada muda; sem conta, avisa", async () => {
+    const antes = await dono.query(
+      "select id, texto, valido_ate from fatos_de_contato where contato_id = $1 order by id",
+      [ids.maria],
+    );
+    roteiro = [
+      (p) => {
+        const t = JSON.stringify(p);
+        const orcamento = /\[F(\d+)\] \(fato\) Orçamento/.exec(t)?.[1];
+        return {
+          chamadas: [
+            {
+              id: "s1",
+              nome: "sugerir_correcao",
+              entrada: {
+                itens: [
+                  {
+                    fato: `F${orcamento}`,
+                    acao: "corrigir",
+                    texto_novo: "Orçamento de R$ 18 mil",
+                    motivo: "A equipe corrigiu em F2.",
+                  },
+                  { fato: "F99", acao: "apagar", motivo: "Não existe." },
+                ],
+                perguntar: "Confirmar com a Maria o orçamento final.",
+              },
+            },
+          ],
+        };
+      },
+    ];
+    const s = await sugerirCorrecao(opcoes(), ids.um, ids.maria, {
+      ponto: "O orçamento não bate.",
+      fatoId: null,
+    });
+    expect(s.itens).toHaveLength(1);
+    expect(s.itens[0]).toMatchObject({
+      acao: "corrigir",
+      textoNovo: "Orçamento de R$ 18 mil",
+      motivo: "A equipe corrigiu.",
+    });
+    expect(s.perguntar).toBe("Confirmar com a Maria o orçamento final.");
+    expect(JSON.stringify(pedidos.at(-1))).toContain("O orçamento não bate.");
+    const depois = await dono.query(
+      "select id, texto, valido_ate from fatos_de_contato where contato_id = $1 order by id",
+      [ids.maria],
+    );
+    expect(depois.rows).toEqual(antes.rows);
+    await expect(
+      sugerirCorrecao({ ...opcoes(), cofre: null }, ids.um, ids.maria, { ponto: "O orçamento não bate." }),
+    ).rejects.toBeInstanceOf(SemSugestao);
   });
 
   it("a ficha não vaza: outro contato e outra empresa não veem os fatos da Maria; quem não vê contatos é recusado", async () => {

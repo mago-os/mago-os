@@ -352,6 +352,8 @@ export const ACOES_CONTATOS = [
   "fato.acrescentou",
   "fato.corrigiu",
   "fato.apagou",
+  // Decisão 0138: a pessoa pediu ao coordenador uma sugestão para uma contradição (só ids nos detalhes).
+  "fato.pediu_sugestao",
   // M12-05 (decisão 0124): a manutenção da memória (só ids nos detalhes).
   "contato.confirmou_indicio",
   "contato.tirou_indicio",

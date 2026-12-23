@@ -193,6 +193,45 @@ export const CorrecaoDeFato = Type.Object(
 );
 export type CorrecaoDeFato = Static<typeof CorrecaoDeFato>;
 
+/**
+ * Sugestão do coordenador para uma contradição da ficha (decisão 0138): a pessoa pede, ele só sugere, e cada sugestão
+ * vira mudança só quando a pessoa aceita (pelas rotas de corrigir e apagar fato).
+ */
+export const PedidoDeSugestaoDeCorrecao = Type.Object(
+  {
+    /** O texto do ponto de atenção (a contradição), como a tela mostra. */
+    ponto: Type.String({ minLength: 3, maxLength: 300 }),
+    /** O fato que o ponto aponta, quando houver. */
+    fatoId: Type.Optional(OuNulo(Id)),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeSugestaoDeCorrecao = Static<typeof PedidoDeSugestaoDeCorrecao>;
+
+export const ACOES_DA_SUGESTAO = ["corrigir", "apagar", "manter"] as const;
+export const SugestaoDeCorrecao = Type.Object(
+  {
+    itens: Type.Array(
+      Type.Object(
+        {
+          fatoId: Id,
+          textoAtual: Type.String(),
+          acao: Type.Enum(ACOES_DA_SUGESTAO),
+          /** O texto novo (só em corrigir). */
+          textoNovo: OuNulo(Type.String({ maxLength: CARACTERES_MAXIMOS_DO_FATO })),
+          motivo: Type.String({ maxLength: 300 }),
+        },
+        { additionalProperties: false },
+      ),
+      { maxItems: 10 },
+    ),
+    /** Quando os fatos não bastam: o que perguntar ao cliente (ou à equipe). */
+    perguntar: OuNulo(Type.String({ maxLength: 300 })),
+  },
+  { additionalProperties: false },
+);
+export type SugestaoDeCorrecao = Static<typeof SugestaoDeCorrecao>;
+
 // M12-05 (decisão 0124): a manutenção de madrugada da memória e as ligações por indício. --------------------------
 
 /** Por que dois contatos parecem o mesmo: e-mail ou telefone igual, ou nome quase igual com mais uma pista. */

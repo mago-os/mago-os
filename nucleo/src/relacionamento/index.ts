@@ -7,3 +7,4 @@ export * from "./indicios.ts";
 export * from "./manutencao.ts";
 export * from "./modelo.ts";
 export * from "./resumo.ts";
+export * from "./sugestao.ts";

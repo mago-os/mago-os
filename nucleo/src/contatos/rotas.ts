@@ -15,6 +15,7 @@ import {
   PedidoDeContatosLigados,
   PedidoDeFato,
   PedidoDeHistorico,
+  PedidoDeSugestaoDeCorrecao,
   PedidoDeVisaoDeContatos,
   type Problema,
   type Tarefa,
@@ -41,6 +42,8 @@ import {
   RecusaDaFicha,
 } from "../relacionamento/ficha.ts";
 import { indiciosDe } from "../relacionamento/indicios.ts";
+import type { OpcoesDoRelacionamento } from "../relacionamento/modelo.ts";
+import { SemSugestao, sugerirCorrecao } from "../relacionamento/sugestao.ts";
 import { quemDoPedido } from "../tarefas/rotas.ts";
 import { buscarTarefa, listarTarefas, type Quem } from "../tarefas/servico.ts";
 import { historicoDoContato } from "./historico.ts";
@@ -145,6 +148,8 @@ export function registrarRotasDosContatos(
   app: FastifyInstance,
   verificador: Verificador,
   poolApp: pg.Pool,
+  /** O modelo do coordenador para o "Sugerir correção" (decisão 0138); nulo sem as contas de IA. */
+  ia: OpcoesDoRelacionamento | null = null,
 ): void {
   const naEmpresa = <T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) => {
     const { sessao } = acessoDo(pedido);
@@ -441,6 +446,38 @@ export function registrarRotasDosContatos(
       if (!feito) return naoEncontrado(resposta);
       await registrar(pedido, "fato.apagou", { tipo: "contato", id }, { fatoId });
       return feito;
+    },
+  );
+
+  // "Sugerir correção" numa contradição (decisão 0138): o coordenador só sugere; a pessoa aceita pelas rotas acima.
+  app.post(
+    "/contatos/:id/ficha/sugestao",
+    { preHandler: verificador.exigir("contatos", "editar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const r = conferir(PedidoDeSugestaoDeCorrecao, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const pode = await naEmpresa(pedido, async (c) => !!(await paraEditar(pedido, c, id)));
+      if (!pode) return naoEncontrado(resposta);
+      const semCoordenador = (motivo: string) =>
+        resposta.code(409).send({
+          code: "SEM_SUGESTAO",
+          message: `O coordenador não pode sugerir agora (${motivo}). Corrija os fatos à mão.`,
+        });
+      if (!ia) return semCoordenador("as contas de IA não estão ligadas");
+      try {
+        const sugestao = await sugerirCorrecao(ia, acessoDo(pedido).sessao.empresaId, id, r.valor);
+        await registrar(
+          pedido,
+          "fato.pediu_sugestao",
+          { tipo: "contato", id },
+          { fatoId: r.valor.fatoId ?? null, itens: sugestao.itens.length },
+        );
+        return sugestao;
+      } catch (erro) {
+        if (erro instanceof SemSugestao) return semCoordenador(erro.message.replace(/\.$/, ""));
+        throw erro;
+      }
     },
   );
 

@@ -465,4 +465,28 @@ describe.skipIf(!bancoDisponivel)("contatos", () => {
     expect(eventos.rows.map((e) => e.acao)).toEqual(["fato.acrescentou", "fato.corrigiu", "fato.apagou"]);
     expect(JSON.stringify(eventos.rows)).not.toContain("WhatsApp");
   });
+
+  it("sugerir correção (decisão 0138): quem não vê o contato e a outra empresa recebem 404; sem IA, avisa", async () => {
+    const { contato: dora } = await criar("rita@teste.invalid", { tipo: "pessoa", nome: "Dora Sugestão" });
+    const corpo = { ponto: "O orçamento não bate." };
+    const ana = await pedir(
+      "POST",
+      `/contatos/${dora.id}/ficha/sugestao`,
+      await como("ana@teste.invalid"),
+      corpo,
+    );
+    expect(ana.statusCode, ana.body).toBe(409);
+    expect(ana.json().message).toMatch(/Corrija os fatos à mão/);
+    for (const email of ["flora@teste.invalid", "olga@teste.invalid"])
+      expect(
+        (await pedir("POST", `/contatos/${dora.id}/ficha/sugestao`, await como(email), corpo)).statusCode,
+      ).toBe(404);
+    expect(
+      (
+        await pedir("POST", `/contatos/${dora.id}/ficha/sugestao`, await como("ana@teste.invalid"), {
+          ponto: "x",
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
 });

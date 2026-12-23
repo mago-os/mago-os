@@ -26,6 +26,7 @@ async function autenticadorVirtual(page: Page) {
 test.describe("ficha viva do contato", () => {
   let admin: PessoaDeTeste;
   let contatoId: string;
+  let orcamentoId: string;
 
   test.beforeAll(async () => {
     admin = await criarPessoaDeTeste(`ficha-viva-${test.info().project.name}`, {
@@ -49,6 +50,7 @@ test.describe("ficha viva do contato", () => {
        returning id`,
       [admin.empresaId, contatoId],
     );
+    orcamentoId = fatos.rows[0]?.id as string;
     await c.query(
       `insert into fichas_de_contato (empresa_id, contato_id, cartao, ficha, atencao, fatos, ate, sem_ia)
        values ($1, $2, '- Clínica odontológica\n- Orçamento de até R$ 12 mil', '- Orçamento de até R$ 12 mil',
@@ -102,5 +104,35 @@ test.describe("ficha viva do contato", () => {
     page.once("dialog", (d) => void d.accept());
     await secao.getByRole("button", { name: "Apagar: Quer loja virtual" }).click();
     await expect(secao.getByRole("listitem").filter({ hasText: "Quer loja virtual" })).toBeHidden();
+
+    // Sugerir correção (decisão 0138): o coordenador (simulado aqui) sugere; nada muda até aceitar.
+    await page.route(`**/api/contatos/${contatoId}/ficha/sugestao`, (rota) =>
+      rota.fulfill({
+        json: {
+          itens: [
+            {
+              fatoId: orcamentoId,
+              textoAtual: "Orçamento de até R$ 15 mil, aprovado pelo sócio",
+              acao: "corrigir",
+              textoNovo: "Orçamento de até R$ 16 mil",
+              motivo: "A última conversa fala em 16 mil.",
+            },
+          ],
+          perguntar: "Confirmar se a loja virtual ainda está nos planos.",
+        },
+      }),
+    );
+    const faltando = secao.getByRole("region", { name: "O que está faltando" });
+    await faltando.getByRole("button", { name: "Sugerir correção" }).click();
+    const sugestao = faltando.getByRole("region", { name: "Sugestão do coordenador" });
+    await expect(sugestao.getByText("A última conversa fala em 16 mil.")).toBeVisible();
+    await expect(sugestao.getByText(/loja virtual ainda está nos planos/)).toBeVisible();
+    await expect(secao.getByRole("listitem").filter({ hasText: "R$ 16 mil" })).toHaveCount(0);
+    await sugestao.getByLabel(/Texto novo para/).fill("Orçamento de até R$ 17 mil");
+    await sugestao.getByRole("button", { name: "Aceitar" }).click();
+    await expect(sugestao.getByText("Feito.")).toBeVisible();
+    await expect(
+      secao.getByRole("listitem").filter({ hasText: "Orçamento de até R$ 17 mil" }).first(),
+    ).toBeVisible();
   });
 });
