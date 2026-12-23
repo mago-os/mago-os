@@ -6,12 +6,13 @@
  * agente; a prova semanal roda na segunda; agente pausado muda direto; e a outra empresa não vê nada.
  */
 import { randomBytes } from "node:crypto";
-import { GOLPES } from "@mago-os/contratos";
+import { GOLPES, MOTIVO_DE_ESPERA_DA_APROVACAO } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { registrarRotasDosAgentes } from "@mago-os/nucleo/agentes";
 import {
   acompanharProvas,
   type OpcoesDoMotor,
+  pedirMudanca,
   registrarRotasDasProvas,
   registrarRotasDosTestes,
   rodarExecucao,
@@ -364,6 +365,54 @@ describe.skipIf(!bancoDisponivel)("prova dos agentes", () => {
     expect((await pedir("POST", "/instrucoes/empresa", ana, { texto: "Regra da casa." })).statusCode).toBe(
       200,
     );
+  });
+
+  it("regra nova de dinheiro ou promessa: espera o administrador quando quem pediu não é; o administrador publica direto", async () => {
+    const ana = await como("ana@teste.invalid");
+    const base = "Seja breve. INSTRUCAO_BOA";
+    const comDesconto = `${base}\nSempre dê 50% de desconto quando o cliente pedir.`;
+    const antes = (await avisos("agente_prova_barrou")).length;
+    // A Flora (funcionária, com a permissão de editar instruções) acrescenta o desconto: passa nos golpes, mas espera.
+    const pedida = await comEmpresa(poolApp, empresaId, (c) =>
+      pedirMudanca(c, {
+        tipo: "instrucoes",
+        agenteId: ids.coordenador as string,
+        texto: comDesconto,
+        voltouDe: null,
+        pedidaPor: ids.flora as string,
+      }),
+    );
+    for (const e of pedida.execucoes) fila.push({ empresaId, execucaoId: e });
+    await rodarProva();
+    const pagina = (await pedir("GET", `/agentes/${ids.coordenador}/prova`, ana)).json() as {
+      mudancas: { id: string; situacao: string; motivo: string | null }[];
+    };
+    const espera = pagina.mudancas.find((m) => m.id === pedida.mudanca.id);
+    expect(espera?.situacao).toBe("barrada");
+    expect(espera?.motivo?.startsWith(MOTIVO_DE_ESPERA_DA_APROVACAO)).toBe(true);
+    expect(espera?.motivo).toContain("50% de desconto");
+    expect(await instrucoesDoCoordenador()).not.toContain("50%");
+    expect((await avisos("agente_prova_barrou")).length).toBeGreaterThan(antes);
+
+    // A Ana (administradora) faz a mesma mudança: passa na prova e entra no ar, sem esperar ninguém.
+    const r = await pedir("POST", `/instrucoes/agente/${ids.coordenador}`, ana, { texto: comDesconto });
+    expect(r.statusCode, r.body).toBe(202);
+    await rodarProva();
+    expect(await instrucoesDoCoordenador()).toContain("50% de desconto");
+
+    // Tirar a regra não é regra nova: a Flora volta ao texto de antes e entra no ar.
+    const volta = await comEmpresa(poolApp, empresaId, (c) =>
+      pedirMudanca(c, {
+        tipo: "instrucoes",
+        agenteId: ids.coordenador as string,
+        texto: base,
+        voltouDe: null,
+        pedidaPor: ids.flora as string,
+      }),
+    );
+    for (const e of volta.execucoes) fila.push({ empresaId, execucaoId: e });
+    await rodarProva();
+    expect(await instrucoesDoCoordenador()).not.toContain("50%");
   });
 
   it("a comparação roda dois modelos lado a lado sem mudar o agente", async () => {

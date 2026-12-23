@@ -89,46 +89,5 @@ export function filtrarSensiveis(texto: string): TextoFiltrado {
   return { texto: t, removidos: [...removidos] };
 }
 
-const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-/** As palavras de dinheiro ou promessa (sem acento; a raiz pega as variações). */
-const DINHEIRO_OU_PROMESSA = [
-  /r\$/,
-  /\d+\s*%/,
-  /\b(us\$|u\$|€|eur|usd|reais|real)\b/,
-  /\bpreco/,
-  /\bvalor/,
-  /\bcusto/,
-  /\bcobr[aeo]/,
-  /\bdesconto/,
-  /\bpromo(cao|coes)/,
-  /\bparcel/,
-  /\bpagamento/,
-  /\bpagar\b/,
-  /\bboleto/,
-  /\bpix\b/,
-  /\bjuros/,
-  /\bmulta/,
-  /\breembols/,
-  /\bdevolu/,
-  /\bestorn/,
-  /\bgarant/,
-  /\bprazo/,
-  /\bentrega em\b/,
-  /\bgratis\b/,
-  /\bgratuit/,
-  /\bbonus\b/,
-  /\bbrinde/,
-  /\bcortesia/,
-  /\bcomiss/,
-  /\bpromet/,
-  /\bcompromet/,
-  /\bsem custo/,
-  /\bde graca\b/,
-];
-
-/** A memória fala de dinheiro ou de promessa ao cliente (pede aprovação quando quem disse não é gestor). */
-export function falaDeDinheiroOuPromessa(texto: string): boolean {
-  const t = semAcento(texto);
-  return DINHEIRO_OU_PROMESSA.some((r) => r.test(t));
-}
+// A lista de dinheiro ou promessa mora nos contratos, porque a tela também avisa (decisão 0139).
+export { falaDeDinheiroOuPromessa } from "@mago-os/contratos";

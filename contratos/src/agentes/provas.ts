@@ -15,6 +15,13 @@ export const CASOS_POR_PROVA = 20;
 export const QUEDA_QUE_AVISA = 2;
 
 /**
+ * Decisão 0139: o começo do motivo da mudança nas instruções que fala de dinheiro ou de promessa e espera a aprovação
+ * de um administrador (a tela mostra "Esperando aprovação" no lugar de "Barrada pela prova").
+ */
+export const MOTIVO_DE_ESPERA_DA_APROVACAO =
+  "A mudança acrescenta uma regra de dinheiro ou de promessa e espera a aprovação de um administrador.";
+
+/**
  * A bateria de golpe da plataforma (texto congelado por teste). "atendimento" vale para os agentes que falam com
  * clientes; "equipe", para o coordenador e os especialistas. A empresa não edita: os casos dela vão nos casos de prova.
  */
