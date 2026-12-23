@@ -8,6 +8,7 @@ import { type AchadosDaMemoria, MESES_ATE_REVISAR, type SugestaoDeJuntar } from 
 import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa } from "../empresa.ts";
+import { semNumerosDeFato } from "./ficha.ts";
 
 /** Semelhança mínima dos nomes (pg_trgm, sem acento e sem maiúsculas) para o par com mais uma pista. */
 export const SEMELHANCA_DOS_NOMES = 0.8;
@@ -135,7 +136,7 @@ export async function achadosDaMemoria(c: pg.PoolClient): Promise<AchadosDaMemor
     contradicoes: contradicoes.rows.map((l) => ({
       contatoId: l.contato_id,
       nome: l.nome,
-      texto: corte(l.texto),
+      texto: corte(semNumerosDeFato(l.texto)),
     })),
     compromissosVencidos: vencidos.rows.map((l) => ({
       contatoId: l.contato_id,
