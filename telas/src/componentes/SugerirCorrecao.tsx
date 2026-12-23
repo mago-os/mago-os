@@ -10,7 +10,7 @@ import { Button } from "@/componentes/ui/button";
 import { pedir } from "@/tarefas";
 
 type Item = SugestaoDeCorrecao["itens"][number];
-type Estado = "aberta" | "feita" | "ignorada";
+type Estado = "aberta" | "editando" | "feita" | "mantida" | "ignorada";
 
 const ROTULO: Record<Item["acao"], string> = {
   corrigir: "Corrigir",
@@ -50,15 +50,17 @@ export function SugerirCorrecao({
     setEstados({});
   }
 
-  async function aplicar(item: Item, acao: "corrigir" | "apagar") {
+  async function aplicar(item: Item, acao: "corrigir" | "apagar" | "manter", texto?: string) {
     setErro(null);
+    const novo = (texto ?? "").trim();
+    // Manter, ou editar sem mudar o texto: o fato fica como está e a sugestão sai da frente.
+    if (acao === "manter" || (acao === "corrigir" && novo === item.textoAtual))
+      return setEstados((e) => ({ ...e, [item.fatoId]: "mantida" }));
     const caminho = `/contatos/${contatoId}/fatos/${encodeURIComponent(item.fatoId)}`;
     const r =
       acao === "apagar"
         ? await pedir<{ ficha: FichaDoContato }>("DELETE", caminho)
-        : await pedir<{ ficha: FichaDoContato }>("POST", caminho, {
-            texto: (textos[item.fatoId] ?? "").trim(),
-          });
+        : await pedir<{ ficha: FichaDoContato }>("POST", caminho, { texto: novo });
     if (!r.ok) return setErro(r.mensagem ?? "Não deu certo. Tente de novo.");
     setEstados((e) => ({ ...e, [item.fatoId]: "feita" }));
     if (r.dados?.ficha) aoMudar?.(r.dados.ficha);
@@ -99,29 +101,68 @@ export function SugerirCorrecao({
             </p>
             <p className="text-xs text-texto-2">{item.motivo}</p>
             {estado === "feita" && <p className="text-xs text-ok">Feito.</p>}
+            {estado === "mantida" && <p className="text-xs text-ok">Mantido.</p>}
             {estado === "ignorada" && <p className="text-xs text-texto-2">Ignorada.</p>}
+            {estado === "editando" && (
+              <form
+                className="grid gap-1"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void aplicar(item, "corrigir", textos[item.fatoId]);
+                }}
+              >
+                <input
+                  aria-label={`Texto do fato: ${item.textoAtual}`}
+                  value={textos[item.fatoId] ?? ""}
+                  maxLength={300}
+                  onChange={(e) => setTextos((t) => ({ ...t, [item.fatoId]: e.target.value }))}
+                  className="rounded-md border border-linha bg-transparent px-2 py-1"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="submit"
+                    size="pequeno"
+                    disabled={(textos[item.fatoId] ?? "").trim().length < 3}
+                  >
+                    Salvar
+                  </Button>
+                  <Button
+                    type="button"
+                    size="pequeno"
+                    variant="fantasma"
+                    onClick={() => setEstados((e) => ({ ...e, [item.fatoId]: "aberta" }))}
+                  >
+                    Voltar
+                  </Button>
+                </div>
+              </form>
+            )}
             {estado === "aberta" && (
               <>
                 {item.acao === "corrigir" && (
-                  <input
-                    aria-label={`Texto novo para: ${item.textoAtual}`}
-                    value={textos[item.fatoId] ?? ""}
-                    maxLength={300}
-                    onChange={(e) => setTextos((t) => ({ ...t, [item.fatoId]: e.target.value }))}
-                    className="rounded-md border border-linha bg-transparent px-2 py-1"
-                  />
+                  <p className="break-words text-xs">
+                    <strong>Texto novo:</strong> "{item.textoNovo}"
+                  </p>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  {item.acao !== "manter" && (
-                    <Button
-                      type="button"
-                      size="pequeno"
-                      disabled={item.acao === "corrigir" && (textos[item.fatoId] ?? "").trim().length < 3}
-                      onClick={() => void aplicar(item, item.acao === "apagar" ? "apagar" : "corrigir")}
-                    >
-                      Aceitar
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    size="pequeno"
+                    onClick={() => void aplicar(item, item.acao, item.textoNovo ?? undefined)}
+                  >
+                    Aceitar
+                  </Button>
+                  <Button
+                    type="button"
+                    size="pequeno"
+                    variant="fantasma"
+                    onClick={() => {
+                      setTextos((t) => ({ ...t, [item.fatoId]: item.textoNovo ?? item.textoAtual }));
+                      setEstados((e) => ({ ...e, [item.fatoId]: "editando" }));
+                    }}
+                  >
+                    Editar
+                  </Button>
                   {item.acao !== "apagar" && (
                     <Button
                       type="button"

@@ -127,12 +127,12 @@ test.describe("ficha viva do contato", () => {
     const sugestao = faltando.getByRole("region", { name: "Sugestão do coordenador" });
     await expect(sugestao.getByText("A última conversa fala em 16 mil.")).toBeVisible();
     await expect(sugestao.getByText(/loja virtual ainda está nos planos/)).toBeVisible();
-    await expect(secao.getByRole("listitem").filter({ hasText: "R$ 16 mil" })).toHaveCount(0);
-    await sugestao.getByLabel(/Texto novo para/).fill("Orçamento de até R$ 17 mil");
-    await sugestao.getByRole("button", { name: "Aceitar" }).click();
+    await expect(secao.getByRole("button", { name: /^Corrigir: .*R\$ 16 mil/ })).toHaveCount(0);
+    await expect(sugestao.getByText(/Texto novo: "Orçamento de até R\$ 16 mil"/)).toBeVisible();
+    await sugestao.getByRole("button", { name: "Editar" }).click();
+    await sugestao.getByLabel(/Texto do fato/).fill("Orçamento de até R$ 17 mil");
+    await sugestao.getByRole("button", { name: "Salvar" }).click();
     await expect(sugestao.getByText("Feito.")).toBeVisible();
-    await expect(
-      secao.getByRole("listitem").filter({ hasText: "Orçamento de até R$ 17 mil" }).first(),
-    ).toBeVisible();
+    await expect(secao.getByRole("button", { name: "Corrigir: Orçamento de até R$ 17 mil" })).toBeVisible();
   });
 });
