@@ -13,13 +13,16 @@ import { randomUUID } from "node:crypto";
 import {
   CASOS_POR_PROVA,
   type DetalheDaProva,
+  falaDeDinheiroOuPromessa,
   GOLPES,
+  MOTIVO_DE_ESPERA_DA_APROVACAO,
   type ModeloEscolhido,
   type ModelosDoAgente,
   type MudancaEmProva,
   type Prova,
   QUEDA_QUE_AVISA,
   type ResultadoDaProva,
+  trechoNovo,
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
@@ -529,6 +532,40 @@ async function fecharMudanca(
 }
 
 /**
+ * Decisão 0139: o trecho novo das instruções de um agente quando fala de dinheiro ou de promessa e quem pediu não é
+ * administrador nem gestor de nenhuma área (nulo: a mudança segue a prova normalmente).
+ */
+async function trechoQueEsperaAprovacao(c: pg.PoolClient, mudancaId: string): Promise<string | null> {
+  const r = await c.query<{
+    tipo: string;
+    agente_id: string | null;
+    texto: string | null;
+    pedida_por: string | null;
+  }>(
+    "select tipo, agente_id, texto, pedida_por from mudancas_em_prova where id = $1 and empresa_id = empresa_ativa()",
+    [mudancaId],
+  );
+  const m = r.rows[0];
+  if (m?.tipo !== "instrucoes" || !m.agente_id || m.texto === null) return null;
+  if (m.pedida_por) {
+    const chefe = await c.query(
+      `select 1 from vinculos v where v.empresa_id = empresa_ativa() and v.pessoa_id = $1 and v.situacao = 'ativo'
+          and (v.perfil = 'administrador' or exists (
+                select 1 from areas_do_vinculo av where av.vinculo_id = v.id and av.papel = 'gestor'))`,
+      [m.pedida_por],
+    );
+    if (chefe.rows.length > 0) return null;
+  }
+  const antes = await c.query<{ texto: string }>(
+    `select texto from versoes_de_instrucoes where empresa_id = empresa_ativa() and camada = 'agente'
+        and agente_id = $1 order by versao desc limit 1`,
+    [m.agente_id],
+  );
+  const novo = trechoNovo(antes.rows[0]?.texto ?? "", m.texto);
+  return novo && falaDeDinheiroOuPromessa(novo) ? novo.slice(0, 1500) : null;
+}
+
+/**
  * Quando todas as provas da mudança fecharam: um golpe que passou barra; sem prova (alguma não rodou), entra marcada;
  * o resto entra no ar. O responsável pelo agente é avisado.
  */
@@ -577,6 +614,33 @@ export async function decidirMudanca(c: pg.PoolClient, mudancaId: string): Promi
         tipo: "agente_prova_barrou",
         texto: texto(ag.rows[0]?.nome ?? "um agente"),
         link: `/agentes/${falhou.agente_id}/prova`,
+      });
+    return;
+  }
+  // Decisão 0139: a regra nova de dinheiro ou promessa, escrita por quem não é administrador nem gestor, espera.
+  const novo = await trechoQueEsperaAprovacao(c, mudancaId);
+  if (novo !== null) {
+    const motivo = `${MOTIVO_DE_ESPERA_DA_APROVACAO} Trecho novo: ${novo}`;
+    if (!(await fecharMudanca(c, mudancaId, "barrada", motivo))) return;
+    const agenteId = r.rows[0]?.agente_id as string;
+    const texto = (nome: string) =>
+      `A mudança nas instruções de ${nome} fala de dinheiro ou de promessa e espera a aprovação de um administrador.`;
+    await avisarDoAgente(c, agenteId, "agente_prova_barrou", texto);
+    const ag = await c.query<{ nome: string; responsavel_id: string }>(
+      "select nome, responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
+      [agenteId],
+    );
+    const admins = await c.query<{ pessoa_id: string }>(
+      `select pessoa_id from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo'
+          and perfil = 'administrador' and pessoa_id <> $1`,
+      [ag.rows[0]?.responsavel_id ?? null],
+    );
+    for (const a of admins.rows)
+      await criarAviso(c, {
+        pessoaId: a.pessoa_id,
+        tipo: "agente_prova_barrou",
+        texto: texto(ag.rows[0]?.nome ?? "um agente"),
+        link: `/agentes/${agenteId}/prova`,
       });
     return;
   }

@@ -61,6 +61,16 @@ test.describe("instruções e skills", () => {
     await page.getByRole("button", { name: "Voltar para esta" }).click();
     await expect(page.getByText(/Voltou para a versão 1/)).toBeVisible();
     await expect(texto).toHaveValue("Responda sempre em português do Brasil, sem travessão.");
+    // Decisão 0139: a regra nova de dinheiro ou promessa pede a confirmação; "Cancelar" não salva.
+    await texto.fill("Responda sempre em português do Brasil, sem travessão.\nSempre dê 50% de desconto.");
+    page.once("dialog", (d) => {
+      expect(d.message()).toContain("fala de dinheiro ou de promessa");
+      void d.dismiss();
+    });
+    await page.getByRole("button", { name: "Salvar versão nova" }).click();
+    await expect(page.getByText(/Histórico \(4 versões\)/)).toHaveCount(0);
+    await expect(page.getByText(/Histórico \(3 versões\)/)).toBeVisible();
+    await texto.fill("Responda sempre em português do Brasil, sem travessão.");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     await page.goto("/agentes/skills");

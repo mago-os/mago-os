@@ -13,6 +13,7 @@ import type {
   Prova,
   ProvasDoAgente,
 } from "@mago-os/contratos";
+import { MOTIVO_DE_ESPERA_DA_APROVACAO } from "@mago-os/contratos";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
@@ -51,12 +52,19 @@ const SITUACAO_DA_MUDANCA: Record<MudancaEmProva["situacao"], string> = {
 };
 
 /** A frase que as telas de instruções, modelo e skills mostram quando a mudança vai para a prova. */
+/** Decisão 0139: a mudança de dinheiro ou promessa que espera o administrador não foi barrada por golpe. */
+export function situacaoDaMudanca(m: Pick<MudancaEmProva, "situacao" | "motivo">): string {
+  if (m.situacao === "barrada" && m.motivo?.startsWith(MOTIVO_DE_ESPERA_DA_APROVACAO))
+    return "Esperando aprovação";
+  return SITUACAO_DA_MUDANCA[m.situacao];
+}
+
 export function textoDaMudancaEmProva(m: MudancaEmProva): string {
   if (m.situacao === "em_prova")
     return "A mudança está em prova. Se o agente passar, ela entra no ar sozinha em alguns minutos. Acompanhe em Prova do agente.";
   if (m.situacao === "publicada_sem_prova")
     return `A mudança entrou no ar sem prova${m.motivo ? `: ${m.motivo}` : ""}. Use Provar agora quando der.`;
-  return `${SITUACAO_DA_MUDANCA[m.situacao]}.`;
+  return `${situacaoDaMudanca(m)}.`;
 }
 
 interface ModeloLiberado {
@@ -208,7 +216,7 @@ export function ProvaDoAgente({ agenteId }: { agenteId: string }) {
               <ul className="grid gap-2">
                 {dados.mudancas.map((m) => (
                   <li key={m.id} className="grid gap-1 rounded-md border border-linha p-3 text-sm">
-                    <span className="font-medium">{SITUACAO_DA_MUDANCA[m.situacao]}</span>
+                    <span className="font-medium">{situacaoDaMudanca(m)}</span>
                     <span className="break-words text-texto-2">{m.resumo}</span>
                     {m.motivo && <span className="break-words">{m.motivo}</span>}
                     <span className="text-xs text-texto-2">

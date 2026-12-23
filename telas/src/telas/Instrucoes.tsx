@@ -6,8 +6,10 @@ import {
   CARACTERES_POR_CAMADA,
   CARACTERES_RECOMENDADOS,
   type CamadaDaEmpresa,
+  falaDeDinheiroOuPromessa,
   type InstrucoesMontadas,
   type MudancaEsperandoProva,
+  trechoNovo,
   type VersaoDeInstrucoes,
 } from "@mago-os/contratos";
 import { ArrowLeft } from "lucide-react";
@@ -99,6 +101,18 @@ function EditorDaCamada({
   }, [carregar]);
 
   async function salvar() {
+    // Decisão 0139: o lembrete de quem acrescenta uma regra de dinheiro ou de promessa (desconto, preço, prazo).
+    if (
+      falaDeDinheiroOuPromessa(trechoNovo(dados?.atual?.texto ?? "", texto)) &&
+      !window.confirm(
+        `Esta mudança fala de dinheiro ou de promessa. Os agentes vão seguir isso com os clientes.${
+          camada === "agente"
+            ? " Se você não for administrador nem gestor, ela espera a aprovação de um administrador."
+            : ""
+        } Salvar mesmo assim?`,
+      )
+    )
+      return;
     const r = await pedir<VersaoDeInstrucoes & Partial<MudancaEsperandoProva>>("POST", caminho, { texto });
     if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
     setMensagem({
