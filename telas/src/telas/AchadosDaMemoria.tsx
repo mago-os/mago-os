@@ -5,6 +5,7 @@
  */
 import type { AchadosDaMemoria as Achados } from "@mago-os/contratos";
 import { useCallback, useEffect, useState } from "react";
+import { SugerirCorrecao } from "@/componentes/SugerirCorrecao";
 import { Button } from "@/componentes/ui/button";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
@@ -131,11 +132,14 @@ export function AchadosDaMemoria({ ehAdministrador }: { ehAdministrador: boolean
           <h3 className="font-medium">Contradições nas fichas ({achados.contradicoes.length})</h3>
           <ul className="grid gap-1 text-sm">
             {achados.contradicoes.map((p, i) => (
-              <li key={`${p.contatoId}-${i}`}>
-                <a className="underline" href={`/contatos/${p.contatoId}`}>
-                  {p.nome}
-                </a>
-                : {p.texto}
+              <li key={`${p.contatoId}-${i}`} className="grid gap-1">
+                <span>
+                  <a className="underline" href={`/contatos/${p.contatoId}`}>
+                    {p.nome}
+                  </a>
+                  : {p.texto}
+                </span>
+                <SugerirCorrecao contatoId={p.contatoId} ponto={p.texto} fatoId={null} />
               </li>
             ))}
           </ul>

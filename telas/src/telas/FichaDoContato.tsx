@@ -6,6 +6,7 @@
 import type { FatoNaFicha, FichaDoContato as Ficha } from "@mago-os/contratos";
 import { Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { SugerirCorrecao } from "@/componentes/SugerirCorrecao";
 import { Button } from "@/componentes/ui/button";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
@@ -183,8 +184,11 @@ export function FichaDoContato({ contatoId }: { contatoId: string }) {
           </CardTitulo>
           <ul className="grid gap-1 text-sm">
             {ficha.faltando.map((p) => (
-              <li key={`${p.tipo}-${p.fatoId ?? p.texto}`} className="break-words">
+              <li key={`${p.tipo}-${p.fatoId ?? p.texto}`} className="grid gap-1 break-words">
                 {p.texto}
+                {p.tipo === "contradicao" && ficha.podeEditar && (
+                  <SugerirCorrecao contatoId={alvo} ponto={p.texto} fatoId={p.fatoId} aoMudar={setFicha} />
+                )}
               </li>
             ))}
           </ul>

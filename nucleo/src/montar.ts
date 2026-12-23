@@ -637,7 +637,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosAvisos(app, verificador, banco.pool, config.acesso.vapid?.publica ?? null);
     // Agenda (M5-07): as rotas e os alertas, na verificação a cada minuto.
     registrarRotasDaAgenda(app, verificador, banco.pool);
-    registrarRotasDosContatos(app, verificador, banco.pool);
+    registrarRotasDosContatos(app, verificador, banco.pool, {
+      poolApp: banco.pool,
+      cofre,
+      modelos: opcoesDoMotor.modelos,
+      claudeCode: opcoesDoMotor.claudeCode ?? null,
+      log: app.log,
+    });
     registrarRotasDoCatalogo(app, verificador, banco.pool);
     registrarRotasDoFinanceiro(app, verificador, banco.pool);
     // A resposta do chamado pela conversa (M11-03) sai pela mesma fila de envio das conversas.

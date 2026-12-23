@@ -143,3 +143,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0135](0135-navegacao-por-voz.md) | Navegação por voz e pelo chat: lista fechada de destinos, ferramentas abrir_tela e abrir_formulario, mudança de tela automática no pedido do momento e link no WhatsApp e no Telegram | Aceita |
 | [0136](0136-rosto-animado-do-mago.md) | Rosto animado do mago: o motor de pontos que já existe, ouvindo e falando pelo áudio de verdade, a galeria de 12 personagens e a escolha da empresa e da pessoa | Aceita |
 | [0137](0137-etiquetas-da-empresa.md) | Etiquetas da empresa: módulo próprio, permissão pelos módulos que usam etiqueta, "Nova etiqueta" em toda escolha, página Etiquetas com renomear, juntar e apagar | Aceita |
+| [0138](0138-sugerir-correcao-de-contradicao.md) | "Sugerir correção" nas contradições da ficha: o coordenador sugere corrigir, apagar ou manter cada fato, e nada muda sem a pessoa aceitar | Aceita |

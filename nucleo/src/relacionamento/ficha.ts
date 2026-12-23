@@ -28,7 +28,7 @@ export class RecusaDaFicha extends Error {
   override name = "RecusaDaFicha";
 }
 
-interface LinhaDoFato {
+export interface LinhaDoFato {
   id: string;
   texto: string;
   tipo: TipoDeFato;
@@ -67,7 +67,7 @@ const paraFato = (l: LinhaDoFato): FatoNaFicha => ({
 });
 
 /** Os fatos do contato: os que valem (compromissos em aberto primeiro) e, à parte, os que mudaram ou encerraram. */
-async function fatosDoContato(c: pg.PoolClient, contatoId: string) {
+export async function fatosDoContato(c: pg.PoolClient, contatoId: string) {
   const r = await c.query<LinhaDoFato>(
     `select f.id, f.texto, f.tipo, f.dito_por, f.nao_verificado, f.confianca,
             to_char(f.valido_desde, 'YYYY-MM-DD') as valido_desde, to_char(f.valido_ate, 'YYYY-MM-DD') as valido_ate,
@@ -263,7 +263,7 @@ const ENTRADA = {
   additionalProperties: false,
 };
 
-const QUEM: Record<FatoNaFicha["ditoPor"], string> = {
+export const QUEM: Record<FatoNaFicha["ditoPor"], string> = {
   contato: "o contato",
   pessoa: "a equipe",
   agente: "um agente",
