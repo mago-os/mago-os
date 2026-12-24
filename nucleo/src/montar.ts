@@ -611,9 +611,18 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       await fila.schedule(FILA_EXECUCOES_ESQUECIDAS, "* * * * *");
       await fila.work(FILA_EXECUCOES_ESQUECIDAS, () =>
         continuarRastreio(null, FILA_EXECUCOES_ESQUECIDAS, async () => {
-          const n = await verificarExecucoesEsquecidas(opcoesDoMotor);
-          if (n > 0)
-            app.log.warn({ evento: "agentes_internos.esquecidas", n }, "Execuções esquecidas cuidadas");
+          // Só a travada de verdade vira o evento que avisa a operação; a que esperava a vez só volta para a fila.
+          const { cuidadas, travadas } = await verificarExecucoesEsquecidas(opcoesDoMotor);
+          if (travadas > 0)
+            app.log.warn(
+              { evento: "agentes_internos.esquecidas", n: travadas },
+              "Execuções travadas cuidadas",
+            );
+          else if (cuidadas > 0)
+            app.log.info(
+              { evento: "agentes_internos.na_fila_de_novo", n: cuidadas },
+              "Execuções acordadas de novo",
+            );
         }),
       );
     });

@@ -925,7 +925,8 @@ describe.skipIf(!bancoDisponivel)("agentes internos", () => {
       [empresaId, ids.coordenador, ids.ana, ids.conversa],
     );
     fila.length = 0;
-    expect(await verificarExecucoesEsquecidas(motor)).toBe(2);
+    // A da fila há 5 minutos só esperava a vez (volta para a fila, sem avisar); a que rodava há 1 hora travou.
+    expect(await verificarExecucoesEsquecidas(motor)).toEqual({ cuidadas: 2, travadas: 1 });
     expect(fila.map((f) => f.execucaoId)).toEqual([velha.rows[0]?.id]);
     const e = await dono.query<{ situacao: string }>(
       "select situacao from execucoes_de_agente where id = $1",
@@ -942,6 +943,17 @@ describe.skipIf(!bancoDisponivel)("agentes internos", () => {
     };
     expect(conversa.emAndamento).toBe(0);
     expect(conversa.mensagens.some((m) => m.texto.includes("parou no meio"))).toBe(true);
+
+    // Na fila há mais de 10 minutos: travada de verdade, avisa.
+    const antiga = await dono.query<{ id: string }>(
+      `insert into execucoes_de_agente (empresa_id, agente_id, pedido_por, origem, conversa_id, criada_em)
+       values ($1, $2, $3, 'conversa', $4, now() - interval '12 minutes') returning id`,
+      [empresaId, ids.coordenador, ids.ana, ids.conversa],
+    );
+    fila.length = 0;
+    expect(await verificarExecucoesEsquecidas(motor)).toEqual({ cuidadas: 1, travadas: 1 });
+    expect(fila.map((f) => f.execucaoId)).toEqual([antiga.rows[0]?.id]);
+    await rodarFila();
   });
 
   it("delegação com a tarefa pegada por outra pessoa não roda (e não gasta modelo)", async () => {

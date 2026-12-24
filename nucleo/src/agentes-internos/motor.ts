@@ -323,15 +323,35 @@ async function depoisDoAtendimento(o: OpcoesDoMotor, empresaId: string, execucao
  * Verificação a cada minuto: execuções esquecidas (a API reiniciou no meio, ou a fila não recebeu o trabalho). As
  * que estão na fila voltam para a fila; as que rodam há tempo demais são encerradas, e a conversa avisada.
  */
-export async function verificarExecucoesEsquecidas(o: OpcoesDoMotor): Promise<number> {
+/** Uma execução na fila há mais que isso está travada de verdade (não só esperando a vez atrás de outras). */
+export const MINUTOS_NA_FILA_QUE_AVISAM = 10;
+
+/**
+ * Cuida das execuções esquecidas. Devolve quantas foram cuidadas e quantas estavam travadas de verdade (na fila há
+ * mais de MINUTOS_NA_FILA_QUE_AVISAM minutos, ou paradas no meio): só estas avisam a operação. Uma prova ou uma
+ * comparação põe muitas execuções na fila de uma vez, e as últimas esperam a vez por alguns minutos sem nada errado.
+ */
+export async function verificarExecucoesEsquecidas(
+  o: OpcoesDoMotor,
+): Promise<{ cuidadas: number; travadas: number }> {
   const r = await o.poolApp.query<{ empresa_id: string; execucao_id: string; situacao: string }>(
     "select empresa_id, execucao_id, situacao from execucoes_esquecidas()",
   );
+  let travadas = 0;
   for (const e of r.rows) {
     if (e.situacao === "na_fila") {
       o.acordar(e.empresa_id, e.execucao_id);
+      const velha = await comEmpresa(o.poolApp, e.empresa_id, (c) =>
+        c.query(
+          `select 1 from execucoes_de_agente where id = $1 and empresa_id = empresa_ativa()
+              and criada_em < now() - make_interval(mins => $2)`,
+          [e.execucao_id, MINUTOS_NA_FILA_QUE_AVISAM],
+        ),
+      ).catch(() => null);
+      if ((velha?.rowCount ?? 0) > 0) travadas++;
       continue;
     }
+    travadas++;
     await comEmpresa(o.poolApp, e.empresa_id, async (c) => {
       const execucao = await buscarExecucao(c, e.execucao_id, true);
       if (execucao?.situacao !== "rodando") return;
@@ -354,7 +374,7 @@ export async function verificarExecucoesEsquecidas(o: OpcoesDoMotor): Promise<nu
       o.log.error({ erro, execucaoId: e.execucao_id }, "Agente interno: não encerrou a esquecida"),
     );
   }
-  return r.rowCount ?? 0;
+  return { cuidadas: r.rowCount ?? 0, travadas };
 }
 
 async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): Promise<void> {
