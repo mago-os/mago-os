@@ -1,7 +1,7 @@
 # 0140 Os agentes leem PDF
 
 - **Data:** 26/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a E)
+- **Situação:** aceita (aprovada pelo Sandro em 26/12/2026, com "sim" para as perguntas A a E)
 - **Tarefa:** melhoria pedida pelo Sandro no teste do marco do M12 (passo 3.4), sobre a M12-10 (decisão 0128)
 
 ## Contexto
@@ -58,8 +58,9 @@ senha ou com defeito)", e o agente segue.
 
 ## Consequências
 
-- Sem mudança de contrato entre módulos e sem biblioteca nova. O banco ganha uma coluna em `arquivos_recebidos` para
-  o texto tirado do PDF (a descrição já tem coluna, da M12-10), numa migração com volta.
+- Sem mudança de contrato entre módulos e sem biblioteca nova. O banco ganha o texto tirado do PDF do cliente em
+  `arquivos_de_conversa` (`texto_do_pdf`, migração 0139; a descrição do PDF sem texto usa a coluna da M12-10). O PDF
+  anexado ao coordenador não é guardado: vai só na execução que responde à mensagem dele, como a imagem.
 - Custo de IA só no PDF sem texto. O PDF com texto não gasta nada além do texto que entra no pedido.
 
 ## Testes

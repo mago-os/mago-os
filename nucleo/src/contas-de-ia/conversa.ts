@@ -35,11 +35,22 @@ export interface ChamadaDeFerramenta {
   entrada: unknown;
 }
 
-/** Uma imagem para o modelo ler (M12-10, decisão 0128): o tipo, os bytes e um rótulo curto que vai antes dela. */
+/**
+ * Uma imagem (M12-10, decisão 0128) ou um PDF (decisão 0140) para o modelo ler: o tipo, os bytes e um rótulo curto que
+ * vai antes dele. O PDF vai como documento (a Anthropic e o Claude Code: "document"; a OpenAI: arquivo).
+ */
 export interface ImagemParaOModelo {
-  tipo: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+  tipo: "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "application/pdf";
   dados: Buffer;
   rotulo: string;
+}
+
+/** O bloco da Anthropic (e do Claude Code) para a imagem ou o PDF. */
+export function blocoDaAnthropic(i: ImagemParaOModelo) {
+  const source = { type: "base64" as const, media_type: i.tipo, data: i.dados.toString("base64") };
+  return i.tipo === "application/pdf"
+    ? { type: "document" as const, source: { ...source, media_type: "application/pdf" as const } }
+    : { type: "image" as const, source: { ...source, media_type: i.tipo } };
 }
 
 export type ParteDaConversa =
@@ -101,13 +112,7 @@ export function partesParaAnthropic(partes: ParteDaConversa[]) {
       mensagens.push({
         role: "user",
         content: [
-          ...(p.imagens ?? []).flatMap((i) => [
-            { type: "text", text: i.rotulo },
-            {
-              type: "image",
-              source: { type: "base64", media_type: i.tipo, data: i.dados.toString("base64") },
-            },
-          ]),
+          ...(p.imagens ?? []).flatMap((i) => [{ type: "text", text: i.rotulo }, blocoDaAnthropic(i)]),
           { type: "text", text: p.texto },
         ],
       });
@@ -189,7 +194,9 @@ export function partesParaOpenAi(sistema: string, partes: ParteDaConversa[]) {
               content: [
                 ...p.imagens.flatMap((i) => [
                   { type: "text", text: i.rotulo },
-                  { type: "image_url", image_url: { url: urlDaImagem(i) } },
+                  i.tipo === "application/pdf"
+                    ? { type: "file", file: { filename: "documento.pdf", file_data: urlDaImagem(i) } }
+                    : { type: "image_url", image_url: { url: urlDaImagem(i) } },
                 ]),
                 { type: "text", text: p.texto },
               ],
@@ -281,7 +288,9 @@ export function partesParaRespostas(partes: ParteDaConversa[]): Record<string, u
           content: [
             ...(p.imagens ?? []).flatMap((i) => [
               { type: "input_text", text: i.rotulo },
-              { type: "input_image", image_url: urlDaImagem(i) },
+              i.tipo === "application/pdf"
+                ? { type: "input_file", filename: "documento.pdf", file_data: urlDaImagem(i) }
+                : { type: "input_image", image_url: urlDaImagem(i) },
             ]),
             { type: "input_text", text: p.texto },
           ],

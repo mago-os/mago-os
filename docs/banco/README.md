@@ -230,6 +230,8 @@ erDiagram
     integer segundos
     text descricao_da_ia
     timestamp_with_time_zone descrita_em
+    text texto_do_pdf
+    timestamp_with_time_zone texto_tirado_em
   }
   arquivos_para_apagar {
     uuid id PK
@@ -3298,6 +3300,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | segundos | integer | não |  | sistema | No áudio: a duração, como o WhatsApp informa. |
 | descricao_da_ia | text | não |  | pessoal | A descrição da foto feita pela IA para o agente cujo modelo não lê imagens (M12-10): dado de fora. |
 | descrita_em | timestamp with time zone | não |  | sistema | Quando a IA descreveu a foto. |
+| texto_do_pdf | text | não |  | pessoal | O texto das primeiras páginas do PDF do cliente, tirado pelo servidor para o agente (decisão 0140): dado de fora. |
+| texto_tirado_em | timestamp with time zone | não |  | sistema | Quando o texto do PDF foi tirado. |
 
 ### arquivos_para_apagar
 

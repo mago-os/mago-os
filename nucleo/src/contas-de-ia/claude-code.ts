@@ -16,7 +16,12 @@ import path from "node:path";
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { ErroDoModelo, type FerramentaParaModelo, type ImagemParaOModelo } from "./conversa.ts";
+import {
+  blocoDaAnthropic,
+  ErroDoModelo,
+  type FerramentaParaModelo,
+  type ImagemParaOModelo,
+} from "./conversa.ts";
 
 export interface PedidoAoClaudeCode {
   token: string;
@@ -51,13 +56,7 @@ export function pedidoComImagens(texto: string, imagens: ImagemParaOModelo[]): S
     message: {
       role: "user",
       content: [
-        ...imagens.flatMap((i) => [
-          { type: "text" as const, text: i.rotulo },
-          {
-            type: "image" as const,
-            source: { type: "base64" as const, media_type: i.tipo, data: i.dados.toString("base64") },
-          },
-        ]),
+        ...imagens.flatMap((i) => [{ type: "text" as const, text: i.rotulo }, blocoDaAnthropic(i)]),
         { type: "text" as const, text: texto },
       ],
     },
