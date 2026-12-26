@@ -127,11 +127,25 @@ export function nomeDeSkill(base: string): string {
   return n.length >= 2 ? n : "skill-importada";
 }
 
-/** Os parágrafos das instruções: separados por linha em branco, com o título preso ao parágrafo seguinte. */
+/** Item de lista: fica junto da linha de cima quando o texto não tem linha em branco. */
+const ITEM_DE_LISTA = /^\s*(?:[-*•]|\d+[.)])\s/;
+
+/**
+ * Os parágrafos das instruções: separados por linha em branco, com o título preso ao parágrafo seguinte. O texto sem
+ * nenhuma linha em branco (instruções copiadas de um GPT costumam vir assim) é separado por linha, com os itens de
+ * lista presos à linha de cima.
+ */
 export function paragrafos(texto: string): string[] {
-  const blocos = texto
-    .replace(/\r\n/g, "\n")
-    .split(/\n{2,}/)
+  const limpo = texto.replace(/\r\n/g, "\n").trim();
+  const blocos = (
+    /\n\s*\n/.test(limpo)
+      ? limpo.split(/\n\s*\n/)
+      : limpo.split("\n").reduce<string[]>((acc, linha) => {
+          if (ITEM_DE_LISTA.test(linha) && acc.length > 0) acc[acc.length - 1] += `\n${linha}`;
+          else acc.push(linha);
+          return acc;
+        }, [])
+  )
     .map((b) => b.trim())
     .filter(Boolean);
   const juntos: string[] = [];
