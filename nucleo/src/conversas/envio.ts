@@ -600,7 +600,7 @@ export async function cuidarDoPrazoDosArquivos(
         await arquivos.deposito.apagar(a.caminho);
         await comEmpresa(poolApp, empresa_id, (c) =>
           c.query(
-            "update arquivos_de_conversa set situacao = 'apagado', caminho = null, descricao_da_ia = null, descrita_em = null where id = $1 and empresa_id = empresa_ativa()",
+            "update arquivos_de_conversa set situacao = 'apagado', caminho = null, descricao_da_ia = null, descrita_em = null, texto_do_pdf = null, texto_tirado_em = null where id = $1 and empresa_id = empresa_ativa()",
             [a.id],
           ),
         );

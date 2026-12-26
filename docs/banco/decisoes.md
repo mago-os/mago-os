@@ -1371,3 +1371,11 @@ A M12-18 (decisão 0136) guarda o personagem do rosto animado nas tabelas da voz
 (`personagem`, o mago por padrão) e se cada pessoa pode escolher (`pessoas_escolhem_personagem`, sim por padrão); a
 pessoa ganha `rosto`, com o personagem dela ou `desligado` (nulo: o padrão da empresa). As duas listas de personagens
 ficam num CHECK, iguais às do contrato. Sem tabela nova nem política nova: as colunas herdam a RLS das tabelas.
+
+## 141. Os agentes leem PDF (26/12/2026)
+
+A decisão 0140 guarda em `arquivos_de_conversa` o texto das primeiras páginas do PDF que o cliente mandou, tirado pelo
+servidor sem IA (`texto_do_pdf`, até 30 mil caracteres, e `texto_tirado_em`), para o agente não ler o mesmo PDF duas
+vezes (migração 0139). Como a descrição da M12-10, o texto só existe enquanto o arquivo está disponível e sai junto
+quando o arquivo é apagado. O PDF sem texto (digitalizado) usa a coluna da descrição que já existe. Sem tabela nova
+nem política nova: as colunas herdam a RLS da tabela.

@@ -575,7 +575,10 @@ export async function partesDoAtendimento(
           : "(áudio do cliente, sem transcrição)"
         : m.tipo === "foto" && m.direcao === "chegou"
           ? fotoNoTexto(m, fotos)
-          : m.texto,
+          : // Decisão 0140: o PDF do cliente vira texto (ou o documento) para o agente, como a foto.
+            m.tipo === "documento" && m.direcao === "chegou" && m.arquivo?.tipo === "application/pdf"
+            ? fotoNoTexto(m, fotos, "PDF do cliente")
+            : m.texto,
     quando: m.enviadaEm,
   }));
   const contexto = {
@@ -609,9 +612,10 @@ function fotoNoTexto(
     enviadaEm: string;
   },
   fotos: { marca: string; achadas: FotoDoAtendimento[] } | undefined,
+  oQue = "foto do cliente",
 ): string {
   const legenda = m.texto ? ` Legenda: ${m.texto}` : "";
-  if (!fotos || !m.arquivo || m.arquivo.situacao !== "disponivel") return `(foto do cliente)${legenda}`;
+  if (!fotos || !m.arquivo || m.arquivo.situacao !== "disponivel") return `(${oQue})${legenda}`;
   const marcador = `[[foto-${fotos.marca}-${fotos.achadas.length}]]`;
   fotos.achadas.push({
     marcador,

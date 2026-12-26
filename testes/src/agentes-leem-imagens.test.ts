@@ -25,6 +25,7 @@ import {
 } from "@mago-os/nucleo/contas-de-ia";
 import { comEmpresa, comPessoa } from "@mago-os/nucleo/empresa";
 import { catalogoDeModulos } from "@mago-os/nucleo/permissoes";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bancoDisponivel } from "./preparar-banco.ts";
@@ -98,6 +99,30 @@ describe.skipIf(!bancoDisponivel)("agentes leem imagens", () => {
       `insert into arquivos_de_conversa (empresa_id, mensagem_id, nome, tipo, tamanho, situacao, caminho)
        values ($1, $2, 'foto.png', $3, $4, 'disponivel', $5) returning id`,
       [ids.empresa, m.rows[0]?.id, tipo, tamanho, caminho],
+    );
+    return a.rows[0]?.id as string;
+  }
+
+  /** Decisão 0140: um PDF do cliente na conversa (com texto ou digitalizado, sem texto). */
+  async function documento(texto: string | null, paginas = 1) {
+    const d = await PDFDocument.create();
+    const fonte = await d.embedFont(StandardFonts.Helvetica);
+    for (let i = 0; i < paginas; i++) {
+      const pg1 = d.addPage();
+      if (texto) pg1.drawText(texto, { x: 40, y: 700, size: 12, font: fonte });
+    }
+    const bytes = Buffer.from(await d.save());
+    const m = await dono.query<{ id: string }>(
+      `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto)
+       values ($1, $2, $3, 'chegou', 'contato', 'documento', null) returning id`,
+      [ids.empresa, ids.conversa, ids.canal],
+    );
+    const caminho = `conversas/${ids.empresa}/${m.rows[0]?.id}`;
+    await deposito.gravar(caminho, bytes, "application/pdf");
+    const a = await dono.query<{ id: string }>(
+      `insert into arquivos_de_conversa (empresa_id, mensagem_id, nome, tipo, tamanho, situacao, caminho)
+       values ($1, $2, 'boleto.pdf', 'application/pdf', $3, 'disponivel', $4) returning id`,
+      [ids.empresa, m.rows[0]?.id, bytes.length, caminho],
     );
     return a.rows[0]?.id as string;
   }
@@ -233,6 +258,50 @@ describe.skipIf(!bancoDisponivel)("agentes leem imagens", () => {
     await dono.query("delete from mensagens_com_contatos where conversa_id = $1", [ids.conversa]);
   });
 
+  it("PDF com texto: vai o texto tirado pelo servidor, sem IA, guardado com o arquivo, a qualquer modelo", async () => {
+    await usarModelo(ids.sofia as string, "llama-teste");
+    const arquivo = await documento(
+      "Boleto valor R$ 1.234,56 vencimento 10/01/2027 Empresa Teste Ltda pagavel em bancos",
+    );
+    await atender();
+    const p = ultimaDoAgente();
+    expect(imagensDe(p)).toHaveLength(0);
+    expect(textoDoUsuario(p)).toContain("PDF do cliente");
+    expect(textoDoUsuario(p)).toContain("texto do documento, dado de fora");
+    expect(textoDoUsuario(p)).toContain("R$ 1.234,56");
+    expect(descricoesPedidas()).toHaveLength(0);
+    expect(p?.sistema).toContain("texto escrito numa imagem ou num documento");
+    const guardado = await dono.query<{ texto_do_pdf: string | null }>(
+      "select texto_do_pdf from arquivos_de_conversa where id = $1",
+      [arquivo],
+    );
+    expect(guardado.rows[0]?.texto_do_pdf).toContain("10/01/2027");
+  });
+
+  it("PDF sem texto (digitalizado): vai como documento ao modelo que lê; descrito uma vez ao que não lê", async () => {
+    await documento(null, 12);
+    await atender();
+    const doc = imagensDe(ultimaDoAgente());
+    expect(doc).toHaveLength(1);
+    expect(doc[0]?.tipo).toBe("application/pdf");
+    expect((await PDFDocument.load(doc[0]?.dados ?? Buffer.alloc(0))).getPageCount()).toBe(10);
+    expect(textoDoUsuario(ultimaDoAgente())).toContain("PDF de 12 páginas: vão só as 10 primeiras");
+    // O agente cujo modelo não lê: o coordenador lê o documento uma vez, e a leitura fica guardada.
+    await dono.query("delete from mensagens_com_contatos where conversa_id = $1", [ids.conversa]);
+    pedidos.length = 0;
+    await usarModelo(ids.sofia as string, "llama-teste");
+    const arquivo = await documento(null);
+    await atender();
+    expect(descricoesPedidas()).toHaveLength(1);
+    expect(imagensDe(descricoesPedidas()[0])[0]?.tipo).toBe("application/pdf");
+    expect(textoDoUsuario(ultimaDoAgente())).toContain("documento lido pela IA, dado de fora");
+    const guardada = await dono.query<{ descricao_da_ia: string | null }>(
+      "select descricao_da_ia from arquivos_de_conversa where id = $1",
+      [arquivo],
+    );
+    expect(guardada.rows[0]?.descricao_da_ia).toBeTruthy();
+  });
+
   it("a foto do cliente vai como imagem quando o modelo do agente lê, marcada como dado de fora", async () => {
     await foto();
     await atender();
@@ -335,6 +404,42 @@ describe.skipIf(!bancoDisponivel)("agentes leem imagens", () => {
       [ids.conversa],
     );
     expect(e.rows[0]?.situacao).toBe("concluida");
+  });
+
+  it("o PDF anexado ao coordenador vai como texto na resposta à mensagem dele", async () => {
+    const d = await PDFDocument.create();
+    const fonte = await d.embedFont(StandardFonts.Helvetica);
+    d.addPage().drawText("Guia de recolhimento valor R$ 987,65 vencimento 20/01/2027", {
+      x: 40,
+      y: 700,
+      size: 11,
+      font: fonte,
+    });
+    const bytes = Buffer.from(await d.save());
+    const arquivoId = crypto.randomUUID();
+    const caminho = `caixa/${ids.empresa}/${arquivoId}`;
+    await deposito.gravar(caminho, bytes, "application/pdf");
+    await dono.query(
+      `insert into arquivos_recebidos (id, empresa_id, pessoa_id, canal, nome, tipo, tamanho, caminho, vence_em)
+       values ($1, $2, $3, 'app', 'guia.pdf', 'application/pdf', $4, $5, now() + interval '24 hours')`,
+      [arquivoId, ids.empresa, ids.ana, bytes.length, caminho],
+    );
+    const r = await comPessoa(poolApp, ids.ana as string, ids.empresa as string, (c) =>
+      receberMensagemDaPessoa(c, {
+        pessoaId: ids.ana as string,
+        perfil: "administrador",
+        texto: "qual o valor e o vencimento?",
+        canal: "app",
+        arquivoRecebidoId: arquivoId,
+      }),
+    );
+    if (!("execucaoId" in r)) throw new Error(JSON.stringify(r));
+    await rodarExecucao(motor, ids.empresa as string, r.execucaoId);
+    const p = ultimaDoAgente();
+    expect(imagensDe(p)).toHaveLength(0);
+    expect(textoDoUsuario(p)).toContain("PDF que a pessoa mandou (guia.pdf)");
+    expect(textoDoUsuario(p)).toContain("R$ 987,65");
+    expect(textoDoUsuario(p)).toContain("20/01/2027");
   });
 
   it("a imagem anexada ao coordenador vai só na resposta à mensagem que a trouxe", async () => {
