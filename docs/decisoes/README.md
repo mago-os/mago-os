@@ -145,3 +145,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0137](0137-etiquetas-da-empresa.md) | Etiquetas da empresa: módulo próprio, permissão pelos módulos que usam etiqueta, "Nova etiqueta" em toda escolha, página Etiquetas com renomear, juntar e apagar | Aceita |
 | [0138](0138-sugerir-correcao-de-contradicao.md) | "Sugerir correção" nas contradições da ficha: o coordenador sugere corrigir, apagar ou manter cada fato, e nada muda sem a pessoa aceitar | Aceita |
 | [0139](0139-instrucoes-de-dinheiro-esperam-aprovacao.md) | Regra nova de dinheiro ou promessa nas instruções do agente espera o administrador quando quem pediu não é administrador nem gestor; o administrador recebe só um lembrete ao salvar | Aceita |
+| [0140](0140-agentes-leem-pdf.md) | Os agentes leem PDF: o texto tirado pelo servidor (grátis) e, no PDF sem texto, o caminho das imagens; até 10 MB e 10 páginas | Proposta |
