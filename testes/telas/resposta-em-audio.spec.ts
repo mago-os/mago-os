@@ -103,4 +103,30 @@ test.describe("o agente responde em áudio", () => {
     await expect(page.getByRole("button", { name: "Salvar voz" })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
+
+  test("a amostra da voz toca pelo blob (a regra de segurança do site barra áudio de endereço data:)", async ({
+    page,
+  }) => {
+    await page.route(`**/api/agentes/${agenteId}/voz`, (rota) =>
+      rota.fulfill({
+        json: {
+          voz: null,
+          conta: {
+            provedor: "compativel_openai",
+            modelo: "gpt-4o-mini-tts",
+            vozes: [{ id: "coral", nome: "coral" }],
+            padrao: "coral",
+            erro: null,
+          },
+        },
+      }),
+    );
+    await page.route(`**/api/agentes/${agenteId}/voz/amostra`, (rota) =>
+      rota.fulfill({ json: { mime: "audio/mpeg", base64: Buffer.alloc(2048, 1).toString("base64") } }),
+    );
+    await entrarComoAdministrador(page, admin.email);
+    await page.goto(`/agentes/${agenteId}`);
+    await page.getByRole("button", { name: "Ouvir amostra" }).click();
+    await expect(page.getByLabel("Amostra da voz")).toHaveAttribute("src", /^blob:/);
+  });
 });

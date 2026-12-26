@@ -44,7 +44,10 @@ export function VozDoAgente({ agenteId }: { agenteId: string }) {
   }, [agenteId]);
 
   useEffect(() => {
-    if (audio) void tocador.current?.play().catch(() => {});
+    if (!audio) return;
+    void tocador.current?.play().catch(() => {});
+    // O endereço do blob ocupa memória até ser solto: solta o da amostra anterior.
+    return () => URL.revokeObjectURL(audio);
   }, [audio]);
 
   const voz = (): Voz => ({ nome: nome || null, velocidade });
@@ -63,8 +66,11 @@ export function VozDoAgente({ agenteId }: { agenteId: string }) {
       { voz: voz(), idioma },
     );
     setOuvindo(false);
-    if (r.ok && r.dados) setAudio(`data:${r.dados.mime};base64,${r.dados.base64}`);
-    else setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    // Pelo blob: a regra de segurança do site (media-src) não deixa tocar áudio de um endereço "data:".
+    if (r.ok && r.dados) {
+      const bytes = Uint8Array.from(atob(r.dados.base64), (c) => c.charCodeAt(0));
+      setAudio(URL.createObjectURL(new Blob([bytes], { type: r.dados.mime })));
+    } else setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
   }
 
   if (!situacao) return null;
