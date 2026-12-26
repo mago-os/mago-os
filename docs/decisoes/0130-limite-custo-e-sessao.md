@@ -41,6 +41,8 @@ depois, volta sozinho ao limite fixo. Fica num quadro "Limites" na página do ag
 - O agente é pausado, como hoje, e o núcleo guarda o motivo (leitura ou pedidos) e a chave que estava em uso.
 - O aviso vai **na hora** para a pessoa responsável **e os administradores** (sino, push e central de prioridades); o
   e-mail continua indo para a responsável. O mesmo vale para o limite de pedidos por minuto.
+  Desde 26/12/2026 (pedido do Sandro no teste do marco), o aviso também é urgente no WhatsApp e no Telegram: chega
+  na hora, e não no resumo do dia (cada pessoa ainda pode desligar em Notificações).
 - Na página do agente aparece o quadro "Pausado por passar do limite", com a hora, o limite e dois botões:
   - **Liberar:** retoma o agente e zera a contagem da hora (para ele não ser pausado de novo na leitura seguinte).
   - **Revogar a chave:** revoga a chave que estava em uso; o agente continua pausado.

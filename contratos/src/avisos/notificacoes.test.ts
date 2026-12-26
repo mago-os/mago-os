@@ -45,6 +45,12 @@ describe("avisos pelo Telegram (M5-08)", () => {
     });
     expect(canaisDoTipo(sem, "aprovacao_pedida").telegram).toBe(false);
     expect(canaisDoTipo(sem, "rotina_rodou").telegram).toBe(true);
+    expect(canaisDoTipo(sem, "agente_passou_do_limite")).toEqual({
+      tela: true,
+      push: true,
+      telegram: true,
+      whatsapp: true,
+    });
     expect(canaisDoTipo(sem, "tarefa_atribuida").telegram).toBe(false);
     expect(
       canaisDoTipo(

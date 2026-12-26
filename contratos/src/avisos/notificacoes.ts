@@ -90,6 +90,8 @@ export const AVISOS_URGENTES_NO_TELEGRAM = [
   "precisa_de_ajuda",
   "prazo_vencido",
   "agentes_parados",
+  // 26/12/2026 (teste do M12): o agente externo pausado por passar do limite fica parado até alguém liberar.
+  "agente_passou_do_limite",
   // M5-05: o aviso de uma rotina é um lembrete que alguém marcou de propósito.
   "aviso_de_rotina",
   // O aviso de que a rotina rodou só existe quando o dono pediu ("Me avisar cada vez que rodar"): já é um pedido dele.
