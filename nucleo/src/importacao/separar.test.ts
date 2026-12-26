@@ -57,6 +57,20 @@ describe("as partes", () => {
     ]);
   });
 
+  it("texto sem linha em branco é separado por linha, com a lista presa à linha de cima", () => {
+    expect(
+      paragrafos(
+        "Você é a Luna.\nA clínica abre às 9h.\nRegras:\n- Confirme o nome.\n- Confirme o horário.\nUse o plugin.",
+      ),
+    ).toEqual([
+      "Você é a Luna.",
+      "A clínica abre às 9h.",
+      "Regras:\n- Confirme o nome.\n- Confirme o horário.",
+      "Use o plugin.",
+    ]);
+    expect(paragrafos("# Tom\nSeja breve.")).toEqual(["# Tom\n\nSeja breve."]);
+  });
+
   it("nome de skill vira letras, números e hífens", () => {
     expect(nomeDeSkill("Atendimento Pós-Venda!")).toBe("atendimento-pos-venda");
     expect(nomeDeSkill("x")).toBe("skill-importada");
