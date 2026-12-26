@@ -57,6 +57,7 @@ import {
   modelosDoAgente,
 } from "../contas-de-ia/servico.ts";
 import {
+  anotarTerminouSemResponder,
   atendimentoNaoTerminou,
   conversaAindaComOAgente,
   FERRAMENTAS_DO_ATENDIMENTO,
@@ -1150,7 +1151,23 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
         const resposta = r.resultado;
         partes.push({ papel: "assistente", texto: resposta.texto, chamadas: resposta.chamadas });
 
-        // Sem ferramenta: o texto é a resposta final.
+        // Sem ferramenta: o texto é a resposta final. No atendimento, só responder_ao_cliente fala com o cliente: o texto
+        // solto é a explicação do agente (por exemplo, "já respondi, não mando de novo") e fica como nota interna.
+        if (
+          resposta.chamadas.length === 0 &&
+          ctx.execucao.origem === "atendimento" &&
+          ctx.execucao.conversaComContatoId
+        ) {
+          const conversaDoCliente = ctx.execucao.conversaComContatoId;
+          await naEmpresa((c) =>
+            anotarTerminouSemResponder(c, conversaDoCliente, ctx.agente.id, resposta.texto ?? ""),
+          );
+          await encerrar("concluida", (resposta.texto ?? "Terminou sem responder.").slice(0, 2000), {
+            modelo: modeloUsado,
+            reserva,
+          });
+          return;
+        }
         if (resposta.chamadas.length === 0) {
           await finalizar(
             o,

@@ -464,6 +464,22 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
     expect(c.sugestoes).toEqual([]);
   });
 
+  it("texto solto, sem responder_ao_cliente, não sai para o cliente: fica como nota interna", async () => {
+    await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { modo: "sozinho" });
+    const r = await clienteEscreve("E esse?");
+    roteiro = [
+      () => ({ texto: "Não mandei nenhuma mensagem nova: a pergunta dele já foi respondida.", chamadas: [] }),
+    ];
+    await rodarFila();
+    const c = await conversa(r.conversaId);
+    const ultima = c.mensagens.at(-1);
+    expect(ultima?.direcao).toBe("interna");
+    expect(ultima?.texto).toContain("O agente terminou sem responder ao cliente");
+    expect(c.mensagens.some((m) => m.direcao === "saiu" && m.texto?.includes("Não mandei nenhuma"))).toBe(
+      false,
+    );
+  });
+
   it("mídia comercial (M9-05): no 'sozinho' sai como arquivo com a legenda; no 'sugere' vira sugestão com a mídia", async () => {
     const png = Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
