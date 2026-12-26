@@ -189,6 +189,8 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
           voz: nome,
           velocidade: voz.velocidade,
           texto,
+          // A amostra toca no navegador: MP3, que todos tocam (o Safari não toca o Ogg Opus do WhatsApp).
+          formato: "mp3",
         });
         await naEmpresa(pedido, (c) =>
           registrarVoz(c, {

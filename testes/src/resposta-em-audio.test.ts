@@ -435,7 +435,7 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
       idioma: "en",
     });
     expect(amostra.statusCode, amostra.body).toBe(200);
-    expect(amostra.json()).toMatchObject({ mime: "audio/ogg" });
+    expect(amostra.json()).toMatchObject({ mime: "audio/mpeg" });
     const consumo = await dono.query("select 1 from consumo_de_ia where tipo = 'voz' and agente_id = $1", [
       ids.coordenador,
     ]);
