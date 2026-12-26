@@ -21,6 +21,8 @@ export interface PedidoDeVoz extends ContaQueFala {
   voz: string;
   velocidade: number;
   texto: string;
+  /** "ogg" (padrão): Ogg Opus, o áudio de voz do WhatsApp. "mp3": a amostra da tela (o Safari não toca Ogg Opus). */
+  formato?: "ogg" | "mp3";
 }
 
 export interface AudioFalado {
@@ -57,11 +59,15 @@ export function faladorDeVerdade(ambiente: "local" | "teste" | "producao", resol
   return {
     async falar(p) {
       let r: Response;
+      const mp3 = p.formato === "mp3";
+      const tipo = mp3
+        ? { mime: "audio/mpeg", nome: "amostra.mp3" }
+        : { mime: "audio/ogg", nome: "resposta.ogg" };
       if (p.provedor === "elevenlabs") {
         if (!ID_DA_VOZ.test(p.voz)) throw new ErroDaVoz("A voz escolhida não existe na ElevenLabs.");
         try {
           r = await fetch(
-            `${ENDERECO_DA_ELEVENLABS}/v1/text-to-speech/${encodeURIComponent(p.voz)}?output_format=opus_48000_64`,
+            `${ENDERECO_DA_ELEVENLABS}/v1/text-to-speech/${encodeURIComponent(p.voz)}?output_format=${mp3 ? "mp3_44100_128" : "opus_48000_64"}`,
             {
               method: "POST",
               headers: { "xi-api-key": p.chave, "content-type": "application/json" },
@@ -79,7 +85,7 @@ export function faladorDeVerdade(ambiente: "local" | "teste" | "producao", resol
         } catch {
           throw new ErroDaVoz("A ElevenLabs não respondeu.");
         }
-        return { dados: await audioDe(r, "A ElevenLabs"), mime: "audio/ogg", nome: "resposta.ogg" };
+        return { dados: await audioDe(r, "A ElevenLabs"), ...tipo };
       }
       if (!(await enderecoSeguro(p.endereco ?? "", ambiente, resolver)))
         throw new ErroDaVoz("O endereço aponta para uma rede interna ou não existe.");
@@ -92,7 +98,7 @@ export function faladorDeVerdade(ambiente: "local" | "teste" | "producao", resol
             voice: p.voz,
             input: p.texto,
             speed: p.velocidade,
-            response_format: "opus",
+            response_format: mp3 ? "mp3" : "opus",
           }),
           signal: AbortSignal.timeout(TEMPO_DA_VOZ_MS),
           redirect: "error",
@@ -100,7 +106,7 @@ export function faladorDeVerdade(ambiente: "local" | "teste" | "producao", resol
       } catch {
         throw new ErroDaVoz("O provedor de voz não respondeu.");
       }
-      return { dados: await audioDe(r, "O provedor de voz"), mime: "audio/ogg", nome: "resposta.ogg" };
+      return { dados: await audioDe(r, "O provedor de voz"), ...tipo };
     },
     async vozes(conta) {
       if (conta.provedor !== "elevenlabs") return VOZES_FIXAS;
@@ -131,7 +137,9 @@ export function faladorFalso(roteiro: { falha?: boolean; vozesDaElevenLabs?: Voz
     async falar(p) {
       pedidos.push(p);
       if (roteiro.falha) throw new ErroDaVoz("O provedor de voz respondeu 401.");
-      return { dados: Buffer.alloc(2048, 1), mime: "audio/ogg", nome: "resposta.ogg" };
+      return p.formato === "mp3"
+        ? { dados: Buffer.alloc(2048, 1), mime: "audio/mpeg", nome: "amostra.mp3" }
+        : { dados: Buffer.alloc(2048, 1), mime: "audio/ogg", nome: "resposta.ogg" };
     },
     async vozes(conta) {
       if (conta.provedor !== "elevenlabs") return VOZES_FIXAS;

@@ -29,6 +29,36 @@ describe("voz pela ElevenLabs", () => {
     });
   });
 
+  it("a amostra da tela vem em MP3, que todo navegador toca", async () => {
+    const fetch = vi.fn(async () => new Response(Buffer.alloc(500, 1), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const base = {
+      endereco: null,
+      chave: "k",
+      voz: "vozDaBia01",
+      velocidade: 1,
+      texto: "Oi",
+      formato: "mp3" as const,
+    };
+    const daElevenLabs = await faladorDeVerdade("producao").falar({
+      ...base,
+      provedor: "elevenlabs",
+      modelo: "eleven_flash_v2_5",
+    });
+    expect(daElevenLabs.mime).toBe("audio/mpeg");
+    expect((fetch.mock.calls[0] as unknown as [string])[0]).toContain("output_format=mp3_44100_128");
+    const daOpenAi = await faladorDeVerdade("producao", async () => ["8.8.8.8"]).falar({
+      ...base,
+      provedor: "compativel_openai",
+      endereco: "https://api.openai.com/v1",
+      modelo: "gpt-4o-mini-tts",
+      voz: "coral",
+    });
+    expect(daOpenAi.mime).toBe("audio/mpeg");
+    const [, pedido] = fetch.mock.calls[1] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(pedido.body)).response_format).toBe("mp3");
+  });
+
   it("recusa uma voz com caracteres estranhos antes de chamar o provedor", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
