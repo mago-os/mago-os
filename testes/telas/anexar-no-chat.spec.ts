@@ -87,6 +87,17 @@ test.describe("anexar no chat do app", () => {
     await expect(page.getByText(/Esse tipo de arquivo não é aceito/)).toHaveCount(0);
     await page.getByRole("button", { name: "Tirar o arquivo recibo.png" }).click();
     await expect(page.getByRole("img", { name: "Prévia de recibo.png" })).toHaveCount(0);
+
+    // Colar (Cmd+V) uma imagem da área de transferência na caixa de texto vira o anexo, com a prévia.
+    await page.getByLabel(/Mensagem para o Coordenador/).evaluate((el, bytes) => {
+      const dados = new DataTransfer();
+      dados.items.add(new File([new Uint8Array(bytes)], "image.png", { type: "image/png" }));
+      el.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: dados, bubbles: true, cancelable: true }),
+      );
+    }, Array.from(PNG));
+    await expect(page.getByRole("img", { name: /^Prévia de imagem-colada-\d+\.png$/ })).toBeVisible();
+    await page.getByRole("button", { name: /^Tirar o arquivo imagem-colada-/ }).click();
     await expect(page.getByRole("button", { name: "Enviar" })).toBeDisabled();
 
     // O PDF, com o que fazer, vai junto.

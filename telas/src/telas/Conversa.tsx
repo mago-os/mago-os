@@ -756,6 +756,19 @@ export function Conversa({ euId }: { euId: string }) {
               id="mensagem"
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
+              onPaste={(e) => {
+                // Colar (Cmd+V / Ctrl+V) uma imagem ou um arquivo copiado vira o anexo; texto cola como sempre.
+                const colado = Array.from(e.clipboardData.files)[0];
+                if (!colado) return;
+                e.preventDefault();
+                const extensao = colado.type.split("/")[1]?.split("+")[0] || "png";
+                const generico = !colado.name || /^image\.\w+$/i.test(colado.name);
+                anexar(
+                  generico
+                    ? new File([colado], `imagem-colada-${Date.now()}.${extensao}`, { type: colado.type })
+                    : colado,
+                );
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
