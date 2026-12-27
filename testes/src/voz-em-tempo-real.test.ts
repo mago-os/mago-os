@@ -1,7 +1,7 @@
 /**
  * A voz em tempo real com o coordenador (M12-16, decisão 0134), com o provedor falso (sem custo): a conta da empresa
  * (uma só), quem pode usar, o aviso da primeira vez, a sessão (o primeiro minuto, os avisos da tela, o fim sem sinal),
- * o limite mensal com o aviso aos 80% e a volta para a voz do aparelho, a ElevenLabs guardando o agente criado e
+ * o limite mensal com o aviso aos 80% e o fim da conversa falada (segue por escrito), a ElevenLabs guardando o agente criado e
  * outra empresa sem acesso.
  */
 import { randomBytes } from "node:crypto";
@@ -181,7 +181,7 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
     const minha = await pedir("GET", "/voz/minha", "flora@voz.invalid");
     expect(minha.statusCode).toBe(200);
     expect(minha.json()).toMatchObject({
-      preferencia: "aparelho",
+      preferencia: "texto",
       avisoAceito: false,
       tempoReal: { liberada: false, motivo: "A empresa ainda não tem uma conta de voz em tempo real." },
     });
@@ -284,8 +284,8 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
       aceitoOAviso: true,
     });
     expect(com.json()).toMatchObject({ preferencia: "tempo_real", avisoAceito: true });
-    // Voltar ao aparelho e de novo ao tempo real não pede o aviso outra vez.
-    await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "aparelho" });
+    // Voltar a só texto e de novo ao tempo real não pede o aviso outra vez.
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "texto" });
     expect((await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "tempo_real" })).statusCode).toBe(
       200,
     );
@@ -308,7 +308,7 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
       400,
     );
     // Mudar a voz não mexe no rosto.
-    await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "aparelho" });
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "texto" });
     expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto.efetivo).toBe("gato");
 
     // A empresa muda o padrão e tira a escolha: vale o padrão; o "desligado" a pessoa sempre pode.
@@ -406,7 +406,7 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
     expect(enc.statusCode).toBe(204);
   });
 
-  it("aos 80% do limite avisa os administradores uma vez; no limite volta para a voz do aparelho", async () => {
+  it("aos 80% do limite avisa os administradores uma vez; no limite a conversa falada para", async () => {
     await dono.query("delete from consumo_de_ia where empresa_id = $1", [empresaId]);
     // US$ 0,10 de limite: com US$ 0,03 por minuto, o terceiro minuto passa de 80% e o quarto do limite.
     await pedir("POST", "/voz/configuracao", "ana@voz.invalid", {

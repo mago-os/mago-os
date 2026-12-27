@@ -5,6 +5,7 @@
  * - Contas de IA: escolher a conta da voz em tempo real (uma por empresa).
  */
 import {
+  CONTINUE_POR_ESCRITO,
   conferir,
   conferirConfiguracaoDeVoz,
   MINUTOS_POR_SESSAO,
@@ -138,7 +139,7 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
         message:
           erro instanceof ErroDaVozEmTempoReal
             ? erro.message
-            : "O provedor de voz não respondeu. Continuando com a voz do aparelho.",
+            : `O provedor de voz não respondeu. ${CONTINUE_POR_ESCRITO}`,
       });
     }
     const provedor = conectado.conexao.tipo === "falso" ? "falso" : preparo.conta.provedor;

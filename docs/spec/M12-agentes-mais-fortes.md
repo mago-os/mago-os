@@ -356,6 +356,9 @@ Precisa da aprovação do Sandro (mensagens para fora e serviço de voz).
 
 ### M12-15 Conversa falada com o coordenador pelo aparelho
 
+> **Mudou em 27/12/2026 ([decisão 0141](../decisoes/0141-voz-so-paga.md)):** a voz do aparelho saiu, a pedido do Sandro
+> (qualidade ruim). A conversa falada é só pela voz em tempo real paga (M12-16); sem ela, a conversa fica em texto.
+
 Precisa da aprovação do Sandro (o que o coordenador faz durante a conversa falada).
 
 - [x] Botão de voz na conversa com o coordenador, no celular e no computador: o reconhecimento e a fala do próprio

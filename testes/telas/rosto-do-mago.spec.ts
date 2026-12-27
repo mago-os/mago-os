@@ -1,5 +1,6 @@
 /**
- * O rosto animado da conversa (M12-18, decisão 0136), com o reconhecimento e a fala do navegador simulados: a pessoa
+ * O rosto animado da conversa (M12-18, decisão 0136), com a voz em tempo real pelo provedor falso (a voz do aparelho
+ * saiu na decisão 0141) e as rotas da voz simuladas: a pessoa
  * escolhe o personagem no Perfil, o rosto grande aparece na conversa falada e muda de estado, para de desenhar com a
  * tela escondida e com "reduzir movimento", some quando a pessoa desliga, o administrador escolhe o padrão da
  * empresa, e o rosto nunca aparece nas telas de trabalho.
@@ -10,70 +11,6 @@ import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA, semPasskey } 
 const COORDENADOR = "00000000-0000-7000-8000-00000000fb1b";
 const CONVERSA = "00000000-0000-7000-8000-00000000fb1a";
 const AGORA = "2026-12-20T00:30:00.000Z";
-
-/** O reconhecimento e a fala do navegador, controlados pelo teste. */
-const FALA_SIMULADA = () => {
-  const w = window as unknown as Record<string, unknown>;
-  const estado = {
-    reconhecedor: null as null | Record<string, unknown>,
-    falado: [] as string[],
-    cancelou: 0,
-  };
-  let atual: { onend?: () => void } | null = null;
-  class Reconhecedor {
-    lang = "";
-    continuous = false;
-    interimResults = false;
-    onresult: ((e: unknown) => void) | null = null;
-    onerror: ((e: unknown) => void) | null = null;
-    onend: (() => void) | null = null;
-    start() {
-      estado.reconhecedor = this as unknown as Record<string, unknown>;
-    }
-    stop() {}
-    abort() {}
-  }
-  w.SpeechRecognition = Reconhecedor;
-  w.webkitSpeechRecognition = Reconhecedor;
-  w.__fala = {
-    estado,
-    dizer(texto: string, final = true) {
-      const r = estado.reconhecedor as unknown as Reconhecedor;
-      const resultado = Object.assign([{ transcript: texto }], { isFinal: final });
-      r.onresult?.({ resultIndex: 0, results: [resultado] });
-    },
-    terminarFala() {
-      const a = atual;
-      atual = null;
-      a?.onend?.();
-    },
-  };
-  Object.defineProperty(window, "speechSynthesis", {
-    value: {
-      getVoices: () => [],
-      speak(u: { text: string; onend?: () => void }) {
-        estado.falado.push(u.text);
-        atual = u;
-      },
-      cancel() {
-        estado.cancelou += 1;
-        const a = atual;
-        atual = null;
-        a?.onend?.();
-      },
-    },
-  });
-  w.SpeechSynthesisUtterance = class {
-    text: string;
-    lang = "";
-    voice = null;
-    onend: (() => void) | null = null;
-    onerror: (() => void) | null = null;
-    constructor(t: string) {
-      this.text = t;
-    }
-  };
-};
 
 async function entrar(page: Page, email: string) {
   await semPasskey(email);
@@ -98,8 +35,51 @@ async function entrar(page: Page, email: string) {
   await expect(page.getByRole("heading", { name: /, Rui!$/ })).toBeVisible();
 }
 
+/** O pedido falado: o modelo de voz falso chama a ferramenta (sem esperar a resposta, que não chega aqui). */
 const dizer = (page: Page, texto: string) =>
-  page.evaluate((t) => (window as unknown as { __fala: { dizer(t: string): void } }).__fala.dizer(t), texto);
+  page.evaluate((t) => {
+    void (
+      window as unknown as { __vozFalsa: { chamar(n: string, a: unknown): Promise<string> } }
+    ).__vozFalsa.chamar("pedir_ao_coordenador", { texto: t });
+  }, texto);
+
+/** A voz em tempo real liberada, com o provedor falso: a escolha da pessoa (o rosto) continua a de verdade. */
+async function simularVoz(page: Page) {
+  await page.route("**/api/voz/**", async (route: Route) => {
+    const pedido = route.request();
+    const url = new URL(pedido.url());
+    if (url.pathname === "/api/voz/minha") {
+      const real = await route.fetch();
+      const dados = (await real.json()) as Record<string, unknown>;
+      return route.fulfill({
+        response: real,
+        json: {
+          ...dados,
+          preferencia: "tempo_real",
+          avisoAceito: true,
+          tempoReal: { liberada: true, motivo: null, provedor: "falso" },
+        },
+      });
+    }
+    if (pedido.method() === "POST" && url.pathname === "/api/voz/sessoes")
+      return route.fulfill({
+        status: 201,
+        json: {
+          id: "00000000-0000-7000-8000-00000000fb1f",
+          provedor: "falso",
+          modelo: "falso",
+          conexao: { tipo: "falso" },
+          iniciadaEm: AGORA,
+          terminaEm: new Date(Date.now() + 15 * 60_000).toISOString(),
+        },
+      });
+    if (/^\/api\/voz\/sessoes\/[^/]+\/encerrar$/.test(url.pathname))
+      return route.fulfill({ status: 204, body: "" });
+    if (/^\/api\/voz\/sessoes\/[^/]+\/minuto$/.test(url.pathname))
+      return route.fulfill({ json: { continua: true, motivo: null } });
+    return route.fallback();
+  });
+}
 
 /** A conversa com o coordenador, simulada (o modelo não roda nos testes de tela). */
 async function simularConversa(page: Page, empresaId: string) {
@@ -155,13 +135,7 @@ async function simularConversa(page: Page, empresaId: string) {
 async function comecarAFalar(page: Page) {
   await page.goto("/conversa");
   await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
-  const comecar = page.getByRole("button", { name: "Começar a falar" });
-  if (await comecar.isVisible().catch(() => false)) await comecar.click();
-  else {
-    await page.waitForTimeout(300);
-    if (await comecar.isVisible()) await comecar.click();
-  }
-  await expect(page.getByText("Ouvindo... pode falar.")).toBeVisible();
+  await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
 }
 
 const quadros = (page: Page, rotulo: RegExp) =>
@@ -187,8 +161,8 @@ test.describe("rosto animado da conversa", () => {
   test("a pessoa escolhe o personagem e ele aparece grande na conversa falada, mudando de estado", async ({
     page,
   }) => {
-    await page.addInitScript(FALA_SIMULADA);
     await simularConversa(page, admin.empresaId as string);
+    await simularVoz(page);
     await entrar(page, admin.email);
     await page.goto("/perfil");
     await page.getByRole("radio", { name: "Escolher o meu" }).click();
@@ -225,8 +199,8 @@ test.describe("rosto animado da conversa", () => {
 
   test("com reduzir movimento, o rosto fica parado; desligado, fica só o ícone", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.addInitScript(FALA_SIMULADA);
     await simularConversa(page, admin.empresaId as string);
+    await simularVoz(page);
     await entrar(page, admin.email);
     await comecarAFalar(page);
     await expect(page.getByRole("img", { name: "Rosto animado: Coruja" })).toBeVisible();

@@ -1,6 +1,6 @@
 /**
- * A conversa falada com o coordenador (M12-15, decisão 0133). O reconhecimento e a fala são do próprio aparelho
- * (navegador): ao núcleo chega só o texto reconhecido, com a marca `porVoz`. Por voz, o que mexe com dinheiro, manda
+ * A conversa falada com o coordenador (M12-15, decisão 0133). Desde a decisão 0141, só pela voz em tempo real paga
+ * (M12-16): ao núcleo chega o pedido como texto, com a marca `porVoz`. Por voz, o que mexe com dinheiro, manda
  * algo para fora ou apaga não roda na hora: o núcleo guarda a chamada exata e a pessoa confirma falando ("sim") ou no
  * cartão. Confirmada, roda exatamente a chamada guardada, sem a IA gerar de novo; as regras do agente continuam
  * valendo (o que pede aprovação vai para a aprovação).
@@ -123,7 +123,7 @@ export function respostaDaConfirmacao(texto: string): "sim" | "nao" | null {
 /** O que vai ao coordenador junto da mensagem falada: responder curto e pôr os detalhes num bloco para a tela. */
 export const INSTRUCAO_DA_CONVERSA_FALADA = `# Conversa falada
 
-A pessoa está falando com você pela voz do aparelho: a sua resposta é lida em voz alta.
+A pessoa está falando com você por voz: a sua resposta é lida em voz alta.
 
 - Responda curto, em até três frases faladas, em linguagem de conversa, sem markdown na parte falada.
 - Listas, tabelas, links, valores, números longos e detalhes vão depois da parte falada, num bloco que a tela mostra.
@@ -133,10 +133,6 @@ A pessoa está falando com você pela voz do aparelho: a sua resposta é lida em
   Então responda só com uma frase curta de que está esperando a confirmação. Não repita a ferramenta: o "sim" da
   pessoa roda exatamente o que foi guardado.
 - Trabalho demorado vira tarefa, como no chat: diga que começou e que avisa quando terminar.`;
-
-/** Aviso na primeira vez que a pessoa abre a conversa falada no aparelho. */
-export const AVISO_DO_RECONHECIMENTO =
-  "O reconhecimento usa o serviço do seu navegador (Google no Chrome, Apple no Safari). O áudio não passa pelo Mago OS: só o texto reconhecido.";
 
 /** Ações de auditoria da conversa falada. */
 export const ACOES_DA_CONVERSA_FALADA = ["conversa_falada.confirmou", "conversa_falada.cancelou"] as const;

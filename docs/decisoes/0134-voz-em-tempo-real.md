@@ -3,6 +3,7 @@
 - **Data:** 19/12/2026
 - **Situação:** aceita (aprovada pelo Sandro em 19/12/2026, com OpenAI, ElevenLabs e Google em A e as opções recomendadas de B a G)
 - **Tarefa:** M12-16
+- **Mudou em 27/12/2026:** a voz do aparelho (o reconhecimento e a voz do navegador) saiu. Sem a voz em tempo real paga, a conversa com o coordenador fica em texto, e na falha ou no limite a conversa falada termina e segue por escrito. Ver a [decisão 0141](0141-voz-so-paga.md).
 
 ## Contexto
 

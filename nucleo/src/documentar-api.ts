@@ -967,7 +967,7 @@ export const ROTAS: Rota[] = [
     caminho: "/voz/minha",
     permissao: "agentes.ver",
     oQueFaz:
-      "A voz da conversa falada da pessoa (aparelho ou tempo real), se aceitou o aviso e se a voz em tempo real está liberada agora (ou por que não).",
+      "A voz da conversa da pessoa (só texto ou tempo real), se aceitou o aviso e se a voz em tempo real está liberada agora (ou por que não).",
   },
   {
     metodo: "POST",
@@ -989,7 +989,7 @@ export const ROTAS: Rota[] = [
     caminho: "/voz/sessoes/:id/minuto",
     permissao: "agentes.ver",
     oQueFaz:
-      "A tela avisa a cada minuto de sessão aberta: conta o minuto, ou termina a sessão no limite ou depois dos 15 minutos (a tela volta para a voz do aparelho ou abre outra).",
+      "A tela avisa a cada minuto de sessão aberta: conta o minuto, ou termina a sessão no limite ou depois dos 15 minutos (a tela segue por escrito ou abre outra).",
   },
   {
     metodo: "POST",

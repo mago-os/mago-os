@@ -3,7 +3,7 @@
  * (OpenAI, ElevenLabs ou Google) por uma chave temporária que o servidor cria, e o coordenador continua o cérebro: o
  * modelo de voz só conversa e tem três ferramentas (pedir ao coordenador, confirmar e cancelar a ação guardada). O
  * gasto é medido pelo tempo de sessão, e a empresa escolhe quem pode usar e o limite mensal. Sem conta, sem liberação
- * ou no limite, a conversa volta para a voz do aparelho (M12-15).
+ * ou no limite, a conversa fica em texto (decisão 0141: a voz do aparelho saiu).
  */
 import { type Static, Type } from "typebox";
 import { conferir, DataHora, Id, OuNulo, type Problema, type Regra } from "../comum.ts";
@@ -135,9 +135,10 @@ export type PainelDaVoz = Static<typeof PainelDaVoz>;
 
 // A escolha de cada pessoa ------------------------------------------------------------------------------------------
 
-export const VOZES_DA_CONVERSA = ["aparelho", "tempo_real"] as const;
-export const VozDaConversa = Type.Union([Type.Literal("aparelho"), Type.Literal("tempo_real")], {
-  description: "aparelho (o padrão, grátis) ou tempo_real (paga, se a empresa liberar).",
+/** Decisão 0141: a voz do aparelho saiu; sem a voz em tempo real, a conversa fica em texto. */
+export const VOZES_DA_CONVERSA = ["texto", "tempo_real"] as const;
+export const VozDaConversa = Type.Union([Type.Literal("texto"), Type.Literal("tempo_real")], {
+  description: "texto (o padrão, sem voz) ou tempo_real (paga, se a empresa liberar).",
 });
 export type VozDaConversa = Static<typeof VozDaConversa>;
 
@@ -253,7 +254,7 @@ export const SessaoDeVoz = Type.Object(
 );
 export type SessaoDeVoz = Static<typeof SessaoDeVoz>;
 
-/** A resposta ao minuto avisado pela tela: continua, ou termina (e por quê, para voltar à voz do aparelho). */
+/** A resposta ao minuto avisado pela tela: continua, ou termina (e por quê, para seguir por escrito). */
 export const MinutoDaSessao = Type.Object(
   {
     continua: Type.Boolean(),
@@ -285,9 +286,11 @@ export const MOTIVOS_DO_FIM: Record<string, string> = {
   limite: "Chegou ao limite de gasto.",
 };
 
-/** O texto que a tela mostra ao voltar para a voz do aparelho no limite. */
-export const VOLTOU_PARA_O_APARELHO =
-  "O limite de voz em tempo real deste mês acabou. Continuando com a voz do aparelho.";
+/** O fim da conversa falada (decisão 0141): sem a voz paga, a conversa segue por escrito. */
+export const CONTINUE_POR_ESCRITO = "Continue por escrito.";
+
+/** O texto que a tela mostra no limite do mês. */
+export const ACABOU_O_LIMITE_DA_VOZ = `O limite de voz em tempo real deste mês acabou. ${CONTINUE_POR_ESCRITO}`;
 
 // O modelo de voz: as instruções e as três ferramentas, fixadas pelo servidor -----------------------------------------
 

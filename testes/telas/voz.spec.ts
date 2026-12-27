@@ -47,7 +47,7 @@ test.describe("voz em tempo real", () => {
     await page.getByRole("link", { name: "Voz", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Voz", exact: true })).toBeVisible();
     await expect(page.getByText("Nenhuma conta faz a voz em tempo real.")).toBeVisible();
-    await expect(page.getByLabel("Ninguém (só a voz do aparelho)")).toBeChecked();
+    await expect(page.getByLabel("Ninguém (só texto)")).toBeChecked();
 
     await page.getByLabel("Alguns perfis e pessoas").check();
     await page.getByLabel("Funcionários").check();
@@ -69,14 +69,14 @@ test.describe("voz em tempo real", () => {
       .locator("div")
       .filter({ has: page.getByText("Voz na conversa", { exact: true }) })
       .last();
-    await expect(page.getByLabel("Voz do aparelho (grátis)")).toBeChecked();
+    await expect(page.getByLabel("Só texto")).toBeChecked();
     await expect(page.getByLabel("Voz em tempo real (paga pela empresa)")).toBeDisabled();
     await expect(cartao.getByText("A empresa ainda não tem uma conta de voz em tempo real.")).toBeVisible();
   });
 
   test("liberada, a primeira escolha pede o aviso do provedor", async ({ page }) => {
     const minha = {
-      preferencia: "aparelho",
+      preferencia: "texto",
       avisoAceito: false,
       tempoReal: { liberada: true, motivo: null, provedor: "google" },
     };
