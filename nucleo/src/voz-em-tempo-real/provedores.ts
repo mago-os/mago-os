@@ -76,6 +76,20 @@ async function conectarOpenAi(conta: ContaDaVozEmTempoReal, voz: string | null):
   return { conexao: { tipo: "openai", endereco: `${base}/realtime/calls`, chave } };
 }
 
+/**
+ * Os parâmetros sem "additionalProperties": o esquema de ferramentas da ElevenLabs recusa esse campo (erro 422,
+ * "extra_forbidden"), que a OpenAI e o Google aceitam.
+ */
+export function parametrosParaElevenLabs(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(parametrosParaElevenLabs);
+  if (!v || typeof v !== "object") return v;
+  return Object.fromEntries(
+    Object.entries(v)
+      .filter(([k]) => k !== "additionalProperties")
+      .map(([k, x]) => [k, parametrosParaElevenLabs(x)]),
+  );
+}
+
 /** O agente "Mago OS" na conta da ElevenLabs, com as ferramentas do navegador e as trocas por conversa ligadas. */
 async function criarAgenteNaElevenLabs(conta: ContaDaVozEmTempoReal): Promise<string> {
   const r = await pedirJson(
@@ -93,7 +107,7 @@ async function criarAgenteNaElevenLabs(conta: ContaDaVozEmTempoReal): Promise<st
               type: "client",
               name: f.nome,
               description: f.descricao,
-              parameters: f.parametros,
+              parameters: parametrosParaElevenLabs(f.parametros),
               expects_response: true,
             })),
           },
