@@ -1,6 +1,6 @@
 /**
- * A conta da empresa que fala as respostas em áudio (M12-14, decisão 0132): uma por empresa, compatível com OpenAI ou
- * ElevenLabs, sempre por chave de API. A chave só sai do cofre aqui, logo antes de falar.
+ * A conta da empresa que fala as respostas em áudio (M12-14, decisão 0132): uma principal e uma reserva (decisão 0141),
+ * compatível com OpenAI ou ElevenLabs, sempre por chave de API. A chave só sai do cofre aqui, logo antes de falar.
  */
 import { VOZ_PADRAO } from "@mago-os/contratos";
 import type pg from "pg";
@@ -10,18 +10,20 @@ import type { ContaQueFala, Falador, ProvedorQueFala } from "./voz.ts";
 
 export interface ContaQueFalaNoBanco {
   id: string;
+  nome: string;
   provedor: ProvedorQueFala;
   endereco: string | null;
   modelo: string;
 }
 
-/** A conta que fala, sem a chave (nula: nenhuma). */
-export async function contaQueFala(c: pg.PoolClient): Promise<ContaQueFalaNoBanco | null> {
+/** A conta que fala (a principal, ou a reserva com reserva = true), sem a chave (nula: nenhuma). */
+export async function contaQueFala(c: pg.PoolClient, reserva = false): Promise<ContaQueFalaNoBanco | null> {
   const l = (
     await c.query<ContaQueFalaNoBanco>(
-      `select id, provedor, endereco, modelo_de_voz as modelo from contas_de_ia
-        where empresa_id = empresa_ativa() and modelo_de_voz is not null
+      `select id, nome, provedor, endereco, modelo_de_voz as modelo from contas_de_ia
+        where empresa_id = empresa_ativa() and modelo_de_voz is not null and voz_reserva = $1
           and provedor in ('compativel_openai', 'elevenlabs') and credencial = 'chave_de_api'`,
+      [reserva],
     )
   ).rows[0];
   if (!l || (l.provedor === "compativel_openai" && !l.endereco)) return null;

@@ -207,13 +207,16 @@ export function vozEmTempoRealDeVerdade(): VozEmTempoReal {
 export function vozEmTempoRealFalsa(): VozEmTempoReal & {
   pedidos: { conta: ContaDaVozEmTempoReal; voz: string | null }[];
   falhar: boolean;
+  /** Falha só a conta com este id (a principal, para testar a reserva). */
+  falharConta: string | null;
 } {
   const f = {
     pedidos: [] as { conta: ContaDaVozEmTempoReal; voz: string | null }[],
     falhar: false,
+    falharConta: null as string | null,
     async conectar(conta: ContaDaVozEmTempoReal, { voz }: { voz: string | null }): Promise<Conectado> {
       f.pedidos.push({ conta, voz });
-      if (f.falhar) throw new ErroDaVozEmTempoReal("O provedor de voz falhou.");
+      if (f.falhar || f.falharConta === conta.id) throw new ErroDaVozEmTempoReal("O provedor de voz falhou.");
       return {
         conexao: { tipo: "falso" },
         ...(conta.provedor === "elevenlabs" && !conta.agenteNoProvedor

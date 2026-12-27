@@ -1781,6 +1781,7 @@ Recebe:
 
 - `modelo` (string ou null, obrigatório)
 - `precoPorMinuto` (integer ou null)
+- `reserva` (boolean)
 
 ### POST `/ia/contas/:id/tempo-real`
 
@@ -1788,6 +1789,7 @@ Recebe:
 
 - `modelo` (string ou null, obrigatório)
 - `precoPorMinuto` (integer ou null)
+- `reserva` (boolean)
 
 ### POST `/voz/configuracao`
 

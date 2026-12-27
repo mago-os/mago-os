@@ -17,7 +17,7 @@ import { FORMATO_UUID } from "../comum.ts";
 const COLUNAS = `id, empresa_id, nome, provedor, credencial, endereco, final_da_chave, situacao, ultimo_erro,
   teto_mensal, termos_aceitos_por, termos_aceitos_em, limite_do_plano_ate, testada_em, criada_por, criada_em,
   atualizada_em, modelo_de_transcricao, preco_da_transcricao, modelo_de_voz, preco_da_voz,
-  modelo_de_tempo_real, preco_do_tempo_real`;
+  modelo_de_tempo_real, preco_do_tempo_real, voz_reserva, tempo_real_reserva`;
 
 interface LinhaDaConta {
   id: string;
@@ -42,6 +42,8 @@ interface LinhaDaConta {
   modelo_de_voz: string | null;
   preco_da_voz: number | null;
   modelo_de_tempo_real: string | null;
+  voz_reserva: boolean;
+  tempo_real_reserva: boolean;
   preco_do_tempo_real: number | null;
 }
 
@@ -64,9 +66,15 @@ function paraConta(l: LinhaDaConta): ContaDeIa {
     transcricao: l.modelo_de_transcricao
       ? { modelo: l.modelo_de_transcricao, precoPorMinuto: l.preco_da_transcricao }
       : null,
-    voz: l.modelo_de_voz ? { modelo: l.modelo_de_voz, precoPorMinuto: l.preco_da_voz } : null,
+    voz: l.modelo_de_voz
+      ? { modelo: l.modelo_de_voz, precoPorMinuto: l.preco_da_voz, reserva: l.voz_reserva }
+      : null,
     tempoReal: l.modelo_de_tempo_real
-      ? { modelo: l.modelo_de_tempo_real, precoPorMinuto: l.preco_do_tempo_real }
+      ? {
+          modelo: l.modelo_de_tempo_real,
+          precoPorMinuto: l.preco_do_tempo_real,
+          reserva: l.tempo_real_reserva,
+        }
       : null,
     criadaPor: l.criada_por,
     criadaEm: l.criada_em.toISOString(),

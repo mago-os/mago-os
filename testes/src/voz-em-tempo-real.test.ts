@@ -485,6 +485,78 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
     expect(await consumo()).toEqual(antes);
   });
 
+  it("a reserva abre quando a principal falha, com a voz padrão dela e um aviso por dia (decisão 0141)", async () => {
+    // A principal agora é a ElevenLabs; a OpenAI vira a reserva, sem tirar a principal.
+    const r = await pedir("POST", `/ia/contas/${ids.openai}/tempo-real`, "ana@voz.invalid", {
+      modelo: "gpt-realtime-2.1-mini",
+      reserva: true,
+    });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ reserva: true });
+    const escolhidas = await dono.query<{ id: string; tempo_real_reserva: boolean }>(
+      `select id, tempo_real_reserva from contas_de_ia
+        where empresa_id = $1 and modelo_de_tempo_real is not null order by tempo_real_reserva`,
+      [empresaId],
+    );
+    expect(escolhidas.rows).toEqual([
+      { id: ids.eleven, tempo_real_reserva: false },
+      { id: ids.openai, tempo_real_reserva: true },
+    ]);
+    await dono.query("update configuracoes_de_voz set voz = 'alloy' where empresa_id = $1", [empresaId]);
+
+    // A principal funciona: a reserva nem é tentada.
+    voz.pedidos.length = 0;
+    expect((await pedir("POST", "/voz/sessoes", "ana@voz.invalid")).statusCode).toBe(201);
+    expect(voz.pedidos.map((p) => p.conta.id)).toEqual([ids.eleven]);
+
+    // A principal falha ao abrir: abre a reserva, com a voz padrão dela (outro provedor).
+    voz.pedidos.length = 0;
+    voz.falharConta = ids.eleven as string;
+    const s = await pedir("POST", "/voz/sessoes", "ana@voz.invalid");
+    expect(s.statusCode).toBe(201);
+    expect(voz.pedidos.map((p) => [p.conta.id, p.voz])).toEqual([
+      [ids.eleven, "alloy"],
+      [ids.openai, null],
+    ]);
+    const sessao = await dono.query<{ conta_id: string }>(
+      "select conta_id from sessoes_de_voz where id = $1",
+      [s.json().id],
+    );
+    expect(sessao.rows[0]?.conta_id).toBe(ids.openai);
+    const avisos = async () =>
+      (
+        await dono.query<{ pessoa_id: string; texto: string }>(
+          "select pessoa_id, texto from avisos where empresa_id = $1 and tipo = 'voz_reserva_entrou' order by pessoa_id",
+          [empresaId],
+        )
+      ).rows;
+    const primeiros = await avisos();
+    expect(primeiros.map((a) => a.pessoa_id).sort()).toEqual([ids.ana, ids.gil].sort());
+    expect(primeiros[0]?.texto).toContain(
+      'A conta "ElevenLabs" falhou na voz em tempo real e a reserva "OpenAI"',
+    );
+
+    // De novo no mesmo dia: abre a reserva, sem aviso novo.
+    expect((await pedir("POST", "/voz/sessoes", "ana@voz.invalid")).statusCode).toBe(201);
+    expect(await avisos()).toHaveLength(2);
+
+    // As duas falham: a tela recebe o motivo.
+    voz.falhar = true;
+    const falhou = await pedir("POST", "/voz/sessoes", "ana@voz.invalid");
+    voz.falhar = false;
+    voz.falharConta = null;
+    expect(falhou.statusCode).toBe(424);
+
+    // Tirar a reserva deixa só a principal.
+    await pedir("POST", `/ia/contas/${ids.openai}/tempo-real`, "ana@voz.invalid", { modelo: null });
+    await dono.query("update configuracoes_de_voz set voz = null where empresa_id = $1", [empresaId]);
+    const depois = await dono.query<{ id: string }>(
+      "select id from contas_de_ia where empresa_id = $1 and modelo_de_tempo_real is not null",
+      [empresaId],
+    );
+    expect(depois.rows.map((l) => l.id)).toEqual([ids.eleven]);
+  });
+
   it("outra empresa não vê a configuração nem a conta desta", async () => {
     const painel = await pedir("GET", "/voz", "otto@voz.invalid");
     expect(painel.json()).toMatchObject({

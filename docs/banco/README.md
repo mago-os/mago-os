@@ -807,6 +807,9 @@ erDiagram
     text modelo_de_tempo_real
     integer preco_do_tempo_real
     text agente_no_provedor
+    boolean voz_reserva
+    boolean tempo_real_reserva
+    timestamp_with_time_zone falha_avisada_em
   }
   contas_de_pagamentos {
     uuid id PK
@@ -4143,6 +4146,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | modelo_de_tempo_real | text | não |  | empresa | O modelo da voz em tempo real com o coordenador (M12-16); nulo: esta conta não é a da voz em tempo real. |
 | preco_do_tempo_real | integer | não |  | empresa | Preço da voz em tempo real em microdólares por minuto de sessão, ajustado pelo administrador (nulo: o de referência). |
 | agente_no_provedor | text | não |  | sistema | Na ElevenLabs, o id do agente "Mago OS" que o sistema criou na conta dela para a voz em tempo real. |
+| voz_reserva | boolean | sim | `false` | empresa | Com modelo_de_voz: esta conta é a reserva da voz das respostas (fala só quando a principal falha). |
+| tempo_real_reserva | boolean | sim | `false` | empresa | Com modelo_de_tempo_real: esta conta é a reserva da voz em tempo real (abre só quando a principal falha). |
+| falha_avisada_em | timestamp with time zone | não |  | sistema | Quando os administradores foram avisados da última falha desta conta como principal de uma voz (no máximo um aviso por dia). |
 
 ### contas_de_pagamentos
 

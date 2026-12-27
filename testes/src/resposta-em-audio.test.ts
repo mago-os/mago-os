@@ -485,6 +485,61 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
     expect(consumo.rows[0]?.n).toBe((antes.rows[0]?.n as number) + 1);
   });
 
+  it("a principal falhando, fala a reserva, com a voz padrão dela, e os administradores sabem uma vez (decisão 0141)", async () => {
+    // A principal é a ElevenLabs (do teste anterior); a OpenAI vira a reserva.
+    const r = await pedir("POST", `/ia/contas/${ids.conta}/voz`, "ana@teste.invalid", {
+      modelo: "gpt-4o-mini-tts",
+      reserva: true,
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    const falam = await dono.query<{ id: string; voz_reserva: boolean }>(
+      "select id, voz_reserva from contas_de_ia where modelo_de_voz is not null order by voz_reserva",
+    );
+    expect(falam.rows.map((l) => l.voz_reserva)).toEqual([false, true]);
+    expect(falam.rows[1]?.id).toBe(ids.conta);
+    await pedir("POST", `/agentes/${ids.agente}/voz`, "ana@teste.invalid", {
+      voz: { nome: "vozDaBia01", velocidade: 1 },
+    });
+
+    roteiro = faladorFalso({ falhaNaChave: "xi-chave-da-voz-0002" });
+    await chegouAudio("Qual é o prazo?");
+    const id = await agenteResponde("O prazo é de duas semanas.");
+    expect(roteiro.pedidos.map((p) => [p.provedor, p.voz])).toEqual([
+      ["elevenlabs", "vozDaBia01"],
+      ["compativel_openai", "coral"],
+    ]);
+    expect(await mensagem(id)).toMatchObject({ tipo: "audio", voz: "gpt-4o-mini-tts:coral" });
+    const consumo = await dono.query<{ conta_id: string }>(
+      "select conta_id from consumo_de_ia where tipo = 'voz' order by criado_em desc limit 1",
+    );
+    expect(consumo.rows[0]?.conta_id).toBe(ids.conta);
+    const avisos = async () =>
+      (
+        await dono.query<{ texto: string }>(
+          "select texto from avisos where empresa_id = $1 and tipo = 'voz_reserva_entrou'",
+          [ids.empresa],
+        )
+      ).rows;
+    expect(await avisos()).toHaveLength(1);
+    expect((await avisos())[0]?.texto).toContain(
+      'A conta "ElevenLabs" falhou na voz das respostas em áudio e a reserva',
+    );
+
+    // De novo no mesmo dia: fala a reserva, sem aviso novo.
+    await chegouAudio("E o preço?");
+    const outra = await agenteResponde("Te mando o preço agora.");
+    expect((await mensagem(outra))?.tipo).toBe("audio");
+    expect(await avisos()).toHaveLength(1);
+
+    // As duas falhando, sai por escrito.
+    roteiro = faladorFalso({ falha: true });
+    await chegouAudio("Obrigado");
+    const escrita = await agenteResponde("De nada!");
+    expect((await mensagem(escrita))?.tipo).toBe("texto");
+    roteiro = faladorFalso();
+    await pedir("POST", `/agentes/${ids.agente}/voz`, "ana@teste.invalid", { voz: null });
+  });
+
   it("sem conta de transcrição: o cliente recebe a resposta fixa, uma vez a cada 24 horas", async () => {
     await dono.query("update contas_de_ia set modelo_de_transcricao = null where id = $1", [ids.conta]);
     // O cliente volta a escrever em português (as últimas mensagens dele decidem o idioma).

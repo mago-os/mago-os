@@ -2,7 +2,7 @@
  * As rotas da voz em tempo real (M12-16, decisão 0134):
  * - Agentes › Voz (quem vê e edita as contas de IA): o painel e a configuração de quem pode usar e do limite.
  * - Cada pessoa (quem conversa com o coordenador): a escolha da voz e as sessões (abrir, avisar o minuto, encerrar).
- * - Contas de IA: escolher a conta da voz em tempo real (uma por empresa).
+ * - Contas de IA: escolher a conta da voz em tempo real (uma principal e uma reserva, decisão 0141).
  */
 import {
   CONTINUE_POR_ESCRITO,
@@ -23,6 +23,7 @@ import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { FORMATO_UUID } from "../comum.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
+import { avisarQueAReservaEntrou } from "../contas-de-ia/reserva-da-voz.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { ErroDaVozEmTempoReal, type VozEmTempoReal } from "./provedores.ts";
@@ -128,43 +129,65 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
     const preparo = await naEmpresa(pedido, (c) => prepararSessao(c, sessao.empresaId, pessoaId, o.cofre));
     if ("motivo" in preparo)
       return resposta.code(409).send({ code: "SEM_VOZ_EM_TEMPO_REAL", message: preparo.motivo });
-    let conectado: Awaited<ReturnType<VozEmTempoReal["conectar"]>>;
-    try {
-      conectado = await o.voz.conectar(preparo.conta, { voz: preparo.voz });
-    } catch (erro) {
-      pedido.log.warn({ erro }, "Voz em tempo real: o provedor recusou a sessão");
+    // A principal; se ela falhar ao abrir, a reserva (decisão 0141). A falha no meio da conversa não troca.
+    let conectado: Awaited<ReturnType<VozEmTempoReal["conectar"]>> | null = null;
+    let usada = preparo.principal;
+    let falhaDaPrincipal: unknown = null;
+    for (const tentativa of preparo.reserva ? [preparo.principal, preparo.reserva] : [preparo.principal]) {
+      try {
+        conectado = await o.voz.conectar(tentativa.conta, { voz: tentativa.voz });
+        usada = tentativa;
+        break;
+      } catch (erro) {
+        falhaDaPrincipal ??= erro;
+        pedido.log.warn(
+          { erro, reserva: tentativa !== preparo.principal },
+          "Voz em tempo real: o provedor recusou a sessão",
+        );
+      }
+    }
+    if (!conectado) {
       // 424, não 502: a Cloudflare troca o corpo das respostas 502 pela página dela, e o motivo se perdia.
       return resposta.code(424).send({
         code: "PROVEDOR_DE_VOZ_FALHOU",
         message:
-          erro instanceof ErroDaVozEmTempoReal
-            ? erro.message
+          falhaDaPrincipal instanceof ErroDaVozEmTempoReal
+            ? falhaDaPrincipal.message
             : `O provedor de voz não respondeu. ${CONTINUE_POR_ESCRITO}`,
       });
     }
-    const provedor = conectado.conexao.tipo === "falso" ? "falso" : preparo.conta.provedor;
-    const gravada = await naEmpresa(pedido, (c) =>
-      gravarSessao(c, {
+    const aberto = conectado;
+    const provedor = aberto.conexao.tipo === "falso" ? "falso" : usada.conta.provedor;
+    const gravada = await naEmpresa(pedido, async (c) => {
+      if (usada !== preparo.principal)
+        await avisarQueAReservaEntrou(c, {
+          contaPrincipalId: preparo.principal.conta.id,
+          reservaNome: usada.nome,
+          qual: "a voz em tempo real",
+          motivo: falhaDaPrincipal instanceof Error ? falhaDaPrincipal.message : "o provedor não respondeu",
+        });
+      return gravarSessao(c, {
         pessoaId,
-        conta: preparo.conta,
+        conta: usada.conta,
         provedor,
-        ...(conectado.agenteNoProvedor ? { agenteNoProvedor: conectado.agenteNoProvedor } : {}),
-      }),
-    );
+        ...(aberto.agenteNoProvedor ? { agenteNoProvedor: aberto.agenteNoProvedor } : {}),
+      });
+    });
     await registrar(
       pedido,
       "voz.abriu_sessao",
       { tipo: "sessao_de_voz", id: gravada.id },
       {
         provedor,
-        modelo: preparo.conta.modelo,
+        modelo: usada.conta.modelo,
+        ...(usada !== preparo.principal ? { reserva: true } : {}),
       },
     );
     const resposta_: SessaoDeVoz = {
       id: gravada.id,
       provedor,
-      modelo: preparo.conta.modelo,
-      conexao: conectado.conexao,
+      modelo: usada.conta.modelo,
+      conexao: aberto.conexao,
       iniciadaEm: gravada.iniciadaEm.toISOString(),
       terminaEm: new Date(gravada.iniciadaEm.getTime() + MINUTOS_POR_SESSAO * 60_000).toISOString(),
     };
@@ -195,7 +218,7 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
     return resposta.code(204).send();
   });
 
-  // A conta da voz em tempo real (uma por empresa), por chave de API, de OpenAI, ElevenLabs ou Google.
+  // A conta da voz em tempo real (uma principal e uma reserva), por chave de API, de OpenAI, ElevenLabs ou Google.
   app.post("/ia/contas/:id/tempo-real", editarConfiguracao, async (pedido, resposta) => {
     const { id } = pedido.params as { id: string };
     const r = conferir(PedidoDeTempoRealDaConta, pedido.body);
@@ -214,20 +237,23 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
         (!PROVEDORES_DE_TEMPO_REAL.includes(l.provedor as ProvedorDeIa) || l.credencial !== "chave_de_api")
       )
         return "nao_fala" as const;
+      // Uma principal e uma reserva (decisão 0141): escolher esta tira a mesma escolha das outras.
+      const reserva = r.valor.reserva === true;
       if (r.valor.modelo)
         await c.query(
-          `update contas_de_ia set modelo_de_tempo_real = null, preco_do_tempo_real = null
-            where empresa_id = empresa_ativa() and id <> $1 and modelo_de_tempo_real is not null`,
-          [id],
+          `update contas_de_ia set modelo_de_tempo_real = null, preco_do_tempo_real = null, tempo_real_reserva = false
+            where empresa_id = empresa_ativa() and id <> $1 and modelo_de_tempo_real is not null
+              and tempo_real_reserva = $2`,
+          [id, reserva],
         );
       // Na ElevenLabs, o agente criado vale para o modelo de voz: trocar o modelo cria outro na próxima sessão.
       await c.query(
         `update contas_de_ia set modelo_de_tempo_real = $2,
                 preco_do_tempo_real = case when $2::text is null then null else $3::integer end,
                 agente_no_provedor = case when $2::text is distinct from $4::text then null else agente_no_provedor end,
-                atualizada_em = now()
+                tempo_real_reserva = $2::text is not null and $5, atualizada_em = now()
           where id = $1 and empresa_id = empresa_ativa()`,
-        [id, r.valor.modelo, r.valor.precoPorMinuto ?? null, l.modelo_antes],
+        [id, r.valor.modelo, r.valor.precoPorMinuto ?? null, l.modelo_antes, reserva],
       );
       return { provedor: l.provedor };
     });
@@ -241,6 +267,10 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
           .replace(/, ([^,]*)$/, " ou $1")} faz a voz em tempo real.`,
       });
     await registrar(pedido, "custos.mudou_tempo_real", { tipo: "conta_de_ia", id }, r.valor);
-    return { modelo: r.valor.modelo, precoPorMinuto: r.valor.precoPorMinuto ?? null };
+    return {
+      modelo: r.valor.modelo,
+      precoPorMinuto: r.valor.precoPorMinuto ?? null,
+      reserva: r.valor.modelo !== null && r.valor.reserva === true,
+    };
   });
 }

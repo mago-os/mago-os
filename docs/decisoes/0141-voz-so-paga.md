@@ -1,7 +1,7 @@
 # 0141 Voz só paga: sai a voz do aparelho, e sem voz paga a conversa é em texto
 
 - **Data:** 27/12/2026
-- **Situação:** aceita (aprovada pelo Sandro em 27/12/2026, com "pode" para as perguntas A a G; o G vem numa segunda parte)
+- **Situação:** aceita (aprovada pelo Sandro em 27/12/2026, com "pode" para as perguntas A a G; A a F no PR #500 e o G, a conta de reserva, no PR seguinte, migração 0141)
 - **Tarefa:** mudança pedida pelo Sandro no teste do marco do M12 (bloco 4), sobre a M12-15 (decisão 0133) e a M12-16
   (decisão 0134)
 

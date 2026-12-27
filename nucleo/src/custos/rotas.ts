@@ -189,7 +189,7 @@ export function registrarRotasDosCustos(
     return { modelo: r.valor.modelo, precoPorMinuto: r.valor.precoPorMinuto ?? null };
   });
 
-  // A conta que fala as respostas dos agentes (M12-14, decisão 0132): uma por empresa, só "compatível com OpenAI" por chave.
+  // A conta que fala as respostas dos agentes (M12-14, decisão 0132): uma principal e uma reserva (decisão 0141), só "compatível com OpenAI" por chave.
   app.post("/ia/contas/:id/voz", editar, async (pedido, resposta) => {
     const { id } = pedido.params as { id: string };
     const r = conferir(PedidoDeVozDaConta, pedido.body);
@@ -207,18 +207,20 @@ export function registrarRotasDosCustos(
         (!PROVEDORES_QUE_FALAM.includes(l.provedor as ProvedorDeIa) || l.credencial !== "chave_de_api")
       )
         return "nao_fala" as const;
-      // Uma conta só fala: escolher esta tira a escolha das outras.
+      // Uma principal e uma reserva (decisão 0141): escolher esta tira a mesma escolha das outras.
+      const reserva = r.valor.reserva === true;
       if (r.valor.modelo)
         await c.query(
-          `update contas_de_ia set modelo_de_voz = null, preco_da_voz = null
-            where empresa_id = empresa_ativa() and id <> $1 and modelo_de_voz is not null`,
-          [id],
+          `update contas_de_ia set modelo_de_voz = null, preco_da_voz = null, voz_reserva = false
+            where empresa_id = empresa_ativa() and id <> $1 and modelo_de_voz is not null and voz_reserva = $2`,
+          [id, reserva],
         );
       await c.query(
         `update contas_de_ia set modelo_de_voz = $2,
-                preco_da_voz = case when $2::text is null then null else $3::integer end, atualizada_em = now()
+                preco_da_voz = case when $2::text is null then null else $3::integer end,
+                voz_reserva = $2::text is not null and $4, atualizada_em = now()
           where id = $1 and empresa_id = empresa_ativa()`,
-        [id, r.valor.modelo, r.valor.precoPorMinuto ?? null],
+        [id, r.valor.modelo, r.valor.precoPorMinuto ?? null, reserva],
       );
       return "ok" as const;
     });
@@ -229,7 +231,11 @@ export function registrarRotasDosCustos(
         message: "Só uma conta compatível com OpenAI ou da ElevenLabs, por chave de API, fala as respostas.",
       });
     await registrar(pedido, "custos.mudou_voz", { tipo: "conta_de_ia", id }, r.valor);
-    return { modelo: r.valor.modelo, precoPorMinuto: r.valor.precoPorMinuto ?? null };
+    return {
+      modelo: r.valor.modelo,
+      precoPorMinuto: r.valor.precoPorMinuto ?? null,
+      reserva: r.valor.modelo !== null && r.valor.reserva === true,
+    };
   });
 
   app.post("/ia/contas/:id/precos", editar, async (pedido, resposta) => {

@@ -110,5 +110,11 @@ test.describe("contas de IA", () => {
     await page.reload();
     await expect(page.getByText("1 de 2 modelos liberados")).toBeVisible();
     await expect(page.locator("body")).not.toContainText(CHAVE);
+
+    // Decisão 0141: a conta vira a reserva da voz das respostas (só fala quando a principal falhar).
+    await page.getByRole("button", { name: /Provedor de teste/ }).click();
+    await page.getByRole("button", { name: "Usar como reserva para falar" }).click();
+    await expect(page.getByText("Esta conta é a reserva: fala quando a principal falhar.")).toBeVisible();
+    await expect(page.getByText(/Esta conta é a reserva da voz das respostas/)).toBeVisible();
   });
 });

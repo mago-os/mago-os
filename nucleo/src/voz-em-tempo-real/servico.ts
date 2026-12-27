@@ -120,14 +120,15 @@ interface LinhaDaConta {
   agente_no_provedor: string | null;
 }
 
-/** A conta da voz em tempo real, sem a chave (nula: nenhuma). */
-export async function contaDaVozEmTempoReal(c: pg.PoolClient): Promise<LinhaDaConta | null> {
+/** A conta da voz em tempo real (a principal, ou a reserva com reserva = true), sem a chave (nula: nenhuma). */
+export async function contaDaVozEmTempoReal(c: pg.PoolClient, reserva = false): Promise<LinhaDaConta | null> {
   return (
     (
       await c.query<LinhaDaConta>(
         `select id, nome, provedor, endereco, modelo_de_tempo_real as modelo, agente_no_provedor from contas_de_ia
           where empresa_id = empresa_ativa() and modelo_de_tempo_real is not null and credencial = 'chave_de_api'
-            and provedor in ('compativel_openai', 'elevenlabs', 'google')`,
+            and tempo_real_reserva = $1 and provedor in ('compativel_openai', 'elevenlabs', 'google')`,
+        [reserva],
       )
     ).rows[0] ?? null
   );
@@ -238,29 +239,51 @@ async function fecharSessoesSemSinal(c: pg.PoolClient): Promise<void> {
   );
 }
 
-/** O que é preciso para abrir: a conta com a chave aberta do cofre (ou o motivo de não poder). */
+/** Uma conta pronta para abrir: com a chave aberta do cofre e a voz a pedir ao provedor. */
+export interface ContaParaAbrir {
+  nome: string;
+  conta: ContaDaVozEmTempoReal;
+  voz: string | null;
+}
+
+/**
+ * O que é preciso para abrir: a principal com a chave aberta do cofre (ou o motivo de não poder) e, se houver e couber
+ * no teto dela, a reserva, que só entra quando a principal falha ao abrir (decisão 0141).
+ */
 export async function prepararSessao(
   c: pg.PoolClient,
   empresaId: string,
   pessoaId: string,
   cofre: Cofre | null,
-): Promise<{ motivo: string } | { conta: ContaDaVozEmTempoReal; voz: string | null }> {
+): Promise<{ motivo: string } | { principal: ContaParaAbrir; reserva: ContaParaAbrir | null }> {
   await fecharSessoesSemSinal(c);
   const pode = await podeUsar(c, pessoaId);
   if (pode.motivo !== null) return { motivo: pode.motivo };
-  const cifrada = cofre ? await chaveCifradaDaConta(c, pode.conta.id) : null;
-  if (!cofre || !cifrada) return { motivo: "A chave da conta de voz em tempo real não está disponível." };
-  return {
-    conta: {
-      id: pode.conta.id,
-      provedor: pode.conta.provedor,
-      endereco: pode.conta.endereco,
-      modelo: pode.conta.modelo,
-      agenteNoProvedor: pode.conta.agente_no_provedor,
-      chave: await cofre.abrirChaveDeIa(c, empresaId, pode.conta.id, cifrada),
-    },
-    voz: pode.cfg.voz,
+  const abrir = async (l: LinhaDaConta, voz: string | null): Promise<ContaParaAbrir | null> => {
+    const cifrada = cofre ? await chaveCifradaDaConta(c, l.id) : null;
+    if (!cofre || !cifrada) return null;
+    return {
+      nome: l.nome,
+      voz,
+      conta: {
+        id: l.id,
+        provedor: l.provedor,
+        endereco: l.endereco,
+        modelo: l.modelo,
+        agenteNoProvedor: l.agente_no_provedor,
+        chave: await cofre.abrirChaveDeIa(c, empresaId, l.id, cifrada),
+      },
+    };
   };
+  const principal = await abrir(pode.conta, pode.cfg.voz);
+  if (!principal) return { motivo: "A chave da conta de voz em tempo real não está disponível." };
+  const r = await contaDaVozEmTempoReal(c, true);
+  // A voz escolhida é de um provedor; na reserva de outro provedor, vale a voz padrão dela.
+  const reserva =
+    r && !(await tetoDoTempoReal(c, r.id, pode.cfg.limiteMensal))
+      ? await abrir(r, r.provedor === pode.conta.provedor ? pode.cfg.voz : null)
+      : null;
+  return { principal, reserva };
 }
 
 /** Grava a sessão aberta (a anterior da pessoa termina) e conta o primeiro minuto. */
