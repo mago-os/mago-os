@@ -5981,7 +5981,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | --- | --- | --- | --- | --- | --- |
 | empresa_id | uuid | sim |  | sistema | A empresa. Chave primária. |
 | pessoa_id | uuid | sim |  | sistema | A pessoa. Chave primária. |
-| voz | text | sim | `'texto'::text` | pessoal | texto (o padrão, sem voz) ou tempo_real (paga). |
+| voz | text | sim | `'texto'::text` | pessoal | texto (o padrão, sem voz) ou tempo_real (paga). aparelho: valor antigo, lido como texto. |
 | aviso_aceito_em | timestamp with time zone | não |  | pessoal | Quando a pessoa viu o aviso de que o áudio vai para o provedor de voz. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Quando mudou por último. |
 | rosto | text | não |  | pessoal | O personagem que a pessoa escolheu, ou desligado (só o ícone); nulo: o padrão da empresa (M12-18). |

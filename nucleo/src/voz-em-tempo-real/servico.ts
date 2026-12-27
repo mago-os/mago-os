@@ -179,7 +179,11 @@ async function podeUsar(
 
 export async function minhaVoz(c: pg.PoolClient, pessoaId: string): Promise<MinhaVoz> {
   const pref = (
-    await c.query<{ voz: VozDaConversa; aviso_aceito_em: Date | null; rosto: RostoDaConversa | null }>(
+    await c.query<{
+      voz: VozDaConversa | "aparelho";
+      aviso_aceito_em: Date | null;
+      rosto: RostoDaConversa | null;
+    }>(
       `select voz, aviso_aceito_em, rosto from preferencias_de_voz
         where empresa_id = empresa_ativa() and pessoa_id = $1`,
       [pessoaId],
@@ -195,7 +199,8 @@ export async function minhaVoz(c: pg.PoolClient, pessoaId: string): Promise<Minh
     escolhido === "desligado" ? "desligado" : podeEscolher && escolhido ? escolhido : padrao;
   return {
     rosto: { efetivo, escolhido, padrao, podeEscolher },
-    preferencia: pref?.voz ?? "texto",
+    // "aparelho" (o valor antigo, gravado pela versão anterior durante a publicação) vale como "texto" (decisão 0141).
+    preferencia: pref?.voz === "tempo_real" ? "tempo_real" : "texto",
     avisoAceito: pref?.aviso_aceito_em != null,
     tempoReal: {
       liberada: pode.motivo === null,
