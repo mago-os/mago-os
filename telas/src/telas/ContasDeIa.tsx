@@ -139,6 +139,8 @@ export function ContasDeIa({
                     {c.liberados} de {c.modelos} modelos liberados
                   </span>
                   {c.tetoMensal !== null && <span>Teto {dolares(c.tetoMensal)} por mês</span>}
+                  {c.voz && <span>Respostas em áudio: {papelDaVoz(c.voz).toLowerCase()}</span>}
+                  {c.tempoReal && <span>Voz em tempo real: {papelDaVoz(c.tempoReal).toLowerCase()}</span>}
                 </span>
               </button>
             )}

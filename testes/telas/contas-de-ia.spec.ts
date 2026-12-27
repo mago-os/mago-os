@@ -119,5 +119,8 @@ test.describe("contas de IA", () => {
     await expect(quadroDaVoz).toContainText("Reserva");
     await expect(page.getByText("Esta conta é a reserva: fala quando a principal falhar.")).toBeVisible();
     await expect(page.getByText(/Esta conta é a reserva da voz das respostas/)).toBeVisible();
+    // No cartão fechado da lista, o papel aparece sem abrir a conta.
+    await page.getByRole("button", { name: "Fechar" }).click();
+    await expect(page.getByText("Respostas em áudio: reserva")).toBeVisible();
   });
 });
