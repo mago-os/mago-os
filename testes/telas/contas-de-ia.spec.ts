@@ -113,8 +113,14 @@ test.describe("contas de IA", () => {
 
     // Decisão 0141: a conta vira a reserva da voz das respostas (só fala quando a principal falhar).
     await page.getByRole("button", { name: /Provedor de teste/ }).click();
+    const quadroDaVoz = page.getByText("Voz nas respostas em áudio", { exact: false }).first();
+    await expect(quadroDaVoz).toContainText("Não usada");
     await page.getByRole("button", { name: "Usar como reserva para falar" }).click();
+    await expect(quadroDaVoz).toContainText("Reserva");
     await expect(page.getByText("Esta conta é a reserva: fala quando a principal falhar.")).toBeVisible();
     await expect(page.getByText(/Esta conta é a reserva da voz das respostas/)).toBeVisible();
+    // No cartão fechado da lista, o papel aparece sem abrir a conta.
+    await page.getByRole("button", { name: "Fechar" }).click();
+    await expect(page.getByText("Respostas em áudio: reserva")).toBeVisible();
   });
 });
