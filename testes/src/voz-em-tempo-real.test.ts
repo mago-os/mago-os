@@ -480,7 +480,7 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
     voz.falhar = true;
     const r = await pedir("POST", "/voz/sessoes", "ana@voz.invalid");
     voz.falhar = false;
-    expect(r.statusCode).toBe(502);
+    expect(r.statusCode).toBe(424);
     expect(r.json().code).toBe("PROVEDOR_DE_VOZ_FALHOU");
     expect(await consumo()).toEqual(antes);
   });

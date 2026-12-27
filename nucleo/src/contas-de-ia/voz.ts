@@ -48,8 +48,24 @@ const TEMPO_DA_VOZ_MS = 30_000;
 const VOZES_FIXAS: VozDaConta[] = VOZES_PAGAS.map((v) => ({ id: v, nome: v }));
 const ID_DA_VOZ = /^[A-Za-z0-9_-]{1,60}$/;
 
+/** O motivo que o provedor deu, em português quando é um caso conhecido (ex.: a voz de plano pago da ElevenLabs). */
+export async function motivoDoProvedorDeVoz(r: Response, origem: string): Promise<string> {
+  const corpo = (await r.json().catch(() => null)) as {
+    detail?: { code?: unknown; message?: unknown } | unknown;
+    error?: { message?: unknown };
+  } | null;
+  const detalhe = (corpo?.detail ?? {}) as { code?: unknown; message?: unknown };
+  if (detalhe.code === "paid_plan_required")
+    return "A voz escolhida só funciona num plano pago da ElevenLabs. Escolha uma voz pronta (como Will ou Sarah) ou mude de plano.";
+  if (r.status === 401) return `${origem} recusou a chave. Confira a chave e as permissões dela.`;
+  const texto = [detalhe.message, corpo?.error?.message].find((m) => typeof m === "string" && m.length > 0);
+  return typeof texto === "string"
+    ? `${origem} respondeu ${r.status}: ${texto.slice(0, 200)}`
+    : `${origem} respondeu ${r.status}.`;
+}
+
 async function audioDe(r: Response, origem: string): Promise<Buffer> {
-  if (!r.ok) throw new ErroDaVoz(`${origem} respondeu ${r.status}.`);
+  if (!r.ok) throw new ErroDaVoz(await motivoDoProvedorDeVoz(r, origem));
   const dados = Buffer.from(await r.arrayBuffer());
   if (dados.length < 100) throw new ErroDaVoz(`${origem} devolveu um áudio vazio.`);
   return dados;

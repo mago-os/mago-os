@@ -150,7 +150,7 @@ test.describe("voz em tempo real na conversa falada", () => {
     await admin.limpar();
   });
 
-  async function simular(page: Page, opcoes: { sessao: "ok" | "limite" }) {
+  async function simular(page: Page, opcoes: { sessao: "ok" | "limite" | "provedor" }) {
     const pessoa = { tipo: "pessoa", pessoaId: "00000000-0000-7000-8000-00000000fb1d" };
     const agente = { tipo: "agente", agenteId: COORDENADOR };
     const estado = {
@@ -187,6 +187,14 @@ test.describe("voz em tempo real na conversa falada", () => {
         });
       if (url.pathname === "/api/voz/sessoes") {
         estado.sessoes += 1;
+        if (opcoes.sessao === "provedor")
+          return route.fulfill({
+            status: 424,
+            json: {
+              code: "PROVEDOR_DE_VOZ_FALHOU",
+              message: "A ElevenLabs recusou a conversa. O provedor recusou a chave.",
+            },
+          });
         if (opcoes.sessao === "limite")
           return route.fulfill({
             status: 409,
@@ -324,5 +332,18 @@ test.describe("voz em tempo real na conversa falada", () => {
     ).toBeVisible();
     await expect(page.getByText("Ouvindo... pode falar.")).toBeVisible();
     expect(estado.sessoes).toBe(1);
+  });
+
+  test("quando o provedor recusa, a tela mostra o motivo dele, e não um aviso genérico", async ({ page }) => {
+    await page.addInitScript(FALA_SIMULADA);
+    await page.addInitScript(() => localStorage.setItem("mago.conversaFalada.avisoAceito", "1"));
+    await simular(page, { sessao: "provedor" });
+    await entrar(page, admin.email);
+    await page.goto(`/conversa?c=${CONVERSA}`);
+    await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
+    await expect(
+      page.getByText("A ElevenLabs recusou a conversa. O provedor recusou a chave."),
+    ).toBeVisible();
+    await expect(page.getByText("Algo deu errado do nosso lado.")).toHaveCount(0);
   });
 });
