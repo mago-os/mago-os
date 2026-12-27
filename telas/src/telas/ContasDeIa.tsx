@@ -759,10 +759,11 @@ function VozDaConta({
     conta.voz?.precoPorMinuto != null ? String(conta.voz.precoPorMinuto / 1_000_000) : "",
   );
   const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
-  async function salvar(usar: boolean) {
+  async function salvar(usar: boolean, reserva = false) {
     const valor = Number(preco.replace(",", "."));
     const r = await pedir("POST", `/ia/contas/${conta.id}/voz`, {
       modelo: usar ? modelo.trim() : null,
+      ...(usar ? { reserva } : {}),
       ...(usar && preco.trim() && Number.isFinite(valor)
         ? { precoPorMinuto: Math.round(valor * 1_000_000) }
         : {}),
@@ -771,7 +772,11 @@ function VozDaConta({
       r.ok
         ? {
             tipo: "ok",
-            texto: usar ? "Esta conta fala as respostas dos agentes." : "Esta conta não fala mais.",
+            texto: !usar
+              ? "Esta conta não fala mais."
+              : reserva
+                ? "Esta conta é a reserva: fala quando a principal falhar."
+                : "Esta conta fala as respostas dos agentes.",
           }
         : { tipo: "erro", texto: r.mensagem ?? "" },
     );
@@ -781,9 +786,11 @@ function VozDaConta({
     <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
       <p className="font-medium">Voz nas respostas em áudio</p>
       <p className="text-texto-2">
-        {conta.voz
-          ? `Esta conta fala as respostas dos agentes com ${conta.voz.modelo}. Cada agente escolhe a voz na página dele.`
-          : "Sem uma conta que fala (uma por empresa), os agentes respondem por escrito."}{" "}
+        {conta.voz?.reserva
+          ? `Esta conta é a reserva da voz das respostas, com ${conta.voz.modelo}: fala só quando a principal falhar.`
+          : conta.voz
+            ? `Esta conta fala as respostas dos agentes com ${conta.voz.modelo}. Cada agente escolhe a voz na página dele.`
+            : "Sem uma conta que fala, os agentes respondem por escrito. Uma segunda conta pode ser a reserva, para quando a principal falhar."}{" "}
         O custo é por minuto falado e entra no teto do agente.
       </p>
       {mensagem && <Aviso {...mensagem} />}
@@ -819,6 +826,9 @@ function VozDaConta({
           <Button type="submit" size="pequeno">
             Usar para falar
           </Button>
+          <Button type="button" size="pequeno" variant="contorno" onClick={() => void salvar(true, true)}>
+            Usar como reserva para falar
+          </Button>
           {conta.voz && (
             <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
               Parar de falar
@@ -831,7 +841,7 @@ function VozDaConta({
 }
 
 /**
- * A conta da voz em tempo real com o coordenador (M12-16, decisão 0134): uma por empresa, por chave de API da OpenAI
+ * A conta da voz em tempo real com o coordenador (M12-16, decisão 0134): uma principal e uma reserva (decisão 0141), por chave de API da OpenAI
  * (ex.: gpt-realtime-2.1-mini), da ElevenLabs (ex.: eleven_flash_v2_5) ou do Google (ex.: gemini-live-1). O custo é
  * por minuto de sessão aberta. Quem pode usar e o limite ficam em Agentes › Voz.
  */
@@ -850,10 +860,11 @@ function TempoRealDaConta({
     conta.tempoReal?.precoPorMinuto != null ? String(conta.tempoReal.precoPorMinuto / 1_000_000) : "",
   );
   const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
-  async function salvar(usar: boolean) {
+  async function salvar(usar: boolean, reserva = false) {
     const valor = Number(preco.replace(",", "."));
     const r = await pedir("POST", `/ia/contas/${conta.id}/tempo-real`, {
       modelo: usar ? modelo.trim() : null,
+      ...(usar ? { reserva } : {}),
       ...(usar && preco.trim() && Number.isFinite(valor)
         ? { precoPorMinuto: Math.round(valor * 1_000_000) }
         : {}),
@@ -862,9 +873,11 @@ function TempoRealDaConta({
       r.ok
         ? {
             tipo: "ok",
-            texto: usar
-              ? "Esta conta faz a voz em tempo real. Escolha quem pode usar em Agentes › Voz."
-              : "Esta conta não faz mais a voz em tempo real.",
+            texto: !usar
+              ? "Esta conta não faz mais a voz em tempo real."
+              : reserva
+                ? "Esta conta é a reserva: abre quando a principal falhar."
+                : "Esta conta faz a voz em tempo real. Escolha quem pode usar em Agentes › Voz.",
           }
         : { tipo: "erro", texto: r.mensagem ?? "" },
     );
@@ -874,9 +887,11 @@ function TempoRealDaConta({
     <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
       <p className="font-medium">Voz em tempo real com o coordenador</p>
       <p className="text-texto-2">
-        {conta.tempoReal
-          ? `Esta conta faz a voz em tempo real com ${conta.tempoReal.modelo}.`
-          : "Uma conta por empresa faz a voz em tempo real. Sem ela, a conversa com o coordenador é por escrito."}{" "}
+        {conta.tempoReal?.reserva
+          ? `Esta conta é a reserva da voz em tempo real, com ${conta.tempoReal.modelo}: abre só quando a principal falhar.`
+          : conta.tempoReal
+            ? `Esta conta faz a voz em tempo real com ${conta.tempoReal.modelo}.`
+            : "Uma conta faz a voz em tempo real, e uma segunda pode ser a reserva, para quando a principal falhar. Sem nenhuma, a conversa com o coordenador é por escrito."}{" "}
         O custo é por minuto de conversa e entra no gasto da empresa. Quem pode usar e o limite ficam em{" "}
         <a href="/agentes/voz" className="underline underline-offset-2">
           Agentes › Voz
@@ -917,6 +932,9 @@ function TempoRealDaConta({
           </label>
           <Button type="submit" size="pequeno">
             Usar para a voz em tempo real
+          </Button>
+          <Button type="button" size="pequeno" variant="contorno" onClick={() => void salvar(true, true)}>
+            Usar como reserva da voz em tempo real
           </Button>
           {conta.tempoReal && (
             <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>

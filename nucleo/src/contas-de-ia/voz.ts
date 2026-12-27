@@ -147,12 +147,20 @@ export function faladorDeVerdade(ambiente: "local" | "teste" | "producao", resol
 }
 
 /** Falador falso para os testes (sem custo, sem rede): grava os pedidos e falha quando o roteiro manda. */
-export function faladorFalso(roteiro: { falha?: boolean; vozesDaElevenLabs?: VozDaConta[] } = {}) {
+export function faladorFalso(
+  roteiro: {
+    falha?: boolean;
+    /** Falha só a conta com esta chave (a principal, para testar a reserva). */
+    falhaNaChave?: string;
+    vozesDaElevenLabs?: VozDaConta[];
+  } = {},
+) {
   const pedidos: PedidoDeVoz[] = [];
   const falador: Falador = {
     async falar(p) {
       pedidos.push(p);
-      if (roteiro.falha) throw new ErroDaVoz("O provedor de voz respondeu 401.");
+      if (roteiro.falha || roteiro.falhaNaChave === p.chave)
+        throw new ErroDaVoz("O provedor de voz respondeu 401.");
       return p.formato === "mp3"
         ? { dados: Buffer.alloc(2048, 1), mime: "audio/mpeg", nome: "amostra.mp3" }
         : { dados: Buffer.alloc(2048, 1), mime: "audio/ogg", nome: "resposta.ogg" };

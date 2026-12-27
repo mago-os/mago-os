@@ -1,7 +1,9 @@
 /**
  * A resposta do agente em áudio (M12-14, decisão 0132). O agente escreve a resposta como sempre; quando o canal manda
  * áudio e o cliente mandou um áudio, a mensagem sai marcada "falar". No envio, ela vira fala:
- * - a voz do agente pela conta da empresa que fala, no teto dele (só voz paga: ajuste de 19/12/2026);
+ * - a voz do agente pela conta da empresa que fala, no teto dele (só voz paga: ajuste de 19/12/2026); se a principal
+ *   falhar, fala a reserva, com a voz padrão dela quando é de outro provedor, e os administradores são avisados
+ *   (decisão 0141);
  * - sem conta que fala, com o teto no fim ou com falha, a resposta sai por escrito, como sempre;
  * - links, valores, listas e códigos não são falados: vão por escrito logo depois do áudio.
  */
@@ -17,6 +19,7 @@ import type pg from "pg";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
 import { abrirContaQueFala, contaQueFala, vozPadrao } from "../contas-de-ia/conta-que-fala.ts";
+import { avisarQueAReservaEntrou } from "../contas-de-ia/reserva-da-voz.ts";
 import type { AudioFalado, ContaQueFala, Falador } from "../contas-de-ia/voz.ts";
 import { registrarVoz, tetoDaVoz } from "../custos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
@@ -81,8 +84,8 @@ export async function falarAntesDeEnviar(
     voz: VozDoAgente | null;
     agenteId: string;
     execucaoId: string | null;
-    contaId: string;
-    conta: ContaQueFala;
+    /** A principal e, se houver e couber no teto, a reserva (decisão 0141). */
+    contas: { id: string; nome: string; conta: ContaQueFala }[];
   };
   const preparo = await comEmpresa(poolApp, empresaId, async (c): Promise<Preparo | null> => {
     const r = await c.query<{
@@ -115,23 +118,28 @@ export async function falarAntesDeEnviar(
       await tirarMarca();
       return null;
     }
-    const conta = await contaQueFala(c);
-    const aberta =
-      conta && !(await tetoDaVoz(c, conta.id, l.agente_id))
-        ? await abrirContaQueFala(c, empresaId, o.cofre, conta)
-        : null;
-    if (!conta || !aberta) {
+    const cofre = o.cofre;
+    const agenteId = l.agente_id;
+    const abrir = async (reserva: boolean) => {
+      const conta = await contaQueFala(c, reserva);
+      if (!conta || (await tetoDaVoz(c, conta.id, agenteId))) return null;
+      const aberta = await abrirContaQueFala(c, empresaId, cofre, conta);
+      return aberta ? { id: conta.id, nome: conta.nome, conta: aberta } : null;
+    };
+    // A reserva só entra quando a principal existe e falha ao falar: sem principal (ou no teto), sai por escrito.
+    const principal = await abrir(false);
+    if (!principal) {
       await tirarMarca();
       return null;
     }
+    const reserva = await abrir(true);
     return {
       ...fala,
       idioma,
       voz: l.voz,
-      agenteId: l.agente_id,
+      agenteId,
       execucaoId: l.execucao_id,
-      contaId: conta.id,
-      conta: aberta,
+      contas: reserva ? [principal, reserva] : [principal],
     };
   });
   if (!preparo || !arquivos) return;
@@ -139,19 +147,35 @@ export async function falarAntesDeEnviar(
   const velocidade = preparo.voz?.velocidade ?? 1;
   let audio: AudioFalado | null = null;
   let voz: string | null = null;
-  try {
-    const nome = preparo.voz?.nome ?? (await vozPadrao(o.falador, preparo.conta));
-    if (!nome) throw new Error("A conta que fala não tem nenhuma voz.");
-    audio = await o.falador.falar({ ...preparo.conta, voz: nome, velocidade, texto: preparo.falado });
-    voz = `${preparo.conta.modelo}:${nome}`.slice(0, 160);
-  } catch (erro) {
-    o.log.warn({ erro: (erro as Error).message, mensagemId }, "A voz falhou; a resposta vai por escrito");
+  let usada: Preparo["contas"][number] | null = null;
+  let motivoDaPrincipal = "";
+  const [principal] = preparo.contas;
+  for (const tentativa of preparo.contas) {
+    try {
+      // A voz escolhida é de um provedor; na reserva de outro provedor, vale a voz padrão dela.
+      const mesmoProvedor = tentativa.conta.provedor === principal?.conta.provedor;
+      const nome =
+        (mesmoProvedor ? preparo.voz?.nome : undefined) ?? (await vozPadrao(o.falador, tentativa.conta));
+      if (!nome) throw new Error("A conta que fala não tem nenhuma voz.");
+      audio = await o.falador.falar({ ...tentativa.conta, voz: nome, velocidade, texto: preparo.falado });
+      voz = `${tentativa.conta.modelo}:${nome}`.slice(0, 160);
+      usada = tentativa;
+      break;
+    } catch (erro) {
+      if (tentativa === principal) motivoDaPrincipal = (erro as Error).message;
+      o.log.warn(
+        { erro: (erro as Error).message, mensagemId, reserva: tentativa !== principal },
+        tentativa === principal && preparo.contas.length > 1
+          ? "A voz principal falhou; tenta a reserva"
+          : "A voz falhou; a resposta vai por escrito",
+      );
+    }
   }
   const arquivoId = crypto.randomUUID();
   const caminho = caminhoDoArquivo(empresaId, arquivoId);
   if (audio) await arquivos.deposito.gravar(caminho, audio.dados, audio.mime);
   await comEmpresa(poolApp, empresaId, async (c) => {
-    if (!audio || !voz) {
+    if (!audio || !voz || !usada) {
       await c.query(
         "update mensagens_com_contatos set falar = false where id = $1 and empresa_id = empresa_ativa()",
         [mensagemId],
@@ -170,9 +194,16 @@ export async function falarAntesDeEnviar(
         where id = $1 and empresa_id = empresa_ativa()`,
       [mensagemId, preparo.falado, voz, preparo.textoDepois],
     );
+    if (principal && usada !== principal)
+      await avisarQueAReservaEntrou(c, {
+        contaPrincipalId: principal.id,
+        reservaNome: usada.nome,
+        qual: "a voz das respostas em áudio",
+        motivo: motivoDaPrincipal,
+      });
     await registrarVoz(c, {
-      contaId: preparo.contaId,
-      modelo: preparo.conta.modelo,
+      contaId: usada.id,
+      modelo: usada.conta.modelo,
       segundos,
       agenteId: preparo.agenteId,
       execucaoId: preparo.execucaoId,

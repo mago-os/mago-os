@@ -167,7 +167,12 @@ export const ContaDeIa = Type.Object(
     voz: Type.Optional(
       OuNulo(
         Type.Object(
-          { modelo: Type.String({ maxLength: 120 }), precoPorMinuto: OuNulo(Type.Integer({ minimum: 0 })) },
+          {
+            modelo: Type.String({ maxLength: 120 }),
+            precoPorMinuto: OuNulo(Type.Integer({ minimum: 0 })),
+            /** É a reserva: entra só quando a principal falha ao abrir (decisão 0141). */
+            reserva: Type.Optional(Type.Boolean()),
+          },
           { additionalProperties: false },
         ),
       ),
@@ -176,7 +181,12 @@ export const ContaDeIa = Type.Object(
     tempoReal: Type.Optional(
       OuNulo(
         Type.Object(
-          { modelo: Type.String({ maxLength: 120 }), precoPorMinuto: OuNulo(Type.Integer({ minimum: 0 })) },
+          {
+            modelo: Type.String({ maxLength: 120 }),
+            precoPorMinuto: OuNulo(Type.Integer({ minimum: 0 })),
+            /** É a reserva: entra só quando a principal falha ao abrir (decisão 0141). */
+            reserva: Type.Optional(Type.Boolean()),
+          },
           { additionalProperties: false },
         ),
       ),
@@ -476,6 +486,8 @@ export const PedidoDeVozDaConta = Type.Object(
   {
     modelo: OuNulo(NomeDoModelo),
     precoPorMinuto: Type.Optional(OuNulo(Type.Integer({ minimum: 0, maximum: 10_000_000 }))),
+    /** Usar como reserva: fala só quando a principal falha (decisão 0141). Sem o campo: a principal. */
+    reserva: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -587,11 +599,13 @@ export type PedidoDeLeImagens = Static<typeof PedidoDeLeImagens>;
 
 // Voz em tempo real (M12-16, decisão 0134) ------------------------------------------------------------------------
 
-/** Usar esta conta para a voz em tempo real com o coordenador (uma por empresa). modelo nulo: deixa de ser. */
+/** Usar esta conta para a voz em tempo real com o coordenador (uma principal e uma reserva). modelo nulo: deixa de ser. */
 export const PedidoDeTempoRealDaConta = Type.Object(
   {
     modelo: OuNulo(NomeDoModelo),
     precoPorMinuto: Type.Optional(OuNulo(Type.Integer({ minimum: 0, maximum: 10_000_000 }))),
+    /** Usar como reserva: abre só quando a principal falha (decisão 0141). Sem o campo: a principal. */
+    reserva: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );

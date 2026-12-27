@@ -304,6 +304,8 @@ export const TIPOS_DE_AVISO = [
   "agente_prova_sem_rodar",
   // M12-16: o gasto do mês com a voz em tempo real passou de 80% do limite.
   "voz_em_tempo_real_perto_do_limite",
+  // Decisão 0141: a conta principal de uma voz falhou e a reserva entrou (no máximo um aviso por dia por conta).
+  "voz_reserva_entrou",
   // Decisão 0137: a rotina que filtrava por uma etiqueta apagada perdeu o filtro.
   "rotina_sem_etiqueta",
 ] as const;
