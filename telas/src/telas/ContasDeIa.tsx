@@ -149,6 +149,29 @@ export function ContasDeIa({
   );
 }
 
+/** Como a conta é usada numa voz (decisão 0141): principal, reserva ou não usada. */
+function papelDaVoz(uso: { reserva?: boolean } | null | undefined): "Principal" | "Reserva" | "Não usada" {
+  if (!uso) return "Não usada";
+  return uso.reserva ? "Reserva" : "Principal";
+}
+
+function EtiquetaDoPapel({ papel }: { papel: ReturnType<typeof papelDaVoz> }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2 py-0.5 text-xs font-medium",
+        papel === "Principal"
+          ? "bg-ok/10 text-ok"
+          : papel === "Reserva"
+            ? "bg-alerta/10 text-alerta-texto"
+            : "bg-suave text-texto-2",
+      )}
+    >
+      {papel}
+    </span>
+  );
+}
+
 function SituacaoDaConta({ conta }: { conta: ContaDeIa }) {
   return (
     <span
@@ -784,7 +807,9 @@ function VozDaConta({
   }
   return (
     <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
-      <p className="font-medium">Voz nas respostas em áudio</p>
+      <p className="flex items-center gap-2 font-medium">
+        Voz nas respostas em áudio <EtiquetaDoPapel papel={papelDaVoz(conta.voz)} />
+      </p>
       <p className="text-texto-2">
         {conta.voz?.reserva
           ? `Esta conta é a reserva da voz das respostas, com ${conta.voz.modelo}: fala só quando a principal falhar.`
@@ -823,17 +848,23 @@ function VozDaConta({
               onChange={(e) => setPreco(e.target.value)}
             />
           </label>
-          <Button type="submit" size="pequeno">
-            Usar para falar
-          </Button>
-          <Button type="button" size="pequeno" variant="contorno" onClick={() => void salvar(true, true)}>
-            Usar como reserva para falar
-          </Button>
-          {conta.voz && (
-            <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
-              Parar de falar
-            </Button>
-          )}
+          <div className="grid w-full gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" size="pequeno">
+                Usar para falar
+              </Button>
+              {conta.voz && (
+                <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
+                  Parar de falar
+                </Button>
+              )}
+            </div>
+            <div>
+              <Button type="button" size="pequeno" variant="contorno" onClick={() => void salvar(true, true)}>
+                Usar como reserva para falar
+              </Button>
+            </div>
+          </div>
         </form>
       )}
     </div>
@@ -885,7 +916,9 @@ function TempoRealDaConta({
   }
   return (
     <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
-      <p className="font-medium">Voz em tempo real com o coordenador</p>
+      <p className="flex items-center gap-2 font-medium">
+        Voz em tempo real com o coordenador <EtiquetaDoPapel papel={papelDaVoz(conta.tempoReal)} />
+      </p>
       <p className="text-texto-2">
         {conta.tempoReal?.reserva
           ? `Esta conta é a reserva da voz em tempo real, com ${conta.tempoReal.modelo}: abre só quando a principal falhar.`
@@ -930,17 +963,23 @@ function TempoRealDaConta({
               onChange={(e) => setPreco(e.target.value)}
             />
           </label>
-          <Button type="submit" size="pequeno">
-            Usar para a voz em tempo real
-          </Button>
-          <Button type="button" size="pequeno" variant="contorno" onClick={() => void salvar(true, true)}>
-            Usar como reserva da voz em tempo real
-          </Button>
-          {conta.tempoReal && (
-            <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
-              Parar
-            </Button>
-          )}
+          <div className="grid w-full gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" size="pequeno">
+                Usar para a voz em tempo real
+              </Button>
+              {conta.tempoReal && (
+                <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
+                  Parar
+                </Button>
+              )}
+            </div>
+            <div>
+              <Button type="button" size="pequeno" variant="contorno" onClick={() => void salvar(true, true)}>
+                Usar como reserva da voz em tempo real
+              </Button>
+            </div>
+          </div>
         </form>
       )}
     </div>
