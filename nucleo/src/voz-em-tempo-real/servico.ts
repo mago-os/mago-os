@@ -195,7 +195,7 @@ export async function minhaVoz(c: pg.PoolClient, pessoaId: string): Promise<Minh
     escolhido === "desligado" ? "desligado" : podeEscolher && escolhido ? escolhido : padrao;
   return {
     rosto: { efetivo, escolhido, padrao, podeEscolher },
-    preferencia: pref?.voz ?? "aparelho",
+    preferencia: pref?.voz ?? "texto",
     avisoAceito: pref?.aviso_aceito_em != null,
     tempoReal: {
       liberada: pode.motivo === null,
@@ -215,7 +215,7 @@ export async function salvarPreferenciaDeVoz(
   // Sem a voz ou sem o rosto no pedido, fica o que estava (M12-18).
   await c.query(
     `insert into preferencias_de_voz (empresa_id, pessoa_id, voz, aviso_aceito_em, rosto)
-     values (empresa_ativa(), $1, coalesce($2, 'aparelho'), case when $3 then now() end, $5)
+     values (empresa_ativa(), $1, coalesce($2, 'texto'), case when $3 then now() end, $5)
      on conflict (empresa_id, pessoa_id) do update set voz = coalesce($2, preferencias_de_voz.voz),
         rosto = case when $4 then excluded.rosto else preferencias_de_voz.rosto end, atualizada_em = now(),
         aviso_aceito_em = coalesce(preferencias_de_voz.aviso_aceito_em, excluded.aviso_aceito_em)`,
@@ -304,7 +304,7 @@ async function avisarSePertoDoLimite(c: pg.PoolClient): Promise<void> {
     await criarAviso(c, {
       pessoaId: a.pessoa_id,
       tipo: "voz_em_tempo_real_perto_do_limite",
-      texto: `A voz em tempo real passou de 80% do limite do mês (${dolares}). No limite, a conversa volta para a voz do aparelho.`,
+      texto: `A voz em tempo real passou de 80% do limite do mês (${dolares}). No limite, a conversa falada para e segue por escrito.`,
       link: "/agentes/voz",
     });
 }

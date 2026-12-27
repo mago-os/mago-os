@@ -2,7 +2,8 @@
  * A voz em tempo real (M12-16) na conversa falada, com o provedor falso (sem áudio) e as rotas simuladas: quem escolheu
  * a voz em tempo real conversa por ela, o pedido do modelo de voz vai ao coordenador como mensagem falada e a resposta
  * volta para o modelo; a ação guardada é confirmada pela ferramenta; o minuto é avisado; sem voz em tempo real (o
- * limite), a conversa volta para a voz do aparelho com o aviso.
+ * limite ou falha), a conversa segue por escrito, com o motivo na tela (decisão 0141: a voz do aparelho saiu). Sem a voz
+ * em tempo real liberada, o microfone não aparece; liberada e em "Só texto", o toque no microfone liga a voz.
  */
 import { expect, type Page, type Route, test } from "@playwright/test";
 import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA } from "./ajuda.ts";
@@ -12,70 +13,6 @@ const COORDENADOR = "00000000-0000-7000-8000-00000000fb1b";
 const CONFIRMACAO = "00000000-0000-7000-8000-00000000fb1c";
 const SESSAO = "00000000-0000-7000-8000-00000000fb1e";
 const AGORA = "2026-12-19T23:00:00.000Z";
-
-/** O reconhecimento e a fala do navegador, controlados pelo teste. */
-const FALA_SIMULADA = () => {
-  const w = window as unknown as Record<string, unknown>;
-  const estado = {
-    reconhecedor: null as null | Record<string, unknown>,
-    falado: [] as string[],
-    cancelou: 0,
-  };
-  let atual: { onend?: () => void } | null = null;
-  class Reconhecedor {
-    lang = "";
-    continuous = false;
-    interimResults = false;
-    onresult: ((e: unknown) => void) | null = null;
-    onerror: ((e: unknown) => void) | null = null;
-    onend: (() => void) | null = null;
-    start() {
-      estado.reconhecedor = this as unknown as Record<string, unknown>;
-    }
-    stop() {}
-    abort() {}
-  }
-  w.SpeechRecognition = Reconhecedor;
-  w.webkitSpeechRecognition = Reconhecedor;
-  w.__fala = {
-    estado,
-    dizer(texto: string, final = true) {
-      const r = estado.reconhecedor as unknown as Reconhecedor;
-      const resultado = Object.assign([{ transcript: texto }], { isFinal: final });
-      r.onresult?.({ resultIndex: 0, results: [resultado] });
-    },
-    terminarFala() {
-      const a = atual;
-      atual = null;
-      a?.onend?.();
-    },
-  };
-  Object.defineProperty(window, "speechSynthesis", {
-    value: {
-      getVoices: () => [],
-      speak(u: { text: string; onend?: () => void }) {
-        estado.falado.push(u.text);
-        atual = u;
-      },
-      cancel() {
-        estado.cancelou += 1;
-        const a = atual;
-        atual = null;
-        a?.onend?.();
-      },
-    },
-  });
-  w.SpeechSynthesisUtterance = class {
-    text: string;
-    lang = "";
-    voice = null;
-    onend: (() => void) | null = null;
-    onerror: (() => void) | null = null;
-    constructor(t: string) {
-      this.text = t;
-    }
-  };
-};
 
 interface Mensagem {
   id: string;
@@ -150,7 +87,10 @@ test.describe("voz em tempo real na conversa falada", () => {
     await admin.limpar();
   });
 
-  async function simular(page: Page, opcoes: { sessao: "ok" | "limite" | "provedor" }) {
+  async function simular(
+    page: Page,
+    opcoes: { sessao: "ok" | "limite" | "provedor"; minha?: Record<string, unknown> },
+  ) {
     const pessoa = { tipo: "pessoa", pessoaId: "00000000-0000-7000-8000-00000000fb1d" };
     const agente = { tipo: "agente", agenteId: COORDENADOR };
     const estado = {
@@ -161,6 +101,13 @@ test.describe("voz em tempo real na conversa falada", () => {
       decisoes: [] as Record<string, unknown>[],
       sessoes: 0,
       encerradas: [] as Record<string, unknown>[],
+      preferencias: [] as Record<string, unknown>[],
+      minha: {
+        preferencia: "tempo_real",
+        avisoAceito: true,
+        tempoReal: { liberada: true, motivo: null, provedor: "google" },
+        ...opcoes.minha,
+      } as Record<string, unknown>,
       /** O que o coordenador responde ao próximo pedido. */
       responder: (_texto: string) => {},
     };
@@ -177,14 +124,13 @@ test.describe("voz em tempo real na conversa falada", () => {
     await page.route("**/api/voz/**", async (route: Route) => {
       const pedido = route.request();
       const url = new URL(pedido.url());
-      if (url.pathname === "/api/voz/minha")
-        return route.fulfill({
-          json: {
-            preferencia: "tempo_real",
-            avisoAceito: true,
-            tempoReal: { liberada: true, motivo: null, provedor: "google" },
-          },
-        });
+      if (url.pathname === "/api/voz/minha") {
+        if (pedido.method() === "POST") {
+          estado.preferencias.push(pedido.postDataJSON() as Record<string, unknown>);
+          estado.minha = { ...estado.minha, preferencia: "tempo_real", avisoAceito: true };
+        }
+        return route.fulfill({ json: estado.minha });
+      }
       if (url.pathname === "/api/voz/sessoes") {
         estado.sessoes += 1;
         if (opcoes.sessao === "provedor")
@@ -268,7 +214,6 @@ test.describe("voz em tempo real na conversa falada", () => {
   test("o modelo de voz pede ao coordenador, a resposta volta curta e a confirmação passa pela ferramenta", async ({
     page,
   }) => {
-    await page.addInitScript(FALA_SIMULADA);
     const { estado, agente } = await simular(page, { sessao: "ok" });
     estado.responder = () => {
       estado.confirmacoes = [
@@ -294,13 +239,6 @@ test.describe("voz em tempo real na conversa falada", () => {
     await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
     await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
     expect(estado.sessoes).toBe(1);
-    // A voz em tempo real não usa o reconhecimento do navegador.
-    expect(
-      await page.evaluate(
-        () =>
-          (window as unknown as { __fala: { estado: { reconhecedor: unknown } } }).__fala.estado.reconhecedor,
-      ),
-    ).toBeNull();
 
     const resposta = await chamar(page, "pedir_ao_coordenador", { texto: "lança a despesa do almoço" });
     expect(estado.enviados).toEqual([
@@ -317,12 +255,9 @@ test.describe("voz em tempo real na conversa falada", () => {
     await expect.poll(() => estado.encerradas).toEqual([{ motivo: "pessoa_encerrou" }]);
   });
 
-  test("sem voz em tempo real (o limite), a conversa volta para a voz do aparelho com o aviso", async ({
+  test("sem voz em tempo real (o limite), a conversa segue por escrito, sem a voz do aparelho", async ({
     page,
   }) => {
-    await page.addInitScript(FALA_SIMULADA);
-    // O aviso da conversa falada do aparelho já aceito.
-    await page.addInitScript(() => localStorage.setItem("mago.conversaFalada.avisoAceito", "1"));
     const { estado } = await simular(page, { sessao: "limite" });
     await entrar(page, admin.email);
     await page.goto(`/conversa?c=${CONVERSA}`);
@@ -330,13 +265,16 @@ test.describe("voz em tempo real na conversa falada", () => {
     await expect(
       page.getByText("Sem voz em tempo real agora: o limite de voz em tempo real deste mês acabou."),
     ).toBeVisible();
-    await expect(page.getByText("Ouvindo... pode falar.")).toBeVisible();
+    await expect(page.getByText("Ouvindo... pode falar.")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Conversa falada", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(page.getByPlaceholder("Escreva para o Coordenador")).toBeEditable();
     expect(estado.sessoes).toBe(1);
   });
 
   test("quando o provedor recusa, a tela mostra o motivo dele, e não um aviso genérico", async ({ page }) => {
-    await page.addInitScript(FALA_SIMULADA);
-    await page.addInitScript(() => localStorage.setItem("mago.conversaFalada.avisoAceito", "1"));
     await simular(page, { sessao: "provedor" });
     await entrar(page, admin.email);
     await page.goto(`/conversa?c=${CONVERSA}`);
@@ -345,5 +283,42 @@ test.describe("voz em tempo real na conversa falada", () => {
       page.getByText("A ElevenLabs recusou a conversa. O provedor recusou a chave."),
     ).toBeVisible();
     await expect(page.getByText("Algo deu errado do nosso lado.")).toHaveCount(0);
+  });
+
+  test("sem a voz em tempo real liberada, o microfone não aparece e a conversa é por escrito", async ({
+    page,
+  }) => {
+    const { estado } = await simular(page, {
+      sessao: "ok",
+      minha: {
+        preferencia: "texto",
+        tempoReal: {
+          liberada: false,
+          motivo: "A empresa ainda não tem uma conta de voz em tempo real.",
+          provedor: null,
+        },
+      },
+    });
+    await entrar(page, admin.email);
+    await page.goto(`/conversa?c=${CONVERSA}`);
+    await expect(page.getByPlaceholder("Escreva para o Coordenador")).toBeEditable();
+    await expect(page.getByRole("button", { name: "Conversa falada", exact: true })).toHaveCount(0);
+    expect(estado.sessoes).toBe(0);
+  });
+
+  test("em Só texto, com a voz liberada, o toque no microfone pede o aviso e liga a voz em tempo real", async ({
+    page,
+  }) => {
+    const { estado } = await simular(page, {
+      sessao: "ok",
+      minha: { preferencia: "texto", avisoAceito: false },
+    });
+    await entrar(page, admin.email);
+    await page.goto(`/conversa?c=${CONVERSA}`);
+    await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
+    await page.getByRole("button", { name: "Entendi, usar" }).click();
+    await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
+    expect(estado.preferencias).toEqual([{ voz: "tempo_real", aceitoOAviso: true }]);
+    expect(estado.sessoes).toBe(1);
   });
 });

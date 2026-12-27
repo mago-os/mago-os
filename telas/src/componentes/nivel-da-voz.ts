@@ -1,20 +1,14 @@
 /**
  * O volume de verdade da conversa falada, para o rosto animado (M12-18, decisão 0136).
- * Na voz em tempo real, mede o microfone (entrada) e o áudio que toca (saída). Na voz do aparelho, o navegador não
- * entrega o áudio: cada palavra falada e cada pedaço de fala ouvido dão um pulso que some em 0,2 s.
+ * Na voz em tempo real, mede o microfone (entrada) e o áudio que toca (saída). A voz do aparelho (com o pulso por
+ * palavra) saiu na decisão 0141.
  */
-const estado = { entrada: 0, saida: 0, pulso: 0, medindo: 0 };
+const estado = { entrada: 0, saida: 0, medindo: 0 };
 
-/** Uma palavra falada ou ouvida pela voz do aparelho. */
-export function pulsar(): void {
-  estado.pulso = performance.now();
-}
-
-/** O nível de 0 a 1 para o rosto: o maior entre o áudio medido e o pulso das palavras. */
+/** O nível de 0 a 1 para o rosto: o áudio medido. */
 export function nivelDaVoz(estadoDoRosto: string): number {
-  const pulso = Math.max(0, 1 - (performance.now() - estado.pulso) / 200);
-  if (estadoDoRosto === "falando") return Math.max(estado.saida, pulso);
-  if (estadoDoRosto === "ouvindo") return Math.max(estado.entrada, pulso);
+  if (estadoDoRosto === "falando") return estado.saida;
+  if (estadoDoRosto === "ouvindo") return estado.entrada;
   return 0;
 }
 

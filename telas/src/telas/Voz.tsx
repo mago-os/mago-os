@@ -1,6 +1,6 @@
 /**
  * Agentes › Voz (M12-16, decisão 0134): quem pode usar a voz em tempo real com o coordenador, a voz do provedor e o
- * limite mensal, com o gasto do mês. A voz do aparelho (grátis) continua liberada para todos. E o cartão "Voz na
+ * limite mensal, com o gasto do mês. Sem ela, a conversa é por escrito (decisão 0141: a voz do aparelho saiu). E o cartão "Voz na
  * conversa" do Perfil: a escolha de cada pessoa, com o aviso da primeira vez.
  * M12-18 (decisão 0136): o rosto animado da conversa, com o personagem padrão da empresa e a escolha de cada pessoa.
  */
@@ -36,7 +36,7 @@ const NOME_DO_PERFIL: Record<PerfilQueUsaAVoz, string> = {
 };
 
 const QUEM: { valor: QuemUsaAVozEmTempoReal; rotulo: string }[] = [
-  { valor: "ninguem", rotulo: "Ninguém (só a voz do aparelho)" },
+  { valor: "ninguem", rotulo: "Ninguém (só texto)" },
   { valor: "todos", rotulo: "Todos" },
   { valor: "alguns", rotulo: "Alguns perfis e pessoas" },
 ];
@@ -150,18 +150,12 @@ export function Voz({ podeEditar }: { podeEditar: boolean }) {
       {painel && cfg && (
         <>
           <Card className="gap-3">
-            <CardTitulo>Voz do aparelho</CardTitulo>
-            <CardDescricao>
-              Grátis e liberada para todos: a conversa falada com o coordenador usa o reconhecimento e a voz
-              do próprio navegador.
-            </CardDescricao>
-          </Card>
-          <Card className="gap-3">
             <CardTitulo>Voz em tempo real (paga)</CardTitulo>
             <CardDescricao>
               Uma voz mais natural, com a conta de voz em tempo real da empresa. O coordenador continua
               decidindo e fazendo tudo, com as mesmas permissões e confirmações. O áudio vai direto do
-              aparelho para o provedor, e cada minuto entra no gasto da empresa.
+              aparelho para o provedor, e cada minuto entra no gasto da empresa. Quem não pode usar conversa
+              com o coordenador por escrito.
             </CardDescricao>
             {painel.conta ? (
               <p className="text-sm">
@@ -254,8 +248,8 @@ export function Voz({ podeEditar }: { podeEditar: boolean }) {
               </label>
             </div>
             <p className="text-xs text-texto-2">
-              Aos 80% do limite, os administradores recebem um aviso. No limite, a conversa volta para a voz
-              do aparelho até o mês seguinte. O teto de IA da empresa e o da conta também valem.
+              Aos 80% do limite, os administradores recebem um aviso. No limite, a conversa segue por escrito
+              até o mês seguinte. O teto de IA da empresa e o da conta também valem.
             </p>
             {podeEditar && (
               <div>
@@ -296,7 +290,7 @@ export function Voz({ podeEditar }: { podeEditar: boolean }) {
   );
 }
 
-/** O cartão "Voz na conversa" do Perfil: a voz do aparelho ou a voz em tempo real, se a empresa liberar. */
+/** O cartão "Voz na conversa" do Perfil: só texto ou a voz em tempo real, se a empresa liberar. */
 export function VozNaConversa() {
   const [minha, setMinha] = useState<MinhaVoz | null>(null);
   const [aceitando, setAceitando] = useState(false);
@@ -318,7 +312,7 @@ export function VozNaConversa() {
     } else setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
   }
 
-  async function escolher(voz: "aparelho" | "tempo_real", aceitoOAviso = false) {
+  async function escolher(voz: "texto" | "tempo_real", aceitoOAviso = false) {
     if (voz === "tempo_real" && minha && !minha.avisoAceito && !aceitoOAviso) {
       setAceitando(true);
       return;
@@ -339,7 +333,9 @@ export function VozNaConversa() {
   return (
     <Card className="gap-3">
       <CardTitulo>Voz na conversa</CardTitulo>
-      <CardDescricao>A voz da conversa falada com o coordenador.</CardDescricao>
+      <CardDescricao>
+        A voz da conversa falada com o coordenador. Sem a voz em tempo real, a conversa é por escrito.
+      </CardDescricao>
       {mensagem && <Aviso {...mensagem} />}
       <fieldset className="grid gap-1.5">
         <legend className="sr-only">Voz na conversa</legend>
@@ -347,10 +343,10 @@ export function VozNaConversa() {
           <input
             type="radio"
             name="voz-na-conversa"
-            checked={minha.preferencia === "aparelho"}
-            onChange={() => void escolher("aparelho")}
+            checked={minha.preferencia === "texto"}
+            onChange={() => void escolher("texto")}
           />
-          Voz do aparelho (grátis)
+          Só texto
         </label>
         <label className={`flex items-center gap-2 text-sm ${liberada ? "" : "text-texto-2"}`}>
           <input

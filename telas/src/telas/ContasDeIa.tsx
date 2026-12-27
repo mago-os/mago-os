@@ -876,7 +876,7 @@ function TempoRealDaConta({
       <p className="text-texto-2">
         {conta.tempoReal
           ? `Esta conta faz a voz em tempo real com ${conta.tempoReal.modelo}.`
-          : "Uma conta por empresa faz a voz em tempo real. Sem ela, a conversa falada usa a voz do aparelho."}{" "}
+          : "Uma conta por empresa faz a voz em tempo real. Sem ela, a conversa com o coordenador é por escrito."}{" "}
         O custo é por minuto de conversa e entra no gasto da empresa. Quem pode usar e o limite ficam em{" "}
         <a href="/agentes/voz" className="underline underline-offset-2">
           Agentes › Voz

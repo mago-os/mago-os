@@ -1341,10 +1341,10 @@ Todas com o prefixo `/api` no site, menos `/mcp`, que fica em `https://teste.osm
 | POST | `/ia/contas/:id/tempo-real` | contas_de_ia.editar | Usar esta conta (OpenAI, ElevenLabs ou Google, por chave de API) para a voz em tempo real com o coordenador, com o modelo e o preço por minuto; modelo null: deixa de ser. Uma conta por empresa (M12-16). |
 | GET | `/voz` | contas_de_ia.ver | Agentes › Voz (M12-16): quem pode usar a voz em tempo real, o limite mensal, a conta escolhida e o gasto do mês. |
 | POST | `/voz/configuracao` | contas_de_ia.editar | Muda quem pode usar a voz em tempo real (ninguém, todos ou alguns perfis e pessoas), a voz do provedor e o limite mensal em centavos de dólar. |
-| GET | `/voz/minha` | agentes.ver | A voz da conversa falada da pessoa (aparelho ou tempo real), se aceitou o aviso e se a voz em tempo real está liberada agora (ou por que não). |
+| GET | `/voz/minha` | agentes.ver | A voz da conversa da pessoa (só texto ou tempo real), se aceitou o aviso e se a voz em tempo real está liberada agora (ou por que não). |
 | POST | `/voz/minha` | agentes.ver | Escolhe a voz da conversa falada. Na primeira vez em tempo real, pede aceitoOAviso (o áudio vai para o provedor de voz). |
 | POST | `/voz/sessoes` | agentes.ver | Abre uma sessão de voz em tempo real (até 15 minutos): confere a conta, a liberação e os limites, cria a conexão temporária do aparelho com o provedor (a chave da empresa não sai do servidor) e conta o primeiro minuto. |
-| POST | `/voz/sessoes/:id/minuto` | agentes.ver | A tela avisa a cada minuto de sessão aberta: conta o minuto, ou termina a sessão no limite ou depois dos 15 minutos (a tela volta para a voz do aparelho ou abre outra). |
+| POST | `/voz/sessoes/:id/minuto` | agentes.ver | A tela avisa a cada minuto de sessão aberta: conta o minuto, ou termina a sessão no limite ou depois dos 15 minutos (a tela segue por escrito ou abre outra). |
 | POST | `/voz/sessoes/:id/encerrar` | agentes.ver | Encerra a sessão de voz em tempo real da própria pessoa, com o motivo. |
 | GET | `/agentes/:id/voz` | agentes.ver | A voz do agente interno nas respostas em áudio (nula: a padrão), a voz padrão e, com a conta da empresa que fala, o modelo e as vozes dela (M12-14). |
 | POST | `/agentes/:id/voz` | agentes.editar | Escolher a voz e a velocidade (0,75 a 1,5) do agente interno nas respostas em áudio; pede a conta que fala; voz null volta para a padrão (M12-14). |
@@ -1805,7 +1805,7 @@ Recebe:
 
 Recebe:
 
-- `voz` ("aparelho" ou "tempo_real"): aparelho (o padrão, grátis) ou tempo_real (paga, se a empresa liberar).
+- `voz` ("texto" ou "tempo_real"): texto (o padrão, sem voz) ou tempo_real (paga, se a empresa liberar).
 - `aceitoOAviso` (true)
 - `rosto` ("mago" ou "robo" ou "coruja" ou "gato" ou "cachorro" ou "leao" ou "senhor" ou "mulher" ou "homem" ou "alienigena" ou "esfera" ou "onda" ou "desligado" ou null)
 

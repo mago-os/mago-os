@@ -5,9 +5,12 @@
  * cancelar_acao), que a tela atende com as rotas da conversa de sempre.
  *
  * A cada minuto a tela avisa o núcleo (que conta o minuto e pode encerrar no limite). Aos 15 minutos abre outra sessão,
- * e com 2 minutos sem fala encerra. Qualquer falha devolve a conversa para a voz do aparelho.
+ * e com 2 minutos sem fala encerra. Qualquer falha encerra a conversa falada, e a conversa segue por escrito
+ * (decisão 0141: a voz do aparelho saiu).
  */
 import {
+  ACABOU_O_LIMITE_DA_VOZ,
+  CONTINUE_POR_ESCRITO,
   type ConexaoDeVoz,
   type FerramentaDaVoz,
   MINUTOS_SEM_FALA,
@@ -23,11 +26,9 @@ export type EstadoDoTempoReal = "desligado" | "conectando" | "ouvindo" | "faland
 /** O que a tela faz com cada ferramenta: devolve o texto que o modelo de voz vai resumir em fala. */
 export type AtenderFerramenta = (nome: FerramentaDaVoz, args: Record<string, unknown>) => Promise<string>;
 
-/** Por que a voz em tempo real terminou (para a tela voltar para a voz do aparelho com o aviso). */
+/** Por que a voz em tempo real terminou (a tela mostra o motivo, e a conversa segue por escrito). */
 export interface FimDoTempoReal {
   motivo: string;
-  /** Voltar para a voz do aparelho (falha ou limite); sem isso, a pessoa só encerrou. */
-  voltarParaOAparelho: boolean;
 }
 
 interface Ligacao {
@@ -470,7 +471,7 @@ export function useVozEmTempoReal(o: {
   const abrir = useCallback(async (): Promise<boolean> => {
     const r = await pedir<SessaoDeVoz>("POST", "/voz/sessoes");
     if (!r.ok || !r.dados) {
-      terminar({ motivo: r.mensagem ?? "Sem voz em tempo real agora.", voltarParaOAparelho: true }, "falhou");
+      terminar({ motivo: r.mensagem ?? `Sem voz em tempo real agora. ${CONTINUE_POR_ESCRITO}` }, "falhou");
       return false;
     }
     const s = r.dados;
@@ -490,11 +491,7 @@ export function useVozEmTempoReal(o: {
         ultimaFala.current = Date.now();
         return ganchos.current.ferramenta(nome, args);
       },
-      falhou: (motivo) =>
-        terminar(
-          { motivo: `${motivo} Continuando com a voz do aparelho.`, voltarParaOAparelho: true },
-          "falhou",
-        ),
+      falhou: (motivo) => terminar({ motivo: `${motivo} ${CONTINUE_POR_ESCRITO}` }, "falhou"),
     };
     try {
       const c = s.conexao;
@@ -515,13 +512,7 @@ export function useVozEmTempoReal(o: {
       }
     } catch (erro) {
       // O motivo exato (microfone, navegador ou provedor) aparece na tela, e não só "não conectou".
-      terminar(
-        {
-          motivo: `${motivoDaFalha(erro)} Continuando com a voz do aparelho.`,
-          voltarParaOAparelho: true,
-        },
-        "falhou",
-      );
+      terminar({ motivo: `${motivoDaFalha(erro)} ${CONTINUE_POR_ESCRITO}` }, "falhou");
       return false;
     }
     return true;
@@ -537,15 +528,12 @@ export function useVozEmTempoReal(o: {
       if (!s || estadoRef.current === "desligado") return;
       if (Date.now() - ultimaFala.current > MINUTOS_SEM_FALA * 60_000)
         return terminar(
-          {
-            motivo: "A conversa falada foi encerrada depois de 2 minutos sem fala.",
-            voltarParaOAparelho: false,
-          },
+          { motivo: "A conversa falada foi encerrada depois de 2 minutos sem fala." },
           "sem_fala",
         );
       const r = await pedir<MinutoDaSessao>("POST", `/voz/sessoes/${encodeURIComponent(s.id)}/minuto`);
       if (!r.ok || !r.dados || r.dados.continua) return;
-      // Passou dos 15 minutos: abre outra sessão e continua. No limite: volta para a voz do aparelho.
+      // Passou dos 15 minutos: abre outra sessão e continua. No limite: segue por escrito.
       if (Date.now() >= Date.parse(s.terminaEm) - 5_000 && !/limite/.test(r.dados.motivo ?? "")) {
         ligacao.current?.fechar();
         ligacao.current = null;
@@ -559,9 +547,8 @@ export function useVozEmTempoReal(o: {
       terminar(
         {
           motivo: /limite/.test(r.dados.motivo ?? "")
-            ? "O limite de voz em tempo real deste mês acabou. Continuando com a voz do aparelho."
-            : `${r.dados.motivo ?? "A voz em tempo real terminou."} Continuando com a voz do aparelho.`,
-          voltarParaOAparelho: true,
+            ? ACABOU_O_LIMITE_DA_VOZ
+            : `${r.dados.motivo ?? "A voz em tempo real terminou."} ${CONTINUE_POR_ESCRITO}`,
         },
         "falhou",
       );
