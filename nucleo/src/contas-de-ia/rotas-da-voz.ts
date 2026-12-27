@@ -204,7 +204,8 @@ export function registrarRotasDaVozDoAgente(app: FastifyInstance, o: OpcoesDaVoz
         return { mime: audio.mime, base64: audio.dados.toString("base64") };
       } catch (erro) {
         if (!(erro instanceof ErroDaVoz)) throw erro;
-        return resposta.code(502).send({ code: "VOZ_FALHOU", message: erro.message });
+        // 424, não 502: a Cloudflare troca o corpo das respostas 502 pela página dela, e o motivo se perdia.
+        return resposta.code(424).send({ code: "VOZ_FALHOU", message: erro.message });
       }
     },
   );

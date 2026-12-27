@@ -59,6 +59,38 @@ describe("voz pela ElevenLabs", () => {
     expect(JSON.parse(String(pedido.body)).response_format).toBe("mp3");
   });
 
+  it("explica em português a voz de plano pago da ElevenLabs e a chave recusada", async () => {
+    const pedido = {
+      provedor: "elevenlabs" as const,
+      endereco: null,
+      chave: "k",
+      modelo: "eleven_flash_v2_5",
+      voz: "vozDaBia01",
+      velocidade: 1,
+      texto: "Oi",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          {
+            detail: {
+              code: "paid_plan_required",
+              message: "Free users cannot use library voices via the API.",
+            },
+          },
+          { status: 402 },
+        ),
+      ),
+    );
+    await expect(faladorDeVerdade("producao").falar(pedido)).rejects.toThrow(/plano pago da ElevenLabs/);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ detail: { message: "invalid" } }, { status: 401 })),
+    );
+    await expect(faladorDeVerdade("producao").falar(pedido)).rejects.toThrow(/recusou a chave/);
+  });
+
   it("recusa uma voz com caracteres estranhos antes de chamar o provedor", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);

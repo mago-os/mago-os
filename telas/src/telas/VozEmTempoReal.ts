@@ -77,6 +77,27 @@ function deBase64(b64: string): Float32Array<ArrayBuffer> {
   return saida;
 }
 
+/** O motivo que o provedor deu ao fechar a ligação (código e texto), para a pessoa e o suporte saberem o que houve. */
+export function motivoDoFechamento(quem: string, e: CloseEvent): string {
+  const texto = e.reason?.trim();
+  return texto
+    ? `${quem} encerrou a conversa: ${texto.slice(0, 200)} (código ${e.code}).`
+    : `${quem} encerrou a conversa (código ${e.code}).`;
+}
+
+/** Por que a ligação não abriu, em português: o microfone, o navegador ou a mensagem do erro. */
+export function motivoDaFalha(erro: unknown): string {
+  const nome = erro instanceof DOMException || erro instanceof Error ? erro.name : "";
+  if (nome === "NotAllowedError")
+    return "O navegador não deixou usar o microfone. Libere o microfone para este site.";
+  if (nome === "NotFoundError") return "Nenhum microfone encontrado neste aparelho.";
+  if (nome === "NotReadableError") return "O microfone está em uso por outro programa ou aba.";
+  if (nome === "NotSupportedError")
+    return `Este navegador não aceitou o áudio da voz em tempo real (${(erro as Error).message.slice(0, 160)}).`;
+  const mensagem = erro instanceof Error ? erro.message : "";
+  return mensagem ? mensagem.slice(0, 240) : "A voz em tempo real não conectou.";
+}
+
 async function microfoneEmPcm(stream: MediaStream, enviar: (b64: string) => void) {
   const ctx = new AudioContext({ sampleRate: 16_000 });
   const fonte = ctx.createMediaStreamSource(stream);
@@ -187,7 +208,14 @@ async function ligarOpenAi(
         });
         mandar({ type: "response.create" });
       });
-    } else if (tipo === "error") g.falhou("A OpenAI encerrou a voz em tempo real.");
+    } else if (tipo === "error") {
+      const detalhe = String((e.error as { message?: unknown } | undefined)?.message ?? "").slice(0, 200);
+      g.falhou(
+        detalhe
+          ? `A OpenAI encerrou a voz em tempo real: ${detalhe}.`
+          : "A OpenAI encerrou a voz em tempo real.",
+      );
+    }
   };
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === "failed") g.falhou("A conexão com a OpenAI caiu.");
@@ -234,6 +262,7 @@ async function ligarElevenLabs(
   await new Promise<void>((pronto, falha) => {
     ws.onopen = () => pronto();
     ws.onerror = () => falha(new Error("A ElevenLabs não abriu a conversa."));
+    ws.onclose = (e) => falha(new Error(motivoDoFechamento("A ElevenLabs", e)));
   });
   mandar({
     type: "conversation_initiation_client_data",
@@ -284,7 +313,7 @@ async function ligarElevenLabs(
       }
     }
   };
-  ws.onclose = () => g.falhou("A ElevenLabs encerrou a conversa.");
+  ws.onclose = (e) => g.falhou(motivoDoFechamento("A ElevenLabs", e));
   pararMic = await microfoneEmPcm(mic, (b64) => mandar({ user_audio_chunk: b64 }));
   g.estado("ouvindo");
   return {
@@ -311,6 +340,7 @@ async function ligarGoogle(
   await new Promise<void>((pronto, falha) => {
     ws.onopen = () => pronto();
     ws.onerror = () => falha(new Error("O Google não abriu a conversa."));
+    ws.onclose = (e) => falha(new Error(motivoDoFechamento("O Google", e)));
   });
   // A configuração (instruções, ferramentas e voz) foi travada pelo token: aqui vai só o modelo.
   mandar({ setup: { model: `models/${c.modelo}` } });
@@ -351,7 +381,7 @@ async function ligarGoogle(
       mandar({ toolResponse: { functionResponses: respostas } });
     }
   };
-  ws.onclose = () => g.falhou("O Google encerrou a conversa.");
+  ws.onclose = (e) => g.falhou(motivoDoFechamento("O Google", e));
   pararMic = await microfoneEmPcm(mic, (b64) =>
     mandar({ realtimeInput: { audio: { data: b64, mimeType: "audio/pcm;rate=16000" } } }),
   );
@@ -483,10 +513,11 @@ export function useVozEmTempoReal(o: {
               ? await ligarElevenLabs(c, mic.current, g)
               : await ligarGoogle(c, mic.current, g);
       }
-    } catch {
+    } catch (erro) {
+      // O motivo exato (microfone, navegador ou provedor) aparece na tela, e não só "não conectou".
       terminar(
         {
-          motivo: "A voz em tempo real não conectou. Continuando com a voz do aparelho.",
+          motivo: `${motivoDaFalha(erro)} Continuando com a voz do aparelho.`,
           voltarParaOAparelho: true,
         },
         "falhou",

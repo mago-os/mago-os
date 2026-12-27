@@ -132,7 +132,8 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
       conectado = await o.voz.conectar(preparo.conta, { voz: preparo.voz });
     } catch (erro) {
       pedido.log.warn({ erro }, "Voz em tempo real: o provedor recusou a sessão");
-      return resposta.code(502).send({
+      // 424, não 502: a Cloudflare troca o corpo das respostas 502 pela página dela, e o motivo se perdia.
+      return resposta.code(424).send({
         code: "PROVEDOR_DE_VOZ_FALHOU",
         message:
           erro instanceof ErroDaVozEmTempoReal
