@@ -4,7 +4,7 @@
  * reconhecimento e a fala do navegador saíram.
  */
 import type { ConfirmacaoDeVoz } from "@mago-os/contratos";
-import { Check, Mic, X } from "lucide-react";
+import { Check, CircleCheck, Hourglass, Mic, X } from "lucide-react";
 import { Button } from "@/componentes/ui/button";
 
 export type EstadoDaFala = "desligado" | "ouvindo" | "falando" | "esperando";
@@ -22,6 +22,7 @@ export function PainelDaConversaFalada({
   aoParar,
   aoEncerrar,
   titulo,
+  marca,
 }: {
   estado: Exclude<EstadoDaFala, "desligado">;
   parcial: string;
@@ -29,6 +30,11 @@ export function PainelDaConversaFalada({
   aoEncerrar(): void;
   /** M12-16: o texto da faixa na voz em tempo real. */
   titulo?: string;
+  /**
+   * Pedido do Sandro em 28/12/2026: no fim da frase, uma ampulheta que se mexe enquanto a voz em tempo real conecta, e
+   * um ✓ verde quando ela está pronta para ouvir. Quem pediu menos movimento vê a ampulheta parada.
+   */
+  marca?: "conectando" | "pronta" | undefined;
 }) {
   return (
     <div
@@ -45,7 +51,19 @@ export function PainelDaConversaFalada({
           className={estado === "ouvindo" ? "size-4 shrink-0 animate-pulse text-tinta" : "size-4 shrink-0"}
         />
         <span className="min-w-0">
-          <span className="block">{titulo ?? TEXTO_DO_ESTADO[estado]}</span>
+          <span className="flex items-center gap-1.5">
+            {titulo ?? TEXTO_DO_ESTADO[estado]}
+            {marca === "conectando" && (
+              <Hourglass
+                className="size-4 shrink-0 text-tinta motion-safe:animate-spin"
+                aria-label="Conectando"
+                role="img"
+              />
+            )}
+            {marca === "pronta" && (
+              <CircleCheck className="size-4 shrink-0 text-ok" aria-label="Conectada" role="img" />
+            )}
+          </span>
           {parcial && <span className="block truncate italic text-texto-2">{parcial}</span>}
         </span>
       </button>

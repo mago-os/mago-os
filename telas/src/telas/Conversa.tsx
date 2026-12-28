@@ -579,6 +579,13 @@ export function Conversa({
             <PainelDaConversaFalada
               estado={tempoReal.estado === "conectando" ? "esperando" : tempoReal.estado}
               titulo={TEXTO_DO_TEMPO_REAL[tempoReal.estado]}
+              marca={
+                tempoReal.estado === "conectando"
+                  ? "conectando"
+                  : tempoReal.estado === "ouvindo"
+                    ? "pronta"
+                    : undefined
+              }
               parcial={tempoReal.transcricao}
               aoParar={() => {}}
               aoEncerrar={tempoReal.desligar}
