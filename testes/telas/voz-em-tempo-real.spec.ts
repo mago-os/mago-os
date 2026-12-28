@@ -341,6 +341,31 @@ test.describe("voz em tempo real na conversa falada", () => {
       }
     });
 
+  test("com 1 minuto sem a pessoa falar, a conversa falada fecha sozinha; a fala do agente não segura", async ({
+    page,
+  }) => {
+    const { estado } = await simular(page, { sessao: "ok" });
+    await entrar(page, admin.email);
+    await page.clock.install();
+    await page.goto(`/conversa?c=${CONVERSA}`);
+    await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
+    await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
+    await page.clock.runFor(40_000);
+    // O silêncio transcrito ("...") não conta como fala.
+    await page.evaluate(() =>
+      (window as unknown as { __vozFalsa: { ouvir(t: string): void } }).__vozFalsa.ouvir("..."),
+    );
+    await page.clock.runFor(15_000);
+    await expect(page.getByText("A conversa falada foi encerrada depois de 1 minuto sem fala.")).toHaveCount(
+      0,
+    );
+    await page.clock.runFor(10_000);
+    await expect(
+      page.getByText("A conversa falada foi encerrada depois de 1 minuto sem fala."),
+    ).toBeVisible();
+    await expect.poll(() => estado.encerradas).toEqual([{ motivo: "sem_fala" }]);
+  });
+
   test("sem a voz em tempo real liberada, o microfone não aparece e a conversa é por escrito", async ({
     page,
   }) => {
