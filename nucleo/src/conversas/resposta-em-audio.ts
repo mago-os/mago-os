@@ -217,8 +217,10 @@ export async function falarAntesDeEnviar(
  */
 export async function textoDepoisDoAudio(c: pg.PoolClient, mensagemId: string): Promise<string | null> {
   const r = await c.query<{ id: string }>(
-    `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_agente_id, tipo, texto, entrega)
-     select m.empresa_id, m.conversa_id, m.canal_id, 'saiu', m.autor, m.autor_agente_id, 'texto', m.texto_depois, 'pendente'
+    `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_agente_id, tipo, texto, entrega,
+                                         traducao)
+     select m.empresa_id, m.conversa_id, m.canal_id, 'saiu', m.autor, m.autor_agente_id, 'texto', m.texto_depois, 'pendente',
+            m.traducao
        from mensagens_com_contatos m
       where m.id = $1 and m.empresa_id = empresa_ativa() and m.texto_depois is not null
      returning id`,
@@ -226,7 +228,8 @@ export async function textoDepoisDoAudio(c: pg.PoolClient, mensagemId: string): 
   );
   if (!r.rows[0]) return null;
   await c.query(
-    "update mensagens_com_contatos set texto_depois = null where id = $1 and empresa_id = empresa_ativa()",
+    // Decisão 0143: a tradução é da resposta inteira, que agora vai por escrito; ela fica só na mensagem escrita.
+    "update mensagens_com_contatos set texto_depois = null, traducao = null where id = $1 and empresa_id = empresa_ativa()",
     [mensagemId],
   );
   return r.rows[0].id;

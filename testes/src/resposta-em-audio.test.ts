@@ -170,9 +170,19 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
   };
 
   /** O agente responde (como a ferramenta responder_ao_cliente) e a fila manda. */
-  const agenteResponde = async (texto: string) => {
+  const agenteResponde = async (texto: string, traducao?: string) => {
     const r = await comEmpresa(poolApp, ids.empresa, (c) =>
-      terminarAtendimento(c, ids.conversa, ids.agente, crypto.randomUUID(), texto),
+      terminarAtendimento(
+        c,
+        ids.conversa,
+        ids.agente,
+        crypto.randomUUID(),
+        texto,
+        null,
+        "atender",
+        undefined,
+        traducao ? { idioma: "en", traducao } : undefined,
+      ),
     );
     const id = r.mensagemId as string;
     await enviar(id);
@@ -365,6 +375,23 @@ describe.skipIf(!bancoDisponivel)("o agente responde em áudio", () => {
     expect(falsa.enviadas.at(-1)).toMatchObject({
       texto: expect.stringContaining("https://pague.invalid/123"),
     });
+  });
+
+  it("decisão 0143: em outra língua, a tradução fica na resposta escrita que vem depois do áudio", async () => {
+    await chegouAudio("Can you send me the payment link?");
+    const id = await agenteResponde(
+      "Sure! It costs R$ 1.500,00 and the link is https://pague.invalid/456",
+      "Claro! Custa R$ 1.500,00 e o link é https://pague.invalid/456",
+    );
+    const depois = filaDeEnvio.shift() as string;
+    await enviar(depois);
+    const traducoes = await dono.query<{ id: string; traducao: string | null }>(
+      "select id, traducao from mensagens_com_contatos where id = any($1::uuid[])",
+      [[id, depois]],
+    );
+    const de = (x: string) => traducoes.rows.find((r) => r.id === x)?.traducao;
+    expect(de(depois)).toBe("Claro! Custa R$ 1.500,00 e o link é https://pague.invalid/456");
+    expect(de(id)).toBeNull();
   });
 
   it("o cliente escreveu, a resposta é longa demais ou o canal é sempre texto: sai por escrito", async () => {
