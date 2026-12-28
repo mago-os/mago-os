@@ -64,7 +64,8 @@ async function conectarOpenAi(conta: ContaDaVozEmTempoReal, voz: string | null):
         })),
         tool_choice: "auto",
         audio: {
-          input: { transcription: { model: "gpt-realtime-whisper", language: "pt" } },
+          // Sem língua fixa: a transcrição reconhece a língua de quem fala (pedido do Sandro, 28/12/2026).
+          input: { transcription: { model: "gpt-realtime-whisper" } },
           output: { voice: voz ?? "marin" },
         },
       },
@@ -97,6 +98,44 @@ export function parametrosParaElevenLabs(v: unknown): unknown {
  */
 export const VEZ_DA_ELEVENLABS = { turn_timeout: 30 };
 
+/** As ferramentas do navegador no formato do agente da ElevenLabs. */
+function ferramentasParaElevenLabs() {
+  return FERRAMENTAS_DA_VOZ_EM_TEMPO_REAL.map((f) => ({
+    type: "client",
+    name: f.nome,
+    description: f.descricao,
+    parameters: parametrosParaElevenLabs(f.parametros),
+    expects_response: true,
+  }));
+}
+
+/**
+ * Pedido do Sandro em 28/12/2026: a voz responde na língua de quem fala. O agente começa em português, aceita o inglês
+ * e troca sozinho pela ferramenta de sistema language_detection da ElevenLabs. O prompt vai inteiro (instruções e
+ * ferramentas) para o ajuste não apagar as ferramentas do agente.
+ */
+export const AJUSTES_DO_AGENTE_NA_ELEVENLABS = () => ({
+  conversation_config: {
+    turn: VEZ_DA_ELEVENLABS,
+    agent: {
+      language: "pt",
+      prompt: {
+        prompt: INSTRUCOES_DA_VOZ_EM_TEMPO_REAL,
+        tools: ferramentasParaElevenLabs(),
+        built_in_tools: {
+          language_detection: {
+            type: "system",
+            name: "language_detection",
+            description: "",
+            params: { system_tool_type: "language_detection" },
+          },
+        },
+      },
+    },
+    language_presets: { en: { overrides: {} } },
+  },
+});
+
 /** O agente "Mago OS" na conta da ElevenLabs, com as ferramentas do navegador e as trocas por conversa ligadas. */
 async function criarAgenteNaElevenLabs(conta: ContaDaVozEmTempoReal): Promise<string> {
   const r = await pedirJson(
@@ -110,13 +149,7 @@ async function criarAgenteNaElevenLabs(conta: ContaDaVozEmTempoReal): Promise<st
           language: "pt",
           prompt: {
             prompt: INSTRUCOES_DA_VOZ_EM_TEMPO_REAL,
-            tools: FERRAMENTAS_DA_VOZ_EM_TEMPO_REAL.map((f) => ({
-              type: "client",
-              name: f.nome,
-              description: f.descricao,
-              parameters: parametrosParaElevenLabs(f.parametros),
-              expects_response: true,
-            })),
+            tools: ferramentasParaElevenLabs(),
           },
         },
         tts: { model_id: conta.modelo },
@@ -142,16 +175,15 @@ async function criarAgenteNaElevenLabs(conta: ContaDaVozEmTempoReal): Promise<st
 
 async function conectarElevenLabs(conta: ContaDaVozEmTempoReal, voz: string | null): Promise<Conectado> {
   const agente = conta.agenteNoProvedor ?? (await criarAgenteNaElevenLabs(conta));
-  // O agente criado antes desta regra ainda tem os 7 segundos: ajusta a cada conversa. Se a ElevenLabs recusar, a
-  // conversa abre do mesmo jeito (só fala mais vezes no silêncio).
-  if (conta.agenteNoProvedor)
-    await pedirJson(
-      `${ENDERECO_DA_ELEVENLABS}/v1/convai/agents/${encodeURIComponent(agente)}`,
-      { "xi-api-key": conta.chave },
-      { conversation_config: { turn: VEZ_DA_ELEVENLABS } },
-      undefined,
-      "PATCH",
-    );
+  // A cada conversa, o agente recebe os ajustes de hoje (30 segundos no silêncio, a troca de língua, as instruções).
+  // Se a ElevenLabs recusar, a conversa abre do mesmo jeito, com o agente como estava.
+  await pedirJson(
+    `${ENDERECO_DA_ELEVENLABS}/v1/convai/agents/${encodeURIComponent(agente)}`,
+    { "xi-api-key": conta.chave },
+    AJUSTES_DO_AGENTE_NA_ELEVENLABS(),
+    undefined,
+    "PATCH",
+  );
   const r = await pedirJson(
     `${ENDERECO_DA_ELEVENLABS}/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(agente)}`,
     { "xi-api-key": conta.chave },

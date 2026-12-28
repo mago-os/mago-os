@@ -286,7 +286,8 @@ async function ligarElevenLabs(
   mandar({
     type: "conversation_initiation_client_data",
     conversation_config_override: {
-      agent: { prompt: { prompt: c.instrucoes }, first_message: "", language: "pt" },
+      // Sem fixar a língua: o agente começa em português e troca para a de quem fala.
+      agent: { prompt: { prompt: c.instrucoes }, first_message: "" },
       ...(c.voz ? { tts: { voice_id: c.voz } } : {}),
     },
   });
