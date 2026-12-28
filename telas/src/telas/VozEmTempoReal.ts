@@ -105,6 +105,14 @@ export function motivoDaFalha(erro: unknown): string {
   return mensagem ? mensagem.slice(0, 240) : "A voz em tempo real não conectou.";
 }
 
+/**
+ * Espera o provedor dizer que a conversa está pronta, com um teto. O áudio mandado antes disso a ElevenLabs e o Google
+ * jogam fora, e a primeira frase da pessoa se perdia (teste 4.23 do M12, 28/12/2026).
+ */
+function prontoOuTempo(pronto: Promise<void>, ms = 5000): Promise<void> {
+  return Promise.race([pronto, new Promise<void>((r) => setTimeout(r, ms))]);
+}
+
 async function microfoneEmPcm(stream: MediaStream, enviar: (b64: string) => void) {
   const ctx = new AudioContext({ sampleRate: 16_000 });
   const fonte = ctx.createMediaStreamSource(stream);
@@ -271,6 +279,10 @@ async function ligarElevenLabs(
     ws.onerror = () => falha(new Error("A ElevenLabs não abriu a conversa."));
     ws.onclose = (e) => falha(new Error(motivoDoFechamento("A ElevenLabs", e)));
   });
+  let iniciou = () => {};
+  const conversaPronta = new Promise<void>((r) => {
+    iniciou = r;
+  });
   mandar({
     type: "conversation_initiation_client_data",
     conversation_config_override: {
@@ -293,6 +305,7 @@ async function ligarElevenLabs(
         );
         const n = Number(/pcm_(\d+)/.exec(formato)?.[1]);
         if (n) taxa = n;
+        iniciou();
         break;
       }
       case "audio":
@@ -321,6 +334,7 @@ async function ligarElevenLabs(
     }
   };
   ws.onclose = (e) => g.falhou(motivoDoFechamento("A ElevenLabs", e));
+  await prontoOuTempo(conversaPronta);
   pararMic = await microfoneEmPcm(mic, (b64) => mandar({ user_audio_chunk: b64 }));
   g.estado("ouvindo");
   return {
@@ -350,6 +364,10 @@ async function ligarGoogle(
     ws.onclose = (e) => falha(new Error(motivoDoFechamento("O Google", e)));
   });
   // A configuração (instruções, ferramentas e voz) foi travada pelo token: aqui vai só o modelo.
+  let iniciou = () => {};
+  const conversaPronta = new Promise<void>((r) => {
+    iniciou = r;
+  });
   mandar({ setup: { model: `models/${c.modelo}` } });
   ws.onmessage = async (m) => {
     let e: Record<string, Record<string, unknown> | undefined>;
@@ -358,6 +376,7 @@ async function ligarGoogle(
     } catch {
       return;
     }
+    if (e.setupComplete) iniciou();
     const conteudo = e.serverContent as
       | {
           modelTurn?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] };
@@ -389,6 +408,7 @@ async function ligarGoogle(
     }
   };
   ws.onclose = (e) => g.falhou(motivoDoFechamento("O Google", e));
+  await prontoOuTempo(conversaPronta);
   pararMic = await microfoneEmPcm(mic, (b64) =>
     mandar({ realtimeInput: { audio: { data: b64, mimeType: "audio/pcm;rate=16000" } } }),
   );
