@@ -132,6 +132,9 @@ jobs:
         env:
           DATABASE_URL_DONO: postgres://mago@127.0.0.1:54318/mago
       - name: Navegador do Playwright
+        # Normalmente leva menos de 1 minuto. Em 28/12/2026 travou e só caiu no limite do trabalho (15 minutos):
+        # com 5, a falha aparece logo e a parte é rodada de novo.
+        timeout-minutes: 5
         run: pnpm exec playwright install --with-deps chromium
       - name: Testes de tela (celular e computador)
         run: pnpm telas:testes --shard=${{ matrix.parte }}/4
