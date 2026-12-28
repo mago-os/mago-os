@@ -20,17 +20,16 @@
  */
 
 import {
-  AVISO_DA_TELA,
   arquivoNoTextoDaMensagem,
   type ConfirmacaoDeVoz,
   type Conversa as ConversaDoContrato,
   caminhoInterno,
   extensaoBloqueada,
   type FerramentaDaVoz,
+  falaCurta,
   type MensagemDeConversa,
   type MinhaVoz,
   NOMES_DOS_PERSONAGENS,
-  prepararFala,
   respostaDaConfirmacao,
   TAMANHO_MAXIMO_DO_ARQUIVO_RECEBIDO,
 } from "@mago-os/contratos";
@@ -92,7 +91,7 @@ interface Aberta {
 function textoParaFalar(m: MensagemDeConversa, pendente: ConfirmacaoDeVoz | null): string {
   if (pendente && Date.parse(pendente.criadaEm) <= Date.parse(m.criadaEm))
     return `${pendente.resumo}. Confirma?`;
-  return prepararFala(m.texto, "pt", AVISO_DA_TELA.pt)?.falado ?? "A resposta está na tela.";
+  return falaCurta(m.texto, "pt");
 }
 
 /** O arquivo escolhido, ainda não enviado; a prévia é só das imagens. */

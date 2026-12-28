@@ -116,3 +116,28 @@ export function idiomaDoTexto(texto: string): IdiomaDaFala | null {
 export function segundosFalados(texto: string, velocidade = 1): number {
   return Math.max(1, Math.round(texto.length / 14 / velocidade));
 }
+
+/**
+ * A fala curta da conversa falada com o coordenador (28/12/2026, pedido do Sandro): a resposta inteira fica na tela, e a
+ * voz recebe só as primeiras frases, sem lista, link nem código, com "Os detalhes estão na tela." quando cortou algo.
+ * Assim o modelo de voz lê e fala menos (cada minuto de voz em tempo real custa).
+ */
+export function falaCurta(texto: string, idioma: IdiomaDaFala, frases = 2): string {
+  const limpo = texto.trim();
+  const aviso = AVISO_DA_TELA[idioma];
+  if (!limpo) return aviso;
+  const comDetalhes = temDetalhes(limpo);
+  const base = (comDetalhes ? semDetalhes(limpo) : limpo.replace(/[*_`#>]+/g, ""))
+    .replace(/\s+/g, " ")
+    .trim();
+  // Frase: até o ponto final, de exclamação ou de interrogação seguido de espaço (ou o fim do texto).
+  const partes = (base.match(/.+?[.!?]+(?=\s|$)|.+$/g) ?? []).map((f) => f.trim()).filter(Boolean);
+  let falado = partes.slice(0, frases).join(" ");
+  let cortou = comDetalhes || partes.length > frases;
+  if (falado.length > 400) {
+    falado = `${falado.slice(0, 400).replace(/\s+\S*$/, "")}...`;
+    cortou = true;
+  }
+  if (!falado) return aviso;
+  return cortou ? `${falado}${/[.!?]$/.test(falado) ? "" : "."} ${aviso}` : falado;
+}
