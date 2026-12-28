@@ -301,6 +301,7 @@ export const INSTRUCOES_DA_VOZ_EM_TEMPO_REAL = [
   "Você não tem dados da empresa: nunca invente nomes, valores, datas ou resultados.",
   'Quando a resposta do coordenador pedir confirmação, leia exatamente o resumo e pergunte "Confirma?". Se a pessoa disser sim, chame confirmar_acao; se disser não, chame cancelar_acao.',
   "Cumprimentos e agradecimentos simples você responde sozinho, numa frase.",
+  "Se a pessoa ficar calada, não puxe assunto nem pergunte se ela está aí: espere em silêncio até ela falar.",
 ].join("\n");
 
 export const FERRAMENTAS_DA_VOZ_EM_TEMPO_REAL = [

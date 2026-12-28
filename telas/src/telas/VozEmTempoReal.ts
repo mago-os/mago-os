@@ -480,13 +480,13 @@ export function useVozEmTempoReal(o: {
       estado: (e) => {
         if (estadoRef.current !== "desligado") mudar(e);
       },
+      // Só a fala da pessoa conta: o agente puxando assunto no silêncio não segura a conversa aberta.
       ouviu: (t) => {
+        if (!t.trim()) return;
         ultimaFala.current = Date.now();
-        if (t.trim()) setTranscricao(t.trim());
+        setTranscricao(t.trim());
       },
-      falou: () => {
-        ultimaFala.current = Date.now();
-      },
+      falou: () => {},
       ferramenta: (nome, args) => {
         ultimaFala.current = Date.now();
         return ganchos.current.ferramenta(nome, args);
