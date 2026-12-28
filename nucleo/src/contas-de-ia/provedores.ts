@@ -211,10 +211,11 @@ export async function pedirJson(
   cabecalhos: Record<string, string>,
   corpo?: unknown,
   tempoMaximoMs = TEMPO_MAXIMO_MS,
+  metodo?: "PATCH",
 ): Promise<RespostaJson> {
   try {
     const r = await fetch(url, {
-      method: corpo === undefined ? "GET" : "POST",
+      method: metodo ?? (corpo === undefined ? "GET" : "POST"),
       headers: {
         accept: "application/json",
         ...(corpo === undefined ? {} : { "content-type": "application/json" }),

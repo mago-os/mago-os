@@ -47,5 +47,43 @@ describe("voz em tempo real pela ElevenLabs", () => {
       }
     ).conversation_config.agent.prompt.tools;
     expect(ferramentas).toHaveLength(FERRAMENTAS_DA_VOZ_EM_TEMPO_REAL.length);
+    expect(
+      ((pedidos[0] as { corpo: unknown }).corpo as { conversation_config: { turn: unknown } })
+        .conversation_config.turn,
+    ).toEqual({ turn_timeout: 30 });
+  });
+
+  it("no agente que já existe, ajusta a espera no silêncio para 30 segundos antes de abrir a conversa", async () => {
+    const pedidos: { url: string; metodo: string; corpo: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        pedidos.push({
+          url,
+          metodo: init?.method ?? "GET",
+          corpo: init?.body ? JSON.parse(String(init.body)) : null,
+        });
+        if (init?.method === "PATCH") return new Response("recusado", { status: 500 });
+        return Response.json({ signed_url: "wss://api.elevenlabs.io/v1/convai/conversation?x=1" });
+      }),
+    );
+    const r = await vozEmTempoRealDeVerdade().conectar(
+      {
+        id: "c",
+        provedor: "elevenlabs",
+        endereco: null,
+        chave: "k",
+        modelo: "eleven_flash_v2_5",
+        agenteNoProvedor: "agent_antigo",
+      },
+      { voz: null },
+    );
+    expect(pedidos[0]).toMatchObject({
+      metodo: "PATCH",
+      url: expect.stringContaining("/v1/convai/agents/agent_antigo"),
+      corpo: { conversation_config: { turn: { turn_timeout: 30 } } },
+    });
+    // Mesmo com a ElevenLabs recusando o ajuste, a conversa abre.
+    expect(r.conexao).toMatchObject({ tipo: "elevenlabs" });
   });
 });

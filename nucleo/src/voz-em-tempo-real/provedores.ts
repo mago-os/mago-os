@@ -90,6 +90,13 @@ export function parametrosParaElevenLabs(v: unknown): unknown {
   );
 }
 
+/**
+ * Quanto o agente da ElevenLabs espera calado quando a pessoa para de falar. O padrão deles é 7 segundos, e a cada
+ * 7 segundos de silêncio o agente puxa assunto de novo, sem fim (teste 4.20 do M12, 28/12/2026). Em 30 segundos (o
+ * máximo que aceitam) ele fala bem menos, e a tela encerra a conversa depois de 2 minutos sem a pessoa falar.
+ */
+export const VEZ_DA_ELEVENLABS = { turn_timeout: 30 };
+
 /** O agente "Mago OS" na conta da ElevenLabs, com as ferramentas do navegador e as trocas por conversa ligadas. */
 async function criarAgenteNaElevenLabs(conta: ContaDaVozEmTempoReal): Promise<string> {
   const r = await pedirJson(
@@ -113,6 +120,7 @@ async function criarAgenteNaElevenLabs(conta: ContaDaVozEmTempoReal): Promise<st
           },
         },
         tts: { model_id: conta.modelo },
+        turn: VEZ_DA_ELEVENLABS,
       },
       platform_settings: {
         auth: { enable_auth: true },
@@ -134,6 +142,16 @@ async function criarAgenteNaElevenLabs(conta: ContaDaVozEmTempoReal): Promise<st
 
 async function conectarElevenLabs(conta: ContaDaVozEmTempoReal, voz: string | null): Promise<Conectado> {
   const agente = conta.agenteNoProvedor ?? (await criarAgenteNaElevenLabs(conta));
+  // O agente criado antes desta regra ainda tem os 7 segundos: ajusta a cada conversa. Se a ElevenLabs recusar, a
+  // conversa abre do mesmo jeito (só fala mais vezes no silêncio).
+  if (conta.agenteNoProvedor)
+    await pedirJson(
+      `${ENDERECO_DA_ELEVENLABS}/v1/convai/agents/${encodeURIComponent(agente)}`,
+      { "xi-api-key": conta.chave },
+      { conversation_config: { turn: VEZ_DA_ELEVENLABS } },
+      undefined,
+      "PATCH",
+    );
   const r = await pedirJson(
     `${ENDERECO_DA_ELEVENLABS}/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(agente)}`,
     { "xi-api-key": conta.chave },
