@@ -446,10 +446,12 @@ export function App() {
   else if (plataformaAberta)
     conteudo = caminho === "/plataforma/regras" ? <RegrasDaPlataforma /> : <Empresas />;
   else if (caminho === "/empresas" && dono) conteudo = null;
-  else if (caminho === "/perfil") conteudo = <MeuPerfil />;
+  else if (caminho === "/perfil")
+    conteudo = <MeuPerfil podeMudarOLimiteDaVoz={pode("contas_de_ia", "editar")} />;
   else if (caminho === "/suporte") conteudo = <MeusPedidosAoSuporte />;
   else if (pedidoAoSuporte) conteudo = <PedidoAoSuporteDaPessoa id={pedidoAoSuporte} />;
-  else if (caminho === "/conversa" && temEmpresaAtiva) conteudo = <Conversa euId={sessao.pessoa.id} />;
+  else if (caminho === "/conversa" && temEmpresaAtiva)
+    conteudo = <Conversa euId={sessao.pessoa.id} podeMudarOLimiteDaVoz={pode("contas_de_ia", "editar")} />;
   else if (caminho === "/agentes" && pode("agentes", "ver"))
     conteudo = (
       <Agentes
