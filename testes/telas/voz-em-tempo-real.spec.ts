@@ -341,6 +341,30 @@ test.describe("voz em tempo real na conversa falada", () => {
       }
     });
 
+  test("ao ligar, a frase mostra a ampulheta enquanto conecta e o ✓ verde quando está pronta", async ({
+    page,
+  }) => {
+    await simular(page, { sessao: "ok" });
+    await entrar(page, admin.email);
+    // Segura a abertura da sessão para ver a ampulheta.
+    let soltar = () => {};
+    const segurar = new Promise<void>((r) => {
+      soltar = r;
+    });
+    await page.route("**/api/voz/sessoes", async (rota) => {
+      if (rota.request().method() === "POST") await segurar;
+      await rota.fallback();
+    });
+    await page.goto(`/conversa?c=${CONVERSA}`);
+    await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
+    await expect(page.getByText("Conectando a voz em tempo real...")).toBeVisible();
+    await expect(page.getByRole("img", { name: "Conectando" })).toBeVisible();
+    soltar();
+    await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
+    await expect(page.getByRole("img", { name: "Conectada" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Conectando" })).toHaveCount(0);
+  });
+
   test("com 1 minuto sem a pessoa falar, a conversa falada fecha sozinha; a fala do agente não segura", async ({
     page,
   }) => {
