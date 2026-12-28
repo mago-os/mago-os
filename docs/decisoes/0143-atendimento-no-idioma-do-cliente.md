@@ -1,7 +1,7 @@
 # 0143 O atendimento responde ao cliente na língua dele
 
 - **Data:** 28/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a E)
+- **Situação:** aceita (aprovada pelo Sandro em 28/12/2026: A, B, C e E)
 - **Tarefa:** pedido do Sandro no fim do teste do marco do M12, depois de o coordenador passar a responder na língua de
   quem pergunta (complemento de 28/12/2026 na decisão 0141)
 

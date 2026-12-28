@@ -104,6 +104,7 @@ interface LinhaDaConversa {
   resumo_da_passagem: string | null;
   escalada_em: Date | null;
   pode_ser_contato_id: string | null;
+  idioma_do_cliente: string | null;
   agente_atual_id: string | null;
   agente_atual_nome: string | null;
   agente_especialista: boolean;
@@ -113,7 +114,7 @@ const COLUNAS = `cv.id, cv.empresa_id, cv.canal_id, cn.nome as canal_nome, cn.pr
   cn.situacao as canal_situacao, cv.contato_id, k.nome as contato_nome, k.identificado as contato_identificado,
   cv.identificador, cv.mais_de_um_contato, cv.dono_id, cv.com_agente, cv.situacao, cv.ultimo_a_responder,
   cv.ultima_mensagem_em, cv.aberta_em, cv.resolvida_em, cv.resolvida_por, cv.passada_em, cv.motivo_da_passagem,
-  cv.resumo_da_passagem, cv.escalada_em, cv.pode_ser_contato_id, ag.id as agente_atual_id, ag.nome as agente_atual_nome,
+  cv.resumo_da_passagem, cv.escalada_em, cv.pode_ser_contato_id, cv.idioma_do_cliente, ag.id as agente_atual_id, ag.nome as agente_atual_nome,
   (cv.agente_atual_id is not null) as agente_especialista`;
 
 // Quem atende (M9-07): o especialista da conversa, ou o agente geral do canal.
@@ -143,6 +144,7 @@ function paraConversa(l: LinhaDaConversa): ConversaComContato {
     resolvidaEm: iso(l.resolvida_em),
     resolvidaPor: l.resolvida_por,
     podeSerContatoId: l.pode_ser_contato_id,
+    idiomaDoCliente: l.idioma_do_cliente,
     agenteAtual:
       l.com_agente && l.agente_atual_id
         ? { id: l.agente_atual_id, nome: l.agente_atual_nome ?? "", especialista: l.agente_especialista }
@@ -254,6 +256,7 @@ interface LinhaDaMensagem {
   transcricao_situacao: SituacaoDaTranscricao | null;
   chave_de_api_id: string | null;
   voz: string | null;
+  traducao: string | null;
 }
 
 const paraMensagem = (l: LinhaDaMensagem): MensagemDaConversa => ({
@@ -274,6 +277,7 @@ const paraMensagem = (l: LinhaDaMensagem): MensagemDaConversa => ({
   transcricao: l.transcricao_situacao ? { situacao: l.transcricao_situacao, texto: l.transcricao } : null,
   ...(l.chave_de_api_id ? { pelaApi: true as const } : {}),
   ...(l.voz ? { voz: l.voz } : {}),
+  ...(l.traducao ? { traducao: l.traducao } : {}),
 });
 
 /** As últimas mensagens da conversa (já conferida), na ordem em que aconteceram. */
@@ -286,7 +290,7 @@ export async function mensagensDaConversa(
     `select * from (
        select m.id, m.conversa_id, m.direcao, m.autor, m.autor_pessoa_id, m.autor_agente_id, m.tipo, m.texto,
               m.enviada_em, m.pelo_celular, m.entrega, m.motivo_da_falha, m.pagina_url, m.pagina_titulo,
-              m.transcricao, m.transcricao_situacao, m.chave_de_api_id, m.voz,
+              m.transcricao, m.transcricao_situacao, m.chave_de_api_id, m.voz, m.traducao,
               (select json_build_object('id', a.id, 'nome', a.nome, 'tipo', a.tipo, 'tamanho', a.tamanho,
                                         'situacao', a.situacao)
                  from arquivos_de_conversa a where a.mensagem_id = m.id and a.empresa_id = m.empresa_id) as arquivo
@@ -393,6 +397,7 @@ interface LinhaDoCanal {
   assinatura_no_whatsapp: NonNullable<Canal["assinaturaNoWhatsapp"]>;
   respostas_do_agente: NonNullable<Canal["respostasDoAgente"]>;
   idioma_padrao: NonNullable<Canal["idiomaPadrao"]>;
+  responder_no_idioma_do_cliente: boolean;
   venda_sem_humano: boolean;
   valor_maximo_sem_humano_centavos: string | null;
   condicoes_sem_humano: string;
@@ -407,7 +412,7 @@ const COLUNAS_DO_CANAL = `id, empresa_id, nome, provedor, situacao, identificado
   assuntos_para_pessoas, prazo_para_assumir, mensagem_de_passagem, sugerir_com_pessoa, finalidade, chave_publica, dominios, cor,
   posicao, boas_vindas, politica_url, whatsapp_canal_id, nomes_no_balao, assinatura_no_whatsapp, venda_sem_humano,
   valor_maximo_sem_humano_centavos, condicoes_sem_humano, resumo_sem_humano_para, abre_chamado, categoria_do_chamado_id,
-  fila_do_chamado_id, mostrar_central, respostas_do_agente, idioma_padrao`;
+  fila_do_chamado_id, mostrar_central, respostas_do_agente, idioma_padrao, responder_no_idioma_do_cliente`;
 
 const paraCanal = (l: LinhaDoCanal): Canal => ({
   id: l.id,
@@ -428,6 +433,7 @@ const paraCanal = (l: LinhaDoCanal): Canal => ({
   prazoParaAssumir: l.prazo_para_assumir,
   mensagemDePassagem: l.mensagem_de_passagem,
   sugerirComPessoa: l.sugerir_com_pessoa,
+  responderNoIdiomaDoCliente: l.responder_no_idioma_do_cliente,
   finalidade: l.finalidade,
   vendaSemHumano: l.venda_sem_humano
     ? {

@@ -415,6 +415,7 @@ erDiagram
     boolean mostrar_central
     text respostas_do_agente
     text idioma_padrao
+    boolean responder_no_idioma_do_cliente
   }
   casos_de_prova {
     uuid id PK
@@ -976,6 +977,7 @@ erDiagram
     smallint passagens_entre_agentes
     timestamp_with_time_zone resumo_tentou_em
     timestamp_with_time_zone aviso_de_audio_em
+    text idioma_do_cliente
   }
   conversas_de_chamado {
     uuid empresa_id FK
@@ -1720,6 +1722,7 @@ erDiagram
     boolean falar
     text voz
     text texto_depois
+    text traducao
   }
   mensagens_de_conversa {
     uuid id PK
@@ -2348,6 +2351,7 @@ erDiagram
     uuid mensagem_id
     boolean com_pessoa
     uuid midia_id
+    text traducao
   }
   sugestoes_do_chamado {
     uuid id PK
@@ -3566,6 +3570,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | mostrar_central | boolean | sim | `false` | empresa | M11-06: o balão do site mostra a busca da central de ajuda antes da conversa (só com a central no ar). |
 | respostas_do_agente | text | sim | `'audio_quando_o_cliente_mandar'::text` | empresa | Como o agente responde (M12-14): audio_quando_o_cliente_mandar (em áudio quando o cliente mandou áudio) ou sempre_texto. |
 | idioma_padrao | text | sim | `'pt'::text` | empresa | O idioma da conversa quando as regras ficam na dúvida (M12-14): pt ou en. |
+| responder_no_idioma_do_cliente | boolean | sim | `true` | empresa | O agente responde ao cliente na língua dele (decisão 0143). Falso: sempre em português do Brasil. |
 
 ### casos_de_prova
 
@@ -4379,6 +4384,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | passagens_entre_agentes | smallint | sim | `0` | sistema | Passagens seguidas entre agentes sem uma resposta ao cliente (na quarta, vai para uma pessoa). |
 | resumo_tentou_em | timestamp with time zone | não |  | sistema | A última tentativa do resumo corrido sem modelo disponível (M12-03). |
 | aviso_de_audio_em | timestamp with time zone | não |  | sistema | Quando saiu ao cliente a resposta fixa do áudio sem transcrição (M12-14), para não repetir em 24 horas. |
+| idioma_do_cliente | text | não |  | sistema | A última língua em que o cliente escreveu, pelo código ISO 639 (pt, en, es...), como o agente informou (decisão 0143). Nula: ainda não se sabe. |
 
 ### conversas_de_chamado
 
@@ -5536,6 +5542,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | falar | boolean | sim | `false` | sistema | A resposta do agente ainda vai virar fala no envio (M12-14); sem voz, sai por escrito. |
 | voz | text | não |  | sistema | A voz que falou a mensagem (M12-14), como "gpt-4o-mini-tts:coral" (o modelo e a voz). |
 | texto_depois | text | não |  | empresa | O texto que sai por escrito logo depois do áudio (links, valores, listas e códigos, M12-14). |
+| traducao | text | não |  | pessoal | A mensagem traduzida para o português, só para a equipe (decisão 0143): a do cliente quando alguém pede "Ver em português"; a do agente, quando ele respondeu em outra língua. |
 
 ### mensagens_de_conversa
 
@@ -6521,6 +6528,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | mensagem_id | uuid | não |  | sistema | A mensagem que saiu da sugestão. |
 | com_pessoa | boolean | sim | `false` | sistema | Feita com uma pessoa na conversa: sai pela pessoa e não conta para a autonomia (M8-06). |
 | midia_id | uuid | não |  | empresa | A mídia comercial sugerida junto (M9-05); o texto vira a legenda. |
+| traducao | text | não |  | pessoal | A sugestão traduzida para o português, quando ela está em outra língua (decisão 0143). Só para a equipe. |
 
 ### sugestoes_do_chamado
 

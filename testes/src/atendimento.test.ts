@@ -228,7 +228,13 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
       provedores: provedoresFalsos({ [CHAVE]: ["modelo-bom"] }),
       ambiente: "teste",
     });
-    registrarRotasDasConversas(app, verificador, poolApp);
+    // Decisão 0143: o "Ver em português" usa o mesmo modelo falso, pelo roteiro.
+    registrarRotasDasConversas(app, verificador, poolApp, {
+      poolApp,
+      cofre,
+      modelos: { conversar: (a, p) => motor.modelos.conversar(a, p) },
+      log: { error: () => {}, warn: () => {} },
+    });
     registrarRotasDaCaixa(app, { verificador, poolApp });
     registrarRotasDosCanais(app, { verificador, poolApp, evolution: null, receber: async () => {} });
     registrarRotasDoEnvio(app, {
@@ -658,6 +664,74 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
     );
     expect(aviso.rows[0]?.texto).toMatch(/não está ligado/);
     await dono.query("update agentes set situacao = 'ativo' where id = $1", [ids.agente]);
+  });
+
+  it("decisão 0143: responde na língua do cliente, a equipe vê a tradução, e o canal pode voltar ao português", async () => {
+    const antes = await dono.query<{ modo: string }>("select modo from canais_de_contato where id = $1", [
+      ids.canal,
+    ]);
+    await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { modo: "sugere" });
+    const r = await clienteEscreve("Hi, do you ship to Lisbon?", "5591977776666", "John");
+    roteiro = [
+      responde("Yes, we do! Want a quote?", { idioma: "en", traducao: "Sim, enviamos! Quer um orçamento?" }),
+    ];
+    await rodarFila();
+    const ultimo = pedidos.at(-1) as PedidoAoModelo;
+    expect(ultimo.sistema).toContain("na língua da última mensagem do cliente");
+    expect(ultimo.sistema).toContain("informe em idioma o código da língua");
+    const c = (
+      await pedir("GET", `/conversas-com-contatos/${r.conversaId}`, "rita@teste.invalid")
+    ).json() as {
+      conversa: { idiomaDoCliente: string | null };
+      sugestoes: SugestaoDeResposta[];
+      mensagens: { id: string; direcao: string; traducao?: string }[];
+    };
+    expect(c.conversa.idiomaDoCliente).toBe("en");
+    expect(c.sugestoes).toEqual([
+      expect.objectContaining({
+        texto: "Yes, we do! Want a quote?",
+        traducao: "Sim, enviamos! Quer um orçamento?",
+      }),
+    ]);
+
+    // "Ver em português": traduz a mensagem do cliente uma vez e guarda.
+    const doCliente = c.mensagens.find((m) => m.direcao === "chegou");
+    const url = `/conversas-com-contatos/${r.conversaId}/mensagens/${doCliente?.id}/traducao`;
+    const usados = pedidos.length;
+    roteiro = [
+      () => ({
+        chamadas: [{ id: "t1", nome: "traduzir", entrada: { traducao: "Oi, vocês enviam para Lisboa?" } }],
+      }),
+    ];
+    const t = await pedir("POST", url, "rita@teste.invalid");
+    expect(t.statusCode, t.body).toBe(200);
+    expect(t.json()).toMatchObject({ traducao: "Oi, vocês enviam para Lisboa?" });
+    expect(pedidos.length).toBe(usados + 1);
+    const parte = pedidos.at(-1)?.partes[0];
+    expect(parte?.papel === "usuario" && parte.texto).toMatch(/<conteudo_externo>[\s\S]*Lisbon/);
+    // A segunda vez vem guardada, sem gastar o modelo.
+    expect((await pedir("POST", url, "rita@teste.invalid")).json()).toMatchObject({
+      traducao: "Oi, vocês enviam para Lisboa?",
+    });
+    expect(pedidos.length).toBe(usados + 1);
+    const depois = (await conversa(r.conversaId)).mensagens as { direcao: string; traducao?: string }[];
+    expect(depois.find((m) => m.direcao === "chegou")?.traducao).toBe("Oi, vocês enviam para Lisboa?");
+    // Outra empresa não traduz nem descobre a mensagem.
+    expect((await pedir("POST", url, "olga@teste.invalid")).statusCode).toBe(404);
+
+    // Desligada no canal, a resposta é sempre em português e o agente não informa a língua.
+    await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { responderNoIdiomaDoCliente: false });
+    await clienteEscreve("And how long does it take?", "5591977776666", "John");
+    roteiro = [responde("Leva uma semana.")];
+    await rodarFila();
+    const desligado = pedidos.at(-1) as PedidoAoModelo;
+    expect(desligado.sistema).not.toContain("na língua da última mensagem do cliente");
+    expect(desligado.sistema).not.toContain("informe em idioma");
+    expect(desligado.sistema).toContain("em português do Brasil");
+    await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", {
+      responderNoIdiomaDoCliente: true,
+      modo: antes.rows[0]?.modo,
+    });
   });
 
   it("quem assume silencia o agente; e em 'só pessoas' ele não roda", async () => {

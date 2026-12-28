@@ -228,6 +228,12 @@ export const FinalidadeDoCanal = Type.Enum(FINALIDADES_DO_CANAL, {
 });
 export type FinalidadeDoCanal = Static<typeof FinalidadeDoCanal>;
 
+/** A língua do cliente (decisão 0143): o código ISO 639, como pt, en ou es. */
+export const IdiomaDoCliente = Type.String({
+  pattern: "^[a-z]{2,3}$",
+  description: "O código ISO 639 da língua (pt, en, es...).",
+});
+
 /** Um canal da empresa. A configuração do provedor não sai daqui (e nunca tem segredo). */
 export const Canal = Type.Object(
   {
@@ -274,6 +280,8 @@ export const Canal = Type.Object(
     /** M12-14: como o agente responde (só no WhatsApp) e o idioma padrão. */
     respostasDoAgente: Type.Optional(RespostasDoAgente),
     idiomaPadrao: Type.Optional(IdiomaDaConversa),
+    /** Decisão 0143: o agente responde ao cliente na língua dele (falso: sempre em português). */
+    responderNoIdiomaDoCliente: Type.Optional(Type.Boolean()),
     /** M9-11: a venda sem humano (nula: desligada). */
     vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),
     /** M11-04: o canal de suporte (nulo: não abre chamado sozinho). */
@@ -338,6 +346,8 @@ export const ConversaComContato = Type.Object(
     resolvidaPor: OuNulo(Id),
     /** O contato que já tem o e-mail ou o telefone que o cliente deixou (M8-07): a equipe confere e troca. */
     podeSerContatoId: Type.Optional(OuNulo(Id)),
+    /** A última língua em que o cliente escreveu (decisão 0143); nula enquanto não se sabe. */
+    idiomaDoCliente: Type.Optional(OuNulo(IdiomaDoCliente)),
     /** Quem atende agora, com a conversa no agente (M9-07): o agente geral do canal ou um especialista. */
     agenteAtual: Type.Optional(OuNulo(AgenteAtual)),
     /** Quando o agente passou a conversa para uma pessoa (M8-06), com o motivo e o resumo; nula sem passagem. */
@@ -452,6 +462,8 @@ export const MensagemDaConversa = Type.Object(
     pelaApi: Type.Optional(Type.Literal(true)),
     /** Na resposta do agente em áudio (M12-14): a voz que falou (ex.: "gpt-4o-mini-tts:coral"). Só vem quando há. */
     voz: Type.Optional(Type.String({ maxLength: 160 })),
+    /** Decisão 0143: a mensagem em português, só para a equipe. Só vem quando há. */
+    traducao: Type.Optional(Type.String({ maxLength: 20000 })),
     /** No áudio que chegou (M8-08) e na resposta em áudio (M12-14): a transcrição e a situação dela. */
     transcricao: Type.Optional(
       OuNulo(
@@ -614,6 +626,8 @@ export const SugestaoDeResposta = Type.Object(
     agenteId: OuNulo(Id),
     /** Vazio só quando a sugestão é uma mídia sem legenda (M9-05). */
     texto: Type.String({ maxLength: 4096, description: "O texto sugerido (a legenda, se vier com mídia)." }),
+    /** Decisão 0143: a sugestão em português, quando ela está na língua do cliente. */
+    traducao: Type.Optional(OuNulo(Type.String({ maxLength: 4096 }))),
     /** A mídia comercial sugerida (M9-05, decisão 0073): vai junto com o texto, como legenda. */
     midia: Type.Optional(
       OuNulo(
@@ -790,6 +804,8 @@ export const PedidoDeEditarCanal = Type.Object(
     // A resposta em áudio e o idioma padrão (M12-14).
     respostasDoAgente: Type.Optional(RespostasDoAgente),
     idiomaPadrao: Type.Optional(IdiomaDaConversa),
+    // Responder ao cliente na língua dele (decisão 0143).
+    responderNoIdiomaDoCliente: Type.Optional(Type.Boolean()),
     // A venda sem humano (M9-11, só o administrador; nula desliga).
     vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),
     // O canal de suporte (M11-04; nulo desliga).
@@ -842,3 +858,10 @@ export const AVISO_DE_RISCO_DA_EVOLUTION =
   "A conexão pela Evolution API não é oficial do WhatsApp. O WhatsApp pode bloquear o número, principalmente com envio em volume ou para quem não autorizou. Use um número que possa correr esse risco.";
 export const AVISO_DE_USO_DA_EVOLUTION =
   "Conexão de WhatsApp pela Evolution API (código aberto, evolution-api).";
+
+/** Decisão 0143: a mensagem traduzida para o português, para a equipe ("Ver em português"). */
+export const TraducaoDaMensagem = Type.Object(
+  { mensagemId: Id, traducao: Type.String({ maxLength: 20000 }) },
+  { additionalProperties: false },
+);
+export type TraducaoDaMensagem = Static<typeof TraducaoDaMensagem>;
