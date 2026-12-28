@@ -718,6 +718,18 @@ async function executarSemMarca(
   // Regra por ação (M4-03): bloqueada, ou pede aprovação. A tarefa precisa estar ao alcance de quem pediu antes de
   // virar pedido (o resumo do pedido mostra o título).
   if (!opcoes.aprovada) {
+    // Memória (decisão 0120): o que não pode ser gravado é recusado já, e não depois de alguém aprovar.
+    if (nome === "lembrar") {
+      const escopo = entrada.escopo;
+      if (ctx.agente.papel === "atendimento" && escopo !== "contato")
+        throw new RecusaDaFerramenta(
+          "No atendimento, grave só sobre o cliente desta conversa (escopo contato). O que vale para a empresa, peça a uma pessoa da equipe.",
+        );
+      if (ctx.execucao.leuTextoDeOutros && (escopo === "empresa" || escopo === "area" || escopo === "agente"))
+        throw new RecusaDaFerramenta(
+          "Isso vira regra para os agentes: só com uma pessoa da equipe pedindo e sem ter lido texto de clientes nesta tarefa. Grave no contato, ou peça a uma pessoa da equipe.",
+        );
+    }
     const agenteDaRegra = { id: ctx.agente.id, tipo: "interno" as const };
     const avaliacao = await naEmpresa((c) =>
       avaliarAcao(c, agenteDaRegra, nome, entrada, { textoDeOutros: ctx.execucao.leuTextoDeOutros }),

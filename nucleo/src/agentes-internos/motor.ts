@@ -726,8 +726,24 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     }
     // O motivo dos pedidos de aprovação: as instruções de quem delegou, ou a última mensagem da pessoa.
     const ultimaDaPessoa = [...partes].reverse().find((p) => p.papel === "usuario");
+    // No atendimento, a "mensagem" é a conversa inteira em JSON (dado de fora): o pedido diz só de onde veio, e quem
+    // decide abre a conversa pelo link.
+    const daConversa = execucao.conversaComContatoId
+      ? await naEmpresa(async (c) => {
+          const r = await c.query<{ contato: string; canal: string }>(
+            `select k.nome as contato, cn.nome as canal from conversas_com_contatos cv
+               join contatos k on k.id = cv.contato_id and k.empresa_id = cv.empresa_id
+               join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
+              where cv.id = $1 and cv.empresa_id = empresa_ativa()`,
+            [execucao.conversaComContatoId],
+          );
+          const l = r.rows[0];
+          return l ? `Na conversa com o cliente ${l.contato} (canal ${l.canal}).` : null;
+        })
+      : null;
     ctx.motivoDoPedido =
       execucao.instrucoes ??
+      daConversa ??
       (ultimaDaPessoa?.papel === "usuario" ? `Pedido: ${ultimaDaPessoa.texto.slice(0, 900)}` : null);
     // O que entra no começo (a tarefa ou a conversa) também pode trazer texto de outros (M4-04).
     if (!ctx.execucao.leuTextoDeOutros && (await textoDeOutrosNoComeco(o, empresaId, execucao))) {
