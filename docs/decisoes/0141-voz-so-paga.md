@@ -117,3 +117,20 @@ A ElevenLabs puxa assunto a cada 30 segundos de silêncio (o máximo que ela ace
 não segurou o modelo: no teste 4.20 ele disse "Estou aqui quando precisar" quatro vezes antes dos 2 minutos. Aprovado pelo
 Sandro em 28/12/2026: a conversa falada fecha com **1 minuto** sem fala da pessoa (era 2, item G da decisão 0134),
 conferido a cada 5 segundos. A voz fala no máximo uma vez no silêncio, e gasta menos minutos.
+
+## Complemento de 28/12/2026: o coordenador fala na língua de quem pergunta
+
+Pedido do Sandro no fim do teste do M12:
+
+- A voz em tempo real se apresenta como **o coordenador** ("Você é o coordenador do Mago OS"), e não como "a voz do
+  coordenador". Se perguntarem quem ela é, diz que é o coordenador, sem falar em voz, modelo ou provedor.
+- O coordenador e os agentes internos respondem **na língua da última mensagem da pessoa** (português do Brasil, se não
+  der para saber), por escrito e na voz.
+- **ElevenLabs:** o agente começa em português, aceita o inglês (`language_presets`) e troca sozinho pela ferramenta de
+  sistema `language_detection`. O ajuste vai por PATCH a cada conversa, com o prompt inteiro (para não apagar as
+  ferramentas); se a ElevenLabs recusar, a conversa abre com o agente como estava. A conversa não fixa mais a língua.
+- **OpenAI:** a transcrição não fixa mais a língua.
+- **Google:** sem mudança (`languageCode` pt-BR na fala); fica para quando houver necessidade.
+- A fala curta escolhe o aviso "Os detalhes estão na tela." em português ou inglês pela língua da resposta.
+- O atendimento aos clientes (WhatsApp, Telegram, e-mail) segue em português: a resposta na língua do cliente é uma
+  decisão à parte.
