@@ -6,7 +6,7 @@
  * em tempo real liberada, o microfone não aparece; liberada e em "Só texto", o toque no microfone liga a voz.
  */
 import { expect, type Page, type Route, test } from "@playwright/test";
-import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA } from "./ajuda.ts";
+import { criarPessoaDeTeste, ipProprio, type PessoaDeTeste, SENHA, semPasskey } from "./ajuda.ts";
 
 const CONVERSA = "00000000-0000-7000-8000-00000000fb1a";
 const COORDENADOR = "00000000-0000-7000-8000-00000000fb1b";
@@ -43,6 +43,8 @@ const mensagem = (autor: Mensagem["autor"], texto: string, extra: Partial<Mensag
 };
 
 async function entrar(page: Page, email: string) {
+  // Cada teste tem um autenticador virtual novo: a passkey do teste anterior faria a tela pedir outra coisa.
+  await semPasskey(email);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
@@ -89,7 +91,12 @@ test.describe("voz em tempo real na conversa falada", () => {
 
   async function simular(
     page: Page,
-    opcoes: { sessao: "ok" | "limite" | "provedor"; minha?: Record<string, unknown> },
+    opcoes: {
+      sessao: "ok" | "limite" | "provedor";
+      minha?: Record<string, unknown>;
+      /** Como a rota responde ao pedido da reserva: abre (ok) ou não há reserva. */
+      reserva?: "ok" | "sem";
+    },
   ) {
     const pessoa = { tipo: "pessoa", pessoaId: "00000000-0000-7000-8000-00000000fb1d" };
     const agente = { tipo: "agente", agenteId: COORDENADOR };
@@ -100,6 +107,7 @@ test.describe("voz em tempo real na conversa falada", () => {
       enviados: [] as Record<string, unknown>[],
       decisoes: [] as Record<string, unknown>[],
       sessoes: 0,
+      pedidosDeSessao: [] as unknown[],
       encerradas: [] as Record<string, unknown>[],
       preferencias: [] as Record<string, unknown>[],
       minha: {
@@ -133,6 +141,13 @@ test.describe("voz em tempo real na conversa falada", () => {
       }
       if (url.pathname === "/api/voz/sessoes") {
         estado.sessoes += 1;
+        const corpo = pedido.postData() ? pedido.postDataJSON() : null;
+        estado.pedidosDeSessao.push(corpo);
+        if (corpo?.reserva && opcoes.reserva === "sem")
+          return route.fulfill({
+            status: 409,
+            json: { code: "SEM_RESERVA", message: "Não há conta reserva para a voz em tempo real." },
+          });
         if (opcoes.sessao === "provedor")
           return route.fulfill({
             status: 424,
@@ -290,6 +305,41 @@ test.describe("voz em tempo real na conversa falada", () => {
     ).toBeVisible();
     await expect(page.getByText("Algo deu errado do nosso lado.")).toHaveCount(0);
   });
+
+  for (const caso of [
+    { reserva: "ok" as const, titulo: "abre a reserva e a conversa segue por voz" },
+    { reserva: "sem" as const, titulo: "sem reserva, mostra o motivo do provedor e segue por escrito" },
+  ])
+    test(`quando o provedor fecha antes da primeira fala, ${caso.titulo}`, async ({ page }) => {
+      const { estado } = await simular(page, { sessao: "ok", reserva: caso.reserva });
+      await entrar(page, admin.email);
+      await page.goto(`/conversa?c=${CONVERSA}`);
+      await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
+      await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
+      const motivo = "A ElevenLabs recusou a conversa: os créditos da conta podem ter acabado.";
+      await page.evaluate(
+        (m) => (window as unknown as { __vozFalsa: { fechar(m: string): void } }).__vozFalsa.fechar(m),
+        motivo,
+      );
+      await expect.poll(() => estado.pedidosDeSessao).toEqual([null, { reserva: { motivo } }]);
+      expect(estado.encerradas).toEqual([{ motivo: "falhou" }]);
+      if (caso.reserva === "ok") {
+        await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
+        await expect(page.getByText(motivo)).toHaveCount(0);
+        // Depois da primeira fala, outra queda não troca de conta: segue por escrito.
+        await page.evaluate(() =>
+          (window as unknown as { __vozFalsa: { ouvir(t: string): void } }).__vozFalsa.ouvir("oi"),
+        );
+        await page.evaluate(() =>
+          (window as unknown as { __vozFalsa: { fechar(m: string): void } }).__vozFalsa.fechar("Caiu."),
+        );
+        await expect(page.getByText(/Caiu\./)).toBeVisible();
+        expect(estado.sessoes).toBe(2);
+      } else {
+        await expect(page.getByText(motivo)).toBeVisible();
+        await expect(page.getByPlaceholder("Escreva para o Coordenador")).toBeEditable();
+      }
+    });
 
   test("sem a voz em tempo real liberada, o microfone não aparece e a conversa é por escrito", async ({
     page,

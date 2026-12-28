@@ -264,6 +264,21 @@ export const MinutoDaSessao = Type.Object(
 );
 export type MinutoDaSessao = Static<typeof MinutoDaSessao>;
 
+/**
+ * Abrir a sessão. Vazio: a principal (e a reserva, se a principal falhar ao abrir). Com `reserva`: só a reserva,
+ * porque a principal abriu mas o provedor fechou a conversa no navegador antes da primeira fala (como a ElevenLabs
+ * sem créditos, código 3000); o motivo vai no aviso aos administradores.
+ */
+export const PedidoDeSessaoDeVoz = Type.Object(
+  {
+    reserva: Type.Optional(
+      Type.Object({ motivo: Type.String({ minLength: 1, maxLength: 300 }) }, { additionalProperties: false }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeSessaoDeVoz = Static<typeof PedidoDeSessaoDeVoz>;
+
 export const PedidoDeEncerrarSessao = Type.Object(
   {
     motivo: Type.Union([

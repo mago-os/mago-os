@@ -83,6 +83,9 @@ function deBase64(b64: string): Float32Array<ArrayBuffer> {
 
 /** O motivo que o provedor deu ao fechar a ligação (código e texto), para a pessoa e o suporte saberem o que houve. */
 export function motivoDoFechamento(quem: string, e: CloseEvent): string {
+  // A ElevenLabs fecha com 3000 ("agent not available") quando a conta fica sem créditos (teste 4.20 do M12).
+  if (quem === "A ElevenLabs" && e.code === 3000)
+    return "A ElevenLabs recusou a conversa: os créditos da conta podem ter acabado. Confira o painel da ElevenLabs.";
   const texto = e.reason?.trim();
   return texto
     ? `${quem} encerrou a conversa: ${texto.slice(0, 200)} (código ${e.code}).`
@@ -408,6 +411,8 @@ function ligarFalso(g: Ganchos): Ligacao {
   const w = window as unknown as { __vozFalsa?: unknown };
   w.__vozFalsa = {
     ouvir: (texto: string) => g.ouviu(texto),
+    // O provedor fecha a conversa no navegador, como a ElevenLabs sem créditos.
+    fechar: (motivo: string) => g.falhou(motivo),
     chamar: (nome: string, args: unknown) => rodar(g, nome, args).then((s) => (g.estado("ouvindo"), s)),
   };
   g.estado("ouvindo");
@@ -471,55 +476,92 @@ export function useVozEmTempoReal(o: {
     [encerrar],
   );
 
-  const abrir = useCallback(async (): Promise<boolean> => {
-    const r = await pedir<SessaoDeVoz>("POST", "/voz/sessoes");
-    if (!r.ok || !r.dados) {
-      terminar({ motivo: r.mensagem ?? `Sem voz em tempo real agora. ${CONTINUE_POR_ESCRITO}` }, "falhou");
-      return false;
-    }
-    const s = r.dados;
-    sessao.current = s;
-    const g: Ganchos = {
-      estado: (e) => {
-        if (estadoRef.current !== "desligado") mudar(e);
-      },
-      // Só a fala da pessoa conta: o agente puxando assunto no silêncio não segura a conversa aberta.
-      ouviu: (t) => {
-        if (!eFala(t)) return;
-        ultimaFala.current = Date.now();
-        setTranscricao(t.trim());
-      },
-      falou: () => {},
-      ferramenta: (nome, args) => {
-        ultimaFala.current = Date.now();
-        return ganchos.current.ferramenta(nome, args);
-      },
-      falhou: (motivo) => terminar({ motivo: `${motivo} ${CONTINUE_POR_ESCRITO}` }, "falhou"),
-    };
-    try {
-      const c = s.conexao;
-      if (c.tipo === "falso") ligacao.current = ligarFalso(g);
-      else {
-        mic.current ??= await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true },
-        });
-        // M12-18: o rosto acompanha o volume de quem fala.
-        pararDeMedirOMic.current();
-        pararDeMedirOMic.current = medirFluxo(mic.current, "entrada");
-        ligacao.current =
-          c.tipo === "openai"
-            ? await ligarOpenAi(c, mic.current, g)
-            : c.tipo === "elevenlabs"
-              ? await ligarElevenLabs(c, mic.current, g)
-              : await ligarGoogle(c, mic.current, g);
+  /**
+   * Abre a sessão. Com `reserva`: a principal abriu, mas o provedor fechou a conversa no navegador antes da primeira
+   * fala (como a ElevenLabs sem créditos); pede só a reserva. Sem reserva, mostra o motivo da principal.
+   */
+  const abrir = useCallback(
+    async (reserva?: { motivo: string }): Promise<boolean> => {
+      const r = await pedir<SessaoDeVoz>("POST", "/voz/sessoes", reserva ? { reserva } : undefined);
+      if (!r.ok || !r.dados) {
+        terminar(
+          {
+            motivo:
+              reserva && r.codigo === "SEM_RESERVA"
+                ? `${reserva.motivo} ${CONTINUE_POR_ESCRITO}`
+                : (r.mensagem ?? `Sem voz em tempo real agora. ${CONTINUE_POR_ESCRITO}`),
+          },
+          "falhou",
+        );
+        return false;
       }
-    } catch (erro) {
-      // O motivo exato (microfone, navegador ou provedor) aparece na tela, e não só "não conectou".
-      terminar({ motivo: `${motivoDaFalha(erro)} ${CONTINUE_POR_ESCRITO}` }, "falhou");
-      return false;
-    }
-    return true;
-  }, [mudar, terminar]);
+      const s = r.dados;
+      sessao.current = s;
+      // Houve conversa (a pessoa falou, o agente respondeu ou chamou uma ferramenta)? Antes disso, se o provedor fechar,
+      // tenta a reserva uma vez; depois, a falha no meio da conversa não troca de conta (decisão 0141).
+      let conversou = false;
+      const tentarAReserva = async (motivo: string) => {
+        ligacao.current?.fechar();
+        ligacao.current = null;
+        sessao.current = null;
+        await pedir("POST", `/voz/sessoes/${encodeURIComponent(s.id)}/encerrar`, { motivo: "falhou" });
+        if (estadoRef.current !== "desligado") await abrir({ motivo });
+      };
+      const g: Ganchos = {
+        estado: (e) => {
+          if (estadoRef.current !== "desligado") mudar(e);
+        },
+        // Só a fala da pessoa conta: o agente puxando assunto no silêncio não segura a conversa aberta.
+        ouviu: (t) => {
+          if (!eFala(t)) return;
+          conversou = true;
+          ultimaFala.current = Date.now();
+          setTranscricao(t.trim());
+        },
+        falou: () => {
+          conversou = true;
+        },
+        ferramenta: (nome, args) => {
+          conversou = true;
+          ultimaFala.current = Date.now();
+          return ganchos.current.ferramenta(nome, args);
+        },
+        falhou: (motivo) => {
+          if (!conversou && !reserva) return void tentarAReserva(motivo);
+          terminar({ motivo: `${motivo} ${CONTINUE_POR_ESCRITO}` }, "falhou");
+        },
+      };
+      try {
+        const c = s.conexao;
+        if (c.tipo === "falso") ligacao.current = ligarFalso(g);
+        else {
+          mic.current ??= await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true },
+          });
+          // M12-18: o rosto acompanha o volume de quem fala.
+          pararDeMedirOMic.current();
+          pararDeMedirOMic.current = medirFluxo(mic.current, "entrada");
+          ligacao.current =
+            c.tipo === "openai"
+              ? await ligarOpenAi(c, mic.current, g)
+              : c.tipo === "elevenlabs"
+                ? await ligarElevenLabs(c, mic.current, g)
+                : await ligarGoogle(c, mic.current, g);
+        }
+      } catch (erro) {
+        // O provedor recusou no navegador (não o microfone nem o navegador): tenta a reserva uma vez.
+        if (!reserva && !(erro instanceof DOMException)) {
+          await tentarAReserva(motivoDaFalha(erro));
+          return sessao.current !== null;
+        }
+        // O motivo exato (microfone, navegador ou provedor) aparece na tela, e não só "não conectou".
+        terminar({ motivo: `${motivoDaFalha(erro)} ${CONTINUE_POR_ESCRITO}` }, "falhou");
+        return false;
+      }
+      return true;
+    },
+    [mudar, terminar],
+  );
 
   const ligar = useCallback(async () => {
     if (estadoRef.current !== "desligado") return;

@@ -96,3 +96,17 @@ conversa com o coordenador fica em texto". As decisões 0133 e 0134 ganham a not
 - Menos código no navegador (sai o reconhecimento de fala e a voz do navegador) e um teste de tela a menos para manter.
 - Quem não tem a voz em tempo real liberada perde a conversa falada e passa a escrever.
 - A voz da conversa tem sempre a mesma qualidade, a do provedor pago.
+
+## Complemento de 28/12/2026: a reserva também entra quando o provedor recusa no navegador
+
+No teste 4.20 do M12, a ElevenLabs aceitou abrir a sessão (o servidor recebeu o endereço) e fechou a conversa no
+navegador no primeiro segundo, com o código 3000 ("agent not available"), porque a conta estava sem créditos. A reserva
+não entrou, porque só era tentada quando o servidor não conseguia abrir. Aprovado pelo Sandro em 28/12/2026:
+
+- Se o provedor fechar a conversa **antes da primeira fala** (da pessoa ou do agente), a tela encerra a sessão como
+  falha e pede de novo, só com a reserva (`POST /voz/sessoes` com `{ reserva: { motivo } }`). Os administradores
+  recebem o aviso de que a reserva entrou, com o motivo. Sem reserva, a resposta é 409 `SEM_RESERVA`, e a tela mostra o
+  motivo da principal e segue por escrito.
+- Depois da primeira fala, a queda continua sem trocar de conta.
+- O código 3000 da ElevenLabs aparece em português: "A ElevenLabs recusou a conversa: os créditos da conta podem ter
+  acabado. Confira o painel da ElevenLabs."

@@ -12,6 +12,7 @@ import {
   NOMES_DOS_PROVEDORES_DE_VOZ,
   PedidoDeEncerrarSessao,
   PedidoDePreferenciaDeVoz,
+  PedidoDeSessaoDeVoz,
   PedidoDeTempoRealDaConta,
   PROVEDORES_DE_TEMPO_REAL,
   type ProvedorDeIa,
@@ -124,16 +125,31 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
 
   // Abrir: confere conta, liberação e limites; o provedor cria a conexão temporária; conta o primeiro minuto.
   app.post("/voz/sessoes", conversar, async (pedido, resposta) => {
+    const pedidoDeSessao = conferir(PedidoDeSessaoDeVoz, pedido.body ?? {});
+    if (!pedidoDeSessao.ok)
+      return resposta.code(400).send({ code: "PEDIDO_INVALIDO", problemas: pedidoDeSessao.problemas });
     const { sessao } = acessoDo(pedido);
     const pessoaId = sessao.pessoa.id;
     const preparo = await naEmpresa(pedido, (c) => prepararSessao(c, sessao.empresaId, pessoaId, o.cofre));
     if ("motivo" in preparo)
       return resposta.code(409).send({ code: "SEM_VOZ_EM_TEMPO_REAL", message: preparo.motivo });
-    // A principal; se ela falhar ao abrir, a reserva (decisão 0141). A falha no meio da conversa não troca.
+    // A principal; se ela falhar ao abrir, a reserva (decisão 0141). A falha no meio da conversa não troca. Quando a
+    // tela pede a reserva (a principal abriu, mas o provedor fechou no navegador antes da primeira fala), só a reserva.
+    const pediuAReserva = pedidoDeSessao.valor.reserva;
+    if (pediuAReserva && !preparo.reserva)
+      return resposta
+        .code(409)
+        .send({ code: "SEM_RESERVA", message: "Não há conta reserva para a voz em tempo real." });
     let conectado: Awaited<ReturnType<VozEmTempoReal["conectar"]>> | null = null;
     let usada = preparo.principal;
-    let falhaDaPrincipal: unknown = null;
-    for (const tentativa of preparo.reserva ? [preparo.principal, preparo.reserva] : [preparo.principal]) {
+    let falhaDaPrincipal: unknown = pediuAReserva ? new Error(pediuAReserva.motivo) : null;
+    const tentativas =
+      pediuAReserva && preparo.reserva
+        ? [preparo.reserva]
+        : preparo.reserva
+          ? [preparo.principal, preparo.reserva]
+          : [preparo.principal];
+    for (const tentativa of tentativas) {
       try {
         conectado = await o.voz.conectar(tentativa.conta, { voz: tentativa.voz });
         usada = tentativa;

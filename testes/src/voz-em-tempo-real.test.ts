@@ -540,6 +540,20 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
     expect((await pedir("POST", "/voz/sessoes", "ana@voz.invalid")).statusCode).toBe(201);
     expect(await avisos()).toHaveLength(2);
 
+    // A principal abriu, mas o provedor fechou no navegador: a tela pede só a reserva.
+    voz.pedidos.length = 0;
+    voz.falharConta = null;
+    const pelaTela = await pedir("POST", "/voz/sessoes", "ana@voz.invalid", {
+      reserva: { motivo: "A ElevenLabs recusou a conversa: os créditos da conta podem ter acabado." },
+    });
+    expect(pelaTela.statusCode).toBe(201);
+    expect(voz.pedidos.map((p) => p.conta.id)).toEqual([ids.openai]);
+    expect(await avisos()).toHaveLength(2);
+    expect(
+      (await pedir("POST", "/voz/sessoes", "ana@voz.invalid", { reserva: { motivo: "" } })).statusCode,
+    ).toBe(400);
+    voz.falharConta = ids.eleven as string;
+
     // As duas falham: a tela recebe o motivo.
     voz.falhar = true;
     const falhou = await pedir("POST", "/voz/sessoes", "ana@voz.invalid");
@@ -555,6 +569,12 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
       [empresaId],
     );
     expect(depois.rows.map((l) => l.id)).toEqual([ids.eleven]);
+    // Sem reserva, o pedido da reserva volta com o código para a tela mostrar o motivo da principal.
+    const semReserva = await pedir("POST", "/voz/sessoes", "ana@voz.invalid", {
+      reserva: { motivo: "fechou" },
+    });
+    expect(semReserva.statusCode).toBe(409);
+    expect(semReserva.json()).toMatchObject({ code: "SEM_RESERVA" });
   });
 
   it("outra empresa não vê a configuração nem a conta desta", async () => {
