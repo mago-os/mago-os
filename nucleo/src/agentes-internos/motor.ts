@@ -1724,6 +1724,7 @@ async function finalizar(
                 },
               }
             : undefined,
+          fim.lingua,
         )),
         passou: false,
       };

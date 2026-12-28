@@ -223,6 +223,62 @@ test.describe("caixa de conversas", () => {
     await expect(item.getByText("Mensagem depois de resolver")).toBeVisible();
   });
 
+  test("decisão 0143: cliente em inglês mostra a língua, a tradução da sugestão e o Ver em português", async ({
+    page,
+  }) => {
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    const canalId = (
+      await c.query<{ id: string }>("select id from canais_de_contato where empresa_id = $1 limit 1", [
+        pessoa.empresaId,
+      ])
+    ).rows[0]?.id;
+    const quem = (
+      await c.query<{ pessoa_id: string }>("select pessoa_id from vinculos where empresa_id = $1 limit 1", [
+        pessoa.empresaId,
+      ])
+    ).rows[0]?.pessoa_id;
+    const contato = await c.query<{ id: string }>(
+      "insert into contatos (empresa_id, tipo, nome, criado_por) values ($1, 'pessoa', 'John Cliente', $2) returning id",
+      [pessoa.empresaId, quem],
+    );
+    const conversa = (
+      await c.query<{ id: string }>(
+        `insert into conversas_com_contatos (empresa_id, canal_id, contato_id, identificador, situacao, ultimo_a_responder,
+                                             ultima_mensagem_em, idioma_do_cliente)
+         values ($1, $2, $3, '+5511955550000', 'esperando_equipe', 'contato', now() - interval '3 minutes', 'en')
+         returning id`,
+        [pessoa.empresaId, canalId, contato.rows[0]?.id],
+      )
+    ).rows[0]?.id as string;
+    await c.query(
+      `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto)
+       values ($1, $2, $3, 'chegou', 'contato', 'texto', 'Do you ship to Lisbon?')`,
+      [pessoa.empresaId, conversa, canalId],
+    );
+    await c.query(
+      `insert into sugestoes_de_resposta (empresa_id, conversa_id, texto, traducao)
+       values ($1, $2, 'Yes, we do! Want a quote?', 'Sim, enviamos! Quer um orçamento?')`,
+      [pessoa.empresaId, conversa],
+    );
+    await c.end();
+    // A tradução sob demanda usa a IA: aqui a rota responde pronta.
+    await page.route(`**/api/conversas-com-contatos/${conversa}/mensagens/*/traducao`, (rota) =>
+      rota.fulfill({ json: { mensagemId: "x", traducao: "Vocês enviam para Lisboa?" } }),
+    );
+
+    await entrar(page, pessoa.email);
+    await page.goto(`/conversas/${conversa}`);
+    const aberta = page.getByRole("region", { name: "Conversa aberta" });
+    await expect(aberta.getByRole("definition").filter({ hasText: "Inglês" })).toBeVisible();
+    const sugestao = aberta.getByRole("region", { name: "Sugestão do agente" });
+    await expect(sugestao.getByText("Sim, enviamos! Quer um orçamento?")).toBeVisible();
+    await expect(sugestao.getByLabel("Texto da sugestão")).toHaveValue("Yes, we do! Want a quote?");
+    await aberta.getByRole("button", { name: "Ver em português" }).click();
+    await expect(aberta.getByText("Vocês enviam para Lisboa?")).toBeVisible();
+    await expect(aberta.getByRole("button", { name: "Ver em português" })).toHaveCount(0);
+  });
+
   test("a sugestão que chega em tempo real não empurra o campo de resposta", async ({ page }) => {
     await entrar(page, pessoa.email);
     await page.goto(`/conversas/${outraId}`);

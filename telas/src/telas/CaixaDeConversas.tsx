@@ -26,6 +26,7 @@ import {
   CircleCheck,
   Globe,
   Hand,
+  Languages,
   LifeBuoy,
   ListPlus,
   MessageCircle,
@@ -426,6 +427,15 @@ function EtiquetasDaConversa({
           <span className="truncate">{c.canal.nome}</span>
         </dd>
       </div>
+      {c.idiomaDoCliente && c.idiomaDoCliente !== "pt" && (
+        <div className="flex items-center gap-1.5">
+          <dt className="text-xs text-texto-2">Língua</dt>
+          <dd className="inline-flex items-center gap-1 font-medium">
+            <Languages className="size-3.5 text-texto-2" aria-hidden="true" />
+            {nomeDaLingua(c.idiomaDoCliente)}
+          </dd>
+        </div>
+      )}
       {!c.contatoIdentificado && (
         <div>
           <dt className="sr-only">Contato</dt>
@@ -434,6 +444,16 @@ function EtiquetasDaConversa({
       )}
     </dl>
   );
+}
+
+/** O nome da língua em português (decisão 0143), como "Inglês"; o próprio código se o navegador não souber. */
+export function nomeDaLingua(codigo: string): string {
+  try {
+    const nome = new Intl.DisplayNames(["pt-BR"], { type: "language" }).of(codigo);
+    return nome ? nome.charAt(0).toUpperCase() + nome.slice(1) : codigo;
+  } catch {
+    return codigo;
+  }
 }
 
 /** As iniciais do nome, para o círculo da lista e da ficha. */
@@ -776,6 +796,15 @@ function Sugestao({
         onChange={(e) => setTexto(e.target.value)}
         maxLength={4096}
       />
+      {s.traducao && (
+        <p className="grid gap-0.5 border-l-2 border-linha pl-2 text-sm">
+          <span className="inline-flex items-center gap-1 text-xs text-texto-2">
+            <Languages className="size-3" aria-hidden="true" /> Em português (só a equipe vê; o cliente recebe
+            o texto acima)
+          </span>
+          <span className="whitespace-pre-wrap break-words">{s.traducao}</span>
+        </p>
+      )}
       <div className="flex gap-2">
         <Button
           size="pequeno"
@@ -826,9 +855,12 @@ function Bolha({
   conversaId,
   aoTentar,
   aoTranscrever,
+  emOutraLingua,
 }: {
   m: MensagemDaConversa;
   lado: Lado;
+  /** Decisão 0143: o cliente escreve em outra língua; a mensagem dele ganha o "Ver em português". */
+  emOutraLingua?: boolean | undefined;
   /** A borda na cor da pessoa da equipe que escreveu. */
   borda?: string;
   conversaId: string;
@@ -836,7 +868,22 @@ function Bolha({
   aoTranscrever: (id: string) => void;
 }) {
   const [link, setLink] = useState<string | null>(null);
+  const [traducao, setTraducao] = useState<string | null>(m.traducao ?? null);
+  const [traduzindo, setTraduzindo] = useState(false);
+  const [semTraducao, setSemTraducao] = useState<string | null>(null);
   const disponivel = m.arquivo?.situacao === "disponivel";
+  async function traduzir() {
+    setTraduzindo(true);
+    setSemTraducao(null);
+    const r = await pedir<{ traducao: string }>(
+      "POST",
+      `/conversas-com-contatos/${conversaId}/mensagens/${m.id}/traducao`,
+    );
+    setTraduzindo(false);
+    if (r.dados?.traducao) setTraducao(r.dados.traducao);
+    else setSemTraducao(r.mensagem ?? "Não deu para traduzir agora.");
+  }
+  const temTexto = !!(m.texto?.trim() || m.transcricao?.texto?.trim());
   useEffect(() => {
     if (!disponivel || !m.arquivo) return;
     void pedir<{ url: string }>("GET", `/conversas-com-contatos/${conversaId}/arquivos/${m.arquivo.id}`).then(
@@ -887,6 +934,28 @@ function Bolha({
       {/* O texto do contato é só texto: nunca vira HTML. */}
       {(m.texto || (!m.arquivo && !m.transcricao)) && (
         <span className="whitespace-pre-wrap break-words">{m.texto ?? SEM_TEXTO[m.tipo]}</span>
+      )}
+      {/* Decisão 0143: a tradução para o português, só para a equipe. */}
+      {traducao && (
+        <span className="grid gap-0.5 border-l-2 border-linha pl-2">
+          <span className="inline-flex items-center gap-1 text-xs opacity-75">
+            <Languages className="size-3" aria-hidden="true" /> Em português (só a equipe vê)
+          </span>
+          <span className="whitespace-pre-wrap break-words">{traducao}</span>
+        </span>
+      )}
+      {!traducao && emOutraLingua && lado === "contato" && temTexto && (
+        <span className="text-xs">
+          <button
+            type="button"
+            className="underline disabled:opacity-60"
+            disabled={traduzindo}
+            onClick={() => void traduzir()}
+          >
+            {traduzindo ? "Traduzindo..." : "Ver em português"}
+          </button>
+          {semTraducao && <span className="ml-2 text-perigo">{semTraducao}</span>}
+        </span>
       )}
       {(m.entrega || m.pelaApi) && (
         <span
@@ -1043,6 +1112,7 @@ function Linha({
                   conversaId={c.id}
                   aoTentar={aoTentar}
                   aoTranscrever={aoTranscrever}
+                  emOutraLingua={!!c.idiomaDoCliente && c.idiomaDoCliente !== "pt"}
                 />
               ))}
             </ol>

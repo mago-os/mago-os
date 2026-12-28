@@ -48,6 +48,8 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
  * Rotas fora do roteiro, com o motivo. Cada uma é coberta de outro jeito (nesta mesma suíte ou num teste próprio).
  */
 const FORA: Record<string, string> = {
+  "POST /conversas-com-contatos/:id/mensagens/:mensagemId/traducao":
+    "ver em português (decisão 0143): pede o modelo do agente do canal (sem modelo no roteiro); atendimento.test.ts confere que a outra empresa recebe 404",
   "POST /contatos/:id/ficha/sugestao":
     "sugerir correção (decisão 0138): pede o modelo do coordenador (sem modelo no roteiro); contatos.test.ts confere que quem não vê o contato e a outra empresa recebem 404",
   "GET /conversas/rascunhos/:id":

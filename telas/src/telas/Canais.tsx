@@ -919,11 +919,13 @@ function BalaoDoSite({
 function RespostasEmAudio({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensagem) => void }) {
   const [respostas, setRespostas] = useState(canal.respostasDoAgente ?? "audio_quando_o_cliente_mandar");
   const [idioma, setIdioma] = useState(canal.idiomaPadrao ?? "pt");
+  const [naLingua, setNaLingua] = useState(canal.responderNoIdiomaDoCliente ?? true);
 
   async function salvar() {
     const r = await pedir("POST", `/canais/${canal.id}`, {
       ...(canal.provedor === "evolution" ? { respostasDoAgente: respostas } : {}),
       idiomaPadrao: idioma,
+      responderNoIdiomaDoCliente: naLingua,
     });
     aoMudar(
       r.ok ? { tipo: "ok", texto: "Respostas do agente salvas." } : { tipo: "erro", texto: r.mensagem ?? "" },
@@ -967,6 +969,21 @@ function RespostasEmAudio({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mens
         </select>
         <span className="text-xs text-texto-2">
           Vale quando não dá para saber o idioma do cliente pelas mensagens dele.
+        </span>
+      </label>
+      <label className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={naLingua}
+          onChange={(e) => setNaLingua(e.target.checked)}
+        />
+        <span className="grid gap-0.5">
+          <span>Responder no idioma do cliente</span>
+          <span className="text-xs text-texto-2">
+            O agente responde na língua em que o cliente escreveu, e a equipe vê a tradução em português.
+            Desligado, as respostas saem sempre em português.
+          </span>
         </span>
       </label>
       <div>
@@ -1562,7 +1579,7 @@ function CartaoDoCanal({
       {canal.provedor === "evolution" && <AssinaturaDoWhatsapp canal={canal} aoMudar={aoMudar} />}
       {canal.provedor === "evolution" && canal.finalidade !== "equipe" && (
         <RespostasEmAudio
-          key={`respostas-${canal.respostasDoAgente}-${canal.idiomaPadrao}`}
+          key={`respostas-${canal.respostasDoAgente}-${canal.idiomaPadrao}-${canal.responderNoIdiomaDoCliente}`}
           canal={canal}
           aoMudar={aoMudar}
         />

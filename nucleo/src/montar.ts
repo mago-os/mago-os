@@ -765,7 +765,13 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       enviar: (empresaId, mensagemId, segundos) => enfileirarEnvio(empresaId, mensagemId, segundos),
       pagamentos: cofre ? { cofre, conectores: deps.conectoresDePagamento ?? conectoresDeVerdade } : null,
     });
-    registrarRotasDasConversas(app, verificador, banco.pool);
+    registrarRotasDasConversas(app, verificador, banco.pool, {
+      poolApp: banco.pool,
+      cofre,
+      modelos: opcoesDoMotor.modelos,
+      claudeCode: opcoesDoMotor.claudeCode ?? null,
+      log: app.log,
+    });
     registrarRotasDaCaixa(app, {
       verificador,
       poolApp: banco.pool,

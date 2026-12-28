@@ -82,15 +82,22 @@ test.describe("o agente responde em áudio", () => {
     await page.goto("/canais");
     await page.getByLabel("Quando responder em áudio").selectOption("sempre_texto");
     await page.getByLabel("Idioma padrão").selectOption("en");
+    // Decisão 0143: a empresa pode deixar as respostas sempre em português.
+    await expect(page.getByLabel("Responder no idioma do cliente")).toBeChecked();
+    await page.getByLabel("Responder no idioma do cliente").uncheck();
     await page.getByRole("button", { name: "Salvar as respostas" }).click();
     await expect(page.getByText("Respostas do agente salvas.")).toBeVisible();
     const c = new pg.Client({ connectionString: BANCO_DONO });
     await c.connect();
     const canal = await c.query(
-      "select respostas_do_agente, idioma_padrao from canais_de_contato where id = $1",
+      "select respostas_do_agente, idioma_padrao, responder_no_idioma_do_cliente from canais_de_contato where id = $1",
       [canalId],
     );
-    expect(canal.rows[0]).toEqual({ respostas_do_agente: "sempre_texto", idioma_padrao: "en" });
+    expect(canal.rows[0]).toEqual({
+      respostas_do_agente: "sempre_texto",
+      idioma_padrao: "en",
+      responder_no_idioma_do_cliente: false,
+    });
 
     await c.end();
 

@@ -18,6 +18,7 @@ import { auditar } from "../auditoria/registrar.ts";
 import { buscarContato, quemOlhaContatos } from "../contatos/servico.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
+import type { OpcoesDoRelacionamento } from "../relacionamento/modelo.ts";
 import {
   type AcaoNasConversas,
   buscarConversa,
@@ -29,6 +30,9 @@ import {
   RecusaDasConversas,
   trocarContatoDaConversa,
 } from "./servico.ts";
+import { SemTraducao, traduzirMensagem } from "./traducao.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function invalido(resposta: FastifyReply, problemas: Problema[]) {
   const p = problemas[0];
@@ -71,6 +75,8 @@ export function registrarRotasDasConversas(
   app: FastifyInstance,
   verificador: Verificador,
   poolApp: pg.Pool,
+  /** O modelo para o "Ver em português" (decisão 0143); nulo sem as contas de IA. */
+  ia: OpcoesDoRelacionamento | null = null,
 ): void {
   const naEmpresa = <T>(pedido: FastifyRequest, trabalho: (c: pg.PoolClient) => Promise<T>) => {
     const { sessao } = acessoDo(pedido);
@@ -156,12 +162,13 @@ export function registrarRotasDasConversas(
               conversa_id: string;
               agente_id: string | null;
               texto: string;
+              traducao: string | null;
               criada_em: Date;
               midia_id: string | null;
               midia_nome: string | null;
               midia_tipo: string | null;
             }>(
-              `select s.id, s.conversa_id, s.agente_id, s.texto, s.criada_em, s.midia_id, m.nome as midia_nome,
+              `select s.id, s.conversa_id, s.agente_id, s.texto, s.traducao, s.criada_em, s.midia_id, m.nome as midia_nome,
                       m.tipo as midia_tipo
                  from sugestoes_de_resposta s
                  left join midias_comerciais m on m.id = s.midia_id and m.empresa_id = s.empresa_id
@@ -174,6 +181,7 @@ export function registrarRotasDasConversas(
             conversaId: s.conversa_id,
             agenteId: s.agente_id,
             texto: s.texto,
+            traducao: s.traducao,
             // A mídia comercial sugerida junto (M9-05).
             midia:
               s.midia_id && s.midia_nome && s.midia_tipo
@@ -193,6 +201,38 @@ export function registrarRotasDasConversas(
       });
       if (!feito) return naoEncontrada(resposta);
       return feito;
+    },
+  );
+
+  // "Ver em português" (decisão 0143, item C): traduz, para a equipe, uma mensagem da conversa que a pessoa vê.
+  app.post(
+    "/conversas-com-contatos/:id/mensagens/:mensagemId/traducao",
+    { preHandler: verificador.exigir("conversas", "ver") },
+    async (pedido, resposta) => {
+      const { id, mensagemId } = pedido.params as { id: string; mensagemId: string };
+      if (!UUID.test(id) || !UUID.test(mensagemId)) return naoEncontrada(resposta);
+      const existe = await naEmpresa(pedido, async (c) => {
+        if (!(await buscarConversa(c, [olha(pedido, "ver")], id))) return false;
+        const m = await c.query(
+          "select 1 from mensagens_com_contatos where id = $1 and conversa_id = $2 and empresa_id = empresa_ativa()",
+          [mensagemId, id],
+        );
+        return (m.rowCount ?? 0) > 0;
+      });
+      if (!existe) return naoEncontrada(resposta);
+      const semTraducao = (motivo: string) =>
+        resposta
+          .code(409)
+          .send({ code: "SEM_TRADUCAO", message: `Não deu para traduzir agora (${motivo}).` });
+      if (!ia) return semTraducao("as contas de IA não estão ligadas");
+      try {
+        const traducao = await traduzirMensagem(ia, acessoDo(pedido).sessao.empresaId, mensagemId);
+        if (!traducao) return semTraducao("a mensagem não tem texto");
+        return { mensagemId, traducao };
+      } catch (erro) {
+        if (erro instanceof SemTraducao) return semTraducao(erro.message.replace(/\.$/, ""));
+        throw erro;
+      }
     },
   );
 

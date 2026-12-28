@@ -148,3 +148,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0140](0140-agentes-leem-pdf.md) | Os agentes leem PDF: o texto tirado pelo servidor (grátis) e, no PDF sem texto, o caminho das imagens; até 10 MB e 10 páginas | Aceita |
 | [0141](0141-voz-so-paga.md) | Voz só paga: sai a voz do aparelho; sem voz em tempo real paga, a conversa com o coordenador fica em texto; conta de reserva para cada voz | Aceita |
 | [0142](0142-contas-de-ia-por-funcionalidade.md) | Contas de IA organizadas por funcionalidade (principal e reserva de cada uma num quadro só) e uma reserva para a transcrição | Aceita |
+| [0143](0143-atendimento-no-idioma-do-cliente.md) | O atendimento responde ao cliente na língua dele | Aceita |

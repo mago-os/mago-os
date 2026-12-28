@@ -592,6 +592,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
                 mostrar_central = coalesce($26, mostrar_central),
                 respostas_do_agente = coalesce($27, respostas_do_agente),
                 idioma_padrao = coalesce($28, idioma_padrao),
+                responder_no_idioma_do_cliente = coalesce($29, responder_no_idioma_do_cliente),
                 -- Mudar o modo recomeça a contagem da autonomia.
                 sugestoes_sem_edicao = case when $7 is not null and $7 <> modo then 0 else sugestoes_sem_edicao end,
                 autonomia_avisada_em = case when $7 is not null and $7 <> modo then null else autonomia_avisada_em end,
@@ -628,6 +629,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
               v.mostrarCentral ?? null,
               v.respostasDoAgente ?? null,
               v.idiomaPadrao ?? null,
+              v.responderNoIdiomaDoCliente ?? null,
             ],
           );
           return { antes, depois: (await buscarCanal(c, id)) as Canal };
@@ -658,6 +660,7 @@ export function registrarRotasDosCanais(app: FastifyInstance, o: OpcoesDasRotasD
             "mostrarCentral",
             "assinaturaNoWhatsapp",
             "respostasDoAgente",
+            "responderNoIdiomaDoCliente",
             "idiomaPadrao",
             "vendaSemHumano",
             "chamados",

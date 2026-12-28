@@ -1237,10 +1237,22 @@ export const FERRAMENTAS_INTERNAS = [
   {
     nome: "responder_ao_cliente",
     descricao:
-      "Responde ao cliente nesta conversa e encerra a execução. Texto curto, educado e em português do Brasil, sem prometer o que não está nas instruções (preço, prazo, desconto).",
+      "Responde ao cliente nesta conversa e encerra a execução. Texto curto e educado, na língua que as instruções pedirem, sem prometer o que não está nas instruções (preço, prazo, desconto).",
     entrada: Type.Object(
       {
         texto: Texto(4096, "A resposta ao cliente."),
+        idioma: Type.Optional(
+          Type.String({
+            pattern: "^[a-z]{2,3}$",
+            description: "O código ISO 639 da língua em que o cliente escreveu (pt, en, es...).",
+          }),
+        ),
+        traducao: Type.Optional(
+          Texto(
+            4096,
+            "Só quando a resposta não está em português: a mesma resposta em português, para a equipe.",
+          ),
+        ),
         resumo: Type.Optional(
           Texto(
             2000,

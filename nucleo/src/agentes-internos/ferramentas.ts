@@ -225,6 +225,8 @@ export interface ResultadoDaFerramenta {
     texto: string;
     tarefas: string[];
     resumo?: string | null;
+    /** Atendimento (decisão 0143): a língua do cliente e a resposta em português, para a equipe. */
+    lingua?: { idioma: string | null; traducao: string | null };
     /** Atendimento (M8-06): o agente passou a conversa para uma pessoa. */
     passagem?: { motivo: MotivoDaPassagem; resumo: string; sugestao: string | null };
     /** Atendimento (M9-05): a mídia comercial que vai ao cliente (o texto é a legenda). */
@@ -1961,6 +1963,10 @@ async function executarSemMarca(
               texto: entrada.texto as string,
               tarefas: [],
               resumo: (entrada.resumo as string) ?? null,
+              lingua: {
+                idioma: typeof entrada.idioma === "string" ? entrada.idioma : null,
+                traducao: typeof entrada.traducao === "string" ? entrada.traducao : null,
+              },
             },
           };
         if (nome === "ver_ficha_do_cliente")
