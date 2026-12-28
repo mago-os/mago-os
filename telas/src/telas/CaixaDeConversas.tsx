@@ -868,7 +868,10 @@ function Bolha({
   aoTranscrever: (id: string) => void;
 }) {
   const [link, setLink] = useState<string | null>(null);
-  const [traducao, setTraducao] = useState<string | null>(m.traducao ?? null);
+  // A tradução que chegou com a mensagem manda (ela pode sair do áudio quando a resposta escrita vem depois); a pedida
+  // no "Ver em português" fica só enquanto a mensagem não traz a dela.
+  const [pedida, setTraducao] = useState<string | null>(null);
+  const traducao = m.traducao ?? pedida;
   const [traduzindo, setTraduzindo] = useState(false);
   const [semTraducao, setSemTraducao] = useState<string | null>(null);
   const disponivel = m.arquivo?.situacao === "disponivel";
