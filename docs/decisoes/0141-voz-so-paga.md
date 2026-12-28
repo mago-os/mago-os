@@ -110,3 +110,10 @@ não entrou, porque só era tentada quando o servidor não conseguia abrir. Apro
 - Depois da primeira fala, a queda continua sem trocar de conta.
 - O código 3000 da ElevenLabs aparece em português: "A ElevenLabs recusou a conversa: os créditos da conta podem ter
   acabado. Confira o painel da ElevenLabs."
+
+## Complemento de 28/12/2026: a conversa falada fecha com 1 minuto sem fala
+
+A ElevenLabs puxa assunto a cada 30 segundos de silêncio (o máximo que ela aceita), e a instrução para falar uma vez só
+não segurou o modelo: no teste 4.20 ele disse "Estou aqui quando precisar" quatro vezes antes dos 2 minutos. Aprovado pelo
+Sandro em 28/12/2026: a conversa falada fecha com **1 minuto** sem fala da pessoa (era 2, item G da decisão 0134),
+conferido a cada 5 segundos. A voz fala no máximo uma vez no silêncio, e gasta menos minutos.

@@ -5,7 +5,7 @@
  * cancelar_acao), que a tela atende com as rotas da conversa de sempre.
  *
  * A cada minuto a tela avisa o núcleo (que conta o minuto e pode encerrar no limite). Aos 15 minutos abre outra sessão,
- * e com 2 minutos sem fala encerra. Qualquer falha encerra a conversa falada, e a conversa segue por escrito
+ * e com 1 minuto sem fala encerra. Qualquer falha encerra a conversa falada, e a conversa segue por escrito
  * (decisão 0141: a voz do aparelho saiu).
  */
 import {
@@ -435,6 +435,7 @@ export function useVozEmTempoReal(o: {
   const mic = useRef<MediaStream | null>(null);
   const pararDeMedirOMic = useRef<() => void>(() => {});
   const relogio = useRef<number | null>(null);
+  const vigiaDoSilencio = useRef<number | null>(null);
   const ultimaFala = useRef(Date.now());
   const ganchos = useRef(o);
   ganchos.current = o;
@@ -447,6 +448,8 @@ export function useVozEmTempoReal(o: {
   const soltar = useCallback(() => {
     if (relogio.current) window.clearInterval(relogio.current);
     relogio.current = null;
+    if (vigiaDoSilencio.current) window.clearInterval(vigiaDoSilencio.current);
+    vigiaDoSilencio.current = null;
     ligacao.current?.fechar();
     ligacao.current = null;
     pararDeMedirOMic.current();
@@ -568,14 +571,15 @@ export function useVozEmTempoReal(o: {
     mudar("conectando");
     ultimaFala.current = Date.now();
     if (!(await abrir())) return;
+    // O silêncio é conferido a cada 5 segundos (e não só no aviso de cada minuto), para fechar perto do minuto certo.
+    vigiaDoSilencio.current = window.setInterval(() => {
+      if (!sessao.current || estadoRef.current === "desligado") return;
+      if (Date.now() - ultimaFala.current > MINUTOS_SEM_FALA * 60_000)
+        terminar({ motivo: "A conversa falada foi encerrada depois de 1 minuto sem fala." }, "sem_fala");
+    }, 5_000);
     relogio.current = window.setInterval(async () => {
       const s = sessao.current;
       if (!s || estadoRef.current === "desligado") return;
-      if (Date.now() - ultimaFala.current > MINUTOS_SEM_FALA * 60_000)
-        return terminar(
-          { motivo: "A conversa falada foi encerrada depois de 2 minutos sem fala." },
-          "sem_fala",
-        );
       const r = await pedir<MinutoDaSessao>("POST", `/voz/sessoes/${encodeURIComponent(s.id)}/minuto`);
       if (!r.ok || !r.dados || r.dados.continua) return;
       // Passou dos 15 minutos: abre outra sessão e continua. No limite: segue por escrito.

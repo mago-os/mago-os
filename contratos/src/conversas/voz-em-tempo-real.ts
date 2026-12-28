@@ -196,9 +196,13 @@ export const NOMES_DOS_PROVEDORES_DE_VOZ: Record<string, string> = {
 
 // A sessão ------------------------------------------------------------------------------------------------------------
 
-/** Cada sessão dura até 15 minutos (a tela pede outra e continua), fecha com 2 minutos sem fala ou sem sinal. */
+/**
+ * Cada sessão dura até 15 minutos (a tela pede outra e continua) e fecha com 1 minuto sem fala da pessoa. Era 2; passou
+ * a 1 em 28/12/2026 (pedido do Sandro): a ElevenLabs puxa assunto a cada 30 segundos de silêncio, e com 1 minuto a voz
+ * fala no máximo uma vez antes de fechar.
+ */
 export const MINUTOS_POR_SESSAO = 15;
-export const MINUTOS_SEM_FALA = 2;
+export const MINUTOS_SEM_FALA = 1;
 export const SEGUNDOS_SEM_SINAL = 120;
 /** A chave temporária só serve para conectar. */
 export const SEGUNDOS_DA_CHAVE_TEMPORARIA = 60;
