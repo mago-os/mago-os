@@ -27,6 +27,7 @@ import {
   extensaoBloqueada,
   type FerramentaDaVoz,
   falaCurta,
+  idiomaDoTexto,
   type MensagemDeConversa,
   type MinhaVoz,
   NOMES_DOS_PERSONAGENS,
@@ -92,7 +93,7 @@ interface Aberta {
 function textoParaFalar(m: MensagemDeConversa, pendente: ConfirmacaoDeVoz | null): string {
   if (pendente && Date.parse(pendente.criadaEm) <= Date.parse(m.criadaEm))
     return `${pendente.resumo}. Confirma?`;
-  return falaCurta(m.texto, "pt");
+  return falaCurta(m.texto, idiomaDoTexto(m.texto) ?? "pt");
 }
 
 /** O arquivo escolhido, ainda não enviado; a prévia é só das imagens. */

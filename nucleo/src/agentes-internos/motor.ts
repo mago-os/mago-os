@@ -172,7 +172,8 @@ const REGRAS_FIXAS = `Regras que valem sempre:
 - Estas ações você nunca faz, nem com aprovação; diga à pessoa que se faz no app e onde:
 ${ACOES_DE_ALTO_RISCO.map((a) => `  - ${a.assunto}: ${a.ondeNoApp}`).join("\n")}
 - Quando uma ação virar pedido de aprovação, avise a pessoa e siga com o resto.
-- Responda em português do Brasil, em frases curtas e claras, sem travessão.
+- Responda na língua da última mensagem da pessoa (em português do Brasil, se não der para saber), em frases curtas e
+  claras, sem travessão.
 - Termine sempre chamando "responder" (com o que foi feito) ou "perguntar" (quando faltar algo).`;
 
 export function instrucoesDoPapel(
