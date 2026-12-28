@@ -384,6 +384,33 @@ test.describe("voz em tempo real na conversa falada", () => {
     await page.goto(`/conversa?c=${CONVERSA}`);
     await expect(page.getByPlaceholder("Escreva para o Coordenador")).toBeEditable();
     await expect(page.getByRole("button", { name: "Conversa falada", exact: true })).toHaveCount(0);
+    // Quem está em "Só texto" não precisa do aviso.
+    await expect(page.getByRole("region", { name: "Voz em tempo real indisponível" })).toHaveCount(0);
+    expect(estado.sessoes).toBe(0);
+  });
+
+  test("quem escolheu a voz e o limite do mês acabou vê o motivo em destaque, na Conversa e no Perfil", async ({
+    page,
+  }) => {
+    const motivo = "Sem voz em tempo real agora: o limite de voz em tempo real deste mês acabou.";
+    const { estado } = await simular(page, {
+      sessao: "ok",
+      minha: { preferencia: "tempo_real", tempoReal: { liberada: false, motivo, provedor: "elevenlabs" } },
+    });
+    await entrar(page, admin.email);
+    await page.goto(`/conversa?c=${CONVERSA}`);
+    const aviso = page.getByRole("region", { name: "Voz em tempo real indisponível" });
+    await expect(aviso).toContainText(`${motivo} A conversa segue por escrito.`);
+    // A administradora pode mudar o limite: o aviso leva a Agentes › Voz.
+    await expect(aviso.getByRole("link", { name: "Mudar o limite em Agentes › Voz" })).toHaveAttribute(
+      "href",
+      "/agentes/voz",
+    );
+    await expect(page.getByRole("button", { name: "Conversa falada", exact: true })).toHaveCount(0);
+    await expect(page.getByPlaceholder("Escreva para o Coordenador")).toBeEditable();
+
+    await page.goto("/perfil");
+    await expect(page.getByRole("region", { name: "Voz em tempo real indisponível" })).toContainText(motivo);
     expect(estado.sessoes).toBe(0);
   });
 

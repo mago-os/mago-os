@@ -57,7 +57,7 @@ function nomeDoAparelho(): string {
   return "Aparelho";
 }
 
-export function MeuPerfil() {
+export function MeuPerfil({ podeMudarOLimiteDaVoz = false }: { podeMudarOLimiteDaVoz?: boolean } = {}) {
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const [passkeys, setPasskeys] = useState<PasskeyCadastrada[]>([]);
   const [confirmar, setConfirmar] = useState<null | (() => Promise<void>)>(null);
@@ -132,7 +132,7 @@ export function MeuPerfil() {
         aoMudar={carregar}
         aoAtivarApp={() => setAtivandoApp(true)}
       />
-      <VozNaConversa />
+      <VozNaConversa podeMudarOLimite={podeMudarOLimiteDaVoz} />
       <Telegram />
       <WhatsappDaEquipe />
       <Notificacoes />

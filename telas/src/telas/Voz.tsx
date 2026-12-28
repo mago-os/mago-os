@@ -23,6 +23,7 @@ import { listarPessoas, type PessoaDaEmpresa } from "@/acesso";
 import { Mago } from "@/componentes/Mago";
 import { Button } from "@/componentes/ui/button";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
+import { VozIndisponivel } from "@/componentes/VozIndisponivel";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 
@@ -291,7 +292,7 @@ export function Voz({ podeEditar }: { podeEditar: boolean }) {
 }
 
 /** O cartão "Voz na conversa" do Perfil: só texto ou a voz em tempo real, se a empresa liberar. */
-export function VozNaConversa() {
+export function VozNaConversa({ podeMudarOLimite = false }: { podeMudarOLimite?: boolean } = {}) {
   const [minha, setMinha] = useState<MinhaVoz | null>(null);
   const [aceitando, setAceitando] = useState(false);
   const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
@@ -360,7 +361,7 @@ export function VozNaConversa() {
         </label>
       </fieldset>
       {!liberada && minha.tempoReal.motivo && (
-        <p className="text-xs text-texto-2">{minha.tempoReal.motivo}</p>
+        <VozIndisponivel motivo={minha.tempoReal.motivo} podeMudarOLimite={podeMudarOLimite} />
       )}
       {aceitando && (
         <section

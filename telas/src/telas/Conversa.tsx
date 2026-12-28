@@ -52,6 +52,7 @@ import { AvaliarResposta } from "@/componentes/AvaliarResposta";
 import type { EstadoDoMago } from "@/componentes/desenho-do-mago";
 import { Mago } from "@/componentes/Mago";
 import { Button } from "@/componentes/ui/button";
+import { VozIndisponivel } from "@/componentes/VozIndisponivel";
 import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
@@ -143,7 +144,13 @@ function estadoDoRosto(voz: string, pensando: boolean): EstadoDoMago {
   return "parado";
 }
 
-export function Conversa({ euId }: { euId: string }) {
+export function Conversa({
+  euId,
+  podeMudarOLimiteDaVoz = false,
+}: {
+  euId: string;
+  podeMudarOLimiteDaVoz?: boolean;
+}) {
   const [lista, setLista] = useState<Lista | null>(null);
   const [abertaId, setAbertaId] = useState<string | null>(() =>
     new URLSearchParams(location.search).get("c"),
@@ -700,6 +707,17 @@ export function Conversa({ euId }: { euId: string }) {
               <Send />
             </Button>
           </div>
+          {/* Quem escolheu a voz em tempo real e está sem ela vê o porquê, em destaque (e não só o microfone sumir). */}
+          {!tempoReal.ligada &&
+            minhaVoz?.preferencia === "tempo_real" &&
+            !minhaVoz.tempoReal.liberada &&
+            minhaVoz.tempoReal.motivo && (
+              <VozIndisponivel
+                motivo={minhaVoz.tempoReal.motivo}
+                podeMudarOLimite={podeMudarOLimiteDaVoz}
+                porEscrito
+              />
+            )}
         </form>
       </section>
     </main>
