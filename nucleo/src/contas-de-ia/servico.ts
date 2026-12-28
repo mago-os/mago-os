@@ -17,7 +17,7 @@ import { FORMATO_UUID } from "../comum.ts";
 const COLUNAS = `id, empresa_id, nome, provedor, credencial, endereco, final_da_chave, situacao, ultimo_erro,
   teto_mensal, termos_aceitos_por, termos_aceitos_em, limite_do_plano_ate, testada_em, criada_por, criada_em,
   atualizada_em, modelo_de_transcricao, preco_da_transcricao, modelo_de_voz, preco_da_voz,
-  modelo_de_tempo_real, preco_do_tempo_real, voz_reserva, tempo_real_reserva`;
+  modelo_de_tempo_real, preco_do_tempo_real, voz_reserva, tempo_real_reserva, transcricao_reserva`;
 
 interface LinhaDaConta {
   id: string;
@@ -44,6 +44,7 @@ interface LinhaDaConta {
   modelo_de_tempo_real: string | null;
   voz_reserva: boolean;
   tempo_real_reserva: boolean;
+  transcricao_reserva: boolean;
   preco_do_tempo_real: number | null;
 }
 
@@ -64,7 +65,11 @@ function paraConta(l: LinhaDaConta): ContaDeIa {
     tetoMensal: l.teto_mensal,
     testadaEm: l.testada_em?.toISOString() ?? null,
     transcricao: l.modelo_de_transcricao
-      ? { modelo: l.modelo_de_transcricao, precoPorMinuto: l.preco_da_transcricao }
+      ? {
+          modelo: l.modelo_de_transcricao,
+          precoPorMinuto: l.preco_da_transcricao,
+          reserva: l.transcricao_reserva,
+        }
       : null,
     voz: l.modelo_de_voz
       ? { modelo: l.modelo_de_voz, precoPorMinuto: l.preco_da_voz, reserva: l.voz_reserva }

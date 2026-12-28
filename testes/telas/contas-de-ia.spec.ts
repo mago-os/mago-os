@@ -111,16 +111,28 @@ test.describe("contas de IA", () => {
     await expect(page.getByText("1 de 2 modelos liberados")).toBeVisible();
     await expect(page.locator("body")).not.toContainText(CHAVE);
 
-    // Decisão 0141: a conta vira a reserva da voz das respostas (só fala quando a principal falhar).
-    await page.getByRole("button", { name: /Provedor de teste/ }).click();
-    const quadroDaVoz = page.getByText("Voz nas respostas em áudio", { exact: false }).first();
-    await expect(quadroDaVoz).toContainText("Não usada");
-    await page.getByRole("button", { name: "Usar como reserva para falar" }).click();
-    await expect(quadroDaVoz).toContainText("Reserva");
-    await expect(page.getByText("Esta conta é a reserva: fala quando a principal falhar.")).toBeVisible();
-    await expect(page.getByText(/Esta conta é a reserva da voz das respostas/)).toBeVisible();
-    // No cartão fechado da lista, o papel aparece sem abrir a conta.
-    await page.getByRole("button", { name: "Fechar" }).click();
+    // Decisão 0142: no topo, para que serve cada conta. A conta vira a reserva da voz das respostas.
+    await expect(page.getByRole("heading", { name: "Para que serve cada conta" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Conexões" })).toBeVisible();
+    await expect(page.getByText("Sem a principal, os agentes respondem por escrito.")).toBeVisible();
+    const reservaDaVoz = page.getByRole("region", { name: "Reserva da voz nas respostas em áudio" });
+    await expect(reservaDaVoz).toContainText("Nenhuma");
+    await page.getByRole("button", { name: "Escolher a Reserva da voz nas respostas em áudio" }).click();
+    await expect(reservaDaVoz.getByLabel("Conta")).toHaveValue(/.+/);
+    await reservaDaVoz.getByLabel("Modelo").fill("gpt-4o-mini-tts");
+    await reservaDaVoz.getByRole("button", { name: "Salvar" }).click();
+    await expect(reservaDaVoz).toContainText("Provedor de teste, gpt-4o-mini-tts");
+    // A principal continua vazia: o aviso do que acontece sem ela segue na tela.
+    await expect(page.getByText("Sem a principal, os agentes respondem por escrito.")).toBeVisible();
+    // No cartão fechado da lista e dentro da conta, o papel aparece.
     await expect(page.getByText("Respostas em áudio: reserva")).toBeVisible();
+    await page.getByRole("button", { name: /Provedor de teste/ }).click();
+    await expect(page.getByText("Voz nas respostas em áudio (reserva).")).toBeVisible();
+    // Os quadros de voz saíram de dentro da conta: a escolha fica num lugar só.
+    await expect(page.getByRole("button", { name: "Usar para falar" })).toHaveCount(0);
+    // Tirar a reserva.
+    await page.getByRole("button", { name: "Tirar a Reserva da voz nas respostas em áudio" }).click();
+    await expect(reservaDaVoz).toContainText("Nenhuma");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 });

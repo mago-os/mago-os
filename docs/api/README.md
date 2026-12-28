@@ -1774,6 +1774,7 @@ Recebe:
 
 - `modelo` (string ou null, obrigatório)
 - `precoPorMinuto` (integer ou null)
+- `reserva` (boolean)
 
 ### POST `/ia/contas/:id/voz`
 

@@ -14,7 +14,7 @@ import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } 
 import { antivirusDeTeste } from "@mago-os/nucleo/anexos/antivirus";
 import { criarDepositoEmDisco } from "@mago-os/nucleo/anexos/deposito";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
-import { criarCofre, transcritorFalso } from "@mago-os/nucleo/contas-de-ia";
+import { criarCofre, listarContas, transcritorFalso } from "@mago-os/nucleo/contas-de-ia";
 import {
   CABECALHO_DO_SEGREDO,
   type EvolutionFalsa,
@@ -429,6 +429,107 @@ describe.skipIf(!bancoDisponivel)("áudio nas conversas", () => {
       "no_teto",
     );
     await pedir("POST", "/custos/tetos/empresa", "ana@teste.invalid", { teto: null });
+  });
+
+  it("a reserva transcreve quando a principal falha, e os administradores são avisados (decisão 0142)", async () => {
+    // Uma segunda conta compatível com OpenAI vira a reserva.
+    const reserva = await comEmpresa(poolApp, ids.empresa, async (c) => {
+      const id = crypto.randomUUID();
+      const cifrada = await cofre.guardarChaveDeIa(c, ids.empresa, id, "sk-chave-da-reserva-0002");
+      await c.query(
+        `insert into contas_de_ia (id, empresa_id, nome, provedor, credencial, endereco, chave_cifrada, final_da_chave,
+                                   criada_por)
+         values ($1, empresa_ativa(), 'Groq', 'compativel_openai', 'chave_de_api', 'https://api.groq.invalid/v1',
+                 $2, '0002', $3)`,
+        [id, cifrada, ids.ana],
+      );
+      return id;
+    });
+    const r = await pedir("POST", `/ia/contas/${reserva}/transcricao`, "ana@teste.invalid", {
+      modelo: "whisper-large-v3-turbo",
+      reserva: true,
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ modelo: "whisper-large-v3-turbo", reserva: true });
+    // A principal continua a principal (escolher a reserva não tira a principal).
+    const papeis = await dono.query<{ id: string; transcricao_reserva: boolean }>(
+      "select id, transcricao_reserva from contas_de_ia where modelo_de_transcricao is not null order by transcricao_reserva",
+    );
+    expect(papeis.rows).toEqual([
+      { id: ids.conta, transcricao_reserva: false },
+      { id: reserva, transcricao_reserva: true },
+    ]);
+    const lista = await comEmpresa(poolApp, ids.empresa, (c) => listarContas(c));
+    expect(lista.find((c) => c.id === reserva)?.transcricao).toMatchObject({
+      modelo: "whisper-large-v3-turbo",
+      reserva: true,
+    });
+
+    // A principal funciona: a reserva não é chamada.
+    respostaDoTranscritor = "Pela principal";
+    await chegouAudio(6);
+    expect(await transcreverDaFila()).toBe("pronta");
+    expect(transcritor.pedidos.at(-1)?.chave).toBe("sk-chave-da-transcricao-0001");
+
+    // A principal cai: a reserva transcreve, o custo entra nela e os administradores recebem um aviso só por dia.
+    const roteiroAntigo = respostaDoTranscritor;
+    respostaDoTranscritor = "__por_chave__";
+    const original = transcritor.transcrever.bind(transcritor);
+    transcritor.transcrever = async (p) => {
+      if (respostaDoTranscritor !== "__por_chave__") return original(p);
+      transcritor.pedidos.push(p);
+      if (p.chave === "sk-chave-da-transcricao-0001") throw new Error("a principal caiu");
+      return { texto: "Pela reserva" };
+    };
+    const avisosAntes = (await dono.query("select 1 from avisos where tipo = 'voz_reserva_entrou'")).rowCount;
+    const m = await chegouAudio(60);
+    expect(await transcreverDaFila()).toBe("pronta");
+    expect(transcritor.pedidos.slice(-2).map((p) => p.chave)).toEqual([
+      "sk-chave-da-transcricao-0001",
+      "sk-chave-da-reserva-0002",
+    ]);
+    expect(transcritor.pedidos.at(-1)).toMatchObject({
+      endereco: "https://api.groq.invalid/v1",
+      modelo: "whisper-large-v3-turbo",
+    });
+    expect((await mensagens()).mensagens.find((x) => x.id === m.id)?.transcricao).toEqual({
+      situacao: "pronta",
+      texto: "Pela reserva",
+    });
+    const consumo = await dono.query<{ conta_id: string }>(
+      "select conta_id from consumo_de_ia where tipo = 'transcricao' order by criado_em desc limit 1",
+    );
+    expect(consumo.rows[0]?.conta_id).toBe(reserva);
+    const avisos = await dono.query<{ texto: string }>(
+      "select texto from avisos where tipo = 'voz_reserva_entrou'",
+    );
+    expect((avisos.rowCount ?? 0) - (avisosAntes ?? 0)).toBe(1);
+    expect(avisos.rows.at(-1)?.texto).toMatch(/OpenAI.*transcrição de áudio.*Groq.*a principal caiu/);
+    // De novo no mesmo dia: transcreve pela reserva, sem aviso novo.
+    await chegouAudio(6);
+    expect(await transcreverDaFila()).toBe("pronta");
+    expect((await dono.query("select 1 from avisos where tipo = 'voz_reserva_entrou'")).rowCount).toBe(
+      avisos.rowCount,
+    );
+
+    // As duas caem: sem transcrição, a conversa vai para as pessoas, como antes.
+    transcritor.transcrever = async (p) => {
+      transcritor.pedidos.push(p);
+      throw new Error("tudo fora do ar");
+    };
+    await chegouAudio(6);
+    expect(await transcreverDaFila()).toBe("falhou");
+    transcritor.transcrever = original;
+    respostaDoTranscritor = roteiroAntigo;
+
+    // Tirar a reserva.
+    const tirar = await pedir("POST", `/ia/contas/${reserva}/transcricao`, "ana@teste.invalid", {
+      modelo: null,
+    });
+    expect(tirar.statusCode).toBe(200);
+    expect(
+      (await dono.query("select 1 from contas_de_ia where modelo_de_transcricao is not null")).rowCount,
+    ).toBe(1);
   });
 
   it("a voz gravada na caixa sai como mensagem de voz do WhatsApp", async () => {

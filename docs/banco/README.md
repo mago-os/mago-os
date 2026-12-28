@@ -810,6 +810,7 @@ erDiagram
     boolean voz_reserva
     boolean tempo_real_reserva
     timestamp_with_time_zone falha_avisada_em
+    boolean transcricao_reserva
   }
   contas_de_pagamentos {
     uuid id PK
@@ -4149,6 +4150,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | voz_reserva | boolean | sim | `false` | empresa | Com modelo_de_voz: esta conta é a reserva da voz das respostas (fala só quando a principal falha). |
 | tempo_real_reserva | boolean | sim | `false` | empresa | Com modelo_de_tempo_real: esta conta é a reserva da voz em tempo real (abre só quando a principal falha). |
 | falha_avisada_em | timestamp with time zone | não |  | sistema | Quando os administradores foram avisados da última falha desta conta como principal de uma voz (no máximo um aviso por dia). |
+| transcricao_reserva | boolean | sim | `false` | empresa | Com modelo_de_transcricao: esta conta é a reserva da transcrição (só transcreve quando a principal falha). |
 
 ### contas_de_pagamentos
 

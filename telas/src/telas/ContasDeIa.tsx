@@ -1,5 +1,6 @@
 /**
- * Agentes › Contas de IA (M4-01): conectar, testar, trocar a chave, liberar modelos e apagar. Só o administrador
+ * Agentes › Contas de IA (M4-01): conectar, testar, trocar a chave, liberar modelos e apagar. No topo, para que serve
+ * cada conta (decisão 0142). Só o administrador
  * (a API confere de novo). A chave só entra: a tela nunca recebe a chave de volta, só os 4 últimos caracteres.
  */
 import {
@@ -11,6 +12,7 @@ import {
   MODELO_DE_VOZ_SUGERIDO,
   type ModeloDaConta,
   PROVEDORES_DE_TEMPO_REAL,
+  PROVEDORES_QUE_FALAM,
   PROVEDORES_SO_DE_VOZ,
   type ProvedorDeIa,
   type TipoDeCredencial,
@@ -103,13 +105,14 @@ export function ContasDeIa({
       {lista && lista.contas.length === 0 && lista.ligado && (
         <p className="text-sm text-texto-2">Nenhuma conta de IA conectada.</p>
       )}
-      {/* M12-14: sem conta de transcrição, o agente não entende os áudios dos clientes. */}
-      {lista?.ligado && !lista.contas.some((c) => c.transcricao) && (
-        <Aviso
-          tipo="erro"
-          texto="Cadastre uma conta de transcrição para os agentes entenderem os áudios. Sem ela, o áudio do cliente vai para uma pessoa da equipe."
+      {lista?.ligado && (
+        <ParaQueServeCadaConta
+          contas={lista.contas}
+          podeEditar={podeEditar}
+          aoMudar={() => void carregar()}
         />
       )}
+      {lista?.ligado && <h2 className="mt-2 text-lg font-semibold">Conexões</h2>}
       <ul className="grid gap-2">
         {lista?.contas.map((c) => (
           <li key={c.id}>
@@ -139,6 +142,7 @@ export function ContasDeIa({
                     {c.liberados} de {c.modelos} modelos liberados
                   </span>
                   {c.tetoMensal !== null && <span>Teto {dolares(c.tetoMensal)} por mês</span>}
+                  {c.transcricao && <span>Transcrição: {papelDaVoz(c.transcricao).toLowerCase()}</span>}
                   {c.voz && <span>Respostas em áudio: {papelDaVoz(c.voz).toLowerCase()}</span>}
                   {c.tempoReal && <span>Voz em tempo real: {papelDaVoz(c.tempoReal).toLowerCase()}</span>}
                 </span>
@@ -151,26 +155,282 @@ export function ContasDeIa({
   );
 }
 
-/** Como a conta é usada numa voz (decisão 0141): principal, reserva ou não usada. */
+/** Como a conta é usada numa funcionalidade (decisões 0141 e 0142): principal, reserva ou não usada. */
 function papelDaVoz(uso: { reserva?: boolean } | null | undefined): "Principal" | "Reserva" | "Não usada" {
   if (!uso) return "Não usada";
   return uso.reserva ? "Reserva" : "Principal";
 }
 
-function EtiquetaDoPapel({ papel }: { papel: ReturnType<typeof papelDaVoz> }) {
+type Uso = { modelo: string; precoPorMinuto: number | null; reserva?: boolean } | null | undefined;
+
+/** As funcionalidades que usam uma conta de IA fora dos agentes (decisão 0142): cada uma com principal e reserva. */
+const FUNCIONALIDADES: {
+  chave: "transcricao" | "voz" | "tempoReal";
+  nome: string;
+  rota: string;
+  semPrincipal: string;
+  serve: (c: ContaDeIa) => boolean;
+  uso: (c: ContaDeIa) => Uso;
+  sugerido: (c: ContaDeIa) => string;
+  preco: (c: ContaDeIa) => string;
+}[] = [
+  {
+    chave: "transcricao",
+    nome: "Transcrição de áudio",
+    rota: "transcricao",
+    semPrincipal: "Sem a principal, o áudio do cliente vai para uma pessoa da equipe.",
+    serve: (c) => c.provedor === "compativel_openai" && c.credencial === "chave_de_api",
+    uso: (c) => c.transcricao,
+    sugerido: () => "gpt-4o-mini-transcribe",
+    preco: () => "0,003",
+  },
+  {
+    chave: "voz",
+    nome: "Voz nas respostas em áudio",
+    rota: "voz",
+    semPrincipal: "Sem a principal, os agentes respondem por escrito.",
+    serve: (c) => PROVEDORES_QUE_FALAM.includes(c.provedor) && c.credencial === "chave_de_api",
+    uso: (c) => c.voz,
+    sugerido: (c) => MODELO_DE_VOZ_SUGERIDO[c.provedor] ?? "",
+    preco: (c) => (c.provedor === "elevenlabs" ? "0,042" : "0,015"),
+  },
+  {
+    chave: "tempoReal",
+    nome: "Voz em tempo real com o coordenador",
+    rota: "tempo-real",
+    semPrincipal: "Sem a principal, a conversa com o coordenador é por escrito.",
+    serve: (c) => PROVEDORES_DE_TEMPO_REAL.includes(c.provedor) && c.credencial === "chave_de_api",
+    uso: (c) => c.tempoReal,
+    sugerido: (c) => MODELO_DE_TEMPO_REAL_SUGERIDO[c.provedor] ?? "",
+    preco: (c) => (c.provedor === "google" ? "0,03" : c.provedor === "elevenlabs" ? "0,10" : "0,05"),
+  },
+];
+
+const ID_DO_QUADRO = "para-que-serve-cada-conta";
+
+/** Dentro da conta: onde ela é usada (decisão 0142). A escolha fica no quadro do topo. */
+function UsadaEm({ conta }: { conta: ContaDeIa }) {
+  const usos = FUNCIONALIDADES.flatMap((f) => {
+    const u = f.uso(conta);
+    return u ? [`${f.nome} (${u.reserva ? "reserva" : "principal"})`] : [];
+  });
   return (
-    <span
-      className={cn(
-        "rounded-full px-2 py-0.5 text-xs font-medium",
-        papel === "Principal"
-          ? "bg-ok/10 text-ok"
-          : papel === "Reserva"
-            ? "bg-alerta/10 text-alerta-texto"
-            : "bg-suave text-texto-2",
+    <p className="text-sm">
+      <span className="font-medium">Usada em: </span>
+      <span className="text-texto-2">
+        {usos.length > 0 ? `${usos.join(", ")}.` : "nenhuma funcionalidade ainda."}{" "}
+        <button
+          type="button"
+          className="underline underline-offset-2"
+          onClick={() => document.getElementById(ID_DO_QUADRO)?.scrollIntoView({ behavior: "smooth" })}
+        >
+          Mudar em Para que serve cada conta
+        </button>
+      </span>
+    </p>
+  );
+}
+
+/**
+ * O quadro do topo (decisão 0142): uma linha por funcionalidade, com a conta principal e a reserva. A reserva só entra
+ * quando a principal falha. As rotas são as de cada conta (`/ia/contas/:id/transcricao`, `/voz` e `/tempo-real`).
+ */
+function ParaQueServeCadaConta({
+  contas,
+  podeEditar,
+  aoMudar,
+}: {
+  contas: ContaNaLista[];
+  podeEditar: boolean;
+  aoMudar: () => void;
+}) {
+  return (
+    <section id={ID_DO_QUADRO} className="grid gap-2 scroll-mt-4">
+      <h2 className="text-lg font-semibold">Para que serve cada conta</h2>
+      <p className="text-sm text-texto-2">
+        Cada funcionalidade usa uma conta principal e, se você quiser, uma reserva, que só entra quando a
+        principal falha. Os modelos dos agentes ficam na página de cada agente.
+      </p>
+      <ul className="grid gap-2">
+        {FUNCIONALIDADES.map((f) => (
+          <li key={f.chave} className="grid gap-2 rounded-lg border border-linha bg-cartao p-3 text-sm">
+            <p className="font-medium">{f.nome}</p>
+            {!contas.some((c) => f.uso(c) && !f.uso(c)?.reserva) && (
+              <p className="text-xs text-perigo">{f.semPrincipal}</p>
+            )}
+            <div className="grid gap-2 md:grid-cols-2">
+              <LugarDaFuncao
+                funcao={f}
+                reserva={false}
+                contas={contas}
+                podeEditar={podeEditar}
+                aoMudar={aoMudar}
+              />
+              <LugarDaFuncao funcao={f} reserva contas={contas} podeEditar={podeEditar} aoMudar={aoMudar} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function LugarDaFuncao({
+  funcao,
+  reserva,
+  contas,
+  podeEditar,
+  aoMudar,
+}: {
+  funcao: (typeof FUNCIONALIDADES)[number];
+  reserva: boolean;
+  contas: ContaNaLista[];
+  podeEditar: boolean;
+  aoMudar: () => void;
+}) {
+  const papel = reserva ? "Reserva" : "Principal";
+  const atual = contas.find((c) => {
+    const u = funcao.uso(c);
+    return u && Boolean(u.reserva) === reserva;
+  });
+  const usoAtual = atual ? funcao.uso(atual) : null;
+  // A conta que já está no outro lugar não aparece aqui (trocar de lugar deixaria o outro vazio sem aviso).
+  const opcoes = contas.filter((c) => {
+    if (!funcao.serve(c)) return false;
+    const u = funcao.uso(c);
+    return !u || Boolean(u.reserva) === reserva;
+  });
+  const [escolhendo, setEscolhendo] = useState(false);
+  const [contaId, setContaId] = useState(atual?.id ?? opcoes[0]?.id ?? "");
+  const escolhida = contas.find((c) => c.id === contaId);
+  const [modelo, setModelo] = useState(usoAtual?.modelo ?? (escolhida ? funcao.sugerido(escolhida) : ""));
+  const [preco, setPreco] = useState(
+    usoAtual?.precoPorMinuto != null ? String(usoAtual.precoPorMinuto / 1_000_000) : "",
+  );
+  const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
+  const rotulo = `${papel} da ${funcao.nome.toLowerCase()}`;
+
+  async function salvar() {
+    const valor = Number(preco.replace(",", "."));
+    const r = await pedir("POST", `/ia/contas/${contaId}/${funcao.rota}`, {
+      modelo: modelo.trim(),
+      reserva,
+      ...(preco.trim() && Number.isFinite(valor) ? { precoPorMinuto: Math.round(valor * 1_000_000) } : {}),
+    });
+    setMensagem(r.ok ? null : { tipo: "erro", texto: r.mensagem ?? "" });
+    if (r.ok) {
+      setEscolhendo(false);
+      aoMudar();
+    }
+  }
+  async function tirar() {
+    if (!atual) return;
+    const r = await pedir("POST", `/ia/contas/${atual.id}/${funcao.rota}`, { modelo: null });
+    setMensagem(r.ok ? null : { tipo: "erro", texto: r.mensagem ?? "" });
+    if (r.ok) aoMudar();
+  }
+
+  return (
+    <section className="grid content-start gap-1.5 rounded-md border border-linha p-2.5" aria-label={rotulo}>
+      <p className="text-xs font-medium text-texto-2">{papel}</p>
+      <p>{atual && usoAtual ? `${atual.nome}, ${usoAtual.modelo}` : "Nenhuma"}</p>
+      {mensagem && <Aviso {...mensagem} />}
+      {podeEditar && !escolhendo && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="pequeno"
+            variant="contorno"
+            aria-label={`Escolher a ${rotulo}`}
+            onClick={() => {
+              const id = atual?.id ?? opcoes[0]?.id ?? "";
+              const c = contas.find((x) => x.id === id);
+              setContaId(id);
+              setModelo(usoAtual?.modelo ?? (c ? funcao.sugerido(c) : ""));
+              setEscolhendo(true);
+            }}
+          >
+            Escolher
+          </Button>
+          {atual && (
+            <Button
+              type="button"
+              size="pequeno"
+              variant="fantasma"
+              aria-label={`Tirar a ${rotulo}`}
+              onClick={() => void tirar()}
+            >
+              Tirar
+            </Button>
+          )}
+        </div>
       )}
-    >
-      {papel}
-    </span>
+      {escolhendo &&
+        (opcoes.length === 0 ? (
+          <div className="grid gap-2">
+            <p className="text-xs text-texto-2">Nenhuma conta conectada serve para isso.</p>
+            <Button type="button" size="pequeno" variant="fantasma" onClick={() => setEscolhendo(false)}>
+              Cancelar
+            </Button>
+          </div>
+        ) : (
+          <form
+            className="grid gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void salvar();
+            }}
+          >
+            <label className="grid gap-1">
+              <span className="text-xs">Conta</span>
+              <select
+                className="h-9 rounded-md border border-linha bg-cartao px-2"
+                value={contaId}
+                onChange={(e) => {
+                  setContaId(e.target.value);
+                  const c = contas.find((x) => x.id === e.target.value);
+                  const u = c ? funcao.uso(c) : null;
+                  setModelo(u?.modelo ?? (c ? funcao.sugerido(c) : ""));
+                }}
+              >
+                {opcoes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome} ({NOME_DO_PROVEDOR[c.provedor]})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs">Modelo</span>
+              <input
+                className="h-9 rounded-md border border-linha bg-cartao px-2"
+                value={modelo}
+                onChange={(e) => setModelo(e.target.value)}
+                required
+                maxLength={120}
+              />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs">US$ por minuto (vazio: o de referência)</span>
+              <input
+                className="h-9 rounded-md border border-linha bg-cartao px-2"
+                inputMode="decimal"
+                placeholder={escolhida ? funcao.preco(escolhida) : ""}
+                value={preco}
+                onChange={(e) => setPreco(e.target.value)}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" size="pequeno">
+                Salvar
+              </Button>
+              <Button type="button" size="pequeno" variant="fantasma" onClick={() => setEscolhendo(false)}>
+                Cancelar
+              </Button>
+            </div>
+          </form>
+        ))}
+    </section>
   );
 }
 
@@ -600,18 +860,7 @@ function DetalheDaConta({
           </div>
         </form>
       )}
-      {conta.provedor === "compativel_openai" && conta.credencial === "chave_de_api" && (
-        <>
-          <Transcricao conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
-          <VozDaConta conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
-        </>
-      )}
-      {conta.provedor === "elevenlabs" && (
-        <VozDaConta conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
-      )}
-      {PROVEDORES_DE_TEMPO_REAL.includes(conta.provedor) && conta.credencial === "chave_de_api" && (
-        <TempoRealDaConta conta={conta} podeEditar={podeEditar} aoMudar={aoMudar} />
-      )}
+      {FUNCIONALIDADES.some((f) => f.serve(conta)) && <UsadaEm conta={conta} />}
       {!PROVEDORES_SO_DE_VOZ.includes(conta.provedor) && (
         <div className="grid gap-1.5">
           <p className="text-sm font-medium">Modelos</p>
@@ -670,320 +919,5 @@ function DetalheDaConta({
         </div>
       )}
     </Card>
-  );
-}
-
-/**
- * Transcrever os áudios das conversas (M8-08, decisão 0058): uma conta compatível com OpenAI por empresa, com o modelo
- * de transcrição (ex.: gpt-4o-mini-transcribe, whisper-1 ou whisper-large-v3). O custo é por minuto de áudio e entra
- * no gasto do mês.
- */
-function Transcricao({
-  conta,
-  podeEditar,
-  aoMudar,
-}: {
-  conta: ContaDeIa;
-  podeEditar: boolean;
-  aoMudar: () => void;
-}) {
-  const [modelo, setModelo] = useState(conta.transcricao?.modelo ?? "");
-  const [preco, setPreco] = useState(
-    conta.transcricao?.precoPorMinuto != null ? String(conta.transcricao.precoPorMinuto / 1_000_000) : "",
-  );
-  const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
-  async function salvar(usar: boolean) {
-    const valor = Number(preco.replace(",", "."));
-    const r = await pedir("POST", `/ia/contas/${conta.id}/transcricao`, {
-      modelo: usar ? modelo.trim() : null,
-      ...(usar && preco.trim() && Number.isFinite(valor)
-        ? { precoPorMinuto: Math.round(valor * 1_000_000) }
-        : {}),
-    });
-    setMensagem(
-      r.ok
-        ? {
-            tipo: "ok",
-            texto: usar
-              ? "Esta conta transcreve os áudios das conversas."
-              : "Esta conta não transcreve mais.",
-          }
-        : { tipo: "erro", texto: r.mensagem ?? "" },
-    );
-    if (r.ok) aoMudar();
-  }
-  return (
-    <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
-      <p className="font-medium">Transcrever áudio das conversas</p>
-      <p className="text-texto-2">
-        {conta.transcricao
-          ? `Esta conta transcreve os áudios dos clientes com ${conta.transcricao.modelo}.`
-          : "Os áudios dos clientes só são transcritos pela conta escolhida aqui (uma por empresa). Sem ela, a conversa com áudio vai para uma pessoa."}{" "}
-        O custo é por minuto de áudio e entra no gasto do mês.
-      </p>
-      {mensagem && <Aviso {...mensagem} />}
-      {podeEditar && (
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void salvar(true);
-          }}
-        >
-          <label className="grid gap-1">
-            <span className="text-xs">Modelo de transcrição</span>
-            <input
-              className="h-9 rounded-md border border-linha bg-cartao px-2"
-              placeholder="gpt-4o-mini-transcribe"
-              value={modelo}
-              onChange={(e) => setModelo(e.target.value)}
-              required
-              maxLength={120}
-            />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-xs">US$ por minuto (vazio: o de referência)</span>
-            <input
-              className="h-9 w-32 rounded-md border border-linha bg-cartao px-2"
-              inputMode="decimal"
-              placeholder="0,003"
-              value={preco}
-              onChange={(e) => setPreco(e.target.value)}
-            />
-          </label>
-          <Button type="submit" size="pequeno">
-            Usar para transcrever
-          </Button>
-          {conta.transcricao && (
-            <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
-              Parar de transcrever
-            </Button>
-          )}
-        </form>
-      )}
-    </div>
-  );
-}
-
-/**
- * Falar as respostas dos agentes em áudio com a voz paga (M12-14, decisão 0132): uma conta por empresa, compatível com
- * OpenAI (ex.: gpt-4o-mini-tts) ou da ElevenLabs (ex.: eleven_flash_v2_5). O custo é por minuto falado e entra no teto do agente. Sem ela,
- * os agentes respondem por escrito.
- */
-function VozDaConta({
-  conta,
-  podeEditar,
-  aoMudar,
-}: {
-  conta: ContaDeIa;
-  podeEditar: boolean;
-  aoMudar: () => void;
-}) {
-  const [modelo, setModelo] = useState(conta.voz?.modelo ?? MODELO_DE_VOZ_SUGERIDO[conta.provedor] ?? "");
-  const [preco, setPreco] = useState(
-    conta.voz?.precoPorMinuto != null ? String(conta.voz.precoPorMinuto / 1_000_000) : "",
-  );
-  const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
-  async function salvar(usar: boolean, reserva = false) {
-    const valor = Number(preco.replace(",", "."));
-    const r = await pedir("POST", `/ia/contas/${conta.id}/voz`, {
-      modelo: usar ? modelo.trim() : null,
-      ...(usar ? { reserva } : {}),
-      ...(usar && preco.trim() && Number.isFinite(valor)
-        ? { precoPorMinuto: Math.round(valor * 1_000_000) }
-        : {}),
-    });
-    setMensagem(
-      r.ok
-        ? {
-            tipo: "ok",
-            texto: !usar
-              ? "Esta conta não fala mais."
-              : reserva
-                ? "Esta conta é a reserva: fala quando a principal falhar."
-                : "Esta conta fala as respostas dos agentes.",
-          }
-        : { tipo: "erro", texto: r.mensagem ?? "" },
-    );
-    if (r.ok) aoMudar();
-  }
-  return (
-    <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
-      <p className="flex items-center gap-2 font-medium">
-        Voz nas respostas em áudio <EtiquetaDoPapel papel={papelDaVoz(conta.voz)} />
-      </p>
-      <p className="text-texto-2">
-        {conta.voz?.reserva
-          ? `Esta conta é a reserva da voz das respostas, com ${conta.voz.modelo}: fala só quando a principal falhar.`
-          : conta.voz
-            ? `Esta conta fala as respostas dos agentes com ${conta.voz.modelo}. Cada agente escolhe a voz na página dele.`
-            : "Sem uma conta que fala, os agentes respondem por escrito. Uma segunda conta pode ser a reserva, para quando a principal falhar."}{" "}
-        O custo é por minuto falado e entra no teto do agente.
-      </p>
-      {mensagem && <Aviso {...mensagem} />}
-      {podeEditar && (
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void salvar(true);
-          }}
-        >
-          <label className="grid gap-1">
-            <span className="text-xs">Modelo de voz</span>
-            <input
-              className="h-9 rounded-md border border-linha bg-cartao px-2"
-              placeholder={MODELO_DE_VOZ_SUGERIDO[conta.provedor] ?? "gpt-4o-mini-tts"}
-              value={modelo}
-              onChange={(e) => setModelo(e.target.value)}
-              required
-              maxLength={120}
-            />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-xs">US$ por minuto (vazio: o de referência)</span>
-            <input
-              className="h-9 w-32 rounded-md border border-linha bg-cartao px-2"
-              inputMode="decimal"
-              placeholder={conta.provedor === "elevenlabs" ? "0,042" : "0,015"}
-              value={preco}
-              onChange={(e) => setPreco(e.target.value)}
-            />
-          </label>
-          <div className="grid w-full gap-2">
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="pequeno">
-                Usar para falar
-              </Button>
-              {conta.voz && (
-                <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
-                  Parar de falar
-                </Button>
-              )}
-            </div>
-            <div>
-              <Button type="button" size="pequeno" variant="contorno" onClick={() => void salvar(true, true)}>
-                Usar como reserva para falar
-              </Button>
-            </div>
-          </div>
-        </form>
-      )}
-    </div>
-  );
-}
-
-/**
- * A conta da voz em tempo real com o coordenador (M12-16, decisão 0134): uma principal e uma reserva (decisão 0141), por chave de API da OpenAI
- * (ex.: gpt-realtime-2.1-mini), da ElevenLabs (ex.: eleven_flash_v2_5) ou do Google (ex.: gemini-live-1). O custo é
- * por minuto de sessão aberta. Quem pode usar e o limite ficam em Agentes › Voz.
- */
-function TempoRealDaConta({
-  conta,
-  podeEditar,
-  aoMudar,
-}: {
-  conta: ContaDeIa;
-  podeEditar: boolean;
-  aoMudar: () => void;
-}) {
-  const sugerido = MODELO_DE_TEMPO_REAL_SUGERIDO[conta.provedor] ?? "";
-  const [modelo, setModelo] = useState(conta.tempoReal?.modelo ?? sugerido);
-  const [preco, setPreco] = useState(
-    conta.tempoReal?.precoPorMinuto != null ? String(conta.tempoReal.precoPorMinuto / 1_000_000) : "",
-  );
-  const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
-  async function salvar(usar: boolean, reserva = false) {
-    const valor = Number(preco.replace(",", "."));
-    const r = await pedir("POST", `/ia/contas/${conta.id}/tempo-real`, {
-      modelo: usar ? modelo.trim() : null,
-      ...(usar ? { reserva } : {}),
-      ...(usar && preco.trim() && Number.isFinite(valor)
-        ? { precoPorMinuto: Math.round(valor * 1_000_000) }
-        : {}),
-    });
-    setMensagem(
-      r.ok
-        ? {
-            tipo: "ok",
-            texto: !usar
-              ? "Esta conta não faz mais a voz em tempo real."
-              : reserva
-                ? "Esta conta é a reserva: abre quando a principal falhar."
-                : "Esta conta faz a voz em tempo real. Escolha quem pode usar em Agentes › Voz.",
-          }
-        : { tipo: "erro", texto: r.mensagem ?? "" },
-    );
-    if (r.ok) aoMudar();
-  }
-  return (
-    <div className="grid gap-2 rounded-md border border-linha p-3 text-sm">
-      <p className="flex items-center gap-2 font-medium">
-        Voz em tempo real com o coordenador <EtiquetaDoPapel papel={papelDaVoz(conta.tempoReal)} />
-      </p>
-      <p className="text-texto-2">
-        {conta.tempoReal?.reserva
-          ? `Esta conta é a reserva da voz em tempo real, com ${conta.tempoReal.modelo}: abre só quando a principal falhar.`
-          : conta.tempoReal
-            ? `Esta conta faz a voz em tempo real com ${conta.tempoReal.modelo}.`
-            : "Uma conta faz a voz em tempo real, e uma segunda pode ser a reserva, para quando a principal falhar. Sem nenhuma, a conversa com o coordenador é por escrito."}{" "}
-        O custo é por minuto de conversa e entra no gasto da empresa. Quem pode usar e o limite ficam em{" "}
-        <a href="/agentes/voz" className="underline underline-offset-2">
-          Agentes › Voz
-        </a>
-        .
-      </p>
-      {mensagem && <Aviso {...mensagem} />}
-      {podeEditar && (
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void salvar(true);
-          }}
-        >
-          <label className="grid gap-1">
-            <span className="text-xs">Modelo em tempo real</span>
-            <input
-              className="h-9 rounded-md border border-linha bg-cartao px-2"
-              placeholder={sugerido}
-              value={modelo}
-              onChange={(e) => setModelo(e.target.value)}
-              required
-              maxLength={120}
-            />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-xs">US$ por minuto (vazio: o de referência)</span>
-            <input
-              className="h-9 w-32 rounded-md border border-linha bg-cartao px-2"
-              inputMode="decimal"
-              placeholder={
-                conta.provedor === "google" ? "0,03" : conta.provedor === "elevenlabs" ? "0,10" : "0,05"
-              }
-              value={preco}
-              onChange={(e) => setPreco(e.target.value)}
-            />
-          </label>
-          <div className="grid w-full gap-2">
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="pequeno">
-                Usar para a voz em tempo real
-              </Button>
-              {conta.tempoReal && (
-                <Button type="button" size="pequeno" variant="fantasma" onClick={() => void salvar(false)}>
-                  Parar
-                </Button>
-              )}
-            </div>
-            <div>
-              <Button type="button" size="pequeno" variant="contorno" onClick={() => void salvar(true, true)}>
-                Usar como reserva da voz em tempo real
-              </Button>
-            </div>
-          </div>
-        </form>
-      )}
-    </div>
   );
 }

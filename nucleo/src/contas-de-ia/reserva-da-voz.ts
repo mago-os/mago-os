@@ -1,11 +1,11 @@
 /**
- * A conta de reserva de cada voz (decisão 0141, item G): quando a principal falha ao abrir e a reserva entra, os
+ * A conta de reserva de cada voz (decisão 0141, item G) e da transcrição (decisão 0142): quando a principal falha ao abrir e a reserva entra, os
  * administradores ficam sabendo, no máximo uma vez por dia por conta, com o motivo.
  */
 import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
 
-export type QualVoz = "a voz em tempo real" | "a voz das respostas em áudio";
+export type QualVoz = "a voz em tempo real" | "a voz das respostas em áudio" | "a transcrição de áudio";
 
 /** Avisa os administradores de que a principal falhou e a reserva entrou (uma vez por dia por conta principal). */
 export async function avisarQueAReservaEntrou(
