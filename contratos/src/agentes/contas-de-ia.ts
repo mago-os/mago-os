@@ -158,7 +158,12 @@ export const ContaDeIa = Type.Object(
     transcricao: Type.Optional(
       OuNulo(
         Type.Object(
-          { modelo: Type.String({ maxLength: 120 }), precoPorMinuto: OuNulo(Type.Integer({ minimum: 0 })) },
+          {
+            modelo: Type.String({ maxLength: 120 }),
+            precoPorMinuto: OuNulo(Type.Integer({ minimum: 0 })),
+            /** É a reserva: entra só quando a principal falha (decisão 0142). */
+            reserva: Type.Optional(Type.Boolean()),
+          },
           { additionalProperties: false },
         ),
       ),
@@ -454,6 +459,8 @@ export const PedidoDeTranscricao = Type.Object(
   {
     modelo: OuNulo(NomeDoModelo),
     precoPorMinuto: Type.Optional(OuNulo(Type.Integer({ minimum: 0, maximum: 10_000_000 }))),
+    /** Usar como reserva: transcreve só quando a principal falha (decisão 0142). Sem o campo: a principal. */
+    reserva: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );

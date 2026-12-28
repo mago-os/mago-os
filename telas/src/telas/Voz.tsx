@@ -169,8 +169,8 @@ export function Voz({ podeEditar }: { podeEditar: boolean }) {
                 <a href="/agentes/contas-de-ia" className="underline underline-offset-2">
                   Contas de IA
                 </a>
-                , escolha "Usar para a voz em tempo real" numa conta da OpenAI, da ElevenLabs ou do Google,
-                por chave de API.
+                , em "Para que serve cada conta", escolha a principal da voz em tempo real: uma conta da
+                OpenAI, da ElevenLabs ou do Google, por chave de API.
               </p>
             )}
             <p className="text-sm">

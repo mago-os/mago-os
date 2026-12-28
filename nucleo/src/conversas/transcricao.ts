@@ -3,6 +3,7 @@
  * a empresa escolheu para transcrever (custo do cliente, no teto do mês) e fica na mensagem. Só sai o arquivo, já
  * conferido pelo antivírus, com até 10 minutos e 25 MB. Depois, o agente do canal atende lendo a transcrição (como
  * texto de outros); sem transcrição (sem conta, longa demais, no teto ou com falha), a conversa vai para as pessoas.
+ * Se a principal falhar, transcreve a reserva, e os administradores são avisados (decisão 0142).
  */
 import {
   BYTES_MAXIMOS_DA_TRANSCRICAO,
@@ -12,6 +13,7 @@ import {
 import type pg from "pg";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
+import { avisarQueAReservaEntrou } from "../contas-de-ia/reserva-da-voz.ts";
 import { chaveCifradaDaConta } from "../contas-de-ia/servico.ts";
 import type { Transcritor } from "../contas-de-ia/transcricao.ts";
 import { registrarTranscricao, tetoDaTranscricao } from "../custos/servico.ts";
@@ -28,6 +30,14 @@ export interface OpcoesDaTranscricao {
   /** O agente do canal: atende depois da transcrição (sem ele, a transcrição só aparece na caixa). */
   atendimento?: OpcoesDoAtendimento;
   log: { warn(o: unknown, m?: string): void };
+}
+
+interface ContaQueTranscreve {
+  id: string;
+  nome: string;
+  endereco: string;
+  modelo: string;
+  chave: string;
 }
 
 /** Sem a duração do WhatsApp: estima pelo tamanho (o áudio do WhatsApp tem cerca de 16 kbit/s). */
@@ -56,10 +66,8 @@ export async function transcreverMensagem(
     | {
         conversaId: string;
         agenteId: string | null;
-        contaId: string;
-        endereco: string;
-        modelo: string;
-        chave: string;
+        /** A principal e, se houver e couber no teto, a reserva. */
+        contas: ContaQueTranscreve[];
         caminho: string;
         mime: string;
         nome: string;
@@ -87,22 +95,39 @@ export async function transcreverMensagem(
     const l = r.rows[0];
     if (!l) return null;
     const fim = (s: SituacaoDaTranscricao) => ({ fim: s, conversaId: l.conversa_id });
-    const conta = (
-      await c.query<{ id: string; endereco: string | null; modelo: string }>(
-        `select id, endereco, modelo_de_transcricao as modelo from contas_de_ia
-          where empresa_id = empresa_ativa() and modelo_de_transcricao is not null
-            and provedor = 'compativel_openai' and credencial = 'chave_de_api'`,
-      )
-    ).rows[0];
+    const buscar = async (reserva: boolean) =>
+      (
+        await c.query<{ id: string; nome: string; endereco: string | null; modelo: string }>(
+          `select id, nome, endereco, modelo_de_transcricao as modelo from contas_de_ia
+            where empresa_id = empresa_ativa() and modelo_de_transcricao is not null and transcricao_reserva = $1
+              and provedor = 'compativel_openai' and credencial = 'chave_de_api'`,
+          [reserva],
+        )
+      ).rows[0];
+    const conta = await buscar(false);
     if (!conta?.endereco || !o.cofre) return fim("sem_conta");
     if (l.situacao !== "disponivel" || !l.caminho) return fim("falhou");
     const segundos = l.segundos ?? segundosPeloTamanho(l.tamanho ?? 0);
     if (segundos > SEGUNDOS_MAXIMOS_DA_TRANSCRICAO || (l.tamanho ?? 0) > BYTES_MAXIMOS_DA_TRANSCRICAO)
       return fim("longa_demais");
+    // A principal no teto não troca para a reserva: segue para as pessoas, como antes (decisão 0142).
     if (await tetoDaTranscricao(c, conta.id)) return fim("no_teto");
-    const cifrada = await chaveCifradaDaConta(c, conta.id);
     const cofre = o.cofre;
-    if (!cifrada || !cofre) return fim("sem_conta");
+    const abrir = async (l2: { id: string; nome: string; endereco: string | null; modelo: string }) => {
+      const cifrada = await chaveCifradaDaConta(c, l2.id);
+      if (!cifrada || !l2.endereco) return null;
+      return {
+        id: l2.id,
+        nome: l2.nome,
+        endereco: l2.endereco,
+        modelo: l2.modelo,
+        chave: await cofre.abrirChaveDeIa(c, empresaId, l2.id, cifrada),
+      };
+    };
+    const principal = await abrir(conta);
+    if (!principal) return fim("sem_conta");
+    const r2 = await buscar(true);
+    const reserva = r2 && !(await tetoDaTranscricao(c, r2.id)) ? await abrir(r2) : null;
     await c.query(
       "update mensagens_com_contatos set transcricao_situacao = 'transcrevendo' where id = $1 and empresa_id = empresa_ativa()",
       [mensagemId],
@@ -110,10 +135,7 @@ export async function transcreverMensagem(
     return {
       conversaId: l.conversa_id,
       agenteId: l.agente_id,
-      contaId: conta.id,
-      endereco: conta.endereco,
-      modelo: conta.modelo,
-      chave: await cofre.abrirChaveDeIa(c, empresaId, conta.id, cifrada),
+      contas: reserva ? [principal, reserva] : [principal],
       caminho: l.caminho,
       mime: l.tipo ?? "audio/ogg",
       nome: l.nome ?? "audio.ogg",
@@ -122,27 +144,40 @@ export async function transcreverMensagem(
   });
   if (!preparo) return null;
 
-  let situacao: SituacaoDaTranscricao;
+  let situacao: SituacaoDaTranscricao = "falhou";
   let texto: string | null = null;
+  let usada: ContaQueTranscreve | null = null;
+  let motivoDaPrincipal = "";
   if ("fim" in preparo) situacao = preparo.fim;
+  else if (!o.arquivos) o.log.warn({ mensagemId }, "Transcrição do áudio falhou: sem depósito");
   else {
-    try {
-      if (!o.arquivos) throw new Error("sem depósito");
-      const dados = await o.arquivos.deposito.ler(preparo.caminho);
-      texto = (
-        await o.transcritor.transcrever({
-          endereco: preparo.endereco,
-          chave: preparo.chave,
-          modelo: preparo.modelo,
-          dados,
-          nome: preparo.nome,
-          mime: preparo.mime,
-        })
-      ).texto;
-      situacao = "pronta";
-    } catch (erro) {
-      o.log.warn({ erro: (erro as Error).message, mensagemId }, "Transcrição do áudio falhou");
-      situacao = "falhou";
+    const dados = await o.arquivos.deposito.ler(preparo.caminho).catch((erro: Error) => {
+      o.log.warn({ erro: erro.message, mensagemId }, "Transcrição do áudio falhou: o arquivo não abriu");
+      return null;
+    });
+    // A principal; se o provedor falhar, a reserva (decisão 0142).
+    for (const conta of dados ? preparo.contas : []) {
+      try {
+        texto = (
+          await o.transcritor.transcrever({
+            endereco: conta.endereco,
+            chave: conta.chave,
+            modelo: conta.modelo,
+            dados: dados as Buffer,
+            nome: preparo.nome,
+            mime: preparo.mime,
+          })
+        ).texto;
+        usada = conta;
+        situacao = "pronta";
+        break;
+      } catch (erro) {
+        if (conta === preparo.contas[0]) motivoDaPrincipal = (erro as Error).message;
+        o.log.warn(
+          { erro: (erro as Error).message, mensagemId, reserva: conta !== preparo.contas[0] },
+          "Transcrição do áudio falhou",
+        );
+      }
     }
   }
   const aviso = await comEmpresa(o.poolApp, empresaId, async (c) => {
@@ -152,13 +187,22 @@ export async function transcreverMensagem(
         where id = $1 and empresa_id = empresa_ativa()`,
       [mensagemId, situacao, texto],
     );
-    if (situacao === "pronta" && !("fim" in preparo))
+    if (situacao === "pronta" && !("fim" in preparo) && usada) {
+      const principal = preparo.contas[0];
+      if (principal && usada !== principal)
+        await avisarQueAReservaEntrou(c, {
+          contaPrincipalId: principal.id,
+          reservaNome: usada.nome,
+          qual: "a transcrição de áudio",
+          motivo: motivoDaPrincipal,
+        });
       await registrarTranscricao(c, {
-        contaId: preparo.contaId,
-        modelo: preparo.modelo,
+        contaId: usada.id,
+        modelo: usada.modelo,
         segundos: preparo.segundos,
         agenteId: preparo.agenteId,
       });
+    }
     // M12-14: sem conta de transcrição, o cliente recebe uma resposta fixa (uma vez a cada 24 horas por conversa).
     const aviso =
       automatica && situacao === "sem_conta"

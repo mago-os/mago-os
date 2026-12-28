@@ -149,7 +149,7 @@ export function registrarRotasDosCustos(
     return r.valor;
   });
 
-  // A conta que transcreve os áudios das conversas (M8-08): uma por empresa, só "compatível com OpenAI" por chave.
+  // A conta que transcreve os áudios das conversas (M8-08): uma principal e uma reserva (decisão 0142), só "compatível com OpenAI" por chave.
   app.post("/ia/contas/:id/transcricao", editar, async (pedido, resposta) => {
     const { id } = pedido.params as { id: string };
     const r = conferir(PedidoDeTranscricao, pedido.body);
@@ -164,18 +164,21 @@ export function registrarRotasDosCustos(
       if (!l) return null;
       if (r.valor.modelo && (l.provedor !== "compativel_openai" || l.credencial !== "chave_de_api"))
         return "nao_transcreve" as const;
-      // Uma conta só transcreve: escolher esta tira a escolha das outras.
+      // Uma principal e uma reserva (decisão 0142): escolher esta tira a mesma escolha das outras.
+      const reserva = r.valor.reserva === true;
       if (r.valor.modelo)
         await c.query(
-          `update contas_de_ia set modelo_de_transcricao = null, preco_da_transcricao = null
-            where empresa_id = empresa_ativa() and id <> $1 and modelo_de_transcricao is not null`,
-          [id],
+          `update contas_de_ia set modelo_de_transcricao = null, preco_da_transcricao = null, transcricao_reserva = false
+            where empresa_id = empresa_ativa() and id <> $1 and modelo_de_transcricao is not null
+              and transcricao_reserva = $2`,
+          [id, reserva],
         );
       await c.query(
         `update contas_de_ia set modelo_de_transcricao = $2,
-                preco_da_transcricao = case when $2::text is null then null else $3::integer end, atualizada_em = now()
+                preco_da_transcricao = case when $2::text is null then null else $3::integer end,
+                transcricao_reserva = $2::text is not null and $4, atualizada_em = now()
           where id = $1 and empresa_id = empresa_ativa()`,
-        [id, r.valor.modelo, r.valor.precoPorMinuto ?? null],
+        [id, r.valor.modelo, r.valor.precoPorMinuto ?? null, reserva],
       );
       return "ok" as const;
     });
@@ -186,7 +189,11 @@ export function registrarRotasDosCustos(
         message: "Só uma conta compatível com OpenAI, por chave de API, transcreve áudio.",
       });
     await registrar(pedido, "custos.mudou_transcricao", { tipo: "conta_de_ia", id }, r.valor);
-    return { modelo: r.valor.modelo, precoPorMinuto: r.valor.precoPorMinuto ?? null };
+    return {
+      modelo: r.valor.modelo,
+      precoPorMinuto: r.valor.precoPorMinuto ?? null,
+      reserva: r.valor.modelo !== null && r.valor.reserva === true,
+    };
   });
 
   // A conta que fala as respostas dos agentes (M12-14, decisão 0132): uma principal e uma reserva (decisão 0141), só "compatível com OpenAI" por chave.

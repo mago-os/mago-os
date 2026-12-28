@@ -1,7 +1,7 @@
 # 0142 Contas de IA por funcionalidade, e uma reserva para a transcrição
 
 - **Data:** 28/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a D)
+- **Situação:** aceita (aprovada pelo Sandro em 28/12/2026: A, B e C sim; D fica para depois)
 - **Tarefa:** pedido do Sandro no teste do marco do M12, depois da conta de reserva das vozes (decisão 0141, item G)
 
 ## Contexto
