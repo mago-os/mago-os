@@ -277,6 +277,31 @@ test.describe("caixa de conversas", () => {
     await aberta.getByRole("button", { name: "Ver em português" }).click();
     await expect(aberta.getByText("Vocês enviam para Lisboa?")).toBeVisible();
     await expect(aberta.getByRole("button", { name: "Ver em português" })).toHaveCount(0);
+
+    // A resposta do agente com tradução: quando a resposta inteira vai por escrito depois, a tradução sai da primeira e
+    // fica só na escrita, também na tela que já estava aberta.
+    const d = new pg.Client({ connectionString: BANCO_DONO });
+    await d.connect();
+    const primeira = (
+      await d.query<{ id: string }>(
+        `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto, entrega, traducao)
+         values ($1, $2, $3, 'saiu', 'agente', 'texto', 'It costs R$ 97.', 'enviada', 'Custa R$ 97.') returning id`,
+        [pessoa.empresaId, conversa, canalId],
+      )
+    ).rows[0]?.id;
+    await d.query("update conversas_com_contatos set ultima_mensagem_em = now() where id = $1", [conversa]);
+    await expect(aberta.getByText("Custa R$ 97.")).toHaveCount(1);
+    await d.query("update mensagens_com_contatos set traducao = null where id = $1", [primeira]);
+    await d.query(
+      `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto, entrega, traducao)
+       values ($1, $2, $3, 'saiu', 'agente', 'texto', 'It costs R$ 97. Link: https://x.invalid', 'enviada',
+               'Custa R$ 97. Link: https://x.invalid')`,
+      [pessoa.empresaId, conversa, canalId],
+    );
+    await d.query("update conversas_com_contatos set ultima_mensagem_em = now() where id = $1", [conversa]);
+    await d.end();
+    await expect(aberta.getByText("Custa R$ 97. Link: https://x.invalid")).toBeVisible();
+    await expect(aberta.getByText("Custa R$ 97.", { exact: true })).toHaveCount(0);
   });
 
   test("a sugestão que chega em tempo real não empurra o campo de resposta", async ({ page }) => {
