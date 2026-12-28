@@ -20,6 +20,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { medirFluxo, medirVolume } from "@/componentes/nivel-da-voz";
 import { pedir } from "@/tarefas";
+import { eFala } from "./fala.ts";
 
 export type EstadoDoTempoReal = "desligado" | "conectando" | "ouvindo" | "falando" | "esperando";
 
@@ -47,6 +48,8 @@ const NOMES: readonly string[] = ["pedir_ao_coordenador", "confirmar_acao", "can
 
 async function rodar(g: Ganchos, nome: string, args: unknown): Promise<string> {
   if (!NOMES.includes(nome)) return "Ferramenta desconhecida.";
+  if (nome === "pedir_ao_coordenador" && !eFala(String((args as { texto?: unknown } | null)?.texto ?? "")))
+    return "A pessoa não disse nada. Fique em silêncio e espere ela falar.";
   g.estado("esperando");
   try {
     const r = await g.ferramenta(nome as FerramentaDaVoz, (args ?? {}) as Record<string, unknown>);
@@ -482,7 +485,7 @@ export function useVozEmTempoReal(o: {
       },
       // Só a fala da pessoa conta: o agente puxando assunto no silêncio não segura a conversa aberta.
       ouviu: (t) => {
-        if (!t.trim()) return;
+        if (!eFala(t)) return;
         ultimaFala.current = Date.now();
         setTranscricao(t.trim());
       },
