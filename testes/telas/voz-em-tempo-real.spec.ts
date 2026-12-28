@@ -240,6 +240,12 @@ test.describe("voz em tempo real na conversa falada", () => {
     await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
     expect(estado.sessoes).toBe(1);
 
+    // O silêncio que a ElevenLabs transcreve como "..." não vai ao coordenador.
+    expect(await chamar(page, "pedir_ao_coordenador", { texto: "..." })).toBe(
+      "A pessoa não disse nada. Fique em silêncio e espere ela falar.",
+    );
+    expect(estado.enviados).toEqual([]);
+
     const resposta = await chamar(page, "pedir_ao_coordenador", { texto: "lança a despesa do almoço" });
     expect(estado.enviados).toEqual([
       { conversaId: CONVERSA, texto: "lança a despesa do almoço", porVoz: true },
