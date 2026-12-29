@@ -13,6 +13,8 @@ import {
   House,
   ListChecks,
   LogOut,
+  Mic,
+  MicOff,
   Monitor,
   MonitorSmartphone,
   Moon,
@@ -23,11 +25,12 @@ import {
   UserRound,
 } from "lucide-react";
 import type * as React from "react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { EmpresaMinha, Sessao } from "@/acesso";
 import { cn } from "@/lib/utils";
 import { irPara } from "@/navegacao";
 import { abrirFalarComOSuporte } from "@/suporte";
+import { useConversaFaladaOpcional } from "@/telas/ConversaFaladaGlobal";
 import { NOME_DO_TEMA, PROXIMO_TEMA, type Tema } from "@/tema";
 import { BotaoDoSuporte } from "./FalarComOSuporte";
 import { Mago } from "./Mago";
@@ -113,6 +116,8 @@ export function BotaoDoTema({ tema, aoTrocar }: { tema: Tema; aoTrocar: (t: Tema
 }
 
 interface PropsDaCasca {
+  /** Há empresa aberta e a pessoa conversa com os agentes: o menu pode ligar a conversa falada com um clique. */
+  vozRapida?: boolean;
   /** O sino das notificações (M3-06), quando há empresa ativa. */
   sino?: React.ReactNode;
   /** A busca Ctrl+K (M3-09), quando há empresa ativa. */
@@ -152,6 +157,43 @@ export function Casca(props: PropsDaCasca) {
     return () => window.removeEventListener("keydown", aoTeclar);
   }, []);
   const plataforma = props.plataforma === true;
+  // Pedido do Sandro em 29/12/2026: ligar a conversa falada com um clique, de qualquer tela (mini botão de microfone no
+  // "Falar com o mago", segurar o mago no celular, ou Ctrl+Shift+J). Só para quem tem a voz em tempo real liberada.
+  const voz = useConversaFaladaOpcional();
+  const podeVozRapida = !plataforma && props.vozRapida === true;
+  const vozRapida = podeVozRapida && voz?.minhaVoz?.tempoReal.liberada ? voz : null;
+  const falando = vozRapida?.tempoReal.ligada === true;
+  const lerMinhaVoz = voz?.lerMinhaVoz;
+  useEffect(() => {
+    if (podeVozRapida && lerMinhaVoz) void lerMinhaVoz();
+  }, [podeVozRapida, lerMinhaVoz]);
+  const ligarRapidoRef = useRef(vozRapida?.ligarRapido);
+  ligarRapidoRef.current = vozRapida?.ligarRapido;
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "j" && ligarRapidoRef.current) {
+        e.preventDefault();
+        void ligarRapidoRef.current();
+      }
+    };
+    window.addEventListener("keydown", aoTeclar, true);
+    return () => window.removeEventListener("keydown", aoTeclar, true);
+  }, []);
+  // Segurar o mago do celular por meio segundo liga a voz (o toque normal continua abrindo a conversa).
+  const segurar = useRef<{ timer: number; ligou: boolean } | null>(null);
+  const aoApertarOMago = () => {
+    if (!vozRapida) return;
+    const s = { ligou: false, timer: 0 };
+    s.timer = window.setTimeout(() => {
+      s.ligou = true;
+      navigator.vibrate?.(30);
+      void vozRapida.ligarRapido();
+    }, 500);
+    segurar.current = s;
+  };
+  const aoSoltarOMago = () => {
+    if (segurar.current) window.clearTimeout(segurar.current.timer);
+  };
   const menu = plataforma ? MENU_DA_PLATAFORMA : [...MENU_DA_PESSOA, ...(props.menuExtra ?? [])];
   // No celular, a faixa de cima leva as telas do administrador (ou as da plataforma).
   const faixa = plataforma ? MENU_DA_PLATAFORMA : (props.menuExtra ?? []);
@@ -182,17 +224,43 @@ export function Casca(props: PropsDaCasca) {
       >
         <div className="shrink-0">{canto}</div>
         {!plataforma && (
-          <a
-            href="/conversa"
-            title={`${textoDoMago} (Ctrl+J)`}
+          <div
             className={cn(
-              "flex h-10 shrink-0 items-center gap-3 rounded-md border border-linha px-3 text-sm font-medium transition-colors",
-              caminho === "/conversa" ? "bg-tinta text-sobre-tinta" : "hover:bg-suave",
+              "flex h-10 shrink-0 items-center rounded-md border border-linha text-sm font-medium transition-colors",
+              caminho === "/conversa" && "bg-tinta text-sobre-tinta",
             )}
           >
-            <IconeDoBotao icone={iconeDoMago} ativo={caminho === "/conversa"} />
-            <span className="truncate whitespace-nowrap">{textoDoMago}</span>
-          </a>
+            <a
+              href="/conversa"
+              title={`${textoDoMago} (Ctrl+J)`}
+              className={cn(
+                "flex h-full min-w-0 flex-1 items-center gap-3 rounded-md px-3",
+                caminho !== "/conversa" && "hover:bg-suave",
+              )}
+            >
+              <IconeDoBotao icone={iconeDoMago} ativo={caminho === "/conversa"} />
+              <span className="truncate whitespace-nowrap">{textoDoMago}</span>
+            </a>
+            {vozRapida && (
+              <button
+                type="button"
+                onClick={() => void vozRapida.ligarRapido()}
+                aria-label={falando ? "Encerrar a conversa falada" : "Começar a conversa falada"}
+                title={falando ? "Encerrar a conversa falada" : "Começar a conversa falada (Ctrl+Shift+J)"}
+                aria-pressed={falando}
+                className={cn(
+                  "mr-1 grid size-8 shrink-0 place-items-center rounded-md transition-colors",
+                  falando
+                    ? "bg-perigo/15 text-perigo"
+                    : caminho === "/conversa"
+                      ? "hover:bg-sobre-tinta/15"
+                      : "text-texto-2 hover:bg-suave hover:text-texto",
+                )}
+              >
+                {falando ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+              </button>
+            )}
+          </div>
         )}
         {/* O menu rola sozinho quando não cabe na altura da tela: a barra lateral é fixa (sticky) e, nas telas cheias,
             a página não rola, então sem isso os últimos itens ficavam fora de alcance. */}
@@ -300,7 +368,21 @@ export function Casca(props: PropsDaCasca) {
         >
           <ItemDeBaixo item={doMenu("/")} aqui={caminho === "/"} />
           <ItemDeBaixo item={doMenu("/tarefas")} aqui={caminho.startsWith("/tarefas")} />
-          <a href="/conversa" aria-label="Fale com o mago" className="mx-auto -mt-5 grid">
+          <a
+            href="/conversa"
+            aria-label={vozRapida ? "Fale com o mago (segure para a conversa falada)" : "Fale com o mago"}
+            className="mx-auto -mt-5 grid touch-manipulation select-none [-webkit-touch-callout:none]"
+            onPointerDown={aoApertarOMago}
+            onPointerUp={aoSoltarOMago}
+            onPointerLeave={aoSoltarOMago}
+            onPointerCancel={aoSoltarOMago}
+            onContextMenu={(e) => vozRapida && e.preventDefault()}
+            onClick={(e) => {
+              // Segurou e ligou a voz: o toque não abre a conversa (a caixa flutuante aparece na tela de agora).
+              if (segurar.current?.ligou) e.preventDefault();
+              segurar.current = null;
+            }}
+          >
             <span className="grid size-14 place-items-center rounded-full bg-tinta shadow-lg">
               <Mago tamanho={44} cor="sobre-tinta" />
             </span>
