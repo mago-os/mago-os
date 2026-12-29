@@ -80,6 +80,20 @@ test.describe("central de agentes", () => {
     await expect(
       page.getByRole("link", { name: /Claude no Mac/ }).getByText("Externo", { exact: true }),
     ).toBeVisible();
+    // O coordenador fica sempre em primeiro, mesmo com um nome que viria antes na ordem alfabética.
+    await expect(page.getByRole("listitem").first()).toContainText("Coordenador");
+    // A busca olha o nome, o tipo e o responsável, sem diferença de acento.
+    const busca = page.getByLabel("Buscar agente");
+    await busca.fill("claude");
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await busca.fill("ESPECIALISTA");
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByRole("listitem")).toContainText("Gerente de projetos");
+    await busca.fill("alíce");
+    await expect(page.getByRole("listitem")).toHaveCount(3);
+    await busca.fill("ninguém");
+    await expect(page.getByText('Nenhum agente encontrado com "ninguém".')).toBeVisible();
+    await busca.fill("");
     await page.getByRole("link", { name: /Claude no Mac/ }).click();
     await expect(page.getByText("Tarefas abertas")).toBeVisible();
     // A página do agente é dividida em abas: as chaves ficam em Acesso.
