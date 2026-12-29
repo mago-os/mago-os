@@ -5,7 +5,7 @@ Criada na M0-10. Toda mudança aprovada na main aparece sozinha em https://teste
 ## Caminho de uma mudança
 
 1. O PR é aprovado e entra na main.
-2. A verificação (`verificacao.yml`) roda na main. Só se ficar verde segue.
+2. A publicação (`publicacao.yml`) começa na hora. A verificação (`verificacao.yml`) roda na main ao lado, como rede de segurança: o código já passou por ela no PR. A produção só aceita a versão depois de ela ficar verde na main ([decisão 0145](../decisoes/0145-publicacao-mais-rapida.md)).
 3. A publicação (`publicacao.yml`) monta a imagem (API e tela juntas, `Dockerfile`) e guarda em `ghcr.io/mago-os/mago-os`, de forma privada, com duas marcas: o commit e `teste`.
 4. O GitHub toca a **campainha** da VPS02 (`POST https://teste.osmago.com/_campainha`, assinada com `MAGO_CAMPAINHA_SEGREDO`). A campainha só faz a VPS conferir antes; ela não dá acesso a nada. Se a campainha falhar, a VPS confere sozinha a cada minuto.
 5. Na VPS02, `/opt/mago-os/bin/publicar.sh`:
@@ -20,6 +20,10 @@ Criada na M0-10. Toda mudança aprovada na main aparece sozinha em https://teste
    Se qualquer passo falhar, a antiga continua no ar.
 6. O GitHub confere teste.osmago.com por até 8 minutos. Se a versão nova não aparecer, o fluxo falha e o GitHub avisa o Sandro por e-mail e no app.
 7. Se deu certo, a versão entra no **histórico de versões** (Releases do repositório, marca `teste-AAAAMMDD-HHMM-<commit>`), com a lista dos PRs que entraram, gerada sozinha.
+
+## Prévia de um PR
+
+Para o Sandro conferir uma mudança antes do merge: no GitHub, Actions › Publicação no teste › Run workflow, com `versao` = a branch do PR (ou `gh workflow run publicacao.yml -f versao=<branch>`). Ela segue os mesmos passos, mas não entra no histórico de versões e não pode ir para a produção. PR que muda o banco não tem prévia. Para voltar o teste para a main: rodar de novo com `versao` vazio.
 
 ## Comandos na VPS02 (`ssh mago-vps02`, depois `sudo -i`)
 

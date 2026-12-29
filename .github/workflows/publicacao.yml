@@ -1,14 +1,24 @@
-# Publicação automática no teste (M0-10). Roda quando a verificação da main termina verde:
-# monta a imagem, guarda no ghcr.io (privado), toca a campainha da VPS02 e confere teste.osmago.com.
-# O GitHub não guarda nenhuma chave de acesso à VPS: a VPS é que busca a imagem.
+# Publicação automática no teste (M0-10): monta a imagem, guarda no ghcr.io (privado), toca a campainha da VPS02 e
+# confere teste.osmago.com. O GitHub não guarda nenhuma chave de acesso à VPS: a VPS é que busca a imagem.
+#
+# Desde 29/12/2026 (decisão 0145, pedido do Sandro para encurtar a espera): roda logo que um PR entra na main, sem
+# esperar a verificação da main. O código é o mesmo que já passou na verificação do PR (a proteção da main só deixa
+# entrar PR verde e em dia com ela); a verificação da main segue rodando ao lado e avisa se falhar. A produção só aceita
+# uma versão com a verificação da main verde (publicacao-producao.yml).
+#
+# Prévia: rodar à mão com "versao" = o commit ou a branch de um PR aberto, para o Sandro conferir no teste enquanto a
+# verificação do PR roda. Não vale para PR que muda o banco (as migrações rodariam antes do merge).
 name: Publicação no teste
 
 on:
-  workflow_run:
-    workflows: [Verificação]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      versao:
+        description: "Prévia: commit ou branch de um PR aberto. Vazio: a main."
+        required: false
+        default: ""
 
 permissions:
   contents: write # criar a versão no histórico (Releases)
@@ -21,20 +31,34 @@ concurrency:
 jobs:
   publicar:
     name: Publicar no teste
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment:
       name: teste
       url: https://teste.osmago.com
     env:
-      VERSAO: ${{ github.event.workflow_run.head_sha || github.sha }}
       IMAGEM: ghcr.io/mago-os/mago-os
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.VERSAO }}
+          ref: ${{ inputs.versao || github.sha }}
           fetch-depth: 0
+      - name: Qual versão (e se é prévia)
+        run: |
+          git fetch -q origin main
+          versao=$(git rev-parse HEAD)
+          echo "VERSAO=$versao" >> "$GITHUB_ENV"
+          if git merge-base --is-ancestor "$versao" origin/main; then
+            echo "PREVIA=nao" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "PREVIA=sim" >> "$GITHUB_ENV"
+          # Prévia de PR que muda o banco, não: as migrações rodariam no teste antes do merge.
+          if git diff --name-only origin/main...HEAD -- nucleo/migracoes | grep -q .; then
+            echo "::error::Este PR muda o banco (nucleo/migracoes). Sem prévia: ele entra no teste depois do merge."
+            exit 1
+          fi
+          echo "Prévia de ${versao:0:7}, que ainda não está na main."
       # O BuildKit vem da cópia do Docker Hub mantida pelo Google: o Docker Hub recusa downloads do GitHub (erro 429).
       - uses: docker/setup-buildx-action@v4
         with:
@@ -88,6 +112,8 @@ jobs:
           exit 1
 
       - name: Registrar no histórico de versões
+        # A prévia não entra no histórico: ela ainda não está na main.
+        if: env.PREVIA == 'nao'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
