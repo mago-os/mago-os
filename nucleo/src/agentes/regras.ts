@@ -14,6 +14,7 @@ import {
   CATALOGO_DE_ACOES,
   type CanalDoArquivoRecebido,
   HORAS_PARA_VENCER,
+  MINUTOS_PARA_CONFIRMAR_NA_CONVERSA,
   type ModoDeAcao,
   maisRestrito,
   modoDepoisDeTextoDeOutros,
@@ -425,6 +426,8 @@ interface LinhaDaAprovacao {
   por_texto_de_outros: boolean;
   criada_em: Date;
   vence_em: Date;
+  conversa_id: string | null;
+  na_conversa_ate: Date | null;
 }
 
 function paraAprovacao(l: LinhaDaAprovacao): Aprovacao {
@@ -448,12 +451,14 @@ function paraAprovacao(l: LinhaDaAprovacao): Aprovacao {
     porTextoDeOutros: l.por_texto_de_outros,
     criadaEm: l.criada_em.toISOString(),
     venceEm: l.vence_em.toISOString(),
+    conversaId: l.conversa_id,
+    naConversaAte: l.na_conversa_ate?.toISOString() ?? null,
   };
 }
 
 const COLUNAS_DA_APROVACAO = `id, empresa_id, agente_id, execucao_id, pedido_por, acao, tarefa_id, parametros, resumo,
   motivo, conferencia, situacao, decidida_por, decidida_em, observacao, editada, por_texto_de_outros, criada_em,
-  vence_em`;
+  vence_em, conversa_id, na_conversa_ate`;
 
 /** Grava o pedido e avisa quem pediu e o responsável pelo agente (no sino e no celular). */
 export async function criarAprovacao(
@@ -469,6 +474,11 @@ export async function criarAprovacao(
     porTextoDeOutros?: boolean;
     /** O resumo já montado pelo núcleo, quando ele precisa de dados fora dos parâmetros (o desconto, M9-07). */
     resumo?: string;
+    /**
+     * Decisão 0146: quem pediu está nesta conversa com o agente. O pedido espera a confirmação nela, sem aviso, por
+     * MINUTOS_PARA_CONFIRMAR_NA_CONVERSA; depois vira pedido comum (soltarDaConversa).
+     */
+    naConversa?: string | null;
   },
 ): Promise<Aprovacao> {
   const tarefaId =
@@ -481,8 +491,9 @@ export async function criarAprovacao(
     : false;
   const r = await c.query<LinhaDaAprovacao>(
     `insert into aprovacoes (empresa_id, agente_id, execucao_id, pedido_por, acao, tarefa_id, parametros, resumo,
-       motivo, conferencia, vence_em, por_texto_de_outros)
-     values (empresa_ativa(), $1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, now() + make_interval(hours => $10), $11)
+       motivo, conferencia, vence_em, por_texto_de_outros, conversa_id, na_conversa_ate)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, now() + make_interval(hours => $10), $11,
+       $12::uuid, case when $12::uuid is null then null else now() + make_interval(mins => $13) end)
      returning ${COLUNAS_DA_APROVACAO}`,
     [
       d.agenteId,
@@ -496,22 +507,76 @@ export async function criarAprovacao(
       conferenciaDe(d.parametros),
       HORAS_PARA_VENCER,
       d.porTextoDeOutros ?? false,
+      d.naConversa ?? null,
+      MINUTOS_PARA_CONFIRMAR_NA_CONVERSA,
     ],
   );
   const aprovacao = paraAprovacao(r.rows[0] as LinhaDaAprovacao);
+  // Na conversa (decisão 0146), o aviso só sai se a pessoa não confirmar a tempo.
+  if (!aprovacao.naConversaAte) await avisarDoPedido(c, aprovacao);
+  return aprovacao;
+}
+
+/** O aviso de pedido novo, para quem pediu e para o responsável pelo agente (no sino e no celular). */
+async function avisarDoPedido(c: pg.PoolClient, aprovacao: Aprovacao): Promise<void> {
   const agente = await c.query<{ nome: string; responsavel_id: string }>(
     "select nome, responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",
-    [d.agenteId],
+    [aprovacao.agenteId],
   );
   const a = agente.rows[0];
-  for (const pessoaId of new Set([d.pedidoPor, a?.responsavel_id].filter((x): x is string => Boolean(x))))
+  for (const pessoaId of new Set(
+    [aprovacao.pedidoPor, a?.responsavel_id].filter((x): x is string => Boolean(x)),
+  ))
     await criarAviso(c, {
       pessoaId,
       tipo: "aprovacao_pedida",
       texto: `${a?.nome ?? "Um agente"} pede aprovação: ${aprovacao.resumo}`,
       link: `/aprovacoes/${aprovacao.id}`,
     });
-  return aprovacao;
+}
+
+/**
+ * Decisão 0146: a confirmação na conversa passou do prazo sem resposta. Ela vira pedido comum: sai da conversa e
+ * os avisos saem agora. Devolve falso se o pedido já não esperava na conversa.
+ */
+export async function soltarDaConversa(c: pg.PoolClient, aprovacaoId: string): Promise<boolean> {
+  const r = await c.query<LinhaDaAprovacao>(
+    `update aprovacoes set na_conversa_ate = null
+      where id = $1 and empresa_id = empresa_ativa() and situacao = 'pendente' and na_conversa_ate is not null
+      returning ${COLUNAS_DA_APROVACAO}`,
+    [aprovacaoId],
+  );
+  const l = r.rows[0];
+  if (!l) return false;
+  await avisarDoPedido(c, paraAprovacao(l));
+  return true;
+}
+
+/** Decisão 0146: o que espera a confirmação de quem pediu nesta conversa (o vencido vira pedido comum antes). */
+export async function pedidosNaConversa(
+  c: pg.PoolClient,
+  conversaId: string,
+  pessoaId: string,
+): Promise<{ id: string; resumo: string; conferencia: string; naConversaAte: string }[]> {
+  const vencidos = await c.query<{ id: string }>(
+    `select id from aprovacoes where conversa_id = $1 and empresa_id = empresa_ativa() and situacao = 'pendente'
+        and na_conversa_ate is not null and na_conversa_ate <= now()`,
+    [conversaId],
+  );
+  for (const v of vencidos.rows) await soltarDaConversa(c, v.id);
+  const r = await c.query<{ id: string; resumo: string; conferencia: string; na_conversa_ate: Date }>(
+    `select id, resumo, conferencia, na_conversa_ate from aprovacoes
+      where conversa_id = $1 and empresa_id = empresa_ativa() and pedido_por = $2 and situacao = 'pendente'
+        and na_conversa_ate > now()
+      order by criada_em`,
+    [conversaId, pessoaId],
+  );
+  return r.rows.map((l) => ({
+    id: l.id,
+    resumo: l.resumo,
+    conferencia: l.conferencia,
+    naConversaAte: l.na_conversa_ate.toISOString(),
+  }));
 }
 
 export async function buscarAprovacao(

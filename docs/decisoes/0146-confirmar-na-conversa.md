@@ -1,7 +1,7 @@
 # 0146. Confirmar na conversa, em vez de pedir aprovação
 
 - **Data:** 29/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a E)
+- **Situação:** aceita (aprovada pelo Sandro em 29/12/2026, A a E)
 
 ## Contexto
 
@@ -15,12 +15,7 @@ Quem pode decidir um pedido é quem pediu, o responsável pelo agente e os admin
 
 **B. Sem aviso enquanto a pessoa está ali.** A confirmação na conversa não gera o aviso "pede aprovação" (nem o WhatsApp). Se a pessoa não responder em **15 minutos**, ela vira um pedido comum: o aviso sai para quem pediu e para o responsável pelo agente, como hoje, e continua valendo por 24 horas. O pedido aparece em Aprovações desde o começo, como "Esperando confirmação na conversa". Recomendo sim.
 
-**C. Pela voz.** Na conversa falada, o agente pergunta "Posso fazer?" e a pessoa responde "sim" ou "não". O agente confirma com uma ferramenta nova, `confirmar_na_conversa`, que o núcleo só aceita quando:
-- o pedido nasceu nesta mesma conversa, para a mesma pessoa, e está esperando confirmação;
-- a pessoa falou ou escreveu de novo **depois** de o pedido nascer, ou seja, o agente não consegue se confirmar sozinho no mesmo turno;
-- a execução não leu texto de outros.
-
-Os botões também aparecem na caixa da voz. Recomendo sim.
+**C. Pela voz.** Na conversa falada, o agente pergunta "Posso fazer?" e a pessoa responde "sim" ou "não". A decisão vai pela **sessão da própria pessoa**, pelo mesmo caminho do "sim" da decisão 0133: a tela, ao ouvir o sim, chama a rota das aprovações em nome dela. Na hora de fazer, troquei a ferramenta `confirmar_na_conversa` da proposta por esse caminho, que é mais seguro: o agente nunca decide o pedido, nem com a pessoa calada. Os botões também aparecem na caixa da voz. Recomendo sim.
 
 **D. O que não muda.**
 - Continuam como hoje: os pedidos de rotinas, do atendimento aos clientes, das tarefas que os agentes pegam sozinhos e os que nasceram depois de o agente ler texto de outra pessoa (decisão 0026, `aprovacao_por_texto`). Neles, quem pediu não está conferindo na hora.
@@ -32,6 +27,7 @@ Os botões também aparecem na caixa da voz. Recomendo sim.
 ## Mudanças
 
 - Banco: coluna `aprovacoes.na_conversa_ate` (`timestamptz`, nula), o prazo da confirmação na conversa, e `aprovacoes.conversa_id` (a conversa onde nasceu). Migração com o caminho de volta. Sem mudança de isolamento: a tabela já tem RLS.
-- Contrato: a ferramenta `confirmar_na_conversa` dos agentes internos (descrição congelada por teste) e, no resultado do pedido, `naConversa: true`.
+- Contrato: o pedido de aprovação ganha `conversaId` e `naConversaAte` (opcionais). Sem ferramenta nova para os agentes (ver C).
 - Rotina do sistema: a cada minuto, a confirmação vencida vira pedido comum e solta os avisos.
-- Telas: o quadro com Fazer e Não fazer na conversa e na caixa da voz.
+- Telas: o quadro com Fazer e Não fazer na conversa e na caixa da voz; em Aprovações, o pedido mostra "Esperando confirmação na conversa".
+- Quem confirmou na conversa foi quem pediu: a mensagem na conversa é curta ("Feito: ..." ou "Não feito: ...") e ninguém mais recebe o aviso da decisão.

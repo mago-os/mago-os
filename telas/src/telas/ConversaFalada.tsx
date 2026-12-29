@@ -6,6 +6,7 @@
 import type { ConfirmacaoDeVoz } from "@mago-os/contratos";
 import { Check, CircleCheck, Hourglass, Mic, X } from "lucide-react";
 import { Button } from "@/componentes/ui/button";
+import { cn } from "@/lib/utils";
 
 export type EstadoDaFala = "desligado" | "ouvindo" | "falando" | "esperando";
 
@@ -97,6 +98,54 @@ export function CartaoDeConfirmacao({
         </Button>
         <Button type="button" variant="contorno" disabled={decidindo} onClick={() => aoDecidir("cancelar")}>
           <X /> Cancelar
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Decisão 0146: o pedido de aprovação de quem está na conversa vira esta confirmação. Fazer roda a ação na hora (com a
+ * mesma conferência de uma aprovação); Não fazer recusa. Sem resposta em 15 minutos, vira pedido comum, com aviso.
+ */
+export function CartaoDePedidoNaConversa({
+  resumo,
+  decidindo,
+  aoDecidir,
+  compacto = false,
+}: {
+  resumo: string;
+  decidindo: boolean;
+  aoDecidir(decisao: "fazer" | "nao_fazer"): void;
+  compacto?: boolean;
+}) {
+  return (
+    <section
+      aria-label="Pedido esperando a sua confirmação"
+      className={cn(
+        "grid gap-2 rounded-lg border border-alerta/50 bg-cartao p-3",
+        !compacto && "max-w-[85%] justify-self-start",
+      )}
+    >
+      <p className="text-xs font-medium text-texto-2">Posso fazer?</p>
+      <p className="text-sm">{resumo}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size={compacto ? "pequeno" : "padrao"}
+          disabled={decidindo}
+          onClick={() => aoDecidir("fazer")}
+        >
+          <Check /> Fazer
+        </Button>
+        <Button
+          type="button"
+          size={compacto ? "pequeno" : "padrao"}
+          variant="contorno"
+          disabled={decidindo}
+          onClick={() => aoDecidir("nao_fazer")}
+        >
+          <X /> Não fazer
         </Button>
       </div>
     </section>

@@ -461,6 +461,18 @@ describe.skipIf(!bancoDisponivel)("agentes internos", () => {
     const pedido = pendentes[0] as (typeof pendentes)[number];
     expect(pedido).toMatchObject({ acao: "atribuir", resumo: "Atribuir “Exportar os posts” a Flora Func" });
     expect(pedido.motivo).toBe("Planeje em subtarefas e checklist.");
+    // Decisão 0146: a Ana pediu na conversa e está nela: o pedido espera a confirmação lá, sem aviso.
+    const naConversa = (await pedir("GET", `/conversas/${ids.conversa}`, ana)).json() as {
+      pedidos: { id: string; resumo: string; conferencia: string }[];
+    };
+    expect(naConversa.pedidos).toEqual([
+      expect.objectContaining({ id: pedido.id, resumo: pedido.resumo, conferencia: pedido.conferencia }),
+    ]);
+    const avisosDoPedido = await dono.query(
+      "select 1 from avisos where tipo = 'aprovacao_pedida' and link = $1",
+      [`/aprovacoes/${pedido.id}`],
+    );
+    expect(avisosDoPedido.rowCount).toBe(0);
     const prioridades = (
       (await pedir("GET", "/prioridades", ana)).json() as { itens: { tipo: string; link: string }[] }
     ).itens;
@@ -488,7 +500,13 @@ describe.skipIf(!bancoDisponivel)("agentes internos", () => {
     const noticia = (await pedir("GET", `/conversas/${ids.conversa}`, ana)).json() as {
       mensagens: { texto: string }[];
     };
-    expect(noticia.mensagens.at(-1)?.texto).toContain("Ana Admin aprovou: Atribuir");
+    // Confirmado por quem pediu, na conversa (decisão 0146): a mensagem é curta e ninguém mais é avisado.
+    expect(noticia.mensagens.at(-1)?.texto).toBe("Feito: Atribuir “Exportar os posts” a Flora Func.");
+    const avisosDaDecisao = await dono.query(
+      "select 1 from avisos where tipo = 'aprovacao_decidida' and link = $1",
+      [`/aprovacoes/${pedido.id}`],
+    );
+    expect(avisosDaDecisao.rowCount).toBe(0);
     // Decidido não decide de novo.
     expect(
       (
@@ -834,6 +852,21 @@ describe.skipIf(!bancoDisponivel)("agentes internos", () => {
     );
     expect(gravado.rows[0]?.situacao).toBe("aprovada");
     expect(gravado.rows[0]?.resultado).toBeTruthy();
+    // Decisão 0146: sem resposta na conversa em 15 minutos, o pedido vira comum e o aviso sai agora.
+    expect((await pedir("GET", `/aprovacoes/${p3.id}`, ana)).json()).toMatchObject({
+      conversaId: expect.any(String),
+      naConversaAte: expect.any(String),
+    });
+    await dono.query("update aprovacoes set na_conversa_ate = now() - interval '1 minute' where id = $1", [
+      p3.id,
+    ]);
+    expect(await verificarAprovacoesVencidas(poolApp, { error: () => {} })).toBe(0);
+    expect((await pedir("GET", `/aprovacoes/${p3.id}`, ana)).json()).toMatchObject({ naConversaAte: null });
+    const avisoSolto = await dono.query(
+      "select pessoa_id from avisos where tipo = 'aprovacao_pedida' and link = $1",
+      [`/aprovacoes/${p3.id}`],
+    );
+    expect(avisoSolto.rows.map((r) => r.pessoa_id)).toContain(ids.ana);
     // O terceiro vence: a ação não acontece e o pedido fica "vencida".
     await dono.query(
       "update aprovacoes set vence_em = now() - interval '1 minute', criada_em = now() - interval '25 hours' where id = $1",

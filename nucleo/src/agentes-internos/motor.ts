@@ -99,7 +99,7 @@ import {
   tirarTrava,
 } from "../tarefas/servico.ts";
 import { arquivoDaMidia } from "../vendas/midias.ts";
-import { ultimaFoiFalada } from "./conversa-falada.ts";
+import { pessoaEstaNaConversa, ultimaFoiFalada } from "./conversa-falada.ts";
 import {
   buscarConversa,
   buscarExecucao,
@@ -626,6 +626,18 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
   const conversaId = execucao.origem === "conversa" ? execucao.conversaId : null;
   if (conversaId && (await naEmpresa((c) => ultimaFoiFalada(c, conversaId))))
     ctx.conversaFalada = { conversaId, pessoaId: execucao.pedidoPor };
+  // Decisão 0146: quem pediu está na conversa (a desta execução ou a da que chamou este agente), dentro do Mago OS.
+  ctx.conversaDaPessoa = await naEmpresa(async (c) => {
+    // Só o pedido que a pessoa fez na conversa: a rotina e a tarefa não têm ninguém esperando para confirmar.
+    const mae = execucao.execucaoMaeId ? await buscarExecucao(c, execucao.execucaoMaeId) : null;
+    const id =
+      execucao.origem === "conversa"
+        ? execucao.conversaId
+        : mae?.origem === "conversa" && mae.pedidoPor === execucao.pedidoPor
+          ? mae.conversaId
+          : null;
+    return id && (await pessoaEstaNaConversa(c, id, execucao.pedidoPor)) ? id : null;
+  });
 
   /** Cada chamada ao modelo vira um registro de consumo (M4-06). Uma falha aqui não derruba a execução. */
   const guardarConsumo = (

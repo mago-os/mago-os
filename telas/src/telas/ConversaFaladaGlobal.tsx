@@ -49,6 +49,7 @@ import { Button } from "@/componentes/ui/button";
 import { cn } from "@/lib/utils";
 import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
+import { CartaoDePedidoNaConversa } from "./ConversaFalada";
 import { type EstadoDoTempoReal, useVozEmTempoReal } from "./VozEmTempoReal";
 
 export const TEXTO_DO_TEMPO_REAL: Record<Exclude<EstadoDoTempoReal, "desligado">, string> = {
@@ -65,6 +66,31 @@ export interface ConversaAberta {
   emAndamento: number;
   /** M12-15: as ações guardadas da conversa falada. */
   confirmacoes?: ConfirmacaoDeVoz[];
+  /** Decisão 0146: os pedidos que esperam a minha confirmação aqui (os botões Fazer e Não fazer). */
+  pedidos?: PedidoNaConversa[];
+}
+
+/** Decisão 0146: o pedido de aprovação que espera a confirmação de quem pediu, na própria conversa. */
+export interface PedidoNaConversa {
+  id: string;
+  resumo: string;
+  conferencia: string;
+  naConversaAte: string;
+}
+
+/** Decisão 0146: Fazer aprova o pedido (a ação roda na hora); Não fazer recusa. O resultado entra na conversa. */
+export async function decidirPedidoNaConversa(
+  p: PedidoNaConversa,
+  decisao: "fazer" | "nao_fazer",
+): Promise<string | null> {
+  const r = await pedir(
+    "POST",
+    `/aprovacoes/${encodeURIComponent(p.id)}/decidir`,
+    decisao === "fazer"
+      ? { decisao: "aprovar", conferencia: p.conferencia }
+      : { decisao: "recusar", conferencia: p.conferencia, motivo: "Não fazer, na conversa." },
+  );
+  return r.ok ? null : (r.mensagem ?? "Não foi possível decidir.");
 }
 
 export type Rosto = NonNullable<MinhaVoz["rosto"]>["efetivo"];
@@ -106,6 +132,9 @@ interface ValorDaConversaFalada {
   escrever(texto: string): Promise<string | null>;
   /** Recebe cada leitura da conversa (a tela Conversa mostra na hora). Devolve o desligar. */
   assinar(ouvinte: (a: ConversaAberta) => void): () => void;
+  /** Decisão 0146: o pedido mais antigo que espera a minha confirmação na conversa da voz (para a caixa). */
+  pedido: PedidoNaConversa | null;
+  decidirPedido(decisao: "fazer" | "nao_fazer"): Promise<void>;
 }
 
 const Contexto = createContext<ValorDaConversaFalada | null>(null);
@@ -126,6 +155,7 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
   const [ultimaResposta, setUltimaResposta] = useState<string | null>(null);
   const [esperando, setEsperando] = useState(false);
   const [fim, setFim] = useState<string | null>(null);
+  const [pedido, setPedido] = useState<PedidoNaConversa | null>(null);
 
   const trocarConversa = useCallback((id: string | null) => {
     conversaRef.current = id;
@@ -137,6 +167,7 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
     const r = await pedir<ConversaAberta>("GET", `/conversas/${encodeURIComponent(id)}`);
     if (!r.ok || !r.dados) return null;
     aberta.current = r.dados;
+    if (id === conversaRef.current) setPedido(r.dados.pedidos?.[0] ?? null);
     for (const f of ouvintes.current) f(r.dados);
     return r.dados;
   }, []);
@@ -198,17 +229,30 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
     async (nome: FerramentaDaVoz, args: Record<string, unknown>): Promise<string> => {
       const atual = conversaRef.current ? await lerConversa(conversaRef.current) : null;
       const pendente = atual?.confirmacoes?.find((c) => c.situacao === "pendente") ?? null;
+      // Decisão 0146: o pedido que espera a confirmação na conversa também se decide pela voz ("sim" ou "não").
+      const pedidoNaConversa = atual?.pedidos?.[0] ?? null;
       const desde = atual?.mensagens.at(-1)?.id ?? null;
       const texto = String(args.texto ?? "")
         .trim()
         .slice(0, 4000);
-      const resposta = nome === "pedir_ao_coordenador" && pendente ? respostaDaConfirmacao(texto) : null;
+      const resposta =
+        nome === "pedir_ao_coordenador" && (pendente || pedidoNaConversa)
+          ? respostaDaConfirmacao(texto)
+          : null;
       const decisao =
         nome === "confirmar_acao" || resposta === "sim"
           ? "confirmar"
           : nome === "cancelar_acao" || resposta === "nao"
             ? "cancelar"
             : null;
+      if (decisao && !pendente && pedidoNaConversa && atual) {
+        const problema = await decidirPedidoNaConversa(
+          pedidoNaConversa,
+          decisao === "confirmar" ? "fazer" : "nao_fazer",
+        );
+        if (problema) return problema;
+        return esperarResposta(atual.conversa.id, desde);
+      }
       if (decisao) {
         if (!pendente) return "Não há nenhuma ação esperando a confirmação.";
         const r = await pedir(
@@ -274,6 +318,23 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
     },
     [mandar],
   );
+  const decidirPedido = useCallback(
+    async (decisao: "fazer" | "nao_fazer") => {
+      const id = conversaRef.current;
+      if (!pedido || !id) return;
+      setEsperando(true);
+      try {
+        const desde = aberta.current?.mensagens.at(-1)?.id ?? null;
+        const problema = await decidirPedidoNaConversa(pedido, decisao);
+        if (problema) setUltimaResposta(problema);
+        else await esperarResposta(id, desde);
+        await lerConversa(id);
+      } finally {
+        setEsperando(false);
+      }
+    },
+    [esperarResposta, lerConversa, pedido],
+  );
   const assinar = useCallback((ouvinte: (a: ConversaAberta) => void) => {
     ouvintes.current.add(ouvinte);
     return () => {
@@ -293,6 +354,8 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
     usarConversa,
     escrever,
     assinar,
+    pedido,
+    decidirPedido,
   };
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }
@@ -636,6 +699,14 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
             </p>
             {transcricao && <p className="text-sm text-texto-2 italic">{transcricao}</p>}
           </div>
+          {voz.pedido && (
+            <CartaoDePedidoNaConversa
+              compacto
+              resumo={voz.pedido.resumo}
+              decidindo={voz.esperando}
+              aoDecidir={(d) => void voz.decidirPedido(d)}
+            />
+          )}
           {voz.ultimaResposta && (
             <p
               className="max-h-48 overflow-y-auto rounded-md bg-suave p-2 text-sm whitespace-pre-line"
