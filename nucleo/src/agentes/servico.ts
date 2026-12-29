@@ -72,7 +72,8 @@ export async function listarAgentes(c: pg.PoolClient, soEste?: string): Promise<
                and t.status not in ('concluida', 'cancelada')) as tarefas_abertas
        from agentes a join pessoas p on p.id = a.responsavel_id
       where a.empresa_id = empresa_ativa() and ($1::uuid is null or a.id = $1)
-      order by (a.situacao = 'desligado'), lower(a.nome)`,
+      -- O coordenador vem primeiro (pedido do Sandro em 29/12/2026); os desligados vão para o fim.
+      order by (a.situacao = 'desligado'), (a.papel is distinct from 'coordenador'), lower(a.nome)`,
     [soEste ?? null],
   );
   return r.rows.map((l) => ({

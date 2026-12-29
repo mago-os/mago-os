@@ -21,6 +21,7 @@ import {
   Library,
   Plus,
   ScrollText,
+  Search,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { listarPessoas, type PessoaDaEmpresa } from "@/acesso";
@@ -117,6 +118,7 @@ export function Agentes({
 }) {
   const [agentes, setAgentes] = useState<AgenteNaLista[] | null>(null);
   const [cadastrando, setCadastrando] = useState(false);
+  const [busca, setBusca] = useState("");
   const carregar = useCallback(async () => {
     const r = await listarAgentes();
     setAgentes(r.dados ?? []);
@@ -127,6 +129,16 @@ export function Agentes({
   useAoVoltar(carregar);
   // A lista mostra situação e tarefas abertas: qualquer mudança de agente ou tarefa pode alterá-la.
   useTempoReal(() => void carregar());
+
+  // A busca olha o nome, o tipo e o responsável, sem diferença de acento nem de maiúscula.
+  const termo = semAcento(busca.trim());
+  const visiveis = (agentes ?? []).filter(
+    (a) =>
+      !termo ||
+      semAcento(
+        `${a.nome} ${tipoDoAgente(a, agentes?.find((b) => b.id === a.respondeAId)?.nome)} ${a.responsavelNome}`,
+      ).includes(termo),
+  );
 
   return (
     <main className="mx-auto grid max-w-3xl gap-4 px-4 py-5 md:py-8">
@@ -209,8 +221,24 @@ export function Agentes({
         />
       )}
       {agentes && agentes.length === 0 && <p className="text-sm text-texto-2">Nenhum agente cadastrado.</p>}
+      {agentes && agentes.length > 0 && (
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-texto-3" />
+          <input
+            type="search"
+            aria-label="Buscar agente"
+            placeholder="Buscar pelo nome, tipo ou responsável"
+            className="h-10 w-full rounded-md border border-linha bg-cartao pr-3 pl-9 text-base sm:text-sm"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </div>
+      )}
+      {agentes && agentes.length > 0 && visiveis.length === 0 && (
+        <p className="text-sm text-texto-2">Nenhum agente encontrado com "{busca.trim()}".</p>
+      )}
       <ul className="grid gap-2">
-        {agentes?.map((a) => (
+        {visiveis.map((a) => (
           <li key={a.id}>
             <a
               href={`/agentes/${a.id}`}
@@ -222,7 +250,7 @@ export function Agentes({
               <span className="flex flex-wrap items-center gap-2 text-xs text-texto-2">
                 <Situacao situacao={a.situacao} />
                 <span className="rounded-full border border-linha px-2 py-0.5 font-medium">
-                  {tipoDoAgente(a, agentes.find((b) => b.id === a.respondeAId)?.nome)}
+                  {tipoDoAgente(a, agentes?.find((b) => b.id === a.respondeAId)?.nome)}
                 </span>
                 <span>Responsável: {a.responsavelNome}</span>
                 <span>
@@ -727,6 +755,8 @@ function abaDoEndereco(): AbaDoAgente {
   const a = new URLSearchParams(window.location.search).get("aba");
   return ABAS_DO_AGENTE.includes(a as AbaDoAgente) ? (a as AbaDoAgente) : "visao";
 }
+
+const semAcento = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 const dataCurta = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", {

@@ -211,7 +211,7 @@ describe.skipIf(!bancoDisponivel)("central de agentes", () => {
     const v = await pedir("GET", `/tarefas/${pegada}`, ana);
     expect(v.json().nomes[claude]).toBe("Claude no Mac");
     const lista = await pedir("GET", "/agentes", ana);
-    expect(lista.json()[0].tarefasAbertas).toBe(2);
+    expect(lista.json().find((a: { id: string }) => a.id === claude).tarefasAbertas).toBe(2);
   });
 
   it("pausado não recebe tarefa nova; retomado volta a receber", async () => {
