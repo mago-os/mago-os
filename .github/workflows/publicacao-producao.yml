@@ -16,6 +16,7 @@ on:
 permissions:
   contents: write # registrar a versão no histórico (Releases)
   packages: write # marcar a imagem como :producao
+  actions: read # conferir que a verificação da main ficou verde
 
 concurrency:
   group: publicacao-producao
@@ -48,6 +49,7 @@ jobs:
       - name: Escolher a versão (a do teste, se não vier outra)
         env:
           PEDIDA: ${{ inputs.versao }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           versao="$PEDIDA"
           if [ -z "$versao" ]; then
@@ -56,6 +58,9 @@ jobs:
           [[ "$versao" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Versão inválida: $versao"; exit 1; }
           # Só vai para a produção o que está na main (passou pela verificação e pelo "ok" do Sandro no PR).
           git merge-base --is-ancestor "$versao" origin/main || { echo "::error::$versao não está na main"; exit 1; }
+          # Desde a decisão 0145, o teste recebe a versão antes de a verificação da main terminar: a produção espera.
+          verde=$(gh run list --workflow verificacao.yml --branch main --commit "$versao" --status success --json databaseId --jq length)
+          [ "$verde" -gt 0 ] || { echo "::error::A verificação da main ainda não ficou verde para $versao"; exit 1; }
           echo "VERSAO=$versao" >> "$GITHUB_ENV"
 
       - name: Conferir que a imagem existe e passou pelo teste

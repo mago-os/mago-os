@@ -131,11 +131,21 @@ jobs:
         run: pnpm migrar
         env:
           DATABASE_URL_DONO: postgres://mago@127.0.0.1:54318/mago
+      # Decisão 0145: o navegador fica guardado entre as rodadas, e o sistema do GitHub já tem as bibliotecas que ele usa.
+      # Antes, baixar o navegador e instalar as bibliotecas levava de 20 segundos a 4 minutos e meio.
+      - name: Versão do Playwright
+        id: playwright
+        run: echo "versao=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - name: Navegador do Playwright guardado
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.versao }}
       - name: Navegador do Playwright
-        # Normalmente leva menos de 1 minuto. Em 28/12/2026 travou e só caiu no limite do trabalho (15 minutos):
-        # com 5, a falha aparece logo e a parte é rodada de novo.
+        # Com o navegador guardado, não baixa nada. Em 28/12/2026 o download travou: com 5 minutos, a falha aparece logo
+        # e a parte é rodada de novo.
         timeout-minutes: 5
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install chromium
       - name: Testes de tela (celular e computador)
         run: pnpm telas:testes --shard=${{ matrix.parte }}/4
       - name: Guardar o relatório se falhar
