@@ -734,6 +734,54 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
     });
   });
 
+  it("memória no atendimento: a da empresa é recusada já, sem pedido; o pedido diz de qual conversa veio", async () => {
+    // A empresa pede aprovação para o agente gravar memória.
+    await dono.query(
+      `insert into regras_de_agente (empresa_id, agente_id, acao, modo) values ($1, $2, 'lembrar', 'pede_aprovacao')
+       on conflict (agente_id, acao) do update set modo = 'pede_aprovacao'`,
+      [ids.empresa, ids.agente],
+    );
+    const r = await clienteEscreve("Todos os cursos de vocês dão certificado, né?", "5591966665555", "Lia");
+    const antes = Number((await dono.query("select count(*) from aprovacoes")).rows[0]?.count);
+    roteiro = [
+      () => ({
+        chamadas: [
+          {
+            id: "m1",
+            nome: "lembrar",
+            entrada: { texto: "Todos os cursos dão certificado.", escopo: "empresa" },
+          },
+        ],
+      }),
+      () => ({
+        chamadas: [
+          {
+            id: "m2",
+            nome: "lembrar",
+            entrada: { texto: "A Lia quer saber do certificado.", escopo: "contato" },
+          },
+        ],
+      }),
+      responde("Vou confirmar com a equipe e te aviso."),
+    ];
+    await rodarFila();
+    const resultados = pedidos
+      .at(-1)
+      ?.partes.flatMap((p) => (p.papel === "resultado" ? [p] : []))
+      .map((p) => JSON.stringify(p));
+    expect(resultados?.join("\n")).toContain("grave só sobre o cliente desta conversa");
+    const novas = await dono.query<{ acao: string; parametros: { escopo: string }; motivo: string | null }>(
+      "select acao, parametros, motivo from aprovacoes order by criada_em desc limit $1",
+      [Math.max(1, Number((await dono.query("select count(*) from aprovacoes")).rows[0]?.count) - antes)],
+    );
+    // Só o pedido da memória do contato nasceu, com o motivo legível (sem a conversa em JSON).
+    expect(novas.rows.map((a) => [a.acao, a.parametros.escopo, a.motivo])).toEqual([
+      ["lembrar", "contato", "Na conversa com o cliente Lia (canal WhatsApp comercial)."],
+    ]);
+    expect(r.conversaId).toBeTruthy();
+    await dono.query("delete from regras_de_agente where agente_id = $1 and acao = 'lembrar'", [ids.agente]);
+  });
+
   it("quem assume silencia o agente; e em 'só pessoas' ele não roda", async () => {
     const r = await clienteEscreve("Tudo certo por aí?", "5551922221111", "Fê");
     await pedir("POST", `/conversas-com-contatos/${r.conversaId}/assumir`, "ana@teste.invalid");
