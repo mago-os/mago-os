@@ -92,8 +92,24 @@ test.describe("central de agentes", () => {
     await busca.fill("alíce");
     await expect(page.getByRole("listitem")).toHaveCount(3);
     await busca.fill("ninguém");
-    await expect(page.getByText('Nenhum agente ativo ou pausado encontrado com "ninguém".')).toBeVisible();
+    await expect(page.getByText('Nenhum agente encontrado com "ninguém" e esses filtros.')).toBeVisible();
     await busca.fill("");
+    // Os botões de filtro: o tipo (com quantos há), a situação e "Sou o responsável", e limpar tudo.
+    await page.getByRole("button", { name: "Externos (1)" }).click();
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByRole("listitem")).toContainText("Claude no Mac");
+    await page.getByRole("button", { name: "Pausados" }).click();
+    await expect(page.getByText("Nenhum agente com esses filtros.")).toBeVisible();
+    await page.getByRole("button", { name: "Todos os tipos" }).click();
+    await expect(page.getByRole("listitem")).toHaveCount(2);
+    await page.getByRole("button", { name: "Sou o responsável" }).click();
+    await expect(page.getByRole("listitem")).toHaveCount(2);
+    await page.getByRole("button", { name: "Limpar a busca e os filtros" }).click();
+    await expect(page.getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "Sou o responsável" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await page.getByRole("link", { name: /Claude no Mac/ }).click();
     await expect(page.getByText("Tarefas abertas")).toBeVisible();
     // A página do agente é dividida em abas: as chaves ficam em Acesso.
@@ -168,6 +184,11 @@ test.describe("central de agentes", () => {
     await page.goto("/agentes");
     await expect(page.getByRole("link", { name: /Gerente de projetos/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Claude no Mac/ })).toHaveCount(0);
+    // O botão dos desligados fica à direita do "Parar todos os agentes".
+    const parar = await page.getByRole("button", { name: "Parar todos os agentes" }).boundingBox();
+    const mostrar = await page.getByRole("button", { name: "Mostrar 1 desligado" }).boundingBox();
+    expect(Math.abs((parar?.y ?? 0) - (mostrar?.y ?? 99))).toBeLessThan(4);
+    expect((mostrar?.x ?? 0) > (parar?.x ?? 0)).toBe(true);
     await page.getByRole("button", { name: "Mostrar 1 desligado" }).click();
     await expect(page.getByRole("link", { name: /Claude no Mac/ })).toBeVisible();
     await page.getByRole("button", { name: "Esconder desligados" }).click();
