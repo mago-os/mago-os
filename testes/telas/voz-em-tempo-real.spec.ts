@@ -407,12 +407,12 @@ test.describe("voz em tempo real na conversa falada", () => {
     await page.keyboard.press("Escape");
     await expect.poll(async () => (await caixa.boundingBox())?.y).toBe(antes.y);
     expect(await page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada"))).toBeNull();
-    // Minimizar: 1/4 do tamanho, no canto de baixo à esquerda, só com o rosto e três botões; maximizar volta tudo.
+    // Minimizar: 1/4 do tamanho, no canto de baixo à esquerda, só com o rosto, a alça e três botões; maximizar volta.
     const cheia = (await caixa.boundingBox()) as { x: number; y: number; width: number; height: number };
     await caixa.getByRole("button", { name: "Minimizar a caixa" }).click();
     await expect(caixa.getByLabel("Escrever ao coordenador")).toHaveCount(0);
     await expect(caixa.getByRole("img", { name: /^Rosto animado/ })).toBeVisible();
-    await expect(caixa.getByRole("button")).toHaveCount(3);
+    await expect(caixa.getByRole("button")).toHaveCount(4);
     await expect(caixa.getByRole("button", { name: "Voltar à conversa" })).toBeVisible();
     await expect(caixa.getByRole("button", { name: "Encerrar" })).toBeVisible();
     // Depois do voo: menor e embaixo à esquerda (no computador, logo depois do menu lateral, sem cobri-lo).
@@ -435,6 +435,32 @@ test.describe("voz em tempo real na conversa falada", () => {
     expect(await page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada-minimizada"))).toBe(
       "1",
     );
+    // A minimizada também se arrasta (segurando no rosto), com a posição guardada à parte; dois toques voltam ao canto.
+    const noCanto = (await caixa.boundingBox()) as { x: number; y: number; width: number; height: number };
+    const r = (await caixa.getByRole("img", { name: /^Rosto animado/ }).boundingBox()) as {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    };
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(r.x + r.width / 2 + 60, r.y + r.height / 2 - 150, { steps: 5 });
+    await page.mouse.up();
+    const movida = (await caixa.boundingBox()) as { x: number; y: number };
+    expect(movida.y).toBeLessThan(noCanto.y - 100);
+    expect(
+      await page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada-minimizada-posicao")),
+    ).not.toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada"))).toBeNull();
+    await caixa.getByRole("img", { name: /^Rosto animado/ }).dblclick();
+    // De volta ao canto: a posição guardada some e a caixa desce (o canto medido antes pode ter sido no meio do voo).
+    await expect
+      .poll(() =>
+        page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada-minimizada-posicao")),
+      )
+      .toBeNull();
+    await expect.poll(async () => ((await caixa.boundingBox())?.y ?? 0) > movida.y + 100).toBe(true);
     await caixa.getByRole("button", { name: "Maximizar a caixa" }).click();
     await expect(caixa.getByLabel("Escrever ao coordenador")).toBeVisible();
     expect(
