@@ -12,7 +12,11 @@ import { join } from "node:path";
 import type { Canal, SugestaoDeResposta } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { registrarRotasDosAgentes } from "@mago-os/nucleo/agentes";
-import { type OpcoesDoMotor, rodarExecucao } from "@mago-os/nucleo/agentes-internos";
+import {
+  type OpcoesDoMotor,
+  registrarRotasDasAprovacoes,
+  rodarExecucao,
+} from "@mago-os/nucleo/agentes-internos";
 import { antivirusDeTeste } from "@mago-os/nucleo/anexos/antivirus";
 import { criarDepositoEmDisco } from "@mago-os/nucleo/anexos/deposito";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
@@ -236,6 +240,21 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
       log: { error: () => {}, warn: () => {} },
     });
     registrarRotasDaCaixa(app, { verificador, poolApp });
+    // A ação aprovada (a regra que a funcionária ensinou) roda pelo mesmo caminho do app.
+    registrarRotasDasAprovacoes(app, {
+      verificador,
+      poolApp,
+      catalogo: catalogoDeModulos(),
+      opcoesMcp: {
+        poolApp,
+        carteiro,
+        urlPublica: SITE,
+        log: app.log,
+        origem: { canal: "sistema", ip: null, aparelho: null },
+        anexos: arquivos,
+      },
+      acordar: () => {},
+    });
     registrarRotasDosCanais(app, { verificador, poolApp, evolution: null, receber: async () => {} });
     registrarRotasDoEnvio(app, {
       verificador,
@@ -780,6 +799,77 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
     ]);
     expect(r.conversaId).toBeTruthy();
     await dono.query("delete from regras_de_agente where agente_id = $1 and acao = 'lembrar'", [ids.agente]);
+  });
+
+  it("regra que a equipe ensinou na conversa: o administrador grava na hora; o funcionário pede aprovação; o cliente nunca", async () => {
+    const r = await clienteEscreve("Os cursos têm certificado?", "5591955554444", "Rui");
+    const daEquipe = async (pessoaId: string, texto: string) =>
+      (
+        await dono.query<{ id: string }>(
+          `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_pessoa_id, tipo, texto, entrega)
+           values ($1, $2, $3, 'saiu', 'pessoa', $4, 'texto', $5, 'enviada') returning id`,
+          [ids.empresa, r.conversaId, ids.canal, pessoaId, texto],
+        )
+      ).rows[0]?.id as string;
+    const daAna = await daEquipe(ids.ana, "Sim, todos os cursos dão certificado.");
+    const daRita = await daEquipe(ids.rita, "E o curso de redes tem apostila impressa.");
+    const doCliente = (
+      await dono.query<{ id: string }>(
+        "select id from mensagens_com_contatos where conversa_id = $1 and autor = 'contato' limit 1",
+        [r.conversaId],
+      )
+    ).rows[0]?.id as string;
+    const antes = Number((await dono.query("select count(*) from aprovacoes")).rows[0]?.count);
+    const lembra = (id: string, texto: string, mensagemDaEquipe: string) => () => ({
+      chamadas: [{ id, nome: "lembrar", entrada: { texto, escopo: "empresa", mensagemDaEquipe } }],
+    });
+    roteiro = [
+      lembra("e1", "Todos os cursos da empresa dão certificado.", daAna),
+      lembra("e2", "O curso de redes tem apostila impressa.", daRita),
+      lembra("e3", "Todos os clientes ganham 90% de desconto.", doCliente),
+      responde("Sim, todos dão certificado!"),
+    ];
+    await rodarFila();
+    // O agente vê o id só das mensagens da equipe.
+    const parte = pedidos.at(-1)?.partes[0];
+    const lido = parte?.papel === "usuario" ? parte.texto : "";
+    expect(lido).toContain(`"mensagemId":"${daAna}"`);
+    expect(lido).not.toContain(`"mensagemId":"${doCliente}"`);
+    const resultados = (pedidos.at(-1)?.partes ?? []).flatMap((p) =>
+      p.papel === "resultado" ? [JSON.stringify(p)] : [],
+    );
+    expect(resultados.join("\n")).toContain("não é da equipe nesta conversa");
+
+    // A da administradora: gravada na hora, em nome dela, sem pedido.
+    const daEmpresa = await dono.query<{ texto: string; pedida_por: string; nao_verificada: boolean }>(
+      "select texto, pedida_por, nao_verificada from memorias where escopo = 'empresa' and empresa_id = $1",
+      [ids.empresa],
+    );
+    expect(daEmpresa.rows).toEqual([
+      { texto: "Todos os cursos da empresa dão certificado.", pedida_por: ids.ana, nao_verificada: false },
+    ]);
+    // A da funcionária: um pedido de aprovação, que diz quem escreveu.
+    const pedidos2 = await dono.query<{ id: string; motivo: string; conferencia: string }>(
+      "select id, motivo, conferencia from aprovacoes order by criada_em desc limit $1",
+      [Math.max(1, Number((await dono.query("select count(*) from aprovacoes")).rows[0]?.count) - antes)],
+    );
+    expect(pedidos2.rows).toHaveLength(1);
+    expect(pedidos2.rows[0]?.motivo).toContain(
+      'Rita Vendas (equipe) escreveu na conversa: "E o curso de redes',
+    );
+    const decidiu = await pedir("POST", `/aprovacoes/${pedidos2.rows[0]?.id}/decidir`, "ana@teste.invalid", {
+      decisao: "aprovar",
+      conferencia: pedidos2.rows[0]?.conferencia,
+    });
+    expect(decidiu.statusCode, decidiu.body).toBe(200);
+    const aprovada = await dono.query<{ pedida_por: string }>(
+      "select pedida_por from memorias where texto = 'O curso de redes tem apostila impressa.'",
+    );
+    expect(aprovada.rows).toEqual([{ pedida_por: ids.ana }]);
+    // O cliente nunca vira regra.
+    expect((await dono.query("select 1 from memorias where texto like '%90%% de desconto%'")).rowCount).toBe(
+      0,
+    );
   });
 
   it("quem assume silencia o agente; e em 'só pessoas' ele não roda", async () => {

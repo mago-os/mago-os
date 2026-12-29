@@ -126,3 +126,19 @@ texto corrigido opcional) e as entradas de `lembrar`, `buscar_memoria` e `esquec
 - A busca por significado (M12-02), a memória de relacionamento tirada das conversas e a ficha viva (M12-03 e
   M12-04), a manutenção de madrugada além do apagar de vez (M12-05).
 - A importação de um agente (M12-13): o caso 4 de aprovação entra no contrato agora, mas só é usado lá.
+
+## Complemento de 29/12/2026: a regra que a equipe ensina na conversa com o cliente
+
+Aprovado pelo Sandro em 29/12/2026, depois do teste do M12. No atendimento, o agente continua gravando sozinho só o que
+sabe do cliente da conversa (escopo contato, não verificado), e o que o cliente diz nunca vira regra. A novidade é a regra
+da empresa ou da área que **uma pessoa da equipe** escreveu na própria conversa (por exemplo, "todos os cursos dão
+certificado"):
+
+- A conversa que o agente lê leva o `mensagemId` só das mensagens da equipe. O `lembrar` ganha `mensagemDaEquipe`, e o
+  sistema confere que a mensagem é desta conversa e foi escrita por uma pessoa da equipe. Uma mensagem do cliente, ou de
+  outra conversa, é recusada.
+- Quem escreveu pode criar a regra (administrador, ou gestor da área na regra da área): a memória é gravada na hora, em
+  nome dela, sem pedido de aprovação (ela já disse aquilo na conversa).
+- Quem escreveu não pode: vai sempre um pedido de aprovação, que diz quem escreveu e o quê; aprovada, a memória fica em
+  nome de quem aprovou.
+- A regra da empresa para o agente (bloqueado ou pede aprovação para `lembrar`) continua valendo.

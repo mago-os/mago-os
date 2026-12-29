@@ -587,6 +587,8 @@ export async function partesDoAtendimento(
             : m.autor === "sistema"
               ? "mensagem automática"
               : "equipe",
+    // Ajuste de 29/12/2026 (decisão 0120): a mensagem da equipe leva o id, para o agente apontar a regra que ela ensinou.
+    ...(m.autor === "pessoa" ? { mensagemId: m.id } : {}),
     tipo: m.tipo,
     // O áudio (M8-08): o agente lê a transcrição, sempre como dado de fora.
     texto:
