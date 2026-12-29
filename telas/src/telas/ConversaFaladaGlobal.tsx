@@ -164,7 +164,7 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
   const agenteRef = useRef<string | null>(null);
   const aberta = useRef<ConversaAberta | null>(null);
   const ouvintes = useRef(new Set<(a: ConversaAberta) => void>());
-  const [rosto, setRosto] = useState<Rosto>("mago");
+  const [rosto, setRosto] = useState<Rosto>("mago_neon");
   const [ultimaResposta, setUltimaResposta] = useState<string | null>(null);
   const [esperando, setEsperando] = useState(false);
   const [fim, setFim] = useState<string | null>(null);
@@ -360,7 +360,7 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
     setMinhaVoz(r.dados);
     if (!r.dados.tempoReal.liberada) return irPara("/conversa");
     if (r.dados.preferencia !== "tempo_real" || !r.dados.avisoAceito) return irPara("/conversa?falar=1");
-    ligar({ conversaId: null, agenteId: null, rosto: r.dados.rosto?.efetivo ?? "mago" });
+    ligar({ conversaId: null, agenteId: null, rosto: r.dados.rosto?.efetivo ?? "mago_neon" });
   }, [ligar, tempoReal]);
   const assinar = useCallback((ouvinte: (a: ConversaAberta) => void) => {
     ouvintes.current.add(ouvinte);

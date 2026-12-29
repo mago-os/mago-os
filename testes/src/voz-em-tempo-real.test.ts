@@ -5,6 +5,7 @@
  * outra empresa sem acesso.
  */
 import { randomBytes } from "node:crypto";
+import { PERSONAGENS } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { type Cofre, criarCofre } from "@mago-os/nucleo/contas-de-ia";
@@ -293,37 +294,44 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
 
   it("o rosto da conversa: o padrão da empresa, a escolha da pessoa e o desligado (M12-18)", async () => {
     expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto).toEqual({
-      efetivo: "mago",
+      efetivo: "mago_neon",
       escolhido: null,
-      padrao: "mago",
+      padrao: "mago_neon",
       podeEscolher: true,
     });
-    // A pessoa escolhe o gato; a voz fica a que estava.
-    const gato = await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "gato" });
-    expect(gato.json()).toMatchObject({
+    // A pessoa escolhe o holograma; a voz fica a que estava.
+    const holograma = await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "holograma" });
+    expect(holograma.json()).toMatchObject({
       preferencia: "tempo_real",
-      rosto: { efetivo: "gato", escolhido: "gato" },
+      rosto: { efetivo: "holograma", escolhido: "holograma" },
     });
     expect((await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "dragao" })).statusCode).toBe(
       400,
     );
+    // Os de pontos saíram da galeria (decisão 0148).
+    expect((await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "gato" })).statusCode).toBe(400);
+    for (const rosto of PERSONAGENS)
+      expect((await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto })).json().rosto.efetivo).toBe(
+        rosto,
+      );
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "holograma" });
     // Mudar a voz não mexe no rosto.
     await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "texto" });
-    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto.efetivo).toBe("gato");
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto.efetivo).toBe("holograma");
 
     // A empresa muda o padrão e tira a escolha: vale o padrão; o "desligado" a pessoa sempre pode.
     const atual = (await pedir("GET", "/voz", "ana@voz.invalid")).json().configuracao;
-    expect(atual).toMatchObject({ personagem: "mago", pessoasEscolhemPersonagem: true });
+    expect(atual).toMatchObject({ personagem: "mago_neon", pessoasEscolhemPersonagem: true });
     const salvo = await pedir("POST", "/voz/configuracao", "ana@voz.invalid", {
       ...atual,
-      personagem: "robo",
+      personagem: "androide",
       pessoasEscolhemPersonagem: false,
     });
-    expect(salvo.json()).toMatchObject({ personagem: "robo", pessoasEscolhemPersonagem: false });
+    expect(salvo.json()).toMatchObject({ personagem: "androide", pessoasEscolhemPersonagem: false });
     expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto).toEqual({
-      efetivo: "robo",
-      escolhido: "gato",
-      padrao: "robo",
+      efetivo: "androide",
+      escolhido: "holograma",
+      padrao: "androide",
       podeEscolher: false,
     });
     await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "desligado" });
@@ -337,10 +345,23 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
           pessoasEscolhemPersonagem: true,
         })
       ).json().personagem,
-    ).toBe("robo");
+    ).toBe("androide");
+    // Um rosto antigo que a versão anterior da API gravou durante a publicação vale como o padrão (decisão 0148).
+    await dono.query("update configuracoes_de_voz set personagem = 'robo' where empresa_id = $1", [
+      empresaId,
+    ]);
+    await dono.query("update preferencias_de_voz set rosto = 'gato' where empresa_id = $1", [empresaId]);
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto).toMatchObject({
+      efetivo: "mago_neon",
+      escolhido: null,
+      padrao: "mago_neon",
+    });
+    await dono.query("update configuracoes_de_voz set personagem = 'androide' where empresa_id = $1", [
+      empresaId,
+    ]);
     // Voltar ao padrão da empresa.
     await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: null });
-    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto.efetivo).toBe("robo");
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto.efetivo).toBe("androide");
     await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "tempo_real" });
   });
 
@@ -400,7 +421,7 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
       "Mago",
     );
     // Mudar a voz ou o rosto não mexe no nome.
-    await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "gato" });
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "holograma" });
     expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().nomeDoCoordenador.escolhido).toBe(
       "Merlin",
     );

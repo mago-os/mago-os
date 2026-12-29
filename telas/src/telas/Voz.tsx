@@ -80,7 +80,7 @@ function GaleriaDePersonagens({
             onChange={() => aoEscolher(p)}
             aria-label={NOMES_DOS_PERSONAGENS[p]}
           />
-          <Mago tamanho={56} personagem={p} />
+          <Mago tamanho={72} personagem={p} />
           {NOMES_DOS_PERSONAGENS[p]}
         </label>
       ))}
@@ -267,7 +267,7 @@ export function Voz({ podeEditar }: { podeEditar: boolean }) {
             </CardDescricao>
             <GaleriaDePersonagens
               nome="personagem-da-empresa"
-              escolhido={cfg.personagem ?? "mago"}
+              escolhido={cfg.personagem ?? "mago_neon"}
               desabilitada={!podeEditar}
               aoEscolher={(p) => setCfg({ ...cfg, personagem: p })}
             />

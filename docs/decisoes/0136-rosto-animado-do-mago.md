@@ -3,6 +3,7 @@
 - **Data:** 20/12/2026
 - **Situação:** aceita (aprovada pelo Sandro em 20/12/2026, com as opções recomendadas nas perguntas A a G)
 - **Tarefa:** M12-18
+- **Mudou em 29/12/2026:** a galeria, pela decisão [0148](0148-rostos-futuristas.md)
 
 ## Contexto
 

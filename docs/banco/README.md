@@ -3998,7 +3998,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | avisou_no_mes | date | não |  | sistema | O mês (dia 1) em que o aviso dos 80% do limite já foi, para avisar uma vez por mês. |
 | atualizada_por | uuid | não |  | sistema | Quem mudou por último. Aponta para pessoas.id. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Quando mudou por último. |
-| personagem | text | sim | `'mago'::text` | empresa | O personagem padrão do rosto animado da conversa (M12-18); o mago é o padrão. |
+| personagem | text | sim | `'mago_neon'::text` | empresa | O rosto padrão da conversa falada; o mago_neon é o padrão. Os de pontos (mago, robo...) são valores antigos, lidos como o padrão. |
 | pessoas_escolhem_personagem | boolean | sim | `true` | empresa | Se cada pessoa pode escolher o próprio personagem (sim por padrão). |
 | pessoas_escolhem_nome | boolean | sim | `false` | empresa | Se cada pessoa pode escolher como chamar o coordenador (não por padrão: vale o nome do agente). |
 
@@ -6006,7 +6006,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | voz | text | sim | `'texto'::text` | pessoal | texto (o padrão, sem voz) ou tempo_real (paga). aparelho: valor antigo, lido como texto. |
 | aviso_aceito_em | timestamp with time zone | não |  | pessoal | Quando a pessoa viu o aviso de que o áudio vai para o provedor de voz. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Quando mudou por último. |
-| rosto | text | não |  | pessoal | O personagem que a pessoa escolheu, ou desligado (só o ícone); nulo: o padrão da empresa (M12-18). |
+| rosto | text | não |  | pessoal | O rosto que a pessoa escolheu, ou desligado (só o ícone); nulo ou um valor antigo: o padrão da empresa. |
 | nome_do_coordenador | text | não |  | pessoal | Como a pessoa chama o coordenador; nulo: o nome do agente. Só vale com pessoas_escolhem_nome. |
 
 ### projetos
