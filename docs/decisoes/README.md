@@ -153,4 +153,5 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0145](0145-publicacao-mais-rapida.md) | Publicação no teste mais rápida: logo depois do merge (a produção espera a verificação da main), navegador dos testes guardado e prévia do PR no teste | Aceita |
 | [0146](0146-confirmar-na-conversa.md) | Confirmar na conversa (botões Fazer e Não fazer, ou "sim" pela voz) em vez de pedir aprovação, quando quem pediu está na conversa | Aceita |
 | [0147](0147-nome-do-coordenador.md) | O nome do coordenador: o da empresa (o nome do agente, também na voz) e, se o administrador deixar, o que cada pessoa escolher no Perfil | Aceita |
-| [0148](0148-rostos-futuristas.md) | A galeria do coordenador passa a ter só oito rostos futuristas, em cor e luz (saem os 12 de pontos da 0136) | Proposta |
+| [0148](0148-rostos-futuristas.md) | A galeria do coordenador passa a ter só oito rostos futuristas, em cor e luz (saem os 12 de pontos da 0136) | Aceita |
+| [0149](0149-reagir-com-emoji.md) | Reagir com emoji a uma mensagem do cliente no WhatsApp: na última mensagem, conta como resposta; e o quadro da passagem sai quando a equipe responde | Proposta |

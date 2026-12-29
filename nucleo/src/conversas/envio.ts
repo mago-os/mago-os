@@ -39,8 +39,10 @@ import {
   destinoDoIdentificador,
   lerEntregaDaEvolution,
   lerMensagemDaEvolution,
+  lerReacaoDaEvolution,
   nomeLimpo,
 } from "./leitura.ts";
+import { tratarReacao } from "./reacoes.ts";
 import { falarAntesDeEnviar, type OpcoesDaFala, textoDepoisDoAudio } from "./resposta-em-audio.ts";
 import { buscarConversa, quemOlhaConversas, RecusaDasConversas, receberMensagem } from "./servico.ts";
 
@@ -191,6 +193,9 @@ export async function tratarMensagemNova(
   instancia: string,
   data: unknown,
 ): Promise<void> {
+  // A reação com emoji (decisão 0149) muda uma mensagem que já existe; não é mensagem nova.
+  const reacao = lerReacaoDaEvolution(data);
+  if (reacao) return tratarReacao(o, quem, reacao);
   const lida = lerMensagemDaEvolution(data);
   if (lida.ignorar) return;
   if (

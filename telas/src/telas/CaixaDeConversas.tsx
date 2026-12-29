@@ -1,23 +1,24 @@
 /**
  * Caixa única das conversas (M8-04, decisão 0054): a lista com filtros, busca e visões salvas; a conversa aberta com o
  * histórico, a ficha resumida do contato e as tarefas dele; responder (texto, foto, documento, emojis e respostas
- * prontas com "/"), nota interna com @, assumir, passar, devolver ao agente, resolver, reabrir e criar tarefa; tempo
+ * prontas com "/"), reagir com emoji, nota interna com @, assumir, passar, devolver ao agente, resolver, reabrir e criar tarefa; tempo
  * real com "fulano está respondendo". No computador, a lista, a conversa e a ficha do contato em três colunas na
  * largura e na altura da janela, cada uma rolando sozinha (decisão 0066); no celular, uma de cada vez.
  */
 
-import type {
-  Canal,
-  ConversaComContato,
-  FiltroDeConversas,
-  MensagemDaConversa,
-  PessoaNaConversa,
-  RespostaPronta,
-  ResumoDaConversa,
-  SituacaoDeConversa,
-  SugestaoDeResposta,
-  Tarefa,
-  VisaoDeConversas,
+import {
+  type Canal,
+  type ConversaComContato,
+  EMOJIS_PARA_REAGIR,
+  type FiltroDeConversas,
+  type MensagemDaConversa,
+  type PessoaNaConversa,
+  type RespostaPronta,
+  type ResumoDaConversa,
+  type SituacaoDeConversa,
+  type SugestaoDeResposta,
+  type Tarefa,
+  type VisaoDeConversas,
 } from "@mago-os/contratos";
 import {
   ArrowDown,
@@ -40,6 +41,7 @@ import {
   Search,
   Send,
   Smile,
+  SmilePlus,
   Sparkles,
   Square,
   StickyNote,
@@ -847,7 +849,108 @@ const ALINHAMENTO: Record<Lado, string> = {
   nota: "justify-items-center",
 };
 
-/** O conteúdo de uma mensagem: arquivo, transcrição, texto e a entrega. */
+/**
+ * As reações com emoji no WhatsApp (decisão 0149): as que a mensagem tem e, na do cliente, o botão de reagir. Tocar no
+ * emoji já escolhido tira a reação.
+ */
+function Reacoes({
+  m,
+  nomeDe,
+  contato,
+  aoReagir,
+}: {
+  m: MensagemDaConversa;
+  nomeDe: (id: string) => string;
+  contato: string;
+  /** Ausente: a pessoa não pode responder nesta conversa. */
+  aoReagir?: ((id: string, emoji: string | null) => Promise<void>) | undefined;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const botao = useRef<HTMLButtonElement | null>(null);
+  const lista = useRef<HTMLFieldSetElement | null>(null);
+  const daEquipe = m.reacoes?.equipe;
+  const doContato = m.reacoes?.contato;
+  const pode = !!m.podeReagir && !!aoReagir;
+  // Na última mensagem, a lista abriria embaixo do campo de resposta: rola só o que falta para ela aparecer.
+  useEffect(() => {
+    if (!aberto) return;
+    lista.current?.scrollIntoView({ block: "nearest" });
+    lista.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [aberto]);
+  if (!pode && !daEquipe && !doContato) return null;
+  function fechar() {
+    setAberto(false);
+    botao.current?.focus({ preventScroll: true });
+  }
+  async function escolher(emoji: string) {
+    if (!aoReagir) return;
+    setEnviando(true);
+    await aoReagir(m.id, daEquipe?.emoji === emoji ? null : emoji);
+    setEnviando(false);
+    fechar();
+  }
+  const quem = daEquipe ? (daEquipe.pessoaId ? nomeDe(daEquipe.pessoaId) : "Pelo celular") : "";
+  const ficha =
+    "inline-flex items-center gap-1 rounded-full border border-linha bg-cartao px-2 py-0.5 text-xs text-texto-2";
+  return (
+    <>
+      <span className="flex flex-wrap items-center gap-1.5 empty:hidden">
+        {doContato && (
+          <span className={ficha} data-reacao="contato">
+            <span className="text-base leading-none">{doContato.emoji}</span> {contato}
+          </span>
+        )}
+        {daEquipe && (
+          <span className={ficha} data-reacao="equipe">
+            <span className="text-base leading-none">{daEquipe.emoji}</span> {quem}
+          </span>
+        )}
+      </span>
+      {pode && (
+        <button
+          ref={botao}
+          type="button"
+          className="absolute left-full top-1/2 ml-1 grid size-9 -translate-y-1/2 place-items-center rounded-full text-texto-2 hover:bg-suave hover:text-tinta aria-expanded:bg-suave aria-expanded:text-tinta max-md:size-11"
+          aria-label="Reagir com emoji"
+          title="Reagir com emoji"
+          aria-expanded={aberto}
+          onClick={() => !enviando && setAberto(!aberto)}
+        >
+          <SmilePlus className="size-4" aria-hidden="true" />
+        </button>
+      )}
+      {pode && aberto && (
+        <fieldset
+          ref={lista}
+          className="flex scroll-mb-3 flex-wrap gap-0.5 border-t border-linha pt-1.5"
+          aria-label="Escolha a reação"
+          disabled={enviando}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            fechar();
+          }}
+        >
+          {EMOJIS_PARA_REAGIR.map((e) => (
+            <button
+              key={e}
+              type="button"
+              className="grid size-9 place-items-center rounded-full text-xl hover:bg-suave aria-pressed:bg-suave aria-pressed:ring-1 aria-pressed:ring-tinta disabled:opacity-50 max-md:size-11"
+              aria-label={daEquipe?.emoji === e ? `Tirar a reação ${e}` : `Reagir com ${e}`}
+              aria-pressed={daEquipe?.emoji === e}
+              onClick={() => void escolher(e)}
+            >
+              {e}
+            </button>
+          ))}
+        </fieldset>
+      )}
+    </>
+  );
+}
+
+/** O conteúdo de uma mensagem: arquivo, transcrição, texto, as reações e a entrega. */
 function Bolha({
   m,
   lado,
@@ -856,8 +959,11 @@ function Bolha({
   aoTentar,
   aoTranscrever,
   emOutraLingua,
+  reacoes,
 }: {
   m: MensagemDaConversa;
+  /** Decisão 0149: as reações e o botão de reagir. */
+  reacoes: React.ReactNode;
   lado: Lado;
   /** Decisão 0143: o cliente escreve em outra língua; a mensagem dele ganha o "Ver em português". */
   emOutraLingua?: boolean | undefined;
@@ -896,7 +1002,7 @@ function Bolha({
   return (
     <li
       className={cn(
-        "grid w-fit max-w-[min(85%,42rem)] gap-1 rounded-lg px-3 py-2 text-sm",
+        "relative grid w-fit max-w-[min(85%,42rem)] gap-1 rounded-lg px-3 py-2 text-sm",
         lado === "nota" && "max-w-[min(92%,46rem)]",
         TOM[lado],
         lado === "equipe" && (borda ?? "border-tinta/40"),
@@ -960,6 +1066,7 @@ function Bolha({
           {semTraducao && <span className="ml-2 text-perigo">{semTraducao}</span>}
         </span>
       )}
+      {reacoes}
       {(m.entrega || m.pelaApi) && (
         <span
           className={cn(
@@ -1004,6 +1111,7 @@ function Linha({
   agentes,
   aoTentar,
   aoTranscrever,
+  aoReagir,
 }: {
   dados: ConversaCompleta;
   euId: string;
@@ -1013,6 +1121,7 @@ function Linha({
   agentes: Record<string, string>;
   aoTentar: (id: string) => void;
   aoTranscrever: (id: string) => void;
+  aoReagir: (id: string, emoji: string | null) => Promise<void>;
 }) {
   const c = dados.conversa;
   const nomeDe = (id: string) => nomeNaConversa(id, euId, nomes);
@@ -1116,6 +1225,14 @@ function Linha({
                   aoTentar={aoTentar}
                   aoTranscrever={aoTranscrever}
                   emOutraLingua={!!c.idiomaDoCliente && c.idiomaDoCliente !== "pt"}
+                  reacoes={
+                    <Reacoes
+                      m={m}
+                      nomeDe={nomeDe}
+                      contato={c.contatoNome}
+                      aoReagir={dados.pode.responder ? aoReagir : undefined}
+                    />
+                  }
                 />
               ))}
             </ol>
@@ -1691,7 +1808,7 @@ function ConversaAberta({
   async function agir(caminho: string, corpo?: unknown, ok?: string) {
     const r = await pedir("POST", `/conversas-com-contatos/${id}/${caminho}`, corpo);
     setMensagem(r.ok ? (ok ? { tipo: "ok", texto: ok } : null) : { tipo: "erro", texto: r.mensagem ?? "" });
-    void carregar();
+    await carregar();
   }
   async function criarTarefa() {
     if (!dados || !tarefa?.trim()) return;
@@ -1863,7 +1980,7 @@ function ConversaAberta({
             </form>
           )}
           {mensagem && <Aviso tipo={mensagem.tipo} texto={mensagem.texto} />}
-          {c.passagem && !resolvida && (
+          {c.passagem && !c.passagem.respondida && !resolvida && (
             <div
               className="grid gap-0.5 rounded-md border border-alerta/40 bg-alerta/10 px-3 py-2 text-sm"
               role="status"
@@ -1934,6 +2051,7 @@ function ConversaAberta({
                 aoTranscrever={(mid) =>
                   void agir(`mensagens/${mid}/transcrever`, undefined, "Transcrevendo de novo.")
                 }
+                aoReagir={(mid, emoji) => agir(`mensagens/${mid}/reacao`, { emoji })}
               />
               {quemDigita.length > 0 && (
                 <p className="text-sm italic text-texto-2" role="status">

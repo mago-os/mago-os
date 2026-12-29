@@ -37,6 +37,8 @@ export interface ClienteDaEvolution {
   ): Promise<{ id: string }>;
   /** Manda uma mensagem de voz (M8-08): a Evolution converte o áudio do navegador para o formato do WhatsApp. */
   enviarVoz(nome: string, para: string, base64: string): Promise<{ id: string }>;
+  /** Reage a uma mensagem que chegou (decisão 0149); emoji vazio tira a reação. "de" é como o "para" dos envios. */
+  reagir(nome: string, mensagem: { de: string; id: string }, emoji: string): Promise<void>;
   /**
    * O arquivo de uma mensagem que chegou (base64), ou nulo se a Evolution não tem. Vai junto a mensagem como chegou no
    * aviso (key e message, com os dados do arquivo no WhatsApp): a Evolution não guarda as mensagens no banco dela
@@ -185,6 +187,16 @@ export function criarClienteDaEvolution(
       });
       return { id: idDaResposta(r) };
     },
+    async reagir(nome, mensagem, emoji) {
+      await pedir("POST", `/message/sendReaction/${nomeNaUrl(nome)}`, {
+        key: {
+          remoteJid: mensagem.de.includes("@") ? mensagem.de : `${mensagem.de}@s.whatsapp.net`,
+          fromMe: false,
+          id: mensagem.id,
+        },
+        reaction: emoji,
+      });
+    },
     async enviarVoz(nome, para, base64) {
       const r = await pedir<{ key?: { id?: unknown } }>(
         "POST",
@@ -237,6 +249,8 @@ export interface EvolutionFalsa extends ClienteDaEvolution {
     arquivo?: { mime: string; nomeDoArquivo: string };
     voz?: boolean;
   }[];
+  /** As reações mandadas (decisão 0149), na ordem; emoji vazio: tirou a reação. */
+  reacoes: { instancia: string; de: string; id: string; emoji: string }[];
   /** Os arquivos que a Evolution tem, pelo número da mensagem (o teste põe). */
   arquivos: Map<string, { base64: string; mime: string }>;
 }
@@ -252,6 +266,7 @@ export function evolutionFalsa(): EvolutionFalsa {
     instancias,
     foraDoAr: false,
     enviadas: [],
+    reacoes: [],
     arquivos: new Map(),
     async enviarTexto(nome, para, texto) {
       if (falsa.foraDoAr) throw new ErroDaEvolution("A Evolution não respondeu (falsa).");
@@ -276,6 +291,12 @@ export function evolutionFalsa(): EvolutionFalsa {
         arquivo: { mime: a.mime, nomeDoArquivo: a.nomeDoArquivo },
       });
       return { id };
+    },
+    async reagir(nome, mensagem, emoji) {
+      if (falsa.foraDoAr) throw new ErroDaEvolution("A Evolution não respondeu (falsa).");
+      if (instancias.get(nome)?.estado !== "open")
+        throw new ErroDaEvolution("A Evolution respondeu 400 em POST message.");
+      falsa.reacoes.push({ instancia: nome, ...mensagem, emoji });
     },
     async enviarVoz(nome, para, _base64) {
       if (falsa.foraDoAr) throw new ErroDaEvolution("A Evolution não respondeu (falsa).");

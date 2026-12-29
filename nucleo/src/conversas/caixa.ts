@@ -170,13 +170,14 @@ export function registrarRotasDaCaixa(
       await limparPassagem(c, conversa.id);
       // A última mensagem (sem contar as notas internas) é do contato e ficou sem resposta: o agente responde na hora,
       // em vez de esperar o contato escrever de novo (ajuste do teste do marco, 30/11/2026).
-      const ultima = await c.query<{ direcao: string }>(
-        `select direcao from mensagens_com_contatos
+      const ultima = await c.query<{ direcao: string; reagida: boolean }>(
+        `select direcao, reacao_da_equipe is not null as reagida from mensagens_com_contatos
         where conversa_id = $1 and empresa_id = empresa_ativa() and direcao <> 'interna'
         order by coalesce(recebida_em, enviada_em) desc, id desc limit 1`,
         [conversa.id],
       );
-      const semResposta = ultima.rows[0]?.direcao === "chegou";
+      // A reação da equipe com um emoji também é resposta (decisão 0149): o agente não escreve por cima dela.
+      const semResposta = ultima.rows[0]?.direcao === "chegou" && !ultima.rows[0].reagida;
       // A situação diz quem responde a seguir. Com a última mensagem da empresa (a resposta ou a mensagem automática
       // da passagem), quem responde é o cliente: a conversa não pode ficar presa em "esperando a equipe" nem contar no
       // número do menu (ajuste de 01/12/2026, decisão 0066). Com a do contato, o agente é chamado e a resposta dele

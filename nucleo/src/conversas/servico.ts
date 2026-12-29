@@ -103,6 +103,7 @@ interface LinhaDaConversa {
   motivo_da_passagem: MotivoDaPassagem | null;
   resumo_da_passagem: string | null;
   escalada_em: Date | null;
+  passagem_respondida: boolean;
   pode_ser_contato_id: string | null;
   idioma_do_cliente: string | null;
   agente_atual_id: string | null;
@@ -115,7 +116,10 @@ const COLUNAS = `cv.id, cv.empresa_id, cv.canal_id, cn.nome as canal_nome, cn.pr
   cv.identificador, cv.mais_de_um_contato, cv.dono_id, cv.com_agente, cv.situacao, cv.ultimo_a_responder,
   cv.ultima_mensagem_em, cv.aberta_em, cv.resolvida_em, cv.resolvida_por, cv.passada_em, cv.motivo_da_passagem,
   cv.resumo_da_passagem, cv.escalada_em, cv.pode_ser_contato_id, cv.idioma_do_cliente, ag.id as agente_atual_id, ag.nome as agente_atual_nome,
-  (cv.agente_atual_id is not null) as agente_especialista`;
+  (cv.agente_atual_id is not null) as agente_especialista,
+  (cv.passada_em is not null and exists (select 1 from mensagens_com_contatos mp where mp.conversa_id = cv.id
+     and mp.empresa_id = cv.empresa_id and mp.direcao = 'saiu' and mp.autor = 'pessoa'
+     and mp.enviada_em > cv.passada_em)) as passagem_respondida`;
 
 // Quem atende (M9-07): o especialista da conversa, ou o agente geral do canal.
 const DE = `conversas_com_contatos cv
@@ -156,6 +160,7 @@ function paraConversa(l: LinhaDaConversa): ConversaComContato {
             motivo: l.motivo_da_passagem,
             resumo: l.resumo_da_passagem,
             escaladaEm: iso(l.escalada_em),
+            respondida: l.passagem_respondida,
           }
         : null,
   };
@@ -257,6 +262,10 @@ interface LinhaDaMensagem {
   chave_de_api_id: string | null;
   voz: string | null;
   traducao: string | null;
+  reacao_da_equipe: string | null;
+  reacao_da_equipe_por: string | null;
+  reacao_do_contato: string | null;
+  pode_reagir: boolean;
 }
 
 const paraMensagem = (l: LinhaDaMensagem): MensagemDaConversa => ({
@@ -278,6 +287,17 @@ const paraMensagem = (l: LinhaDaMensagem): MensagemDaConversa => ({
   ...(l.chave_de_api_id ? { pelaApi: true as const } : {}),
   ...(l.voz ? { voz: l.voz } : {}),
   ...(l.traducao ? { traducao: l.traducao } : {}),
+  ...(l.reacao_da_equipe || l.reacao_do_contato
+    ? {
+        reacoes: {
+          ...(l.reacao_da_equipe
+            ? { equipe: { emoji: l.reacao_da_equipe, pessoaId: l.reacao_da_equipe_por } }
+            : {}),
+          ...(l.reacao_do_contato ? { contato: { emoji: l.reacao_do_contato } } : {}),
+        },
+      }
+    : {}),
+  ...(l.pode_reagir ? { podeReagir: true as const } : {}),
 });
 
 /** As últimas mensagens da conversa (já conferida), na ordem em que aconteceram. */
@@ -291,6 +311,9 @@ export async function mensagensDaConversa(
        select m.id, m.conversa_id, m.direcao, m.autor, m.autor_pessoa_id, m.autor_agente_id, m.tipo, m.texto,
               m.enviada_em, m.pelo_celular, m.entrega, m.motivo_da_falha, m.pagina_url, m.pagina_titulo,
               m.transcricao, m.transcricao_situacao, m.chave_de_api_id, m.voz, m.traducao,
+              m.reacao_da_equipe, m.reacao_da_equipe_por, m.reacao_do_contato,
+              (m.direcao = 'chegou' and m.id_no_provedor is not null and exists (select 1 from canais_de_contato cr
+                 where cr.id = m.canal_id and cr.empresa_id = m.empresa_id and cr.provedor = 'evolution')) as pode_reagir,
               (select json_build_object('id', a.id, 'nome', a.nome, 'tipo', a.tipo, 'tamanho', a.tamanho,
                                         'situacao', a.situacao)
                  from arquivos_de_conversa a where a.mensagem_id = m.id and a.empresa_id = m.empresa_id) as arquivo
