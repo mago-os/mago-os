@@ -367,6 +367,8 @@ interface Posicao {
 }
 const CHAVE_DA_POSICAO = "mago:caixa-da-conversa-falada";
 const CHAVE_MINIMIZADA = "mago:caixa-da-conversa-falada-minimizada";
+/** A posição da caixa minimizada, guardada à parte: cada tamanho fica onde a pessoa deixou. */
+const CHAVE_DA_POSICAO_MINIMIZADA = "mago:caixa-da-conversa-falada-minimizada-posicao";
 /** O estado em uma palavra, lido por quem usa leitor de tela na caixa minimizada. */
 const ESTADO_CURTO: Record<Exclude<EstadoDoTempoReal, "desligado">, string> = {
   conectando: "Conectando",
@@ -384,9 +386,9 @@ function fimDoMenuLateral(): number {
 }
 const MARGEM = 8;
 
-function lerPosicao(): Posicao | null {
+function lerPosicao(chave = CHAVE_DA_POSICAO): Posicao | null {
   try {
-    const p = JSON.parse(localStorage.getItem(CHAVE_DA_POSICAO) ?? "null") as Posicao | null;
+    const p = JSON.parse(localStorage.getItem(chave) ?? "null") as Posicao | null;
     return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
   } catch {
     return null;
@@ -416,7 +418,10 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
   const voz = useConversaFalada();
   const [texto, setTexto] = useState("");
   const { estado, ligada, desligar, transcricao } = voz.tempoReal;
-  const [posicao, setPosicao] = useState<Posicao | null>(lerPosicao);
+  const [posicaoCheia, setPosicaoCheia] = useState<Posicao | null>(() => lerPosicao());
+  const [posicaoMinimizada, setPosicaoMinimizada] = useState<Posicao | null>(() =>
+    lerPosicao(CHAVE_DA_POSICAO_MINIMIZADA),
+  );
   // Minimizada: só o rosto e três botões, no canto de baixo à esquerda.
   const [minimizada, setMinimizada] = useState(() => {
     try {
@@ -425,6 +430,9 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
       return false;
     }
   });
+  // Cada tamanho tem a sua posição (pedido do Sandro em 29/12/2026: a minimizada também se arrasta).
+  const posicao = minimizada ? posicaoMinimizada : posicaoCheia;
+  const setPosicao = minimizada ? setPosicaoMinimizada : setPosicaoCheia;
   const caixa = useRef<HTMLElement | null>(null);
   // Onde a caixa estava antes de minimizar ou maximizar, para o voo sair dali (técnica FLIP).
   const origemDoVoo = useRef<DOMRect | null>(null);
@@ -482,7 +490,7 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
     ajustar();
     window.addEventListener("resize", ajustar);
     return () => window.removeEventListener("resize", ajustar);
-  }, [posicao === null]);
+  }, [posicao === null, minimizada]);
 
   if (caminho === "/conversa") return null;
   const fim = !ligada && voz.fim && !encerrou ? voz.fim : null;
@@ -492,8 +500,9 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
   function guardar(p: Posicao | null) {
     setPosicao(p);
     try {
-      if (p) localStorage.setItem(CHAVE_DA_POSICAO, JSON.stringify(p));
-      else localStorage.removeItem(CHAVE_DA_POSICAO);
+      const chave = minimizada ? CHAVE_DA_POSICAO_MINIMIZADA : CHAVE_DA_POSICAO;
+      if (p) localStorage.setItem(chave, JSON.stringify(p));
+      else localStorage.removeItem(chave);
     } catch {
       // Sem armazenamento (aba privada): a posição vale só até recarregar.
     }
@@ -555,9 +564,34 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
       <section
         ref={caixa}
         aria-label="Conversa falada com o coordenador"
-        style={depoisDoMenu ? { left: depoisDoMenu + 16 } : undefined}
-        className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-2 z-40 grid w-44 justify-items-center gap-2 rounded-xl border border-linha bg-fundo p-2 shadow-xl md:bottom-4 md:left-4 md:w-52"
+        style={
+          posicao
+            ? { left: posicao.x, top: posicao.y }
+            : depoisDoMenu
+              ? { left: depoisDoMenu + 16 }
+              : undefined
+        }
+        className={cn(
+          "fixed z-40 grid w-44 cursor-grab touch-none justify-items-center gap-2 rounded-xl border border-linha bg-fundo p-2 shadow-xl select-none active:cursor-grabbing md:w-52",
+          !posicao && "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-2 md:bottom-4 md:left-4",
+        )}
+        onPointerDown={aoApertar}
+        onPointerMove={aoMover}
+        onPointerUp={aoSoltar}
+        onPointerCancel={aoSoltar}
+        onDoubleClick={() => guardar(null)}
       >
+        {/* Segure em qualquer lugar fora dos botões e arraste; setas do teclado na alça; dois toques voltam ao canto. */}
+        <button
+          type="button"
+          data-alca
+          onKeyDown={aoTeclar}
+          aria-label="Mover a caixa (arraste, ou use as setas; Esc volta ao canto)"
+          title="Arraste para mover. Dois toques voltam ao canto."
+          className="absolute top-1 left-1 rounded p-1 text-texto-2 hover:text-texto"
+        >
+          <GripHorizontal className="size-4" />
+        </button>
         {voz.rosto === "desligado" ? (
           <Sparkles className="size-12 p-2" aria-hidden="true" />
         ) : (
