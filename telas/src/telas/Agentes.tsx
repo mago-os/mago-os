@@ -119,6 +119,7 @@ export function Agentes({
   const [agentes, setAgentes] = useState<AgenteNaLista[] | null>(null);
   const [cadastrando, setCadastrando] = useState(false);
   const [busca, setBusca] = useState("");
+  const [verDesligados, setVerDesligados] = useState(false);
   const carregar = useCallback(async () => {
     const r = await listarAgentes();
     setAgentes(r.dados ?? []);
@@ -131,13 +132,16 @@ export function Agentes({
   useTempoReal(() => void carregar());
 
   // A busca olha o nome, o tipo e o responsável, sem diferença de acento nem de maiúscula.
+  // Os desligados ficam escondidos até a pessoa pedir (pedido do Sandro em 29/12/2026).
   const termo = semAcento(busca.trim());
+  const desligados = (agentes ?? []).filter((a) => a.situacao === "desligado").length;
   const visiveis = (agentes ?? []).filter(
     (a) =>
-      !termo ||
-      semAcento(
-        `${a.nome} ${tipoDoAgente(a, agentes?.find((b) => b.id === a.respondeAId)?.nome)} ${a.responsavelNome}`,
-      ).includes(termo),
+      (verDesligados || a.situacao !== "desligado") &&
+      (!termo ||
+        semAcento(
+          `${a.nome} ${tipoDoAgente(a, agentes?.find((b) => b.id === a.respondeAId)?.nome)} ${a.responsavelNome}`,
+        ).includes(termo)),
   );
 
   return (
@@ -235,7 +239,11 @@ export function Agentes({
         </div>
       )}
       {agentes && agentes.length > 0 && visiveis.length === 0 && (
-        <p className="text-sm text-texto-2">Nenhum agente encontrado com "{busca.trim()}".</p>
+        <p className="text-sm text-texto-2">
+          {termo
+            ? `Nenhum agente${verDesligados ? "" : " ativo ou pausado"} encontrado com "${busca.trim()}".`
+            : "Todos os agentes estão desligados."}
+        </p>
       )}
       <ul className="grid gap-2">
         {visiveis.map((a) => (
@@ -262,6 +270,15 @@ export function Agentes({
           </li>
         ))}
       </ul>
+      {desligados > 0 && (
+        <Button variant="contorno" className="w-fit" onClick={() => setVerDesligados((v) => !v)}>
+          {verDesligados
+            ? "Esconder desligados"
+            : desligados === 1
+              ? "Mostrar 1 desligado"
+              : `Mostrar ${desligados} desligados`}
+        </Button>
+      )}
       {podeParar && agentes && agentes.length > 0 && <PararTodosOsAgentes />}
     </main>
   );
