@@ -454,7 +454,13 @@ test.describe("voz em tempo real na conversa falada", () => {
     ).not.toBeNull();
     expect(await page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada"))).toBeNull();
     await caixa.getByRole("img", { name: /^Rosto animado/ }).dblclick();
-    await expect.poll(async () => Math.abs(((await caixa.boundingBox())?.y ?? 0) - noCanto.y) < 3).toBe(true);
+    // De volta ao canto: a posição guardada some e a caixa desce (o canto medido antes pode ter sido no meio do voo).
+    await expect
+      .poll(() =>
+        page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada-minimizada-posicao")),
+      )
+      .toBeNull();
+    await expect.poll(async () => ((await caixa.boundingBox())?.y ?? 0) > movida.y + 100).toBe(true);
     await caixa.getByRole("button", { name: "Maximizar a caixa" }).click();
     await expect(caixa.getByLabel("Escrever ao coordenador")).toBeVisible();
     expect(

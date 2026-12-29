@@ -477,7 +477,9 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
       { duration: DURACAO_DO_VOO, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
     );
   }, [minimizada]);
-  const arrasto = useRef<{ dx: number; dy: number } | null>(null);
+  const arrasto = useRef<{ dx: number; dy: number; x0: number; y0: number; moveu: boolean } | null>(null);
+  // Dois toques sem arrastar voltam ao canto. Contado aqui, e não pelo "dblclick", que o celular nem sempre manda.
+  const ultimoToque = useRef(0);
   // Depois de encerrar pela caixa, o motivo não precisa aparecer (a pessoa pediu).
   const [encerrou, setEncerrou] = useState(false);
   useEffect(() => {
@@ -511,17 +513,35 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
     if (e.button !== 0 || (e.target as Element).closest("button:not([data-alca])")) return;
     const r = caixa.current?.getBoundingClientRect();
     if (!r) return;
-    arrasto.current = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    arrasto.current = {
+      dx: e.clientX - r.left,
+      dy: e.clientY - r.top,
+      x0: e.clientX,
+      y0: e.clientY,
+      moveu: false,
+    };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
   function aoMover(e: React.PointerEvent<HTMLElement>) {
     const a = arrasto.current;
     if (!a) return;
+    if (!a.moveu && Math.hypot(e.clientX - a.x0, e.clientY - a.y0) < 5) return;
+    a.moveu = true;
     setPosicao(dentroDaTela({ x: e.clientX - a.dx, y: e.clientY - a.dy }, caixa.current));
   }
   function aoSoltar() {
-    if (!arrasto.current) return;
+    const a = arrasto.current;
+    if (!a) return;
     arrasto.current = null;
+    if (!a.moveu) {
+      const agora = Date.now();
+      if (agora - ultimoToque.current < 450) {
+        ultimoToque.current = 0;
+        return guardar(null);
+      }
+      ultimoToque.current = agora;
+      return;
+    }
     setPosicao((p) => {
       if (p) guardar(p);
       return p;
@@ -579,7 +599,6 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
         onPointerMove={aoMover}
         onPointerUp={aoSoltar}
         onPointerCancel={aoSoltar}
-        onDoubleClick={() => guardar(null)}
       >
         {/* Segure em qualquer lugar fora dos botões e arraste; setas do teclado na alça; dois toques voltam ao canto. */}
         <button
@@ -661,7 +680,6 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
         onPointerMove={aoMover}
         onPointerUp={aoSoltar}
         onPointerCancel={aoSoltar}
-        onDoubleClick={() => guardar(null)}
       >
         <button
           type="button"
