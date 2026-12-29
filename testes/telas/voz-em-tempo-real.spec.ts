@@ -341,12 +341,39 @@ test.describe("voz em tempo real na conversa falada", () => {
     await page.keyboard.press("Escape");
     await expect.poll(async () => (await caixa.boundingBox())?.y).toBe(antes.y);
     expect(await page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada"))).toBeNull();
-    // Recolher deixa só a barra, com o estado em uma palavra; abrir volta tudo.
-    await caixa.getByRole("button", { name: "Recolher a caixa" }).click();
+    // Minimizar: 1/4 do tamanho, no canto de baixo à esquerda, só com o rosto e três botões; maximizar volta tudo.
+    const cheia = (await caixa.boundingBox()) as { x: number; y: number; width: number; height: number };
+    await caixa.getByRole("button", { name: "Minimizar a caixa" }).click();
     await expect(caixa.getByLabel("Escrever ao coordenador")).toHaveCount(0);
-    await expect(caixa.getByText("Ouvindo", { exact: true })).toBeVisible();
-    await caixa.getByRole("button", { name: "Abrir a caixa" }).click();
+    await expect(caixa.getByRole("img", { name: /^Rosto animado/ })).toBeVisible();
+    await expect(caixa.getByRole("button")).toHaveCount(3);
+    await expect(caixa.getByRole("button", { name: "Voltar à conversa" })).toBeVisible();
+    await expect(caixa.getByRole("button", { name: "Encerrar" })).toBeVisible();
+    // Depois do voo: menor e embaixo à esquerda (no computador, logo depois do menu lateral, sem cobri-lo).
+    const menu = await page.locator("[data-menu-lateral]").boundingBox();
+    const fimDoMenu = menu && menu.width > 0 ? menu.x + menu.width : 0;
+    await expect
+      .poll(async () => {
+        const b = await caixa.boundingBox();
+        const tela = page.viewportSize();
+        return (
+          !!b &&
+          !!tela &&
+          b.x >= fimDoMenu &&
+          b.x < fimDoMenu + 24 &&
+          b.y + b.height > tela.height - 120 &&
+          b.width * b.height <= (cheia.width * cheia.height) / 3
+        );
+      })
+      .toBe(true);
+    expect(await page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada-minimizada"))).toBe(
+      "1",
+    );
+    await caixa.getByRole("button", { name: "Maximizar a caixa" }).click();
     await expect(caixa.getByLabel("Escrever ao coordenador")).toBeVisible();
+    expect(
+      await page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada-minimizada")),
+    ).toBeNull();
     expect(estado.enviados.at(-1)).toEqual({ conversaId: CONVERSA, texto: "tenho reunião amanhã?" });
 
     // O link do menu também troca de tela sem recarregar, e a voz continua.
