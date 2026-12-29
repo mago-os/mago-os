@@ -58,11 +58,13 @@ import { cn } from "@/lib/utils";
 import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
-import { CartaoDeConfirmacao, PainelDaConversaFalada } from "./ConversaFalada";
+import { CartaoDeConfirmacao, CartaoDePedidoNaConversa, PainelDaConversaFalada } from "./ConversaFalada";
 import {
   type ConversaAberta,
+  decidirPedidoNaConversa,
   estadoDoRosto,
   marcaDoTempoReal,
+  type PedidoNaConversa,
   TEXTO_DO_TEMPO_REAL,
   useConversaFalada,
 } from "./ConversaFaladaGlobal";
@@ -326,6 +328,17 @@ export function Conversa({
     await carregarAberta(c.conversaId);
   }
 
+  /** Decisão 0146: Fazer ou Não fazer o pedido que espera a minha confirmação aqui. */
+  async function decidirPedido(p: PedidoNaConversa, decisao: "fazer" | "nao_fazer") {
+    if (decidindo || !aberta) return;
+    setDecidindo(true);
+    setErro(null);
+    const problema = await decidirPedidoNaConversa(p, decisao);
+    setDecidindo(false);
+    if (problema) setErro(problema);
+    await carregarAberta(aberta.conversa.id);
+  }
+
   function ligarAVoz() {
     voz.ligar({ conversaId: idAberto.current, agenteId: falarCom || null, rosto });
   }
@@ -477,6 +490,14 @@ export function Conversa({
                 aoDecidir={(d) => void decidir(c, d)}
               />
             ))}
+          {aberta?.pedidos?.map((p) => (
+            <CartaoDePedidoNaConversa
+              key={p.id}
+              resumo={p.resumo}
+              decidindo={decidindo}
+              aoDecidir={(d) => void decidirPedido(p, d)}
+            />
+          ))}
           {pensando && <p className="text-sm text-texto-2">...</p>}
           <div ref={fim} />
         </div>

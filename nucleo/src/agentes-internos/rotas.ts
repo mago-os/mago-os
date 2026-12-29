@@ -17,6 +17,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { origemDoPedido } from "../acesso/rotas.ts";
 import type { OpcoesDaChave } from "../agentes/chaves.ts";
+import { pedidosNaConversa } from "../agentes/regras.ts";
 import { garantirAgentesDeNascenca } from "../agentes/servico.ts";
 import {
   type ArquivoPreparado,
@@ -113,6 +114,8 @@ export function registrarRotasDaConversa(app: FastifyInstance, o: OpcoesDaConver
         emAndamento: await execucoesEmAndamento(c, id),
         // M12-15: as ações guardadas da conversa falada (o cartão Confirmar e Cancelar).
         confirmacoes: await listarConfirmacoes(c, id),
+        // Decisão 0146: os pedidos que esperam a confirmação de quem pediu aqui (os botões Fazer e Não fazer).
+        pedidos: await pedidosNaConversa(c, id, acessoDo(pedido).sessao.pessoa.id),
       };
     });
     return feito ?? naoEncontrada(resposta);

@@ -1265,6 +1265,8 @@ export const RegraDeAgente = Type.Object(
 export type RegraDeAgente = Static<typeof RegraDeAgente>;
 
 export const APROVACOES_PARA_SUGERIR_LIBERAR = 20;
+/** Decisão 0146: quanto tempo a confirmação na conversa espera, sem aviso, antes de virar pedido comum. */
+export const MINUTOS_PARA_CONFIRMAR_NA_CONVERSA = 15;
 
 /** Mudar as regras de um agente: modo null volta ao padrão. */
 export const PedidoDeMudarRegras = Type.Object(
@@ -1323,6 +1325,10 @@ export const Aprovacao = Type.Object(
     porTextoDeOutros: Type.Boolean(),
     criadaEm: DataHora,
     venceEm: DataHora,
+    /** Decisão 0146: a conversa em que quem pediu estava, quando o pedido nasceu como confirmação nela. */
+    conversaId: Type.Optional(OuNulo(Id)),
+    /** Decisão 0146: até quando ele espera a confirmação na conversa, sem aviso. Nulo: pedido comum. */
+    naConversaAte: Type.Optional(OuNulo(DataHora)),
   },
   { additionalProperties: false, description: "Pedido de aprovação de uma ação de agente." },
 );

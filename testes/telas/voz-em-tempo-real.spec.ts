@@ -103,6 +103,9 @@ test.describe("voz em tempo real na conversa falada", () => {
     const estado = {
       mensagens: [] as Mensagem[],
       confirmacoes: [] as Record<string, unknown>[],
+      /** Decisão 0146: os pedidos que esperam a confirmação na conversa. */
+      pedidos: [] as { id: string; resumo: string; conferencia: string; naConversaAte: string }[],
+      decisoesDePedido: [] as Record<string, unknown>[],
       emAndamento: 0,
       enviados: [] as Record<string, unknown>[],
       decisoes: [] as Record<string, unknown>[],
@@ -201,6 +204,7 @@ test.describe("voz em tempo real na conversa falada", () => {
             mensagens: estado.mensagens,
             emAndamento: estado.emAndamento,
             confirmacoes: estado.confirmacoes,
+            pedidos: estado.pedidos,
           },
         });
       if (pedido.method() === "POST" && url.pathname === "/api/conversas/mensagens") {
@@ -222,6 +226,21 @@ test.describe("voz em tempo real na conversa falada", () => {
         return route.fulfill({ json: { confirmacao: c } });
       }
       return route.fallback();
+    });
+    // Decisão 0146: Fazer e Não fazer decidem o pedido pela rota das aprovações, na sessão da própria pessoa.
+    await page.route("**/api/aprovacoes/*/decidir", async (route: Route) => {
+      const corpo = route.request().postDataJSON() as Record<string, unknown>;
+      estado.decisoesDePedido.push(corpo);
+      const p = estado.pedidos.shift();
+      estado.mensagens.push(
+        mensagem(
+          { tipo: "sistema" },
+          `${corpo.decisao === "aprovar" ? "Feito" : "Não feito"}: ${p?.resumo}.`,
+        ),
+      );
+      return route.fulfill({
+        json: { id: p?.id, situacao: corpo.decisao === "aprovar" ? "aprovada" : "recusada" },
+      });
     });
     return { estado, agente };
   }
@@ -274,6 +293,53 @@ test.describe("voz em tempo real na conversa falada", () => {
 
     await page.getByRole("button", { name: "Encerrar a conversa falada" }).click();
     await expect.poll(() => estado.encerradas).toEqual([{ motivo: "pessoa_encerrou" }]);
+  });
+
+  test("decisão 0146: o pedido de quem está na conversa se confirma nela, pela voz ou pelos botões", async ({
+    page,
+  }) => {
+    const { estado, agente } = await simular(page, { sessao: "ok" });
+    const pedidoDe = (id: string, resumo: string) => ({
+      id,
+      resumo,
+      conferencia: "a".repeat(64),
+      naConversaAte: new Date(Date.now() + 15 * 60_000).toISOString(),
+    });
+    estado.responder = (texto) => {
+      estado.pedidos = [
+        texto.includes("prazo")
+          ? pedidoDe("00000000-0000-7000-8000-0000000a0146", "Mudar “Definir tema”: prazo para 2027-01-10")
+          : pedidoDe("00000000-0000-7000-8000-0000000b0146", "Mudar “Definir tema”: prioridade alta"),
+      ];
+      estado.mensagens.push(mensagem(agente, "Posso mudar o prazo de Definir tema para 10 de janeiro?"));
+    };
+    await entrar(page, admin.email);
+    await page.goto(`/conversa?c=${CONVERSA}`);
+    await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
+    await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
+
+    // Pela voz: o agente pergunta, a pessoa diz "sim", e a tela decide pela sessão dela (o agente não decide).
+    expect(
+      await chamar(page, "pedir_ao_coordenador", { texto: "muda o prazo da tarefa Definir tema" }),
+    ).toContain("Posso mudar o prazo");
+    const cartao = page.getByRole("region", { name: "Pedido esperando a sua confirmação" });
+    await expect(cartao).toContainText("prazo para 2027-01-10");
+    // A voz fala curto (sem a data); a mensagem inteira fica na tela.
+    expect(await chamar(page, "pedir_ao_coordenador", { texto: "sim" })).toContain(
+      "Feito: Mudar “Definir tema”",
+    );
+    await expect(page.getByText("Feito: Mudar “Definir tema”: prazo para 2027-01-10.")).toBeVisible();
+    expect(estado.decisoesDePedido).toEqual([{ decisao: "aprovar", conferencia: "a".repeat(64) }]);
+    expect(estado.enviados).toHaveLength(1);
+    await expect(cartao).toHaveCount(0);
+
+    // Pelo botão: Não fazer recusa.
+    await chamar(page, "pedir_ao_coordenador", { texto: "e a prioridade, põe alta" });
+    await expect(cartao).toContainText("prioridade alta");
+    await cartao.getByRole("button", { name: "Não fazer" }).click();
+    await expect.poll(() => estado.decisoesDePedido.at(-1)).toMatchObject({ decisao: "recusar" });
+    await expect(page.getByText("Não feito: Mudar “Definir tema”: prioridade alta.")).toBeVisible();
+    await expect(cartao).toHaveCount(0);
   });
 
   test("decisão 0144: o coordenador abre outra tela sem recarregar, e a conversa falada continua na caixa flutuante", async ({

@@ -32,6 +32,7 @@ import {
   registrarDecisao,
   reservarAprovacao,
   resumoDaAcao,
+  soltarDaConversa,
 } from "../agentes/regras.ts";
 import { buscarAgente } from "../agentes/servico.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
@@ -432,6 +433,8 @@ export async function decidirAprovacao(o: OpcoesDeDecidir, d: PedidoDeDecidir): 
   });
   const peloTelegram =
     d.origem.canal === "telegram" ? " pelo Telegram" : d.origem.canal === "whatsapp" ? " pelo WhatsApp" : "";
+  // Decisão 0146: quem pediu confirmou (ou não) na própria conversa: a mensagem é curta e ninguém mais é avisado.
+  const naConversa = (a: Aprovacao) => Boolean(a.naConversaAte) && a.pedidoPor === d.pessoaId;
 
   // 1. Confere o pedido e, ao aprovar, os parâmetros editados; depois troca "pendente" pela decisão numa
   // operação só, para dois cliques ao mesmo tempo não fazerem a ação duas vezes.
@@ -460,7 +463,13 @@ export async function decidirAprovacao(o: OpcoesDeDecidir, d: PedidoDeDecidir): 
         observacao: motivo,
       });
       if (!r) return { erro: "mudou" as const };
-      await avisarNaConversa(c, a, `${nomeDe} recusou${peloTelegram}: ${a.resumo}. Motivo: ${motivo}`);
+      await avisarNaConversa(
+        c,
+        a,
+        naConversa(a)
+          ? `Não feito: ${a.resumo}.`
+          : `${nomeDe} recusou${peloTelegram}: ${a.resumo}. Motivo: ${motivo}`,
+      );
       return { recusada: r };
     }
     const agente = await buscarAgente(c, a.agenteId);
@@ -492,7 +501,7 @@ export async function decidirAprovacao(o: OpcoesDeDecidir, d: PedidoDeDecidir): 
   if ("recusada" in conferido) {
     const r = conferido.recusada;
     await registrar("aprovacao.recusou", { acao: r.acao });
-    await avisarDecisao(o, r, d, `${nomeDe} recusou${peloTelegram}: ${r.resumo}`);
+    if (!naConversa(r)) await avisarDecisao(o, r, d, `${nomeDe} recusou${peloTelegram}: ${r.resumo}`);
     await avisarOClienteDoDesconto(
       o,
       r,
@@ -519,9 +528,13 @@ export async function decidirAprovacao(o: OpcoesDeDecidir, d: PedidoDeDecidir): 
     await avisarNaConversa(
       c,
       aprovacao,
-      erro
-        ? `${nomeDe} aprovou${peloTelegram}, mas não deu certo: ${aprovacao.resumo}. ${erro}`
-        : `${nomeDe} aprovou${peloTelegram}: ${aprovacao.resumo}. Feito.`,
+      naConversa(aprovacao)
+        ? erro
+          ? `Não deu certo: ${aprovacao.resumo}. ${erro}`
+          : `Feito: ${aprovacao.resumo}.`
+        : erro
+          ? `${nomeDe} aprovou${peloTelegram}, mas não deu certo: ${aprovacao.resumo}. ${erro}`
+          : `${nomeDe} aprovou${peloTelegram}: ${aprovacao.resumo}. Feito.`,
     );
     return r;
   });
@@ -544,12 +557,13 @@ export async function decidirAprovacao(o: OpcoesDeDecidir, d: PedidoDeDecidir): 
     acao: aprovacao.acao,
     editada: aprovacao.editada,
   });
-  await avisarDecisao(
-    o,
-    aprovacao,
-    d,
-    `${nomeDe} aprovou${peloTelegram}: ${aprovacao.resumo}${erro ? " (não deu certo)" : ""}`,
-  );
+  if (!naConversa(aprovacao))
+    await avisarDecisao(
+      o,
+      aprovacao,
+      d,
+      `${nomeDe} aprovou${peloTelegram}: ${aprovacao.resumo}${erro ? " (não deu certo)" : ""}`,
+    );
   const valor = (resultado as { valorCentavos?: number } | null)?.valorCentavos;
   await avisarOClienteDoDesconto(
     o,
@@ -597,6 +611,14 @@ export async function verificarAprovacoesVencidas(
   poolApp: pg.Pool,
   log: { error(obj: unknown, msg?: string): void },
 ): Promise<number> {
+  // Decisão 0146: a confirmação na conversa sem resposta vira pedido comum, e os avisos saem agora.
+  const naConversa = await poolApp.query<{ empresa_id: string; aprovacao_id: string }>(
+    "select empresa_id, aprovacao_id from aprovacoes_na_conversa_vencidas()",
+  );
+  for (const v of naConversa.rows)
+    await comEmpresa(poolApp, v.empresa_id, (c) => soltarDaConversa(c, v.aprovacao_id)).catch((erro) =>
+      log.error({ erro, aprovacaoId: v.aprovacao_id }, "Aprovações: não soltou a confirmação na conversa"),
+    );
   const r = await poolApp.query<{ empresa_id: string; aprovacao_id: string }>(
     "select empresa_id, aprovacao_id from aprovacoes_vencidas()",
   );

@@ -82,6 +82,27 @@ export async function ultimaFoiFalada(c: pg.PoolClient, conversaId: string): Pro
 }
 
 /**
+ * Decisão 0146: a pessoa que pediu está nesta conversa dentro do Mago OS (a última mensagem dela veio do app, por
+ * escrito ou falada). Então o que pede aprovação vira confirmação na própria conversa.
+ */
+export async function pessoaEstaNaConversa(
+  c: pg.PoolClient,
+  conversaId: string,
+  pessoaId: string,
+): Promise<boolean> {
+  const r = await c.query<{ canal: string; autor_pessoa_id: string }>(
+    `select m.canal, m.autor_pessoa_id from mensagens_de_conversa m
+       join conversas v on v.id = m.conversa_id and v.empresa_id = m.empresa_id
+      where m.conversa_id = $1 and m.empresa_id = empresa_ativa() and m.autor_pessoa_id is not null
+        and v.pessoa_id = $2
+      order by m.criada_em desc limit 1`,
+    [conversaId, pessoaId],
+  );
+  const l = r.rows[0];
+  return l?.canal === "app" && l.autor_pessoa_id === pessoaId;
+}
+
+/**
  * Cancela a ação guardada da conversa (a pessoa mandou outra mensagem, ou uma ação nova chegou). Também marca como
  * cancelada a que passou do prazo. Devolve as canceladas agora.
  */

@@ -188,6 +188,8 @@ erDiagram
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone vence_em
     boolean por_texto_de_outros
+    uuid conversa_id
+    timestamp_with_time_zone na_conversa_ate
   }
   aprovacoes_no_telegram {
     uuid empresa_id PK
@@ -3238,6 +3240,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando o agente pediu. |
 | vence_em | timestamp with time zone | sim | `(now() + '24:00:00'::interval)` | sistema | Depois disso, sem decisão, o pedido vence e a ação não acontece. |
 | por_texto_de_outros | boolean | sim | `false` | sistema | Pedido porque o agente leu texto de outra pessoa antes (a regra dizia executa). |
+| conversa_id | uuid | não |  | empresa | A conversa com o agente interno em que o pedido nasceu, quando quem pediu estava nela (decisão 0146). Nula: pedido de tarefa, rotina ou atendimento. |
+| na_conversa_ate | timestamp with time zone | não |  | sistema | Até quando o pedido espera a confirmação na conversa, sem aviso (decisão 0146). Nula: pedido comum, com aviso. |
 
 ### aprovacoes_no_telegram
 

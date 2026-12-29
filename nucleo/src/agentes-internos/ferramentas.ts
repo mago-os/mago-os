@@ -210,6 +210,11 @@ export interface ContextoDaFerramenta {
    */
   conversaFalada?: { conversaId: string; pessoaId: string } | null;
   /**
+   * Decisão 0146: a conversa em que quem pediu está agora, dentro do Mago OS (a deste agente ou a da execução que o
+   * chamou). O que pede aprovação vira confirmação nela (botões Fazer e Não fazer, ou "sim" pela voz).
+   */
+  conversaDaPessoa?: string | null;
+  /**
    * M12-17 (decisão 0135): o agente abriu uma tela ou um formulário. O último lugar vai junto da resposta: a tela muda
    * sozinha (pedido do momento) ou mostra "Abrir"; no WhatsApp e no Telegram, o link vai no texto.
    */
@@ -812,6 +817,8 @@ async function executarSemMarca(
           pedidoPor: pessoaId,
           acao: nome,
           parametros: entrada,
+          // Decisão 0146: quem pediu está na conversa e o pedido não veio de texto de outros: confirma nela.
+          naConversa: porTextoDeOutros ? null : (ctx.conversaDaPessoa ?? null),
           motivo: regraDaEquipe
             ? `${regraDaEquipe.autor} (equipe) escreveu na conversa: "${regraDaEquipe.texto.slice(0, 300)}". ${ctx.motivoDoPedido ?? ""}`.trim()
             : (ctx.motivoDoPedido ?? null),
@@ -831,6 +838,16 @@ async function executarSemMarca(
         },
         ctx.log,
       );
+      if (pedido.naConversaAte)
+        return {
+          conteudo: {
+            pedidoDeAprovacao: pedido.id,
+            situacao: "esperando_confirmacao_na_conversa",
+            resumo: pedido.resumo,
+            mensagem:
+              "A ação não rodou: ela espera a confirmação da pessoa aqui na conversa. A tela mostra o resumo com os botões Fazer e Não fazer, e pela voz ela pode responder sim ou não. Pergunte, em uma frase curta, se pode fazer (diga o que vai fazer). Não chame a ferramenta de novo e não diga que foi feito.",
+          },
+        };
       return {
         conteudo: {
           pedidoDeAprovacao: pedido.id,

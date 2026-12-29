@@ -149,6 +149,14 @@ export function PaginaDaAprovacao({ id }: { id: string }) {
             <p className="whitespace-pre-wrap break-words text-sm">{a.motivo}</p>
           </div>
         )}
+        {aberto && a.naConversaAte && Date.parse(a.naConversaAte) > Date.now() && (
+          <p className="rounded-md bg-suave px-3 py-2 text-sm">
+            Esperando confirmação na conversa: quem pediu pode tocar em Fazer ou Não fazer lá. Sem resposta
+            até as{" "}
+            {new Date(a.naConversaAte).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })},
+            vira um pedido comum, com aviso.
+          </p>
+        )}
         {a.porTextoDeOutros && (
           <p className="rounded-md bg-alerta/10 px-3 py-2 text-sm text-alerta">
             O agente leu texto de outra pessoa antes desta ação. Por segurança, ele pede aprovação mesmo
