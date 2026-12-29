@@ -111,8 +111,11 @@ function FormularioDeParar({
   );
 }
 
-/** Na tela Agentes: o botão "Parar todos os agentes" (quem pode desligar agentes). */
-export function PararTodosOsAgentes() {
+/**
+ * Na tela Agentes: o botão "Parar todos os agentes" (quem pode desligar agentes). `aoLado` fica na mesma linha, à
+ * direita (o botão de mostrar os desligados).
+ */
+export function PararTodosOsAgentes({ aoLado }: { aoLado?: React.ReactNode } = {}) {
   const [abrindo, setAbrindo] = useState(false);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   if (abrindo)
@@ -131,10 +134,11 @@ export function PararTodosOsAgentes() {
   return (
     <div className="grid gap-2">
       {mensagem && <Aviso tipo={mensagem.tipo} texto={mensagem.texto} />}
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button variant="perigo" onClick={() => setAbrindo(true)}>
           <OctagonX /> Parar todos os agentes
         </Button>
+        {aoLado}
       </div>
     </div>
   );

@@ -120,6 +120,9 @@ export function Agentes({
   const [cadastrando, setCadastrando] = useState(false);
   const [busca, setBusca] = useState("");
   const [verDesligados, setVerDesligados] = useState(false);
+  const [filtroSituacao, setFiltroSituacao] = useState<"todas" | "ativo" | "pausado">("todas");
+  const [filtroTipo, setFiltroTipo] = useState<TipoNoFiltro | "todos">("todos");
+  const [soMeus, setSoMeus] = useState(false);
   const carregar = useCallback(async () => {
     const r = await listarAgentes();
     setAgentes(r.dados ?? []);
@@ -135,14 +138,33 @@ export function Agentes({
   // Os desligados ficam escondidos até a pessoa pedir (pedido do Sandro em 29/12/2026).
   const termo = semAcento(busca.trim());
   const desligados = (agentes ?? []).filter((a) => a.situacao === "desligado").length;
+  // Os botões de tipo mostram só os tipos que existem nesta empresa, com quantos há (sem contar os desligados).
+  const vivos = (agentes ?? []).filter((a) => a.situacao !== "desligado");
+  const tiposPresentes = TIPOS_NO_FILTRO.filter(([t]) => vivos.some((a) => tipoNoFiltro(a) === t));
+  const quantos = (t: TipoNoFiltro) => vivos.filter((a) => tipoNoFiltro(a) === t).length;
+  const filtrando = !!termo || filtroSituacao !== "todas" || filtroTipo !== "todos" || soMeus;
   const visiveis = (agentes ?? []).filter(
     (a) =>
       (verDesligados || a.situacao !== "desligado") &&
+      (filtroSituacao === "todas" || a.situacao === filtroSituacao || a.situacao === "desligado") &&
+      (filtroTipo === "todos" || tipoNoFiltro(a) === filtroTipo) &&
+      (!soMeus || a.responsavelId === euId) &&
       (!termo ||
         semAcento(
           `${a.nome} ${tipoDoAgente(a, agentes?.find((b) => b.id === a.respondeAId)?.nome)} ${a.responsavelNome}`,
         ).includes(termo)),
   );
+
+  const botaoDosDesligados =
+    desligados > 0 ? (
+      <Button variant="contorno" className="w-fit" onClick={() => setVerDesligados((v) => !v)}>
+        {verDesligados
+          ? "Esconder desligados"
+          : desligados === 1
+            ? "Mostrar 1 desligado"
+            : `Mostrar ${desligados} desligados`}
+      </Button>
+    ) : null;
 
   return (
     <main className="mx-auto grid max-w-3xl gap-4 px-4 py-5 md:py-8">
@@ -238,10 +260,61 @@ export function Agentes({
           />
         </div>
       )}
+      {agentes && agentes.length > 0 && (
+        <div className="grid gap-2">
+          <fieldset className="flex flex-wrap items-center gap-1.5">
+            <legend className="sr-only">Situação</legend>
+            {(
+              [
+                ["todas", "Todas as situações"],
+                ["ativo", "Ativos"],
+                ["pausado", "Pausados"],
+              ] as const
+            ).map(([valor, rotulo]) => (
+              <Chip key={valor} ligado={filtroSituacao === valor} aoClicar={() => setFiltroSituacao(valor)}>
+                {rotulo}
+              </Chip>
+            ))}
+            <span className="mx-1 h-4 w-px bg-linha" aria-hidden="true" />
+            <Chip ligado={soMeus} aoClicar={() => setSoMeus((v) => !v)}>
+              Sou o responsável
+            </Chip>
+          </fieldset>
+          {tiposPresentes.length > 1 && (
+            <fieldset className="flex flex-wrap gap-1.5">
+              <legend className="sr-only">Tipo</legend>
+              <Chip ligado={filtroTipo === "todos"} aoClicar={() => setFiltroTipo("todos")}>
+                Todos os tipos
+              </Chip>
+              {tiposPresentes.map(([valor, rotulo]) => (
+                <Chip key={valor} ligado={filtroTipo === valor} aoClicar={() => setFiltroTipo(valor)}>
+                  {rotulo} ({quantos(valor)})
+                </Chip>
+              ))}
+            </fieldset>
+          )}
+          {filtrando && (
+            <button
+              type="button"
+              className="w-fit text-xs text-texto-2 underline"
+              onClick={() => {
+                setBusca("");
+                setFiltroSituacao("todas");
+                setFiltroTipo("todos");
+                setSoMeus(false);
+              }}
+            >
+              Limpar a busca e os filtros
+            </button>
+          )}
+        </div>
+      )}
       {agentes && agentes.length > 0 && visiveis.length === 0 && (
         <p className="text-sm text-texto-2">
-          {termo
-            ? `Nenhum agente${verDesligados ? "" : " ativo ou pausado"} encontrado com "${busca.trim()}".`
+          {filtrando
+            ? termo
+              ? `Nenhum agente encontrado com "${busca.trim()}" e esses filtros.`
+              : "Nenhum agente com esses filtros."
             : "Todos os agentes estão desligados."}
         </p>
       )}
@@ -270,16 +343,11 @@ export function Agentes({
           </li>
         ))}
       </ul>
-      {desligados > 0 && (
-        <Button variant="contorno" className="w-fit" onClick={() => setVerDesligados((v) => !v)}>
-          {verDesligados
-            ? "Esconder desligados"
-            : desligados === 1
-              ? "Mostrar 1 desligado"
-              : `Mostrar ${desligados} desligados`}
-        </Button>
+      {podeParar && agentes && agentes.length > 0 ? (
+        <PararTodosOsAgentes aoLado={botaoDosDesligados} />
+      ) : (
+        botaoDosDesligados
       )}
-      {podeParar && agentes && agentes.length > 0 && <PararTodosOsAgentes />}
     </main>
   );
 }
@@ -771,6 +839,48 @@ const ABAS_DO_AGENTE: readonly AbaDoAgente[] = [
 function abaDoEndereco(): AbaDoAgente {
   const a = new URLSearchParams(window.location.search).get("aba");
   return ABAS_DO_AGENTE.includes(a as AbaDoAgente) ? (a as AbaDoAgente) : "visao";
+}
+
+/** Os tipos dos botões de filtro da lista de agentes. */
+type TipoNoFiltro = "coordenador" | "especialista" | "atendimento" | "externo";
+const TIPOS_NO_FILTRO: readonly (readonly [TipoNoFiltro, string])[] = [
+  ["coordenador", "Coordenador"],
+  ["especialista", "Especialistas"],
+  ["atendimento", "Atendimento"],
+  ["externo", "Externos"],
+];
+function tipoNoFiltro(a: AgenteNaLista): TipoNoFiltro {
+  if (a.tipo === "externo") return "externo";
+  if (a.papel === "coordenador") return "coordenador";
+  if (a.papel === "atendimento") return "atendimento";
+  return "especialista";
+}
+
+/** Um botão de filtro que liga e desliga. */
+function Chip({
+  ligado,
+  aoClicar,
+  children,
+}: {
+  ligado: boolean;
+  aoClicar: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={ligado}
+      onClick={aoClicar}
+      className={cn(
+        "h-7 cursor-pointer rounded-full border px-3 text-xs transition-colors",
+        ligado
+          ? "border-tinta bg-tinta text-sobre-tinta"
+          : "border-linha bg-cartao text-texto-2 hover:bg-suave",
+      )}
+    >
+      {children}
+    </button>
+  );
 }
 
 const semAcento = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
