@@ -92,7 +92,7 @@ test.describe("central de agentes", () => {
     await busca.fill("alíce");
     await expect(page.getByRole("listitem")).toHaveCount(3);
     await busca.fill("ninguém");
-    await expect(page.getByText('Nenhum agente encontrado com "ninguém".')).toBeVisible();
+    await expect(page.getByText('Nenhum agente ativo ou pausado encontrado com "ninguém".')).toBeVisible();
     await busca.fill("");
     await page.getByRole("link", { name: /Claude no Mac/ }).click();
     await expect(page.getByText("Tarefas abertas")).toBeVisible();
@@ -163,6 +163,15 @@ test.describe("central de agentes", () => {
     await page.getByRole("button", { name: "Desligar", exact: true }).click();
     await expect(page.getByText("Agente desligado.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Pausar" })).toHaveCount(0);
+
+    // Na lista, o desligado fica escondido até a pessoa pedir.
+    await page.goto("/agentes");
+    await expect(page.getByRole("link", { name: /Gerente de projetos/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Claude no Mac/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Mostrar 1 desligado" }).click();
+    await expect(page.getByRole("link", { name: /Claude no Mac/ })).toBeVisible();
+    await page.getByRole("button", { name: "Esconder desligados" }).click();
+    await expect(page.getByRole("link", { name: /Claude no Mac/ })).toHaveCount(0);
 
     // A responsável recebe o aviso no alto da tela.
     await page.goto("/");
