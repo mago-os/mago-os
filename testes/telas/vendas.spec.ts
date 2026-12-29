@@ -510,6 +510,7 @@ test.describe("times de vendas", () => {
     // Criar outro SDR, voltar ao original e duplicar uma skill pronta.
     await page.goto("/agentes");
     await page.getByRole("link", { name: /^SDR Pausado/ }).click();
+    await page.getByRole("tab", { name: "Configuração" }).click();
     const personalizar = page.getByLabel("Personalizar o agente");
     await personalizar.getByLabel("Nome do novo agente").fill("SDR Indicação");
     await personalizar.getByRole("button", { name: "Criar outro SDR" }).click();

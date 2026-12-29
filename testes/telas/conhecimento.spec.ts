@@ -95,6 +95,7 @@ test.describe("base de conhecimento", () => {
     // As etiquetas do coordenador.
     await page.goto("/agentes");
     await page.getByRole("link", { name: /^Coordenador/ }).click();
+    await page.getByRole("tab", { name: "Configuração" }).click();
     await expect(page.getByText(/ainda não consulta nenhum documento/)).toBeVisible();
     await page.getByRole("checkbox", { name: "Atendimento" }).check();
     await page.getByRole("button", { name: "Salvar etiquetas" }).click();

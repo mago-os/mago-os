@@ -102,7 +102,7 @@ test.describe("o agente responde em áudio", () => {
     await c.end();
 
     // Sem conta da empresa que fala, o cartão avisa que o agente responde por escrito.
-    await page.goto(`/agentes/${agenteId}`);
+    await page.goto(`/agentes/${agenteId}?aba=configuracao`);
     await expect(page.getByText("Voz nas respostas em áudio")).toBeVisible();
     await expect(
       page.getByText(/Nenhuma conta fala as respostas: o agente responde por escrito/),
@@ -132,7 +132,7 @@ test.describe("o agente responde em áudio", () => {
       rota.fulfill({ json: { mime: "audio/mpeg", base64: Buffer.alloc(2048, 1).toString("base64") } }),
     );
     await entrarComoAdministrador(page, admin.email);
-    await page.goto(`/agentes/${agenteId}`);
+    await page.goto(`/agentes/${agenteId}?aba=configuracao`);
     await page.getByRole("button", { name: "Ouvir amostra" }).click();
     await expect(page.getByLabel("Amostra da voz")).toHaveAttribute("src", /^blob:/);
   });
