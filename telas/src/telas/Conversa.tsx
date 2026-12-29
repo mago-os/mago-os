@@ -252,7 +252,7 @@ export function Conversa({
   const trabalhando = (aberta?.emAndamento ?? 0) > 0;
   const ligada = tempoReal.ligada;
   // M12-18: o personagem da pessoa (ou o padrão da empresa); "desligado" fica só o ícone.
-  const rosto = minhaVoz?.rosto?.efetivo ?? "mago";
+  const rosto = minhaVoz?.rosto?.efetivo ?? "mago_neon";
   useEffect(() => {
     if (!abertaId || (!trabalhando && !ligada)) return;
     const t = window.setInterval(() => void carregarAberta(abertaId), trabalhando ? 2000 : 3000);

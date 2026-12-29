@@ -11,6 +11,7 @@ import {
   MINUTOS_POR_SESSAO,
   type MinhaVoz,
   type PainelDaVoz,
+  PERSONAGENS,
   type Personagem,
   type RostoDaConversa,
   SEGUNDOS_SEM_SINAL,
@@ -28,6 +29,12 @@ import {
 } from "../custos/servico.ts";
 import type { ContaDaVozEmTempoReal, ProvedorDaVoz } from "./provedores.ts";
 
+const PERSONAGEM_PADRAO: Personagem = "mago_neon";
+/** O rosto gravado, se ainda está na galeria. Os de pontos saíram (decisão 0148), mas a versão anterior da API ainda
+ * pode gravar um deles durante a publicação: sem rosto da galeria, vale o padrão. */
+const rostoDaGaleria = (nome: string | null): Personagem | null =>
+  PERSONAGENS.find((p) => p === nome) ?? null;
+
 interface LinhaDaConfiguracao {
   tempo_real: ConfiguracaoDeVoz["tempoReal"];
   perfis: ConfiguracaoDeVoz["perfis"];
@@ -35,7 +42,7 @@ interface LinhaDaConfiguracao {
   voz: string | null;
   limite_mensal: number | null;
   avisou_no_mes: string | null;
-  personagem: Personagem;
+  personagem: string;
   pessoas_escolhem_personagem: boolean;
   pessoas_escolhem_nome: boolean;
 }
@@ -57,7 +64,7 @@ export async function configuracaoDeVoz(
     pessoas: l.pessoas,
     voz: l.voz,
     limiteMensal: l.limite_mensal,
-    personagem: l.personagem,
+    personagem: rostoDaGaleria(l.personagem) ?? PERSONAGEM_PADRAO,
     pessoasEscolhemPersonagem: l.pessoas_escolhem_personagem,
     pessoasEscolhemNome: l.pessoas_escolhem_nome,
     avisouNoMes: l.avisou_no_mes,
@@ -82,7 +89,7 @@ export async function salvarConfiguracaoDeVoz(
   const alguns = cfg.tempoReal === "alguns";
   // M12-18: sem os campos do rosto, fica o que estava.
   const antes = await configuracaoDeVoz(c);
-  const personagem = cfg.personagem ?? antes.personagem ?? "mago";
+  const personagem = cfg.personagem ?? antes.personagem ?? PERSONAGEM_PADRAO;
   const escolhem = cfg.pessoasEscolhemPersonagem ?? antes.pessoasEscolhemPersonagem ?? true;
   // Decisão 0147: sem o campo, fica o que estava.
   const escolhemNome = cfg.pessoasEscolhemNome ?? antes.pessoasEscolhemNome ?? false;
@@ -191,7 +198,7 @@ export async function minhaVoz(c: pg.PoolClient, pessoaId: string): Promise<Minh
     await c.query<{
       voz: VozDaConversa | "aparelho";
       aviso_aceito_em: Date | null;
-      rosto: RostoDaConversa | null;
+      rosto: string | null;
       nome_do_coordenador: string | null;
     }>(
       `select voz, aviso_aceito_em, rosto, nome_do_coordenador from preferencias_de_voz
@@ -201,9 +208,9 @@ export async function minhaVoz(c: pg.PoolClient, pessoaId: string): Promise<Minh
   ).rows[0];
   const pode = await podeUsar(c, pessoaId);
   const cfg = await configuracaoDeVoz(c);
-  const padrao = cfg.personagem ?? "mago";
+  const padrao = cfg.personagem ?? PERSONAGEM_PADRAO;
   const podeEscolher = cfg.pessoasEscolhemPersonagem ?? true;
-  const escolhido = pref?.rosto ?? null;
+  const escolhido = pref?.rosto === "desligado" ? "desligado" : rostoDaGaleria(pref?.rosto ?? null);
   // Sem poder escolher, vale o padrão; "desligado" a pessoa sempre pode (é só não ver o rosto).
   const efetivo: RostoDaConversa =
     escolhido === "desligado" ? "desligado" : podeEscolher && escolhido ? escolhido : padrao;

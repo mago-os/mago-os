@@ -1,9 +1,8 @@
 import type { Personagem } from "@mago-os/contratos";
 import { useEffect, useRef } from "react";
-import { DesenhoDoMago, type EstadoDoMago, MAGO } from "./desenho-do-mago";
+import { DesenhoDoMago, type EstadoDoMago } from "./desenho-do-mago";
 import { nivelDaVoz } from "./nivel-da-voz";
-import { GALERIA } from "./personagens";
-import { DesenhoDeLuz, ehRostoDeLuz, ROSTOS_DE_LUZ } from "./rostos-de-luz";
+import { DesenhoDeLuz, ROSTOS_DE_LUZ } from "./rostos-de-luz";
 
 interface Props {
   tamanho: number;
@@ -12,7 +11,7 @@ interface Props {
   cor?: "tinta" | "sobre-tinta";
   rotulo?: string;
   className?: string;
-  /** M12-18: o personagem da galeria, com cor. Sem ele, o mago da marca, na cor da tinta. */
+  /** O rosto da galeria da conversa (decisão 0148). Sem ele, o mago da marca, em pontos, na cor da tinta. */
   personagem?: Personagem;
   /** M12-18: segue o volume de verdade da conversa falada (ouvindo e falando). */
   seguirAVoz?: boolean;
@@ -24,7 +23,7 @@ function aparelhoFraco(): boolean {
   return (n.hardwareConcurrency ?? 8) <= 4 || (n.deviceMemory ?? 8) <= 2;
 }
 
-/** O mago em meio-tom, animado a 30 quadros por segundo e parado para quem pediu menos movimento. */
+/** O mago da marca ou um rosto da galeria, animado a 30 quadros por segundo e parado para quem pediu menos movimento. */
 export function Mago({
   tamanho,
   estado = "parado",
@@ -45,20 +44,11 @@ export function Mago({
     const canvas = ref.current;
     if (!canvas) return;
     const fraco = tamanho >= 90 && aparelhoFraco();
-    const desenho =
-      personagem && ehRostoDeLuz(personagem)
-        ? new DesenhoDeLuz(canvas, tamanho, ROSTOS_DE_LUZ[personagem], fraco)
-        : new DesenhoDoMago(
-            canvas,
-            tamanho,
-            cor === "tinta" ? "--ink" : "--on-ink",
-            personagem ? GALERIA[personagem] : MAGO,
-            fraco,
-          );
+    const desenho = personagem
+      ? new DesenhoDeLuz(canvas, tamanho, ROSTOS_DE_LUZ[personagem], fraco)
+      : new DesenhoDoMago(canvas, tamanho, cor === "tinta" ? "--ink" : "--on-ink", fraco);
     const intervalo = fraco ? 66 : 33;
     const nivel = () => (seguirAVoz ? nivelDaVoz(estadoAtual.current) : null);
-    if (desenho instanceof DesenhoDoMago) canvas.dataset.pontos = String(desenho.quantidadeDePontos);
-    else delete canvas.dataset.pontos;
     const menosMovimento = window.matchMedia("(prefers-reduced-motion: reduce)");
     let visivel = true;
     let ultimo = 0;

@@ -1,13 +1,14 @@
 /**
- * Os rostos futuristas da conversa (decisão 0148): desenhos em cor e luz, com motor próprio, ao lado dos de pontos
- * (`personagens.ts`). O mago neon e a rede neural vieram das imagens do Sandro (29/12/2026); os outros seguem a mesma
+ * A galeria do rosto animado da conversa (decisão 0148): desenhos em cor e luz, com motor próprio. O mago da marca, em
+ * pontos, fica em `desenho-do-mago.ts`. O mago neon e a rede neural vieram das imagens do Sandro (29/12/2026); os outros seguem a mesma
  * linha. Tudo é código no aparelho, sem imagem de fora, sem IA nem servidor. As figuras são inventadas, sem imitar
  * ninguém nem personagem que já existe.
  *
  * Cada rosto desenha no quadrado de -1 a 1 (y para baixo), dentro do círculo de raio 1, a partir do `QuadroDoRosto`:
  * o quanto está ouvindo, pensando e falando (de 0 a 1, com passagem suave) e o volume do microfone e da voz.
  */
-import { type EstadoDoMago, temaEhClaro } from "./desenho-do-mago";
+import type { Personagem } from "@mago-os/contratos";
+import type { EstadoDoMago } from "./desenho-do-mago";
 
 export interface QuadroDoRosto {
   /** O tempo, em segundos. */
@@ -1159,7 +1160,7 @@ const GALAXIA: RostoDeLuz = {
   },
 };
 
-export const ROSTOS_DE_LUZ = {
+export const ROSTOS_DE_LUZ: Record<Personagem, RostoDeLuz> = {
   mago_neon: MAGO_NEON,
   rede: REDE,
   holograma: HOLOGRAMA,
@@ -1168,9 +1169,12 @@ export const ROSTOS_DE_LUZ = {
   aneis: ANEIS,
   circuito: CIRCUITO,
   galaxia: GALAXIA,
-} as const satisfies Record<string, RostoDeLuz>;
-export type NomeDoRostoDeLuz = keyof typeof ROSTOS_DE_LUZ;
-export const ehRostoDeLuz = (nome: string): nome is NomeDoRostoDeLuz => nome in ROSTOS_DE_LUZ;
+};
+
+/** O tema é claro quando a cor de cima da tinta é branca (a publicação encurta #ffffff para #fff). */
+function temaEhClaro(css: CSSStyleDeclaration): boolean {
+  return /^(#fff|#ffffff|white)$/i.test(css.getPropertyValue("--on-ink").trim());
+}
 
 /** Leva `de` até `ate` aos poucos, do mesmo jeito com 15 ou 60 quadros por segundo. */
 const aproximar = (de: number, ate: number, dt: number, tempo: number) =>

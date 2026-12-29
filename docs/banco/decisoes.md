@@ -1382,6 +1382,7 @@ nem política nova: as colunas herdam a RLS da tabela.
 
 ## 142. Os rostos futuristas (29/12/2026)
 
-A decisão 0148 aumenta a lista de personagens aceitos no CHECK de `configuracoes_de_voz.personagem` e de
-`preferencias_de_voz.rosto` (migração 0146), iguais aos do contrato. Na volta, quem usa um rosto novo passa ao mago (a
-empresa) ou ao padrão da empresa (a pessoa). Sem tabela, coluna nem política nova.
+A decisão 0148 troca os personagens da galeria (migração 0146). `configuracoes_de_voz.personagem` passa a `mago_neon`,
+que vira o padrão da coluna, e `preferencias_de_voz.rosto` fica nulo (o padrão da empresa), menos para quem desligou. Os
+dois CHECK aceitam os oito novos e, para a versão anterior da API (decisão 0044), também os 12 antigos, que o núcleo novo
+lê como o padrão. Sem tabela, coluna nem política nova.

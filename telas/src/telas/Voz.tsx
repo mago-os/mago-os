@@ -12,7 +12,6 @@ import {
   NOMES_DOS_PROVEDORES_DE_VOZ,
   type PainelDaVoz,
   PERSONAGENS,
-  PERSONAGENS_FUTURISTAS,
   type PerfilQueUsaAVoz,
   type Personagem,
   type QuemUsaAVozEmTempoReal,
@@ -27,7 +26,6 @@ import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { VozIndisponivel } from "@/componentes/VozIndisponivel";
 import { pedir } from "@/tarefas";
-import { ehRostoDeLuz } from "../componentes/rostos-de-luz";
 import { Aviso } from "./Acesso";
 
 const dolares = (micros: number) =>
@@ -52,11 +50,6 @@ export function avisoDoProvedor(provedor: string | null): string {
   );
 }
 
-const GRUPOS_DE_PERSONAGENS: { titulo: string; personagens: readonly Personagem[] }[] = [
-  { titulo: "Futuristas", personagens: PERSONAGENS_FUTURISTAS },
-  { titulo: "De pontos", personagens: PERSONAGENS.filter((p) => !ehRostoDeLuz(p)) },
-];
-
 /** A galeria de personagens para escolher: cada um com a amostra animada, como um grupo de opções. */
 function GaleriaDePersonagens({
   nome,
@@ -70,33 +63,26 @@ function GaleriaDePersonagens({
   desabilitada?: boolean;
 }) {
   return (
-    <div className="grid gap-3">
-      {GRUPOS_DE_PERSONAGENS.map((grupo) => (
-        <div key={grupo.titulo} className="grid gap-2">
-          <p className="text-xs text-texto-2">{grupo.titulo}</p>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-            {grupo.personagens.map((p) => (
-              <label
-                key={p}
-                className={`grid cursor-pointer justify-items-center gap-1 rounded-md border p-2 text-xs ${
-                  escolhido === p ? "border-tinta bg-suave font-medium" : "border-linha"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name={nome}
-                  className="sr-only"
-                  checked={escolhido === p}
-                  disabled={desabilitada}
-                  onChange={() => aoEscolher(p)}
-                  aria-label={NOMES_DOS_PERSONAGENS[p]}
-                />
-                <Mago tamanho={72} personagem={p} />
-                {NOMES_DOS_PERSONAGENS[p]}
-              </label>
-            ))}
-          </div>
-        </div>
+    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+      {PERSONAGENS.map((p) => (
+        <label
+          key={p}
+          className={`grid cursor-pointer justify-items-center gap-1 rounded-md border p-2 text-xs ${
+            escolhido === p ? "border-tinta bg-suave font-medium" : "border-linha"
+          }`}
+        >
+          <input
+            type="radio"
+            name={nome}
+            className="sr-only"
+            checked={escolhido === p}
+            disabled={desabilitada}
+            onChange={() => aoEscolher(p)}
+            aria-label={NOMES_DOS_PERSONAGENS[p]}
+          />
+          <Mago tamanho={72} personagem={p} />
+          {NOMES_DOS_PERSONAGENS[p]}
+        </label>
       ))}
     </div>
   );
@@ -281,7 +267,7 @@ export function Voz({ podeEditar }: { podeEditar: boolean }) {
             </CardDescricao>
             <GaleriaDePersonagens
               nome="personagem-da-empresa"
-              escolhido={cfg.personagem ?? "mago"}
+              escolhido={cfg.personagem ?? "mago_neon"}
               desabilitada={!podeEditar}
               aoEscolher={(p) => setCfg({ ...cfg, personagem: p })}
             />

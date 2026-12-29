@@ -167,15 +167,19 @@ test.describe("rosto animado da conversa", () => {
     await page.goto("/perfil");
     await page.getByRole("radio", { name: "Escolher o meu" }).click();
     await expect(page.getByRole("radio", { name: "Escolher o meu" })).toBeChecked();
-    await page.getByRole("radio", { name: "Coruja" }).click({ force: true });
-    await expect(page.getByRole("radio", { name: "Coruja" })).toBeChecked();
+    await page.getByRole("radio", { name: "Holograma" }).click({ force: true });
+    await expect(page.getByRole("radio", { name: "Holograma" })).toBeChecked();
 
     await comecarAFalar(page);
-    const rosto = page.getByRole("img", { name: "Rosto animado: Coruja" });
+    const rosto = page.getByRole("img", { name: "Rosto animado: Holograma" });
     await expect(rosto).toHaveAttribute("data-estado", "ouvindo");
-    await expect(rosto).toHaveAttribute("data-personagem", "coruja");
-    expect(Number(await rosto.getAttribute("data-pontos"))).toBeGreaterThan(500);
+    await expect(rosto).toHaveAttribute("data-personagem", "holograma");
     await expect.poll(() => quadros(page, /Rosto animado/)).toBeGreaterThan(3);
+    // Há desenho de verdade no canvas, e ele muda de um momento para o outro.
+    const foto = () => rosto.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+    const primeira = await foto();
+    expect(primeira.length).toBeGreaterThan(5000);
+    await expect.poll(foto).not.toBe(primeira);
 
     // A tela escondida: o desenho para.
     await page.evaluate(() =>
@@ -191,38 +195,21 @@ test.describe("rosto animado da conversa", () => {
 
     // O pedido falado vai, e o rosto pensa enquanto o coordenador trabalha.
     await dizer(page, "quais são as minhas tarefas");
-    await expect(page.getByRole("img", { name: "Rosto animado: Coruja" })).toHaveAttribute(
+    await expect(page.getByRole("img", { name: "Rosto animado: Holograma" })).toHaveAttribute(
       "data-estado",
       "pensando",
     );
   });
 
-  test("um rosto futurista se mexe na conversa falada e continua o mesmo desenho ao mudar de estado (decisão 0148)", async ({
+  test("a galeria tem só os oito rostos novos, com o disco escuro no tema claro (decisão 0148)", async ({
     page,
   }) => {
-    await simularConversa(page, admin.empresaId as string);
-    await simularVoz(page);
     await entrar(page, admin.email);
     await page.goto("/perfil");
-    await expect(page.getByText("Futuristas", { exact: true })).toBeVisible();
-    await expect(page.getByText("De pontos", { exact: true })).toBeVisible();
-    await page.getByRole("radio", { name: "Mago neon" }).click({ force: true });
-    await expect(page.getByRole("radio", { name: "Mago neon" })).toBeChecked();
-
-    await comecarAFalar(page);
-    const rosto = page.getByRole("img", { name: "Rosto animado: Mago neon" });
-    await expect(rosto).toHaveAttribute("data-personagem", "mago_neon");
-    await expect.poll(() => quadros(page, /Rosto animado/)).toBeGreaterThan(3);
-    // Há desenho de verdade no canvas, e ele muda de um momento para o outro.
-    const foto = () => rosto.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
-    const antes = await foto();
-    expect(antes.length).toBeGreaterThan(5000);
-    await expect.poll(foto).not.toBe(antes);
-    await dizer(page, "quais são as minhas tarefas");
-    await expect(rosto).toHaveAttribute("data-estado", "pensando");
-
+    await expect(page.locator('input[name="meu-personagem"]')).toHaveCount(8);
+    await expect(page.getByRole("radio", { name: "Mago neon", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("radio", { name: "Coruja" })).toHaveCount(0);
     // No tema claro, o rosto feito só de luz ganha um disco escuro atrás; no escuro, não.
-    await page.goto("/perfil");
     const pertoDaBeirada = () =>
       page.locator('canvas[data-personagem="rede"]').evaluate((c) => {
         const { width, height } = c as HTMLCanvasElement;
@@ -233,8 +220,6 @@ test.describe("rosto animado da conversa", () => {
     await expect.poll(pertoDaBeirada).toBeGreaterThan(200);
     await page.emulateMedia({ colorScheme: "dark" });
     await expect.poll(pertoDaBeirada).toBeLessThan(60);
-    await page.getByRole("radio", { name: "Coruja" }).click({ force: true });
-    await expect(page.getByRole("radio", { name: "Coruja" })).toBeChecked();
   });
 
   test("com reduzir movimento, o rosto fica parado; desligado, fica só o ícone", async ({ page }) => {
@@ -243,7 +228,7 @@ test.describe("rosto animado da conversa", () => {
     await simularVoz(page);
     await entrar(page, admin.email);
     await comecarAFalar(page);
-    await expect(page.getByRole("img", { name: "Rosto animado: Coruja" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Rosto animado: Holograma" })).toBeVisible();
     await page.waitForTimeout(600);
     expect(await quadros(page, /Rosto animado/)).toBe(0);
 
@@ -260,13 +245,13 @@ test.describe("rosto animado da conversa", () => {
     await entrar(page, admin.email);
     await page.goto("/agentes/voz");
     const rosto = page.getByRole("region", { name: "Rosto da conversa" }).or(page.locator("body"));
-    await rosto.getByRole("radio", { name: "Robô" }).click({ force: true });
+    await rosto.getByRole("radio", { name: "Androide" }).click({ force: true });
     await page.getByRole("button", { name: "Salvar" }).last().click();
     await expect(page.getByText("Configuração da voz salva.")).toBeVisible();
 
     await page.goto("/perfil");
-    await page.getByRole("radio", { name: "O da empresa (Robô)" }).click();
-    await expect(page.getByRole("radio", { name: "O da empresa (Robô)" })).toBeChecked();
+    await page.getByRole("radio", { name: "O da empresa (Androide)" }).click();
+    await expect(page.getByRole("radio", { name: "O da empresa (Androide)" })).toBeChecked();
 
     await page.goto("/tarefas");
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();

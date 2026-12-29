@@ -29,8 +29,8 @@ export const NomeDaVozEmTempoReal = Type.String({ minLength: 1, maxLength: 60, p
 
 // O rosto da conversa (M12-18, decisão 0136) ---------------------------------------------------------------------
 
-/** Os rostos futuristas, em cor e luz (decisão 0148). */
-export const PERSONAGENS_FUTURISTAS = [
+/** Os rostos da galeria (decisão 0148), todos desenhados no navegador, sem custo. O mago neon é o padrão. */
+export const PERSONAGENS = [
   "mago_neon",
   "rede",
   "holograma",
@@ -39,22 +39,6 @@ export const PERSONAGENS_FUTURISTAS = [
   "aneis",
   "circuito",
   "galaxia",
-] as const;
-/** Os personagens da galeria, todos desenhados no navegador, sem custo: os futuristas e os de pontos. */
-export const PERSONAGENS = [
-  ...PERSONAGENS_FUTURISTAS,
-  "mago",
-  "robo",
-  "coruja",
-  "gato",
-  "cachorro",
-  "leao",
-  "senhor",
-  "mulher",
-  "homem",
-  "alienigena",
-  "esfera",
-  "onda",
 ] as const;
 export type Personagem = (typeof PERSONAGENS)[number];
 export const Personagem = Type.Unsafe<Personagem>(
@@ -72,18 +56,6 @@ export const NOMES_DOS_PERSONAGENS: Record<Personagem, string> = {
   aneis: "Anéis",
   circuito: "Circuito",
   galaxia: "Galáxia",
-  mago: "Mago",
-  robo: "Robô",
-  coruja: "Coruja",
-  gato: "Gato",
-  cachorro: "Cachorro",
-  leao: "Leão",
-  senhor: "Senhor de idade",
-  mulher: "Mulher",
-  homem: "Homem",
-  alienigena: "Alienígena",
-  esfera: "Esfera",
-  onda: "Onda",
 };
 /** A escolha da pessoa: um personagem ou "desligado" (fica só o ícone). */
 export const RostoDaConversa = Type.Union([Personagem, Type.Literal("desligado")]);
@@ -132,7 +104,7 @@ export const CONFIGURACAO_DE_VOZ_PADRAO: ConfiguracaoDeVoz = {
   pessoas: [],
   voz: null,
   limiteMensal: null,
-  personagem: "mago",
+  personagem: "mago_neon",
   pessoasEscolhemPersonagem: true,
   pessoasEscolhemNome: false,
 };
