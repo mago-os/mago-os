@@ -170,7 +170,8 @@ Precisa da aprovação do Sandro (o que os agentes fazem com gente de fora).
   o aviso sobe para o gestor e chega pelo Telegram e pelo WhatsApp da M8-09
 - [ ] O contato é avisado de que agora fala com uma pessoa, no mesmo número ou no mesmo balão
 - [ ] **Silêncio do agente:** com uma pessoa na conversa, o agente não responde mais; só mostra sugestões na caixa,
-  que a pessoa usa, edita ou ignora
+  que a pessoa usa, edita ou ignora (sozinho a cada mensagem ou, com a opção do canal desligada, por um botão:
+  decisão 0150)
 - [ ] **Devolver ao agente** com um botão; o agente continua sabendo o que foi combinado. Conversa resolvida e
   reaberta pelo contato volta ao modo do canal
 - [ ] Testes: cada sinal, o prazo e o escalonamento, o silêncio e a devolução

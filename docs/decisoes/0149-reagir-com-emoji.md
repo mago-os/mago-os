@@ -1,7 +1,7 @@
 # 0149 Reagir com emoji a uma mensagem do cliente
 
 - **Data:** 29/12/2026
-- **Situação:** proposta (pedido do Sandro em 29/12/2026; vale com o "pode" dele no PR)
+- **Situação:** aceita (aprovada pelo Sandro em 29/12/2026)
 - **Completa:** a [0053](0053-mensagens-pela-evolution.md) (a reação era ignorada) e a [0054](0054-caixa-unica.md)
 
 ## Contexto

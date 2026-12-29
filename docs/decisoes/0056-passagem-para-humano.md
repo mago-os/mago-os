@@ -54,7 +54,8 @@ falha ou com a parada. Os pontos que pedem o olho do Sandro estão marcados com 
    **Pede o seu olho**, por causa do custo: a cada mensagem do contato, ele só escreve uma **sugestão** na caixa, que a
    pessoa envia, edita ou ignora, ligada por padrão e com um botão no canal para desligar ("Sugerir respostas quando
    uma pessoa atende"). Nesse modo ele não cria tarefa, não completa o contato e não passa a conversa: só sugere. A
-   sugestão enviada sai com a pessoa como autora e não conta para a autonomia gradual.
+   sugestão enviada sai com a pessoa como autora e não conta para a autonomia gradual. Desde 29/12/2026, com a opção
+   desligada, a pessoa pede a sugestão por um botão ([0150](0150-sugestao-pelo-botao.md)).
 8. **Devolver ao agente:** o botão que já existe na caixa (M8-04) limpa a passagem e o prazo e descarta a sugestão
    pendente; o agente volta a responder na próxima mensagem do contato, lendo as últimas 30 mensagens (com as da
    equipe e as notas internas) e o resumo, e por isso sabe o que foi combinado. **Ajuste de 30/11/2026 (teste do

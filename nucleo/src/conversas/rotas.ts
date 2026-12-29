@@ -30,6 +30,7 @@ import {
   RecusaDasConversas,
   trocarContatoDaConversa,
 } from "./servico.ts";
+import { lerSugestaoPedida } from "./sugestao-pedida.ts";
 import { SemTraducao, traduzirMensagem } from "./traducao.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -189,6 +190,8 @@ export function registrarRotasDasConversas(
                 : null,
             criadaEm: s.criada_em.toISOString(),
           })),
+          // O botão "Sugerir resposta" e o andamento do último pedido (decisão 0150).
+          sugestaoPedida: await lerSugestaoPedida(c, id),
           // A caixa (M8-04) só mostra "Devolver ao agente" quando o canal tem um agente.
           canalTemAgente:
             (
