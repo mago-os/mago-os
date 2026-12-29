@@ -20,14 +20,25 @@ import {
   NOMES_DOS_PERSONAGENS,
   respostaDaConfirmacao,
 } from "@mago-os/contratos";
-import { ArrowUpRight, Send, Sparkles, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
+  CircleCheck,
+  GripHorizontal,
+  Hourglass,
+  Mic,
+  Send,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { EstadoDoMago } from "@/componentes/desenho-do-mago";
 import { Mago } from "@/componentes/Mago";
 import { Button } from "@/componentes/ui/button";
+import { cn } from "@/lib/utils";
 import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
-import { PainelDaConversaFalada } from "./ConversaFalada";
 import { type EstadoDoTempoReal, useVozEmTempoReal } from "./VozEmTempoReal";
 
 export const TEXTO_DO_TEMPO_REAL: Record<Exclude<EstadoDoTempoReal, "desligado">, string> = {
@@ -276,39 +287,203 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }
 
+/** A posição que a pessoa escolheu para a caixa (guardada no aparelho). Nula: o canto padrão. */
+interface Posicao {
+  x: number;
+  y: number;
+}
+const CHAVE_DA_POSICAO = "mago:caixa-da-conversa-falada";
+const CHAVE_RECOLHIDA = "mago:caixa-da-conversa-falada-recolhida";
+/** O estado em uma palavra, para a caixa recolhida. */
+const ESTADO_CURTO: Record<Exclude<EstadoDoTempoReal, "desligado">, string> = {
+  conectando: "Conectando",
+  ouvindo: "Ouvindo",
+  falando: "Falando",
+  esperando: "Pensando",
+};
+const MARGEM = 8;
+
+function lerPosicao(): Posicao | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(CHAVE_DA_POSICAO) ?? "null") as Posicao | null;
+    return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Mantém a caixa inteira dentro da tela (a janela pode ter mudado de tamanho). */
+function dentroDaTela(p: Posicao, caixa: HTMLElement | null): Posicao {
+  const largura = caixa?.offsetWidth ?? 0;
+  const altura = caixa?.offsetHeight ?? 0;
+  return {
+    x: Math.min(Math.max(MARGEM, p.x), Math.max(MARGEM, window.innerWidth - largura - MARGEM)),
+    y: Math.min(Math.max(MARGEM, p.y), Math.max(MARGEM, window.innerHeight - altura - MARGEM)),
+  };
+}
+
 /**
  * A caixa flutuante (decisão 0144, item C): fora da tela Conversa, com a conversa falada ligada (ou o motivo de ela
- * ter terminado). No computador, no canto de baixo à direita; no celular, uma barra em cima do menu de baixo.
+ * ter terminado). No computador, no canto de baixo à direita; no celular, em cima do menu de baixo. Pedido do Sandro em
+ * 29/12/2026: o rosto maior, no alto e no centro; os textos inteiros, sem cortar; e a caixa pode ser arrastada pela
+ * barra de cima (ou movida pelas setas do teclado), e a posição fica guardada no aparelho. Dois toques na barra a
+ * devolvem ao canto.
  */
 export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
   const voz = useConversaFalada();
   const [texto, setTexto] = useState("");
   const { estado, ligada, desligar, transcricao } = voz.tempoReal;
+  const [posicao, setPosicao] = useState<Posicao | null>(lerPosicao);
+  // Recolhida: só a barra de cima, com o estado (no celular, a caixa aberta ocupa boa parte da tela).
+  const [recolhida, setRecolhida] = useState(() => {
+    try {
+      return localStorage.getItem(CHAVE_RECOLHIDA) === "1";
+    } catch {
+      return false;
+    }
+  });
+  function recolher(sim: boolean) {
+    setRecolhida(sim);
+    try {
+      if (sim) localStorage.setItem(CHAVE_RECOLHIDA, "1");
+      else localStorage.removeItem(CHAVE_RECOLHIDA);
+    } catch {
+      // Sem armazenamento: vale até recarregar.
+    }
+  }
+  const caixa = useRef<HTMLElement | null>(null);
+  const arrasto = useRef<{ dx: number; dy: number } | null>(null);
   // Depois de encerrar pela caixa, o motivo não precisa aparecer (a pessoa pediu).
-  const encerrou = useRef(false);
+  const [encerrou, setEncerrou] = useState(false);
   useEffect(() => {
-    if (ligada) encerrou.current = false;
+    if (ligada) setEncerrou(false);
   }, [ligada]);
+  // A janela mudou de tamanho (ou o celular virou): a caixa volta para dentro da tela.
+  useEffect(() => {
+    if (!posicao) return;
+    const ajustar = () => setPosicao((p) => (p ? dentroDaTela(p, caixa.current) : p));
+    ajustar();
+    window.addEventListener("resize", ajustar);
+    return () => window.removeEventListener("resize", ajustar);
+  }, [posicao === null]);
+
   if (caminho === "/conversa") return null;
-  const fim = !ligada && voz.fim && !encerrou.current ? voz.fim : null;
+  const fim = !ligada && voz.fim && !encerrou ? voz.fim : null;
   if (!ligada && !fim) return null;
   const voltar = voz.conversaId ? `/conversa?c=${encodeURIComponent(voz.conversaId)}` : "/conversa";
 
+  function guardar(p: Posicao | null) {
+    setPosicao(p);
+    try {
+      if (p) localStorage.setItem(CHAVE_DA_POSICAO, JSON.stringify(p));
+      else localStorage.removeItem(CHAVE_DA_POSICAO);
+    } catch {
+      // Sem armazenamento (aba privada): a posição vale só até recarregar.
+    }
+  }
+  function aoApertar(e: React.PointerEvent<HTMLElement>) {
+    if (e.button !== 0 || (e.target as Element).closest("button:not([data-alca])")) return;
+    const r = caixa.current?.getBoundingClientRect();
+    if (!r) return;
+    arrasto.current = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function aoMover(e: React.PointerEvent<HTMLElement>) {
+    const a = arrasto.current;
+    if (!a) return;
+    setPosicao(dentroDaTela({ x: e.clientX - a.dx, y: e.clientY - a.dy }, caixa.current));
+  }
+  function aoSoltar() {
+    if (!arrasto.current) return;
+    arrasto.current = null;
+    setPosicao((p) => {
+      if (p) guardar(p);
+      return p;
+    });
+  }
+  function aoTeclar(e: React.KeyboardEvent<HTMLElement>) {
+    const passo = e.shiftKey ? 64 : 16;
+    const d = { ArrowLeft: [-passo, 0], ArrowRight: [passo, 0], ArrowUp: [0, -passo], ArrowDown: [0, passo] }[
+      e.key
+    ];
+    if (e.key === "Escape" || e.key === "Home") {
+      e.preventDefault();
+      return guardar(null);
+    }
+    if (!d) return;
+    e.preventDefault();
+    const r = caixa.current?.getBoundingClientRect();
+    if (!r) return;
+    guardar(dentroDaTela({ x: r.left + (d[0] ?? 0), y: r.top + (d[1] ?? 0) }, caixa.current));
+  }
   async function enviar() {
     const t = texto;
     if (!t.trim() || voz.esperando) return;
     setTexto("");
     await voz.escrever(t);
   }
+  const titulo = voz.esperando
+    ? TEXTO_DO_TEMPO_REAL.esperando
+    : estado === "desligado"
+      ? ""
+      : TEXTO_DO_TEMPO_REAL[estado];
+  const marca = voz.esperando ? undefined : marcaDoTempoReal(estado);
 
   return (
     <section
+      ref={caixa}
       aria-label="Conversa falada com o coordenador"
-      className="fixed inset-x-2 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 grid gap-2 rounded-lg border border-linha bg-fundo p-3 shadow-lg md:inset-x-auto md:right-4 md:bottom-4 md:w-96"
+      style={posicao ? { left: posicao.x, top: posicao.y } : undefined}
+      className={cn(
+        "fixed z-40 flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] flex-col rounded-xl border border-linha bg-fundo shadow-xl md:w-[26rem]",
+        !posicao &&
+          "inset-x-2 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:inset-x-auto md:right-4 md:bottom-4",
+      )}
     >
-      {fim ? (
-        <div className="flex items-start gap-2">
-          <p className="flex-1 text-sm text-texto-2">{fim}</p>
+      {/* A barra de cima: segure e arraste para mover; setas do teclado também; dois toques voltam ao canto. */}
+      <div
+        role="toolbar"
+        aria-label="Barra da conversa falada"
+        className="flex cursor-grab touch-none items-center gap-2 border-b border-linha px-3 py-1.5 select-none active:cursor-grabbing"
+        onPointerDown={aoApertar}
+        onPointerMove={aoMover}
+        onPointerUp={aoSoltar}
+        onPointerCancel={aoSoltar}
+        onDoubleClick={() => guardar(null)}
+      >
+        <button
+          type="button"
+          data-alca
+          onKeyDown={aoTeclar}
+          aria-label="Mover a caixa (arraste, ou use as setas; Esc volta ao canto)"
+          title="Arraste para mover. Dois toques voltam ao canto."
+          className="rounded p-1 text-texto-2 hover:text-texto"
+        >
+          <GripHorizontal className="size-4" />
+        </button>
+        <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
+          Coordenador
+          {recolhida && !fim && estado !== "desligado" && (
+            <span className="flex items-center gap-1 font-normal text-texto-2" aria-live="polite">
+              {voz.esperando ? ESTADO_CURTO.esperando : ESTADO_CURTO[estado]}
+              {marca === "pronta" && (
+                <CircleCheck className="size-4 shrink-0 text-ok" aria-label="Conectada" role="img" />
+              )}
+            </span>
+          )}
+        </span>
+        {!fim && (
+          <button
+            type="button"
+            onClick={() => recolher(!recolhida)}
+            aria-label={recolhida ? "Abrir a caixa" : "Recolher a caixa"}
+            aria-expanded={!recolhida}
+            className="rounded p-1 text-texto-2 hover:text-texto"
+          >
+            {recolhida ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          </button>
+        )}
+        {fim ? (
           <button
             type="button"
             onClick={voz.limparFim}
@@ -317,40 +492,57 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
           >
             <X className="size-4" />
           </button>
-        </div>
-      ) : (
-        <>
-          <div className="flex items-center gap-3">
+        ) : (
+          <Button
+            variant="contorno"
+            size="pequeno"
+            onClick={() => {
+              setEncerrou(true);
+              desligar();
+            }}
+          >
+            Encerrar
+          </Button>
+        )}
+      </div>
+
+      {fim ? (
+        <p className="p-3 text-sm text-texto-2">{fim}</p>
+      ) : recolhida ? null : (
+        <div className="grid min-h-0 gap-3 overflow-y-auto p-3">
+          <div className="grid justify-items-center gap-1 text-center">
             {voz.rosto === "desligado" ? (
-              <Sparkles className="size-10 shrink-0 p-2" aria-hidden="true" />
+              <Sparkles className="size-14 p-2" aria-hidden="true" />
             ) : (
               <Mago
-                tamanho={44}
+                tamanho={112}
                 personagem={voz.rosto}
                 seguirAVoz
                 rotulo={`Rosto animado: ${NOMES_DOS_PERSONAGENS[voz.rosto]}`}
                 estado={estadoDoRosto(estado, voz.esperando)}
-                className="shrink-0"
               />
             )}
-            <div className="min-w-0 flex-1">
-              {estado !== "desligado" && (
-                <PainelDaConversaFalada
-                  estado={estado === "conectando" ? "esperando" : estado}
-                  titulo={voz.esperando ? TEXTO_DO_TEMPO_REAL.esperando : TEXTO_DO_TEMPO_REAL[estado]}
-                  marca={voz.esperando ? undefined : marcaDoTempoReal(estado)}
-                  parcial={transcricao}
-                  aoParar={() => {}}
-                  aoEncerrar={() => {
-                    encerrou.current = true;
-                    desligar();
-                  }}
+            <p className="flex items-center justify-center gap-1.5 text-sm" aria-live="polite">
+              <Mic className={cn("size-4 shrink-0", estado === "ouvindo" && "animate-pulse text-tinta")} />
+              {titulo}
+              {marca === "conectando" && (
+                <Hourglass
+                  className="size-4 shrink-0 text-tinta motion-safe:animate-spin"
+                  aria-label="Conectando"
+                  role="img"
                 />
               )}
-            </div>
+              {marca === "pronta" && (
+                <CircleCheck className="size-4 shrink-0 text-ok" aria-label="Conectada" role="img" />
+              )}
+            </p>
+            {transcricao && <p className="text-sm text-texto-2 italic">{transcricao}</p>}
           </div>
           {voz.ultimaResposta && (
-            <p className="line-clamp-3 text-sm" aria-live="polite">
+            <p
+              className="max-h-48 overflow-y-auto rounded-md bg-suave p-2 text-sm whitespace-pre-line"
+              aria-live="polite"
+            >
               {voz.ultimaResposta}
             </p>
           )}
@@ -367,7 +559,7 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
               placeholder="Escreva ao coordenador"
               aria-label="Escrever ao coordenador"
               maxLength={4000}
-              className="h-9 min-w-0 flex-1 rounded-md border border-linha bg-fundo px-3 text-sm"
+              className="h-10 min-w-0 flex-1 rounded-md border border-linha bg-fundo px-3 text-sm"
             />
             <Button
               type="submit"
@@ -378,12 +570,15 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
               <Send />
             </Button>
           </form>
-          <div className="flex justify-end">
-            <Button variant="fantasma" size="pequeno" onClick={() => irPara(voltar)}>
-              <ArrowUpRight /> Voltar à conversa
-            </Button>
-          </div>
-        </>
+          <Button
+            variant="fantasma"
+            size="pequeno"
+            className="justify-self-center"
+            onClick={() => irPara(voltar)}
+          >
+            <ArrowUpRight /> Voltar à conversa
+          </Button>
+        </div>
       )}
     </section>
   );
