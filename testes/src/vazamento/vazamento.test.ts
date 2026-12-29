@@ -50,6 +50,8 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
 const FORA: Record<string, string> = {
   "POST /conversas-com-contatos/:id/mensagens/:mensagemId/traducao":
     "ver em português (decisão 0143): pede o modelo do agente do canal (sem modelo no roteiro); atendimento.test.ts confere que a outra empresa recebe 404",
+  "POST /conversas-com-contatos/:id/mensagens/:mensagemId/reacao":
+    "reagir com emoji (decisão 0149): pede uma mensagem que chegou pela Evolution com o número conectado; mensagens.test.ts confere que a outra empresa recebe 404",
   "POST /contatos/:id/ficha/sugestao":
     "sugerir correção (decisão 0138): pede o modelo do coordenador (sem modelo no roteiro); contatos.test.ts confere que quem não vê o contato e a outra empresa recebem 404",
   "GET /conversas/rascunhos/:id":

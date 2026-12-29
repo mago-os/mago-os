@@ -72,6 +72,7 @@ import { registrarRotasDosCanais, tratarAvisoDaEvolution } from "./conversas/can
 import { cuidarDoPrazoDosArquivos, enviarPendente, registrarRotasDoEnvio } from "./conversas/envio.ts";
 import { type ClienteDaEvolution, criarClienteDaEvolution } from "./conversas/evolution.ts";
 import { cuidarDasPassagensVencidas } from "./conversas/passagem.ts";
+import { registrarRotasDasReacoes } from "./conversas/reacoes.ts";
 import { registrarRotasDasConversas } from "./conversas/rotas.ts";
 import { transcreverMensagem } from "./conversas/transcricao.ts";
 import { registrarRotasDosConvites } from "./convites/rotas.ts";
@@ -854,6 +855,11 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       arquivos: servicosDosAnexos,
       enfileirar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
       transcreverDeNovo: (empresaId, mensagemId) => enfileirarTranscricao(empresaId, mensagemId, false),
+    });
+    registrarRotasDasReacoes(app, {
+      verificador,
+      poolApp: banco.pool,
+      evolution: evolution?.cliente ?? null,
     });
     // A fila de envio existe sempre (a mensagem pode ser criada antes de a Evolution ser ligada); quem manda, só com ela.
     trabalhos.push(async () => {

@@ -3,6 +3,7 @@ import {
   destinoDoIdentificador,
   lerEntregaDaEvolution,
   lerMensagemDaEvolution,
+  lerReacaoDaEvolution,
   nomeLimpo,
 } from "./leitura.ts";
 
@@ -45,6 +46,23 @@ describe("avisos de mensagem da Evolution", () => {
     expect(
       lerMensagemDaEvolution({ key: chave(), message: { reactionMessage: { text: "👍" } } }),
     ).toMatchObject({ ignorar: true });
+  });
+
+  it("a reação com emoji: a mensagem, o lado e o emoji; texto vazio tira; o que não é emoji é ignorado", () => {
+    const reacao = (text: unknown, fromMe = false) =>
+      lerReacaoDaEvolution({
+        key: chave({ id: "R1", fromMe }),
+        message: { reactionMessage: { key: { id: "3EB0A1", fromMe: true }, text } },
+      });
+    expect(reacao("👍")).toEqual({ idNoProvedor: "3EB0A1", doCelular: false, emoji: "👍" });
+    expect(reacao("❤️", true)).toEqual({ idNoProvedor: "3EB0A1", doCelular: true, emoji: "❤️" });
+    expect(reacao("👨🏻‍❤️‍💋‍👨🏻")).toMatchObject({ emoji: "👨🏻‍❤️‍💋‍👨🏻" });
+    expect(reacao("")).toMatchObject({ emoji: null });
+    expect(reacao(undefined)).toMatchObject({ emoji: null });
+    expect(reacao("clique aqui")).toBeNull();
+    expect(reacao("👍".repeat(40))).toBeNull();
+    expect(lerReacaoDaEvolution({ key: chave(), message: { conversation: "👍" } })).toBeNull();
+    expect(lerReacaoDaEvolution(null)).toBeNull();
   });
 
   it("LID: usa o telefone de remoteJidAlt; sem ele, fica o LID", () => {

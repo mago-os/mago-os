@@ -359,6 +359,8 @@ export const ConversaComContato = Type.Object(
             motivo: MotivoDaPassagem,
             resumo: OuNulo(Type.String({ maxLength: 2000 })),
             escaladaEm: OuNulo(DataHora),
+            /** Alguém da equipe já escreveu ao contato depois da passagem: o quadro da passagem sai da tela. */
+            respondida: Type.Optional(Type.Boolean()),
           },
           { additionalProperties: false },
         ),
@@ -437,6 +439,34 @@ export const PaginaDoSite = Type.Object(
 );
 export type PaginaDoSite = Static<typeof PaginaDoSite>;
 
+/**
+ * Os emojis para a equipe reagir a uma mensagem do cliente no WhatsApp (decisão 0149): os seis que o WhatsApp oferece
+ * primeiro e mais três comuns no atendimento. A lista é fechada porque o WhatsApp só aceita um emoji por reação.
+ */
+export const EMOJIS_PARA_REAGIR = ["👍", "❤️", "😂", "😮", "😢", "🙏", "👏", "🎉", "✅"] as const;
+
+/** Reagir a uma mensagem do cliente; emoji nulo tira a reação da equipe. */
+export const PedidoDeReagir = Type.Object(
+  { emoji: OuNulo(Type.Enum(EMOJIS_PARA_REAGIR)) },
+  { additionalProperties: false },
+);
+export type PedidoDeReagir = Static<typeof PedidoDeReagir>;
+
+const EmojiDaReacao = Type.String({ minLength: 1, maxLength: 64 });
+
+/** As reações de uma mensagem no WhatsApp (decisão 0149): no máximo uma de cada lado. */
+export const ReacoesDaMensagem = Type.Object(
+  {
+    /** A da equipe; pessoaId nulo: foi direto no celular do número. */
+    equipe: Type.Optional(
+      Type.Object({ emoji: EmojiDaReacao, pessoaId: OuNulo(Id) }, { additionalProperties: false }),
+    ),
+    contato: Type.Optional(Type.Object({ emoji: EmojiDaReacao }, { additionalProperties: false })),
+  },
+  { additionalProperties: false },
+);
+export type ReacoesDaMensagem = Static<typeof ReacoesDaMensagem>;
+
 /** Uma mensagem da conversa: chegou do contato, saiu da empresa, ou a nota interna (só a equipe vê). */
 export const MensagemDaConversa = Type.Object(
   {
@@ -464,6 +494,10 @@ export const MensagemDaConversa = Type.Object(
     voz: Type.Optional(Type.String({ maxLength: 160 })),
     /** Decisão 0143: a mensagem em português, só para a equipe. Só vem quando há. */
     traducao: Type.Optional(Type.String({ maxLength: 20000 })),
+    /** Decisão 0149: as reações no WhatsApp. Só vem quando há. */
+    reacoes: Type.Optional(ReacoesDaMensagem),
+    /** Decisão 0149: a mensagem é do cliente, pelo WhatsApp, e aceita reação. Só vem quando é verdade. */
+    podeReagir: Type.Optional(Type.Literal(true)),
     /** No áudio que chegou (M8-08) e na resposta em áudio (M12-14): a transcrição e a situação dela. */
     transcricao: Type.Optional(
       OuNulo(
@@ -742,6 +776,9 @@ export const ACOES_CONVERSAS = [
   // M8-03: uma pessoa mandou uma mensagem a um contato (só ids, nunca o texto) e mandou de novo a que falhou.
   "conversa.enviou",
   "conversa.reenviou",
+  // Decisão 0149: uma pessoa reagiu com um emoji a uma mensagem do cliente, ou tirou a reação.
+  "conversa.reagiu",
+  "conversa.tirou_reacao",
   // M8-04: a nota interna (só ids) e as respostas prontas.
   "conversa.anotou",
   "resposta_pronta.criou",

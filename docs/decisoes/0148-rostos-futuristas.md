@@ -1,7 +1,7 @@
 # 0148 A galeria do coordenador passa a ter só rostos futuristas, em cor e luz
 
 - **Data:** 29/12/2026
-- **Situação:** proposta (pedidos do Sandro em 29/12/2026; vale com o "pode" dele no PR)
+- **Situação:** aceita (aprovada pelo Sandro em 29/12/2026, no merge do PR #531)
 - **Muda:** a galeria da [0136](0136-rosto-animado-do-mago.md) (o resto dela continua valendo)
 
 ## Contexto

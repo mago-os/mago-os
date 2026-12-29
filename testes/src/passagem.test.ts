@@ -433,6 +433,8 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
     );
     expect(tarefa.rows).toEqual([{ erro: true }]);
     expect(await saidas(id)).not.toContain("Já vou ver o seu pedido!");
+    // O quadro da passagem fica na tela até alguém da equipe escrever ao contato (a sugestão não conta).
+    expect((await conversa(id)).conversa.passagem).toMatchObject({ respondida: false });
     const s = (await conversa(id)).sugestoes;
     expect(s).toEqual([expect.objectContaining({ texto: "Já vou ver o seu pedido!" })]);
     const antes = (await dono.query("select sugestoes_sem_edicao from canais_de_contato")).rows[0];
@@ -447,6 +449,7 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
       autor: "pessoa",
       texto: "Já vou ver o seu pedido!",
     });
+    expect((await conversa(id)).conversa.passagem).toMatchObject({ respondida: true });
     expect((await dono.query("select sugestoes_sem_edicao from canais_de_contato")).rows[0]).toEqual(antes);
 
     // O canal desliga as sugestões com uma pessoa: o agente não roda.
@@ -533,6 +536,17 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
     await pedir("POST", `/conversas-com-contatos/${p.conversaId}/assumir`, "rita@teste.invalid");
     await pedir("POST", `/conversas-com-contatos/${p.conversaId}/devolver`, "rita@teste.invalid");
     expect(filaDoAgente).toHaveLength(0);
+    // A reação da equipe na última mensagem do contato também é resposta (decisão 0149).
+    await pedir("POST", `/conversas-com-contatos/${p.conversaId}/assumir`, "rita@teste.invalid");
+    await clienteEscreve("Combinado, obrigada!", "5511900000009", "Fabi");
+    filaDoAgente.length = 0;
+    await dono.query(
+      "update mensagens_com_contatos set reacao_da_equipe = '👍' where conversa_id = $1 and texto = 'Combinado, obrigada!'",
+      [p.conversaId],
+    );
+    await pedir("POST", `/conversas-com-contatos/${p.conversaId}/devolver`, "rita@teste.invalid");
+    expect(filaDoAgente).toHaveLength(0);
+    expect((await conversa(p.conversaId)).conversa.situacao).toBe("esperando_cliente");
   });
 
   it("devolver depois da mensagem automática da passagem: a conversa espera o cliente e sai do número do menu", async () => {

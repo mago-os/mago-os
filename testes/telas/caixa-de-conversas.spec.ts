@@ -405,4 +405,96 @@ test.describe("caixa de conversas", () => {
     // O e-mail do administrador não chega à tela.
     expect(await page.content()).not.toContain(admin.email);
   });
+
+  test("decisão 0149: reagir com emoji a uma mensagem do cliente; o quadro da passagem sai depois da resposta", async ({
+    page,
+  }) => {
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    const um = async (sql: string, valores: unknown[]) =>
+      Object.values((await c.query<Record<string, string>>(sql, valores)).rows[0] ?? {})[0] as string;
+    const canalId = await um("select id from canais_de_contato where empresa_id = $1 limit 1", [
+      pessoa.empresaId,
+    ]);
+    const gil = await um("select id from pessoas where email = $1", [pessoa.email]);
+    const contato = await um(
+      "insert into contatos (empresa_id, tipo, nome, criado_por) values ($1, 'pessoa', 'Amélia Cliente', $2) returning id",
+      [pessoa.empresaId, gil],
+    );
+    const conversa = await um(
+      `insert into conversas_com_contatos (empresa_id, canal_id, contato_id, identificador, situacao, ultimo_a_responder,
+                                           ultima_mensagem_em, passada_em, motivo_da_passagem, resumo_da_passagem)
+       values ($1, $2, $3, '+5511955551111', 'esperando_equipe', 'contato', now(), now() - interval '5 minutes',
+               'pediu_pessoa', 'A Amélia quer falar com o Gil.') returning id`,
+      [pessoa.empresaId, canalId, contato],
+    );
+    await c.query(
+      `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_pessoa_id, tipo, texto,
+                                           entrega, id_no_provedor, enviada_em, reacao_do_contato)
+       values ($1, $2, $3, 'chegou', 'contato', null, 'texto', 'Quero falar com o Gil', null, $4, now() - interval '5 minutes', null)`,
+      [pessoa.empresaId, conversa, canalId, `${conversa}-1`],
+    );
+    await entrar(page, pessoa.email);
+    await page.goto(`/conversas/${conversa}`);
+    const aberta = page.getByRole("region", { name: "Conversa aberta" });
+    // Ninguém da equipe escreveu ainda: o quadro da passagem está na tela. Depois da resposta, ele sai.
+    const quadro = aberta.getByText(/O agente passou para a equipe/);
+    await expect(quadro).toBeVisible();
+    await c.query(
+      `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, autor_pessoa_id, tipo, texto,
+                                           entrega, id_no_provedor, enviada_em, reacao_do_contato)
+       values ($1, $2, $3, 'saiu', 'pessoa', $5, 'texto', 'Me chama no meu número novo', 'lida', $4, now() - interval '2 minutes', '😂')`,
+      [pessoa.empresaId, conversa, canalId, `${conversa}-2`, gil],
+    );
+    const ultima = await um(
+      `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto, id_no_provedor)
+       values ($1, $2, $3, 'chegou', 'contato', 'texto', 'Beleza Gil, vou te mandar um oi por lá', $4) returning id`,
+      [pessoa.empresaId, conversa, canalId, `${conversa}-3`],
+    );
+    await expect(aberta.getByText("Beleza Gil, vou te mandar um oi por lá")).toBeVisible();
+    await expect(quadro).toHaveCount(0);
+    // A reação do cliente aparece na nossa mensagem, que não tem o botão de reagir.
+    const nossa = aberta.locator('[data-lado="equipe"]').filter({ hasText: "número novo" });
+    await expect(nossa.locator('[data-reacao="contato"]')).toContainText("😂 Amélia Cliente");
+    await expect(nossa.getByRole("button", { name: "Reagir com emoji" })).toHaveCount(0);
+
+    // Sem o WhatsApp ligado (como aqui), a reação não sai e a tela diz o porquê.
+    const bolha = aberta.locator('[data-lado="contato"]').filter({ hasText: "Beleza Gil" });
+    const reagir = bolha.getByRole("button", { name: "Reagir com emoji" });
+    await reagir.click();
+    const lista = bolha.getByRole("group", { name: "Escolha a reação" });
+    await expect(lista.getByRole("button", { name: "Reagir com 👍" })).toBeFocused();
+    await expect(lista).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press("Escape");
+    await expect(lista).toHaveCount(0);
+    await expect(reagir).toBeFocused();
+    await reagir.click();
+    await lista.getByRole("button", { name: "Reagir com 👍" }).click();
+    await expect(
+      aberta.getByText("A conexão de WhatsApp ainda não está ligada neste ambiente."),
+    ).toBeVisible();
+    await expect(lista).toHaveCount(0);
+    await expect(bolha.locator("[data-reacao]")).toHaveCount(0);
+
+    // Com o WhatsApp respondendo: a reação aparece com quem reagiu, e tocar de novo no mesmo emoji tira.
+    const pedidos: unknown[] = [];
+    await page.route(`**/api/conversas-com-contatos/${conversa}/mensagens/${ultima}/reacao`, async (rota) => {
+      const { emoji } = rota.request().postDataJSON() as { emoji: string | null };
+      pedidos.push(emoji);
+      await c.query(
+        "update mensagens_com_contatos set reacao_da_equipe = $2, reacao_da_equipe_por = $3 where id = $1",
+        [ultima, emoji, emoji ? gil : null],
+      );
+      await rota.fulfill({ json: { ok: true } });
+    });
+    await reagir.click();
+    await lista.getByRole("button", { name: "Reagir com 👍" }).click();
+    await expect(bolha.locator('[data-reacao="equipe"]')).toContainText("👍");
+    await expect(lista).toHaveCount(0);
+    await reagir.click();
+    await lista.getByRole("button", { name: "Tirar a reação 👍" }).click();
+    await expect(bolha.locator("[data-reacao]")).toHaveCount(0);
+    expect(pedidos).toEqual(["👍", null]);
+    await c.end();
+  });
 });

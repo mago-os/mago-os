@@ -41,6 +41,26 @@ function textoDoCartao(nome: unknown, vcard: unknown): string {
   return `Contato compartilhado: ${n}${tel ? `, ${tel}` : ""}`;
 }
 
+/** A reação com emoji (decisão 0149): em qual mensagem, de que lado e o emoji (nulo: tirou a reação). */
+export interface ReacaoLida {
+  idNoProvedor: string;
+  /** Feita direto no celular do número (ou o eco da que saiu pela caixa). */
+  doCelular: boolean;
+  emoji: string | null;
+}
+
+/** A reação que chegou no aviso, ou nulo se o aviso não é uma reação que se entende. */
+export function lerReacaoDaEvolution(dataBruta: unknown): ReacaoLida | null {
+  const data = objeto(dataBruta);
+  const reacao = objeto(objeto(data.message).reactionMessage);
+  const id = texto(objeto(reacao.key).id, 200);
+  if (!id) return null;
+  const emoji = typeof reacao.text === "string" ? reacao.text.trim() : "";
+  // O texto vem de fora: só entra o que parece um emoji, sem letras nem espaços.
+  if (emoji && ([...emoji].length > 32 || /[\s\p{L}<>&"'\p{Cc}]/u.test(emoji))) return null;
+  return { idNoProvedor: id, doCelular: objeto(data.key).fromMe === true, emoji: emoji || null };
+}
+
 export function lerMensagemDaEvolution(dataBruta: unknown): MensagemLida {
   const data = objeto(dataBruta);
   const key = objeto(data.key);
@@ -72,7 +92,7 @@ export function lerMensagemDaEvolution(dataBruta: unknown): MensagemLida {
       ? new Date(segundos * 1000).toISOString()
       : undefined;
   const msg = objeto(data.message);
-  // Apagar, editar, reagir à mensagem: não são mensagens novas.
+  // Apagar, editar, reagir à mensagem: não são mensagens novas (a reação vai por lerReacaoDaEvolution).
   if ("protocolMessage" in msg || "reactionMessage" in msg || "senderKeyDistributionMessage" in msg)
     return { ignorar: true, motivo: "controle do WhatsApp" };
 

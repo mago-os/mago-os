@@ -1726,6 +1726,9 @@ erDiagram
     text voz
     text texto_depois
     text traducao
+    text reacao_da_equipe
+    uuid reacao_da_equipe_por
+    text reacao_do_contato
   }
   mensagens_de_conversa {
     uuid id PK
@@ -5550,6 +5553,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | voz | text | não |  | sistema | A voz que falou a mensagem (M12-14), como "gpt-4o-mini-tts:coral" (o modelo e a voz). |
 | texto_depois | text | não |  | empresa | O texto que sai por escrito logo depois do áudio (links, valores, listas e códigos, M12-14). |
 | traducao | text | não |  | pessoal | A mensagem traduzida para o português, só para a equipe (decisão 0143): a do cliente quando alguém pede "Ver em português"; a do agente, quando ele respondeu em outra língua. |
+| reacao_da_equipe | text | não |  | empresa | O emoji com que a equipe reagiu à mensagem no WhatsApp (decisão 0149). Nulo: sem reação. |
+| reacao_da_equipe_por | uuid | não |  | sistema | A pessoa que reagiu pela caixa. Nula com reação: foi direto no celular do número. |
+| reacao_do_contato | text | não |  | pessoal | O emoji com que o contato reagiu à mensagem no WhatsApp (decisão 0149). Nulo: sem reação. |
 
 ### mensagens_de_conversa
 

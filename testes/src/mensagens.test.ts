@@ -22,6 +22,7 @@ import {
   instrucoesDoAtendimento,
   nomeDaInstancia,
   registrarRotasDasConversas,
+  registrarRotasDasReacoes,
   registrarRotasDoEnvio,
   registrarRotasDosCanais,
   tratarAvisoDaEvolution,
@@ -196,6 +197,7 @@ describe.skipIf(!bancoDisponivel)("mensagens pela Evolution", () => {
         filaDeEnvio.push({ empresaId, mensagemId });
       },
     });
+    registrarRotasDasReacoes(app, { verificador, poolApp, evolution: falsa });
 
     // Um canal conectado em cada empresa.
     for (const [empresa, email, numero] of [
@@ -463,6 +465,102 @@ describe.skipIf(!bancoDisponivel)("mensagens pela Evolution", () => {
       motivoDaFalha: "O número do canal não está conectado.",
     });
     await dono.query("update canais_de_contato set situacao = 'conectado' where id = $1", [ids.canal]);
+  });
+
+  it("reagir com emoji: sai pelo WhatsApp, conta como resposta na última mensagem, e tirar desfaz", async () => {
+    const situacao = async () =>
+      (
+        await dono.query<{ situacao: string; ultimo: string }>(
+          "select situacao, ultimo_a_responder as ultimo from conversas_com_contatos where id = $1",
+          [ids.conversa],
+        )
+      ).rows[0];
+    // "Agora": a última da conversa, depois do que a equipe mandou nos testes de antes.
+    const agora = { messageTimestamp: Math.floor(Date.now() / 1000) + 5 };
+    await chegou({ conversation: "Beleza, vou te mandar um oi por lá" }, { key: { id: "ULTIMA" }, ...agora });
+    expect(await situacao()).toEqual({ situacao: "esperando_equipe", ultimo: "contato" });
+    const todas = await mensagens();
+    const ultima = todas.find((x) => x.texto?.startsWith("Beleza"));
+    const antiga = todas.find((x) => x.texto === "Oi, quero um orçamento");
+    const nossa = todas.find((x) => x.texto === "Claro! Mando já.");
+    expect(ultima).toMatchObject({ podeReagir: true });
+    expect(nossa).not.toHaveProperty("podeReagir");
+    const reagir = (mensagemId: string | undefined, emoji: unknown, email = "ana@teste.invalid") =>
+      pedir("POST", `/conversas-com-contatos/${ids.conversa}/mensagens/${mensagemId}/reacao`, email, {
+        emoji,
+      });
+
+    // Numa mensagem mais antiga, a última continua sem resposta.
+    expect((await reagir(antiga?.id, "❤️")).statusCode).toBe(200);
+    expect(await situacao()).toMatchObject({ situacao: "esperando_equipe" });
+
+    const r = await reagir(ultima?.id, "👍");
+    expect(r.statusCode, r.body).toBe(200);
+    expect(falsa.reacoes.at(-1)).toEqual({
+      instancia: nomeDaInstancia(ids.empresa, ids.canal),
+      de: "5511988887777",
+      id: "ULTIMA",
+      emoji: "👍",
+    });
+    expect(await situacao()).toEqual({ situacao: "esperando_cliente", ultimo: "pessoa" });
+    const reacoes = async (id: string | undefined) => (await mensagens()).find((x) => x.id === id)?.reacoes;
+    expect(await reacoes(ultima?.id)).toEqual({ equipe: { emoji: "👍", pessoaId: ids.ana } });
+
+    // O eco da Evolution não apaga quem reagiu; a reação trocada no celular do número, sim.
+    const doWhatsapp = (alvo: string | null | undefined, text: string, fromMe: boolean) =>
+      chegou({ reactionMessage: { key: { id: alvo }, text } }, { key: { fromMe } });
+    await doWhatsapp("ULTIMA", "👍", true);
+    expect(await reacoes(ultima?.id)).toEqual({ equipe: { emoji: "👍", pessoaId: ids.ana } });
+    await doWhatsapp("ULTIMA", "🙏", true);
+    expect(await reacoes(ultima?.id)).toEqual({ equipe: { emoji: "🙏", pessoaId: null } });
+
+    // Tirar a reação: a mensagem volta a esperar a equipe.
+    expect((await reagir(ultima?.id, null)).statusCode).toBe(200);
+    expect(falsa.reacoes.at(-1)).toMatchObject({ id: "ULTIMA", emoji: "" });
+    expect(await reacoes(ultima?.id)).toBeUndefined();
+    expect(await situacao()).toEqual({ situacao: "esperando_equipe", ultimo: "contato" });
+
+    // A reação do cliente numa mensagem nossa aparece, sem virar mensagem, sem aviso e sem mudar a situação.
+    const nossoId = (
+      await dono.query<{ id: string }>(
+        "select id_no_provedor as id from mensagens_com_contatos where id = $1",
+        [nossa?.id],
+      )
+    ).rows[0]?.id;
+    const quantas = (await mensagens()).length;
+    const quantosAvisos = (await dono.query("select 1 from avisos")).rowCount;
+    await doWhatsapp(nossoId, "😮", false);
+    expect(await reacoes(nossa?.id)).toEqual({ contato: { emoji: "😮" } });
+    await doWhatsapp(nossoId, "", false);
+    expect(await reacoes(nossa?.id)).toBeUndefined();
+    expect((await mensagens()).length).toBe(quantas);
+    expect((await dono.query("select 1 from avisos")).rowCount).toBe(quantosAvisos);
+
+    // O que não vale: emoji fora da lista, mensagem nossa e a outra empresa. Nada disso sai pelo WhatsApp.
+    const saiu = falsa.reacoes.length;
+    expect((await reagir(ultima?.id, "clique aqui")).statusCode).toBe(400);
+    expect((await reagir(nossa?.id, "👍")).json()).toMatchObject({ code: "REACAO_RECUSADA" });
+    expect((await reagir(ultima?.id, "👍", "olga@teste.invalid")).statusCode).toBe(404);
+    await dono.query("update canais_de_contato set situacao = 'desconectado' where id = $1", [ids.canal]);
+    expect((await reagir(ultima?.id, "👍")).json()).toMatchObject({ code: "REACAO_RECUSADA" });
+    await dono.query("update canais_de_contato set situacao = 'conectado' where id = $1", [ids.canal]);
+    expect(falsa.reacoes).toHaveLength(saiu);
+    // O WhatsApp fora do ar: avisa, e a reação não fica guardada como se tivesse saído.
+    falsa.foraDoAr = true;
+    const fora = await reagir(ultima?.id, "👍");
+    falsa.foraDoAr = false;
+    expect(fora.statusCode).toBe(409);
+    expect(fora.json()).toMatchObject({ code: "EVOLUTION_FORA" });
+    expect(await reacoes(ultima?.id)).toBeUndefined();
+    const eventos = await dono.query<{ acao: string }>(
+      "select acao, detalhes from auditoria.eventos where acao in ('conversa.reagiu', 'conversa.tirou_reacao') order by ocorrido_em",
+    );
+    expect(eventos.rows.map((e) => e.acao)).toEqual([
+      "conversa.reagiu",
+      "conversa.reagiu",
+      "conversa.tirou_reacao",
+    ]);
+    expect(JSON.stringify(eventos.rows)).not.toContain("Beleza");
   });
 
   it("uma empresa nunca manda, vê ou recebe na conversa da outra", async () => {
