@@ -695,14 +695,18 @@ export function PaginaDoAgente({
               ))}
             </div>
           )}
-          <div
-            className="grid gap-4"
-            id="painel-do-agente"
-            role={abas.length > 1 ? "tabpanel" : undefined}
-            aria-labelledby={abas.length > 1 ? `aba-${abaAtual.id}` : undefined}
-          >
-            {abaAtual.conteudo}
-          </div>
+          {abas.length > 1 ? (
+            <div
+              className="grid gap-4"
+              id="painel-do-agente"
+              role="tabpanel"
+              aria-labelledby={`aba-${abaAtual.id}`}
+            >
+              {abaAtual.conteudo}
+            </div>
+          ) : (
+            <div className="grid gap-4">{abaAtual.conteudo}</div>
+          )}
         </>
       )}
     </main>
