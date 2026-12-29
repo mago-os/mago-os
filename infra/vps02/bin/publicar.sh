@@ -43,6 +43,9 @@ atual=$(cat "$ESTADO/atual" 2>/dev/null || true)
 if [ "$MODO" = voltar ]; then
   alvo=$(cat "$ESTADO/anterior" 2>/dev/null || true)
   [ -n "$alvo" ] || { log "Não há versão anterior para voltar."; exit 1; }
+  # Se a imagem não estiver mais aqui (ou tiver perdido o nome), baixa de novo a mesma, pela impressão digital dela.
+  docker image inspect "$alvo" >/dev/null 2>&1 || docker pull -q "$alvo" >/dev/null ||
+    { log "FALHOU: a imagem da versão anterior não está aqui nem pôde ser baixada. Nada mudou."; exit 1; }
 else
   docker pull -q "$IMAGEM:$TAG" >/dev/null
   alvo=$(docker image inspect "$IMAGEM:$TAG" --format '{{index .RepoDigests 0}}')
@@ -156,8 +159,12 @@ echo "$(date -u +%FT%TZ) $versao $MODO" >> "$ESTADO/historico"
 # 9. Limpeza: guarda as 3 últimas telas e imagens. O teste e a produção dividem o Docker: nunca apaga a imagem atual
 # nem a anterior de nenhum dos dois (é a que o "voltar" usa).
 ls -1t "$TELAS" | tail -n +4 | while read -r velha; do rm -rf "${TELAS:?}/$velha"; done
-protegidas=$(cat /opt/mago-os*/estado/atual /opt/mago-os*/estado/anterior 2>/dev/null |
-  xargs -r -n1 docker image inspect --format '{{.Id}}' 2>/dev/null || true)
+# Quando a etiqueta passa para a versão nova, a anterior perde o nome, e o Docker não a acha mais por "repositório@sha256".
+# Por isso, vale também a impressão digital escrita no estado, que é o próprio Id da imagem no Docker da VPS02. Sem isso,
+# a limpeza apagava a versão do "voltar" a cada publicação (achado em 29/12/2026).
+guardadas=$(cat /opt/mago-os*/estado/atual /opt/mago-os*/estado/anterior 2>/dev/null || true)
+protegidas=$(sed 's/.*@//' <<< "$guardadas"
+  xargs -r -n1 docker image inspect --format '{{.Id}}' <<< "$guardadas" 2>/dev/null || true)
 docker images "$IMAGEM" --format '{{.ID}}' | awk '!v[$0]++' | tail -n +4 | while read -r id; do
   completo=$(docker image inspect --format '{{.Id}}' "$id" 2>/dev/null || true)
   grep -qx "$completo" <<< "$protegidas" || docker rmi "$id" >/dev/null 2>&1 || true

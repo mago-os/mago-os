@@ -27,7 +27,7 @@ ssh mago-vps02
 sudo /opt/mago-os-producao/bin/publicar.sh voltar
 ```
 
-Volta para a versão anterior (a imagem e as telas das 3 últimas ficam guardadas). As migrações não voltam sozinhas:
+Volta para a versão anterior (a imagem dela fica guardada; se faltar, o `voltar` baixa de novo). As migrações não voltam sozinhas:
 como elas são compatíveis com a versão anterior, voltar o código basta. Para desfazer dados, restaurar o backup
 ([backup.md](backup.md), trocando `/opt/mago-os` por `/opt/mago-os-producao`).
 
