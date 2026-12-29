@@ -152,3 +152,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0144](0144-conversa-falada-continua-entre-telas.md) | A conversa falada com o coordenador continua quando ele abre outra tela (navegação sem recarregar e caixa flutuante) | Aceita |
 | [0145](0145-publicacao-mais-rapida.md) | Publicação no teste mais rápida: logo depois do merge (a produção espera a verificação da main), navegador dos testes guardado e prévia do PR no teste | Aceita |
 | [0146](0146-confirmar-na-conversa.md) | Confirmar na conversa (botões Fazer e Não fazer, ou "sim" pela voz) em vez de pedir aprovação, quando quem pediu está na conversa | Aceita |
+| [0147](0147-nome-do-coordenador.md) | O nome do coordenador: o da empresa (o nome do agente, também na voz) e, se o administrador deixar, o que cada pessoa escolher no Perfil | Proposta |
