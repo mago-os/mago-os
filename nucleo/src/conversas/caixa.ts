@@ -36,6 +36,7 @@ import {
   RecusaDasConversas,
   resolverConversa,
 } from "./servico.ts";
+import { pedirSugestao } from "./sugestao-pedida.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -222,6 +223,29 @@ export function registrarRotasDaCaixa(
       [conversa.id, acessoDo(pedido).sessao.pessoa.id],
     );
   });
+
+  // A sugestão pedida pelo botão (decisão 0150): para quem responde, quando o canal não sugere sozinho.
+  app.post(
+    "/conversas-com-contatos/:id/sugestoes",
+    { preHandler: verificador.exigir("conversas", "criar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const { sessao } = acessoDo(pedido);
+      const atendimento = o.atendimento;
+      return tratar(resposta, async () => {
+        const feito = await naEmpresa(pedido, async (c) => {
+          if (!(await buscarConversa(c, [olha(pedido, "criar")], id))) return null;
+          return { execucaoId: await pedirSugestao(c, id, sessao.pessoa.id) };
+        });
+        if (!feito) return naoEncontrada(resposta);
+        if (feito.execucaoId) {
+          atendimento?.acordar(sessao.empresaId, feito.execucaoId);
+          await registrar(pedido, "sugestao.pediu", { tipo: "conversa", id });
+        }
+        return resposta.code(202).send({ ok: true });
+      });
+    },
+  );
 
   // Nota interna: só a equipe vê; o @ avisa quem pode ver a conversa.
   app.post(

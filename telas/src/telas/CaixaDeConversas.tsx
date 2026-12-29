@@ -717,6 +717,8 @@ interface ConversaCompleta {
   canalTemAgente: boolean;
   /** As sugestões do agente esperando uma pessoa (M8-05, modo "sugere"). */
   sugestoes: SugestaoDeResposta[];
+  /** O botão "Sugerir resposta" (decisão 0150): se aparece, e como está o último pedido. */
+  sugestaoPedida?: { pode: boolean; escrevendo: boolean; semSugestao: { motivo: string | null } | null };
   /** Quem escreveu, está com a conversa ou a resolveu: o primeiro nome e a posição da cor (decisão 0066). */
   pessoas?: PessoaNaConversa[];
 }
@@ -1391,13 +1393,18 @@ function Escrever({
   respostas,
   pessoas,
   aoMandar,
+  aoPedirSugestao,
 }: {
   dados: ConversaCompleta;
   respostas: RespostaPronta[];
   pessoas: { id: string; nome: string }[];
   aoMandar: (m?: Mensagem) => void;
+  /** Pede uma sugestão ao agente (decisão 0150). */
+  aoPedirSugestao: () => Promise<void>;
 }) {
   const id = dados.conversa.id;
+  const [pedindo, setPedindo] = useState(false);
+  const escrevendo = pedindo || !!dados.sugestaoPedida?.escrevendo;
   const [modo, setModo] = useState<"responder" | "nota">("responder");
   const [texto, setTexto] = useState("");
   const [arquivo, setArquivo] = useState<File | null>(null);
@@ -1621,6 +1628,26 @@ function Escrever({
                 onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
               />
             </label>
+            {dados.sugestaoPedida?.pode && (
+              <Button
+                type="button"
+                variant="fantasma"
+                size="pequeno"
+                // No celular, desce para a linha do "Enviar", com o nome à vista (só o desenho não diria o que faz).
+                className="h-9 gap-1 px-2 text-sm font-normal text-texto-2 max-sm:h-11"
+                aria-label={dados.sugestoes.length > 0 ? "Sugerir outra resposta" : "Sugerir resposta"}
+                title="O agente lê a conversa e escreve uma sugestão. O cliente não vê."
+                disabled={escrevendo}
+                onClick={async () => {
+                  setPedindo(true);
+                  await aoPedirSugestao();
+                  setPedindo(false);
+                }}
+              >
+                <Sparkles className={cn("text-agente", escrevendo && "motion-safe:animate-pulse")} />
+                <span>{dados.sugestoes.length > 0 ? "Sugerir outra" : "Sugerir resposta"}</span>
+              </Button>
+            )}
           </>
         )}
         <Button
@@ -1652,6 +1679,9 @@ function fichaAbertaNoComeco(): boolean {
   } catch {}
   return escolha === "aberta" ? true : escolha === "recolhida" ? false : largura(1536);
 }
+
+/** De quanto em quanto tempo a tela confere se o agente terminou a sugestão pedida (decisão 0150). */
+const SUGESTAO_CONFERE_EM_MS = 3000;
 
 /** Perto do fim da conversa (em pixels): quem está aqui acompanha as mensagens novas sem precisar rolar. */
 const PERTO_DO_FIM = 120;
@@ -1772,7 +1802,7 @@ function ConversaAberta({
   const noFim = useRef(true);
   const [novas, setNovas] = useState(0);
   const marca = dados
-    ? `${dados.mensagens.length}|${dados.sugestoes.map((s) => `${s.id}:${s.texto.length}`).join(",")}`
+    ? `${dados.mensagens.length}|${dados.sugestoes.map((s) => `${s.id}:${s.texto.length}`).join(",")}|${dados.sugestaoPedida?.escrevendo ? "escrevendo" : ""}`
     : "";
   const marcaAnterior = useRef("");
   const irParaOFim = useCallback(() => {
@@ -1803,6 +1833,36 @@ function ConversaAberta({
       try {
         localStorage.setItem(CHAVE_DA_FICHA, abrir ? "aberta" : "recolhida");
       } catch {}
+  }
+
+  // A sugestão pedida pelo botão (decisão 0150): chega em tempo real. O fim sem sugestão não avisa a tela, então ela
+  // confere de tempos em tempos enquanto o agente escreve.
+  const esperandoSugestao = useRef(false);
+  const pedida = dados?.sugestaoPedida;
+  useEffect(() => {
+    if (!pedida?.escrevendo) return;
+    const t = setInterval(() => void carregar(), SUGESTAO_CONFERE_EM_MS);
+    return () => clearInterval(t);
+  }, [pedida?.escrevendo, carregar]);
+  useEffect(() => {
+    if (!esperandoSugestao.current || !pedida || pedida.escrevendo) return;
+    esperandoSugestao.current = false;
+    if (!pedida.semSugestao) return;
+    setMensagem({
+      tipo: "erro",
+      texto: pedida.semSugestao.motivo
+        ? `O agente não conseguiu sugerir uma resposta: ${pedida.semSugestao.motivo}`
+        : "O agente não escreveu uma sugestão desta vez. Tente de novo ou escreva a resposta.",
+    });
+  }, [pedida]);
+  async function pedirSugestao() {
+    setMensagem(null);
+    const r = await pedir("POST", `/conversas-com-contatos/${id}/sugestoes`);
+    if (r.ok) {
+      esperandoSugestao.current = true;
+      irParaOFim();
+    } else setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    await carregar();
   }
 
   async function agir(caminho: string, corpo?: unknown, ok?: string) {
@@ -2070,6 +2130,15 @@ function ConversaAberta({
                     }}
                   />
                 ))}
+              {dados.pode.responder && pedida?.escrevendo && (
+                <p className="flex items-center gap-1.5 text-sm text-texto-2" role="status">
+                  <Sparkles
+                    className="size-4 shrink-0 text-agente motion-safe:animate-pulse"
+                    aria-hidden="true"
+                  />
+                  O agente está escrevendo uma sugestão. O cliente não vê.
+                </p>
+              )}
             </div>
           </div>
           {novas > 0 && (
@@ -2093,6 +2162,7 @@ function ConversaAberta({
               noFim.current = true;
               void carregar();
             }}
+            aoPedirSugestao={pedirSugestao}
           />
         )}
       </section>

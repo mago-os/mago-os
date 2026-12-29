@@ -458,6 +458,99 @@ describe.skipIf(!bancoDisponivel)("passagem da conversa para uma pessoa", () => 
     await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { sugerirComPessoa: true });
   });
 
+  it("decisão 0150: com a opção do canal desligada, a sugestão só vem pelo botão, com a permissão de quem pediu", async () => {
+    const id = conversas.pediu as string;
+    const estado = async (conversaId = id) =>
+      (await pedir("GET", `/conversas-com-contatos/${conversaId}`, "rita@teste.invalid")).json()
+        .sugestaoPedida as {
+        pode: boolean;
+        escrevendo: boolean;
+        semSugestao: { motivo: string | null } | null;
+      };
+    const pedirSugestao = (quem = "rita@teste.invalid", conversaId = id) =>
+      pedir("POST", `/conversas-com-contatos/${conversaId}/sugestoes`, quem);
+    const nada = { pode: false, escrevendo: false, semSugestao: null };
+
+    // Ligada (o padrão): o agente já sugere sozinho; o botão não aparece, e a rota recusa.
+    expect(await estado()).toEqual(nada);
+    expect((await pedirSugestao()).json()).toMatchObject({ message: expect.stringMatching(/já sugere/) });
+    await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { sugerirComPessoa: false });
+    filaDoAgente.length = 0;
+    try {
+      expect(await estado()).toEqual({ pode: true, escrevendo: false, semSugestao: null });
+      // A outra empresa não vê nem pede.
+      expect((await pedirSugestao("olga@teste.invalid")).statusCode).toBe(404);
+      expect(filaDoAgente).toHaveLength(0);
+
+      // O pedido roda na hora, em nome da Rita; o segundo clique não gasta de novo.
+      const r = await pedirSugestao();
+      expect(r.statusCode, r.body).toBe(202);
+      expect((await pedirSugestao()).statusCode).toBe(202);
+      expect(filaDoAgente).toHaveLength(1);
+      expect(filaDoAgente[0]?.segundos).toBeUndefined();
+      expect((await estado()).escrevendo).toBe(true);
+      const quem = await dono.query(
+        "select pedido_por, tipo_de_atendimento from execucoes_de_agente where id = $1",
+        [filaDoAgente[0]?.execucaoId],
+      );
+      expect(quem.rows).toEqual([{ pedido_por: ids.rita, tipo_de_atendimento: "sugerir" }]);
+      const antes = await saidas(id);
+      roteiro = [responde("O seu pedido sai amanhã.")];
+      await rodarFila();
+      expect((await conversa(id)).sugestoes).toEqual([
+        expect.objectContaining({ texto: "O seu pedido sai amanhã." }),
+      ]);
+      expect(await saidas(id)).toEqual(antes);
+      expect(await estado()).toEqual({ pode: true, escrevendo: false, semSugestao: null });
+      const auditados = await dono.query(
+        "select count(*)::int as n from auditoria.eventos where acao = 'sugestao.pediu' and alvo->>'id' = $1",
+        [id],
+      );
+      expect(auditados.rows[0]?.n).toBe(1);
+
+      // O agente terminou sem sugestão: a tela fica sabendo, e dá para pedir de novo.
+      await pedirSugestao();
+      roteiro = [() => ({ texto: "Não há o que responder." })];
+      await rodarFila();
+      expect(await estado()).toEqual({ pode: true, escrevendo: false, semSugestao: { motivo: null } });
+      // O modelo falhou: a tela recebe o motivo.
+      await pedirSugestao();
+      roteiro = [
+        () => {
+          throw new Error("caiu");
+        },
+      ];
+      await rodarFila();
+      expect((await estado()).semSugestao?.motivo).toEqual(expect.any(String));
+
+      // A passagem continua com o resumo, mas sem a sugestão que ninguém pediu.
+      const p = await clienteEscreve("Quero falar com um atendente", "5511900000150", "Ivo");
+      expect(p.pedido).toBe("passou");
+      // O resumo da passagem ainda está na fila: o pedido espera a vez.
+      expect((await pedirSugestao("rita@teste.invalid", p.conversaId)).json()).toMatchObject({
+        message: expect.stringMatching(/terminando outro trabalho/),
+      });
+      roteiro = [passa("pediu_pessoa", "O Ivo quer uma pessoa.", "Oi, Ivo!")];
+      await rodarFila();
+      const ivo = await conversa(p.conversaId);
+      expect(ivo.conversa.passagem?.resumo).toBe("O Ivo quer uma pessoa.");
+      expect(ivo.sugestoes).toEqual([]);
+
+      // Resolvida, ou com o agente atendendo: sem botão.
+      await pedir("POST", `/conversas-com-contatos/${p.conversaId}/resolver`, "ana@teste.invalid");
+      expect(await estado(p.conversaId)).toEqual(nada);
+      expect((await pedirSugestao("rita@teste.invalid", p.conversaId)).statusCode).toBe(400);
+      const b = await clienteEscreve("Oi, tudo bem?", "5511900000151", "Jô");
+      expect(b.pedido).toBe("na_fila");
+      expect(await estado(b.conversaId)).toEqual(nada);
+      expect((await pedirSugestao("rita@teste.invalid", b.conversaId)).statusCode).toBe(400);
+    } finally {
+      filaDoAgente.length = 0;
+      roteiro = [];
+      await pedir("POST", `/canais/${ids.canal}`, "ana@teste.invalid", { sugerirComPessoa: true });
+    }
+  });
+
   it("prazo: ninguém assumiu em 10 minutos no horário, o gestor da área é avisado uma vez; fora do horário, espera", async () => {
     const r = await clienteEscreve("Preciso de um humano", "5511900000002", "Beto");
     expect(r.pedido).toBe("passou");

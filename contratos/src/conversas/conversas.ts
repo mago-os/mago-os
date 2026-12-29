@@ -263,7 +263,7 @@ export const Canal = Type.Object(
     mensagemDePassagem: Type.Optional(
       Texto(1000, "O texto que sai ao contato quando o agente passa a conversa."),
     ),
-    /** Com uma pessoa na conversa, o agente escreve sugestões na caixa. */
+    /** Com uma pessoa na conversa, o agente sugere sozinho a cada mensagem; desligado, só pelo botão (decisão 0150). */
     sugerirComPessoa: Type.Optional(Type.Boolean()),
     /** O balão do site (M8-07): a chave da linha de código e a aparência. */
     chavePublica: Type.Optional(OuNulo(ChaveDoBalao)),
@@ -785,6 +785,8 @@ export const ACOES_CONVERSAS = [
   "resposta_pronta.editou",
   "resposta_pronta.apagou",
   // M8-05: a sugestão do agente enviada (sem ou com edição) ou descartada, e o agente de atendimento criado no canal.
+  // Decisão 0150: uma pessoa pediu a sugestão pelo botão (o canal não sugere sozinho).
+  "sugestao.pediu",
   "sugestao.enviou",
   "sugestao.descartou",
   "canal.criou_atendente",

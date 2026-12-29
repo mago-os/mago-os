@@ -162,6 +162,7 @@ export async function passarParaUmaPessoa(
     contato: string;
     responsavel_id: string | null;
     mensagem: string;
+    sugere_sozinho: boolean;
   }>(
     `update conversas_com_contatos cv
         set com_agente = false, dono_id = null, situacao = 'esperando_equipe', passada_em = now(),
@@ -170,7 +171,7 @@ export async function passarParaUmaPessoa(
       where cv.id = $1 and cv.empresa_id = empresa_ativa() and cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
         and k.id = cv.contato_id and k.empresa_id = cv.empresa_id and cv.com_agente and cv.situacao <> 'resolvida'
       returning cn.id as canal_id, cn.area, cn.nome as canal, k.nome as contato, k.responsavel_id,
-                cn.mensagem_de_passagem as mensagem`,
+                cn.mensagem_de_passagem as mensagem, cn.sugerir_com_pessoa as sugere_sozinho`,
     [conversaId, p.motivo, p.resumo?.trim().slice(0, 2000) || null],
   );
   const cv = r.rows[0];
@@ -180,7 +181,8 @@ export async function passarParaUmaPessoa(
      values (empresa_ativa(), $1, $2, 'saiu', 'sistema', 'texto', $3, 'pendente') returning id`,
     [conversaId, cv.canal_id, cv.mensagem],
   );
-  if (p.sugestao?.trim())
+  // Com a opção do canal desligada, a sugestão só vem pelo botão (decisão 0150).
+  if (p.sugestao?.trim() && cv.sugere_sozinho)
     await guardarSugestaoComPessoa(c, conversaId, p.sugestao, p.agenteId ?? null, p.execucaoId ?? null);
   // Canal de suporte (M11-04): a passagem abre o chamado com o resumo, e o prazo começa a contar. Os avisos do chamado
   // (o responsável ou a fila) substituem os da passagem, e o prazo do chamado substitui o de alguém assumir.
@@ -245,12 +247,15 @@ export async function completarPassagem(
   conversaId: string,
   p: { resumo: string; sugestao?: string | null; agenteId: string; execucaoId: string },
 ): Promise<void> {
-  const r = await c.query(
-    `update conversas_com_contatos set resumo_da_passagem = $2
-      where id = $1 and empresa_id = empresa_ativa() and passada_em is not null and resumo_da_passagem is null`,
+  const r = await c.query<{ sugere_sozinho: boolean }>(
+    `update conversas_com_contatos cv set resumo_da_passagem = $2
+       from canais_de_contato cn
+      where cv.id = $1 and cv.empresa_id = empresa_ativa() and cv.passada_em is not null and cv.resumo_da_passagem is null
+        and cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
+      returning cn.sugerir_com_pessoa as sugere_sozinho`,
     [conversaId, p.resumo.trim().slice(0, 2000) || null],
   );
-  if ((r.rowCount ?? 0) > 0 && p.sugestao?.trim())
+  if (r.rows[0]?.sugere_sozinho && p.sugestao?.trim())
     await guardarSugestaoComPessoa(c, conversaId, p.sugestao, p.agenteId, p.execucaoId);
   if ((r.rowCount ?? 0) > 0) await resumoDaPassagemNoChamado(c, conversaId, p.resumo);
 }

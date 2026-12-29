@@ -350,7 +350,8 @@ export async function conversaAindaComOAgente(
     tipo === "atender"
       ? "cv.com_agente"
       : tipo === "sugerir"
-        ? "not cv.com_agente and cn.sugerir_com_pessoa"
+        ? // Automática (o canal sugere sozinho) ou pedida pelo botão (decisão 0150).
+          "not cv.com_agente"
         : "not cv.com_agente and cv.passada_em is not null and cv.resumo_da_passagem is null";
   const r = await c.query(
     `select 1 from conversas_com_contatos cv join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id

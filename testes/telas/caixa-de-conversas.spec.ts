@@ -497,4 +497,97 @@ test.describe("caixa de conversas", () => {
     expect(pedidos).toEqual(["👍", null]);
     await c.end();
   });
+
+  test("decisão 0150: com a sugestão automática desligada, o botão pede uma sugestão ao agente", async ({
+    page,
+  }) => {
+    const c = new pg.Client({ connectionString: BANCO_DONO });
+    await c.connect();
+    const um = async (sql: string, valores: unknown[]) =>
+      Object.values((await c.query<Record<string, string>>(sql, valores)).rows[0] ?? {})[0] as string;
+    const gil = await um("select id from pessoas where email = $1", [pessoa.email]);
+    const agente = await um(
+      `insert into agentes (empresa_id, nome, tipo, papel, responsavel_id, situacao)
+       values ($1, 'Atendimento da caixa', 'interno', 'atendimento', $2, 'ativo') returning id`,
+      [pessoa.empresaId, gil],
+    );
+    const canal = await um(
+      `insert into canais_de_contato (empresa_id, nome, provedor, situacao, criado_por, agente_id, modo, sugerir_com_pessoa)
+       values ($1, 'WhatsApp do botão', 'evolution', 'conectado', $2, $3, 'sozinho', true) returning id`,
+      [pessoa.empresaId, gil, agente],
+    );
+    const contato = await um(
+      "insert into contatos (empresa_id, tipo, nome, criado_por) values ($1, 'pessoa', 'Hugo Cliente', $2) returning id",
+      [pessoa.empresaId, gil],
+    );
+    const conversa = await um(
+      `insert into conversas_com_contatos (empresa_id, canal_id, contato_id, identificador, situacao, ultimo_a_responder,
+                                           ultima_mensagem_em, com_agente)
+       values ($1, $2, $3, '+5511955550150', 'esperando_equipe', 'contato', now(), false) returning id`,
+      [pessoa.empresaId, canal, contato],
+    );
+    await c.query(
+      `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto)
+       values ($1, $2, $3, 'chegou', 'contato', 'texto', 'Vocês entregam em Lisboa?')`,
+      [pessoa.empresaId, conversa, canal],
+    );
+    try {
+      await entrar(page, pessoa.email);
+      await page.goto(`/conversas/${conversa}`);
+      const aberta = page.getByRole("region", { name: "Conversa aberta" });
+      const botao = aberta.getByRole("button", { name: "Sugerir resposta" });
+      // O canal sugere sozinho: sem botão.
+      await expect(aberta.getByText("Vocês entregam em Lisboa?")).toBeVisible();
+      await expect(botao).toHaveCount(0);
+
+      await c.query("update canais_de_contato set sugerir_com_pessoa = false where id = $1", [canal]);
+      await page.reload();
+      await expect(botao).toBeVisible();
+      await expect(botao).toBeInViewport({ ratio: 0.99 });
+
+      // O agente do teste não tem modelo de IA: o pedido de verdade termina sem sugestão, e a tela diz o porquê.
+      await botao.click();
+      await expect(aberta.getByText(/O agente não conseguiu sugerir uma resposta: /)).toBeVisible();
+      await expect(botao).toBeEnabled();
+
+      // Com o agente respondendo: o aviso enquanto ele escreve, e depois a sugestão no quadro de sempre.
+      let execucao = "";
+      await page.route(`**/api/conversas-com-contatos/${conversa}/sugestoes`, async (rota) => {
+        execucao = await um(
+          `insert into execucoes_de_agente (empresa_id, agente_id, pedido_por, origem, conversa_com_contato_id,
+                                            leu_texto_de_outros, tipo_de_atendimento, situacao, iniciada_em)
+           values ($1, $2, $3, 'atendimento', $4, true, 'sugerir', 'rodando', now()) returning id`,
+          [pessoa.empresaId, agente, gil, conversa],
+        );
+        await rota.fulfill({ status: 202, json: { ok: true } });
+      });
+      await botao.click();
+      const escrevendo = aberta.getByText("O agente está escrevendo uma sugestão. O cliente não vê.");
+      await expect(escrevendo).toBeVisible();
+      await expect(escrevendo).toBeInViewport({ ratio: 0.99 });
+      await expect(aberta.getByText(/O agente não conseguiu sugerir/)).toHaveCount(0);
+      await expect(botao).toBeDisabled();
+      await c.query(
+        `insert into sugestoes_de_resposta (empresa_id, conversa_id, agente_id, execucao_id, texto, com_pessoa)
+         values ($1, $2, $3, $4, 'Entregamos sim, em até 3 dias.', true)`,
+        [pessoa.empresaId, conversa, agente, execucao],
+      );
+      await expect(
+        aberta.getByRole("region", { name: "Sugestão do agente" }).getByLabel("Texto da sugestão"),
+      ).toHaveValue("Entregamos sim, em até 3 dias.");
+      await expect(escrevendo).toHaveCount(0);
+      await expect(aberta.getByRole("button", { name: "Sugerir outra resposta" })).toBeEnabled();
+      // Na nota interna, o botão não aparece.
+      await aberta.getByRole("tab", { name: "Nota interna" }).click();
+      await expect(aberta.getByRole("button", { name: "Sugerir outra resposta" })).toHaveCount(0);
+      // A tela não passa da largura.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    } finally {
+      await c.query("delete from contatos where id = $1", [contato]);
+      await c.query("delete from canais_de_contato where id = $1", [canal]);
+      await c.query("delete from execucoes_de_agente where agente_id = $1", [agente]);
+      await c.query("delete from agentes where id = $1", [agente]);
+      await c.end();
+    }
+  });
 });

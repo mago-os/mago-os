@@ -380,8 +380,12 @@ function AgenteDoCanal({ canal, aoMudar }: { canal: Canal; aoMudar: (m?: Mensage
             </label>
             <label className="inline-flex items-center gap-2">
               <input type="checkbox" checked={sugerir} onChange={(e) => setSugerir(e.target.checked)} />
-              Sugerir respostas quando uma pessoa atende (usa a conta de IA a cada mensagem)
+              Sugerir respostas sozinho quando uma pessoa atende (usa a conta de IA a cada mensagem)
             </label>
+            <p className="text-xs text-texto-2">
+              Desligado, a conversa ganha o botão "Sugerir resposta", e o agente só sugere quando alguém
+              pedir.
+            </p>
           </fieldset>
           <div>
             <Button type="submit" size="pequeno">
