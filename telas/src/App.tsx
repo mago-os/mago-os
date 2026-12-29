@@ -767,6 +767,7 @@ export function App() {
         plataforma={plataformaAberta}
         dono={dono}
         telaCheia={isValidElement(conteudo) && conteudo.type === CaixaDeConversas}
+        vozRapida={temEmpresaAtiva && !plataformaAberta && pode("agentes", "ver")}
         tema={tema}
         aoTrocarTema={setTema}
         aoTrocarEmpresa={(id) => void aoTrocarEmpresa(id)}

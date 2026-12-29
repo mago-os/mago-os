@@ -135,9 +135,22 @@ interface ValorDaConversaFalada {
   /** Decisão 0146: o pedido mais antigo que espera a minha confirmação na conversa da voz (para a caixa). */
   pedido: PedidoNaConversa | null;
   decidirPedido(decisao: "fazer" | "nao_fazer"): Promise<void>;
+  /** Pedido do Sandro em 29/12/2026: a voz da pessoa, para o mini botão de microfone do menu (nula até ler). */
+  minhaVoz: MinhaVoz | null;
+  lerMinhaVoz(): Promise<void>;
+  /**
+   * Liga (ou desliga) a conversa falada com o coordenador de qualquer tela, numa conversa nova. Quem ainda não aceitou o
+   * aviso da voz em tempo real (ou usa "Só texto") vai para a tela Conversa, que mostra o aviso e liga a voz.
+   */
+  ligarRapido(): Promise<void>;
 }
 
 const Contexto = createContext<ValorDaConversaFalada | null>(null);
+
+/** Como useConversaFalada, mas nula fora do provedor (o menu também aparece em telas sem a conversa falada). */
+export function useConversaFaladaOpcional(): ValorDaConversaFalada | null {
+  return useContext(Contexto);
+}
 
 export function useConversaFalada(): ValorDaConversaFalada {
   const v = useContext(Contexto);
@@ -156,6 +169,7 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
   const [esperando, setEsperando] = useState(false);
   const [fim, setFim] = useState<string | null>(null);
   const [pedido, setPedido] = useState<PedidoNaConversa | null>(null);
+  const [minhaVoz, setMinhaVoz] = useState<MinhaVoz | null>(null);
 
   const trocarConversa = useCallback((id: string | null) => {
     conversaRef.current = id;
@@ -335,6 +349,19 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
     },
     [esperarResposta, lerConversa, pedido],
   );
+  const lerMinhaVoz = useCallback(async () => {
+    const r = await pedir<MinhaVoz>("GET", "/voz/minha");
+    if (r.ok && r.dados) setMinhaVoz(r.dados);
+  }, []);
+  const ligarRapido = useCallback(async () => {
+    if (tempoReal.ligada) return tempoReal.desligar();
+    const r = await pedir<MinhaVoz>("GET", "/voz/minha");
+    if (!r.ok || !r.dados) return irPara("/conversa");
+    setMinhaVoz(r.dados);
+    if (!r.dados.tempoReal.liberada) return irPara("/conversa");
+    if (r.dados.preferencia !== "tempo_real" || !r.dados.avisoAceito) return irPara("/conversa?falar=1");
+    ligar({ conversaId: null, agenteId: null, rosto: r.dados.rosto?.efetivo ?? "mago" });
+  }, [ligar, tempoReal]);
   const assinar = useCallback((ouvinte: (a: ConversaAberta) => void) => {
     ouvintes.current.add(ouvinte);
     return () => {
@@ -356,6 +383,9 @@ export function ProvedorDaConversaFalada({ children }: { children: ReactNode }) 
     assinar,
     pedido,
     decidirPedido,
+    minhaVoz,
+    lerMinhaVoz,
+    ligarRapido,
   };
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }
