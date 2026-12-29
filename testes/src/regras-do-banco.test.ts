@@ -44,7 +44,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   // Trabalhos do sistema (a cada minuto): percorrem as empresas e devolvem só ids ou contagens.
   "public.agentes_sem_sinal": "verificação de agente vivo, todas as empresas",
   "public.apagar_passos_antigos": "limpeza dos passos com mais de 90 dias",
-  "public.aprovacoes_na_conversa_vencidas": "confirmações na conversa que passaram do prazo, todas as empresas (só ids)",
+  "public.aprovacoes_na_conversa_vencidas":
+    "confirmações na conversa que passaram do prazo, todas as empresas (só ids)",
   "public.aprovacoes_vencidas": "pedidos de aprovação vencidos, todas as empresas",
   "public.empresas_com_agenda": "empresas com alertas de agenda a cuidar (só ids)",
   "public.empresas_com_anexos_para_cuidar": "empresas com anexos na quarentena (só ids)",
