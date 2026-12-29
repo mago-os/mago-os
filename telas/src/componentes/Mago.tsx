@@ -78,14 +78,17 @@ export function Mago({
     desenho.desenhar(0, estadoAtual.current, menosMovimento.matches);
     if (!menosMovimento.matches) quadro = requestAnimationFrame(laco);
     // Redesenha quando o tema muda (as cores vêm do CSS).
-    const tema = new MutationObserver(() =>
-      desenho.desenhar(performance.now(), estadoAtual.current, menosMovimento.matches),
-    );
+    const redesenhar = () => desenho.desenhar(performance.now(), estadoAtual.current, menosMovimento.matches);
+    const tema = new MutationObserver(redesenhar);
+    // No tema automático, quem muda é o aparelho.
+    const temaDoAparelho = window.matchMedia("(prefers-color-scheme: dark)");
+    temaDoAparelho.addEventListener("change", redesenhar);
     tema.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return () => {
       cancelAnimationFrame(quadro);
       observador.disconnect();
       tema.disconnect();
+      temaDoAparelho.removeEventListener("change", redesenhar);
     };
   }, [tamanho, cor, personagem, seguirAVoz]);
 

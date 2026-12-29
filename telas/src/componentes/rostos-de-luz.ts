@@ -7,7 +7,7 @@
  * Cada rosto desenha no quadrado de -1 a 1 (y para baixo), dentro do círculo de raio 1, a partir do `QuadroDoRosto`:
  * o quanto está ouvindo, pensando e falando (de 0 a 1, com passagem suave) e o volume do microfone e da voz.
  */
-import type { EstadoDoMago } from "./desenho-do-mago";
+import { type EstadoDoMago, temaEhClaro } from "./desenho-do-mago";
 
 export interface QuadroDoRosto {
   /** O tempo, em segundos. */
@@ -1222,7 +1222,7 @@ export class DesenhoDeLuz {
     this.fase += dt * (0.45 + 0.35 * this.ouvir + 3.6 * this.pensar + 0.9 * this.falar);
 
     const css = getComputedStyle(this.canvas);
-    const claro = css.getPropertyValue("--on-ink").trim().toUpperCase() === "#FFFFFF";
+    const claro = temaEhClaro(css);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, lado, lado);
     ctx.setTransform(lado / 2, 0, 0, lado / 2, lado / 2, lado / 2);

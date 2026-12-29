@@ -221,7 +221,18 @@ test.describe("rosto animado da conversa", () => {
     await dizer(page, "quais são as minhas tarefas");
     await expect(rosto).toHaveAttribute("data-estado", "pensando");
 
+    // No tema claro, o rosto feito só de luz ganha um disco escuro atrás; no escuro, não.
     await page.goto("/perfil");
+    const pertoDaBeirada = () =>
+      page.locator('canvas[data-personagem="rede"]').evaluate((c) => {
+        const { width, height } = c as HTMLCanvasElement;
+        const ctx = (c as HTMLCanvasElement).getContext("2d") as CanvasRenderingContext2D;
+        return ctx.getImageData(width / 2, Math.round(height * 0.03), 1, 1).data[3] ?? 0;
+      });
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect.poll(pertoDaBeirada).toBeGreaterThan(200);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect.poll(pertoDaBeirada).toBeLessThan(60);
     await page.getByRole("radio", { name: "Coruja" }).click({ force: true });
     await expect(page.getByRole("radio", { name: "Coruja" })).toBeChecked();
   });

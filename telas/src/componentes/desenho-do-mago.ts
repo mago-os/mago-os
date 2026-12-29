@@ -49,6 +49,11 @@ export function elipse(x: number, y: number, cx: number, cy: number, rx: number,
   return u * u + v * v;
 }
 
+/** O tema é claro quando a cor de cima da tinta é branca (a publicação encurta #ffffff para #fff). */
+export function temaEhClaro(css: CSSStyleDeclaration): boolean {
+  return /^(#fff|#ffffff|white)$/i.test(css.getPropertyValue("--on-ink").trim());
+}
+
 /** Marca de cada ponto: 0 nada, 1 órbita, 2 olho, 3 barba, 4 bigode, 5 boca. */
 export function sombra(x: number, y: number, p: Parametros): [brilho: number, marca: number] {
   let b = 0;
@@ -225,9 +230,12 @@ export class DesenhoDoMago {
     const bx = personagem.boca.x;
     const by = personagem.boca.y;
     const raioMax = this.passo * 0.52;
-    const grande = this.tamanho >= 90;
+    const grande = this.tamanho >= (personagem.cores ? 48 : 90);
     // ponto escuro sobre fundo claro: o tamanho segue a sombra, como numa impressão em meio-tom
-    const temaClaro = css.getPropertyValue("--on-ink").trim().toUpperCase() === "#FFFFFF";
+    // (o mago da marca, sem cores, segue com a conferência antiga, para a aparência dele não mudar aqui)
+    const temaClaro = personagem.cores
+      ? temaEhClaro(css)
+      : css.getPropertyValue("--on-ink").trim().toUpperCase() === "#FFFFFF";
     const pontosDeTinta = (this.corVar === "--ink") === temaClaro;
     const faixa = ((T * 0.35) % 1.6) - 0.3;
     if (cores && !semMovimento && !personagem.animado) {

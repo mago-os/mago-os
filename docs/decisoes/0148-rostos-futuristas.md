@@ -36,3 +36,6 @@ No contrato, `PERSONAGENS_FUTURISTAS` entra em `PERSONAGENS`.
 
 - Imagem ou vídeo gerado por IA como rosto: não acompanha a voz ao vivo e pesa no aparelho.
 - WebGL ou uma biblioteca 3D: o canvas comum dá conta, sem dependência nova.
+- O mago da marca no tema claro: na versão publicada ele sai em negativo (a publicação encurta `#ffffff` para `#fff`, e
+  a conferência antiga do tema não reconhece). Nos rostos da galeria isto foi corrigido (`temaEhClaro`); no da marca, a
+  correção muda a aparência dele na entrada e no menu, e espera a escolha do Sandro.
