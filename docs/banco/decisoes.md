@@ -1379,3 +1379,9 @@ servidor sem IA (`texto_do_pdf`, até 30 mil caracteres, e `texto_tirado_em`), p
 vezes (migração 0139). Como a descrição da M12-10, o texto só existe enquanto o arquivo está disponível e sai junto
 quando o arquivo é apagado. O PDF sem texto (digitalizado) usa a coluna da descrição que já existe. Sem tabela nova
 nem política nova: as colunas herdam a RLS da tabela.
+
+## 142. Os rostos futuristas (29/12/2026)
+
+A decisão 0148 aumenta a lista de personagens aceitos no CHECK de `configuracoes_de_voz.personagem` e de
+`preferencias_de_voz.rosto` (migração 0146), iguais aos do contrato. Na volta, quem usa um rosto novo passa ao mago (a
+empresa) ou ao padrão da empresa (a pessoa). Sem tabela, coluna nem política nova.

@@ -4,9 +4,19 @@
  * M12-18 (decisão 0136): o mesmo motor desenha os outros personagens da galeria (`personagens.ts`), e o "ouvindo" e
  * o "falando" podem seguir o volume de verdade (o `nivel`, de 0 a 1). Este arquivo não importa nada: o gerador dos
  * ícones do app o roda sozinho no navegador.
+ * Decisão 0148: na conversa, os personagens ganham cor, olhos com brilho em volta, pontos mais finos e a cabeça se
+ * mexe com a voz. O mago da marca (menu, entrada, ícone) não tem `cores` e continua parado, na cor da tinta.
  */
 
 export type EstadoDoMago = "parado" | "ouvindo" | "pensando" | "falando";
+
+type Cor = readonly [vermelho: number, verde: number, azul: number];
+/** As cores de um personagem: de cima à esquerda, de baixo à direita e a dos olhos. */
+export interface CoresDoPersonagem {
+  de: Cor;
+  ate: Cor;
+  olhos: Cor;
+}
 
 export interface Parametros {
   piscar: number;
@@ -24,6 +34,8 @@ export interface Personagem {
   animado?: boolean;
   /** De onde sai a onda do "ouvindo". */
   boca: { x: number; y: number };
+  /** Sem elas, o desenho sai na cor da tinta. */
+  cores?: CoresDoPersonagem;
 }
 
 export const limitar = (v: number) => Math.min(1, Math.max(0, v));
@@ -140,6 +152,9 @@ export class DesenhoDoMago {
   private readonly passo: number;
   private readonly pontos: Ponto[] = [];
   private readonly personagem: Personagem;
+  /** O volume e o tempo do quadro anterior, para a boca não dar saltos. */
+  private volume = 0;
+  private antes = 0;
 
   /** `leve`: aparelho fraco, com menos pontos. */
   constructor(
@@ -160,7 +175,7 @@ export class DesenhoDoMago {
     if (!ctx) throw new Error("Canvas sem contexto 2D");
     this.ctx = ctx;
     // passo dos pontos: ~72 colunas no tamanho grande, mínimo de 1,7 px nos ícones
-    this.passo = Math.max(1.7, tamanho / (leve ? 52 : 72)) * dpr;
+    this.passo = Math.max(1.7, tamanho / (leve ? 52 : personagem.cores ? 84 : 72)) * dpr;
     this.lado = tamanho * dpr;
     const escala = this.lado * 0.47;
     let linha = 0;
@@ -186,15 +201,24 @@ export class DesenhoDoMago {
     const css = getComputedStyle(this.canvas);
     const cor = css.getPropertyValue(this.corVar).trim();
     const brilho = css.getPropertyValue("--sec").trim();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, lado, lado);
     const st = semMovimento ? "parado" : estado;
     const T = semMovimento ? 0 : tempoMs / 1000;
     const piscar = !semMovimento && T % 4.6 < 0.14 ? 0.1 : 1;
+    const { cores } = this.personagem;
+    if (nivel !== null) {
+      // Sobe depressa com a voz e desce um pouco mais devagar.
+      const alvo = Math.min(1, nivel);
+      const dt = Math.min(0.12, Math.max(0, T - this.antes));
+      this.volume = alvo + (this.volume - alvo) * Math.exp(-dt / (alvo > this.volume ? 0.03 : 0.08));
+    }
+    this.antes = T;
     const boca =
       st !== "falando"
         ? 0
         : nivel !== null
-          ? 0.006 + 0.075 * Math.min(1, nivel)
+          ? 0.006 + 0.085 * this.volume
           : 0.02 + 0.05 * Math.abs(Math.sin(T * 9) * Math.sin(T * 3.3));
     const forcaDoOuvir = nivel !== null ? 0.35 + 1.1 * Math.min(1, nivel) : 1;
     const { personagem } = this;
@@ -206,6 +230,16 @@ export class DesenhoDoMago {
     const temaClaro = css.getPropertyValue("--on-ink").trim().toUpperCase() === "#FFFFFF";
     const pontosDeTinta = (this.corVar === "--ink") === temaClaro;
     const faixa = ((T * 0.35) % 1.6) - 0.3;
+    if (cores && !semMovimento && !personagem.animado) {
+      // A cabeça balança devagar, inclina ao pensar e acompanha a fala.
+      const forca = st === "falando" ? boca * 12 : 0;
+      const giro =
+        0.018 * Math.sin(T * 1.1) + (st === "pensando" ? 0.05 : 0) + 0.035 * forca * Math.sin(T * 4.3);
+      const [c, s] = [0.97 * Math.cos(giro), 0.97 * Math.sin(giro)];
+      const meio = lado / 2;
+      const desce = lado * (0.006 * Math.sin(T * 1.7) + 0.012 * forca * Math.sin(T * 6.1));
+      ctx.setTransform(c, s, -s, c, meio - meio * c + meio * s, meio - meio * s - meio * c + desce);
+    }
     const normais: number[] = [];
     const olhos: number[] = [];
     for (const d of this.pontos) {
@@ -228,7 +262,15 @@ export class DesenhoDoMago {
       if (pontosDeTinta && marca !== 2) v = 0.12 + 0.88 * (1 - v) * (1 - v * 0.15);
       (marca === 2 && grande ? olhos : normais).push(d.px, d.py, raioMax * Math.sqrt(v));
     }
-    ctx.fillStyle = cor;
+    // No tema claro, a mesma cor mais funda, para o desenho não sumir no fundo branco.
+    const tom = (c: Cor, k = pontosDeTinta ? 0.62 : 1) =>
+      `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`;
+    if (cores) {
+      const g = ctx.createLinearGradient(lado * 0.2, 0, lado * 0.8, lado);
+      g.addColorStop(0.1, tom(cores.de));
+      g.addColorStop(0.9, tom(cores.ate));
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = cor;
     ctx.beginPath();
     for (let k = 0; k < normais.length; k += 3) {
       const [x, y, r] = [normais[k] ?? 0, normais[k + 1] ?? 0, normais[k + 2] ?? 0];
@@ -237,7 +279,8 @@ export class DesenhoDoMago {
     }
     ctx.fill();
     if (olhos.length) {
-      ctx.fillStyle = brilho;
+      if (cores && !personagem.animado) this.brilhoDosOlhos(olhos, cores.olhos, pontosDeTinta ? 0.22 : 0.4);
+      ctx.fillStyle = cores ? tom(cores.olhos, pontosDeTinta ? 0.8 : 1) : brilho;
       ctx.beginPath();
       for (let k = 0; k < olhos.length; k += 3) {
         const [x, y, r] = [olhos[k] ?? 0, olhos[k + 1] ?? 0, (olhos[k + 2] ?? 0) * 1.15];
@@ -245,6 +288,29 @@ export class DesenhoDoMago {
         ctx.arc(x, y, r, 0, Math.PI * 2);
       }
       ctx.fill();
+    }
+  }
+
+  /** Uma luz macia em volta de cada olho (os pontos da esquerda e os da direita). */
+  private brilhoDosOlhos(olhos: number[], cor: Cor, forca: number): void {
+    const { ctx, lado } = this;
+    for (const direita of [false, true]) {
+      let [sx, sy, n] = [0, 0, 0];
+      for (let k = 0; k < olhos.length; k += 3) {
+        const x = olhos[k] ?? 0;
+        // A bolinha da antena do robô tem a cor dos olhos, mas não é olho.
+        if (x > lado / 2 !== direita || (olhos[k + 1] ?? 0) < lado * 0.3) continue;
+        sx += x;
+        sy += olhos[k + 1] ?? 0;
+        n++;
+      }
+      if (n === 0) continue;
+      const [x, y, r] = [sx / n, sy / n, lado * 0.13];
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(${cor[0]},${cor[1]},${cor[2]},${forca})`);
+      g.addColorStop(1, `rgba(${cor[0]},${cor[1]},${cor[2]},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
   }
 }

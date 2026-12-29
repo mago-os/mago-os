@@ -29,8 +29,20 @@ export const NomeDaVozEmTempoReal = Type.String({ minLength: 1, maxLength: 60, p
 
 // O rosto da conversa (M12-18, decisão 0136) ---------------------------------------------------------------------
 
-/** Os personagens da galeria: o mago é o padrão; todos desenhados em pontos no navegador, sem custo. */
+/** Os rostos futuristas, em cor e luz (decisão 0148). */
+export const PERSONAGENS_FUTURISTAS = [
+  "mago_neon",
+  "rede",
+  "holograma",
+  "androide",
+  "aurora",
+  "aneis",
+  "circuito",
+  "galaxia",
+] as const;
+/** Os personagens da galeria, todos desenhados no navegador, sem custo: os futuristas e os de pontos. */
 export const PERSONAGENS = [
+  ...PERSONAGENS_FUTURISTAS,
   "mago",
   "robo",
   "coruja",
@@ -52,6 +64,14 @@ export const Personagem = Type.Unsafe<Personagem>(
   ),
 );
 export const NOMES_DOS_PERSONAGENS: Record<Personagem, string> = {
+  mago_neon: "Mago neon",
+  rede: "Rede neural",
+  holograma: "Holograma",
+  androide: "Androide",
+  aurora: "Aurora",
+  aneis: "Anéis",
+  circuito: "Circuito",
+  galaxia: "Galáxia",
   mago: "Mago",
   robo: "Robô",
   coruja: "Coruja",

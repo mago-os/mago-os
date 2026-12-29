@@ -1,11 +1,20 @@
 /**
- * A galeria do rosto animado (M12-18, decisão 0136): o mago e mais 11 personagens no mesmo estilo de pontos.
+ * Os rostos de pontos da galeria (M12-18, decisão 0136): o mago e mais 11 personagens no mesmo estilo.
  * Cada um é uma função de sombra no quadrado de -1 a 1 (y para baixo), com as mesmas marcas do mago:
  * 1 órbita, 2 olho (brilha na cor secundária), 3 pelo ou cabelo (brilha ao falar), 4 bigode, 5 boca.
  * Tudo roda no aparelho, sem IA nem servidor. As figuras de pessoa são estilizadas, sem imitar ninguém.
  */
 import type { Personagem as NomeDoPersonagem } from "@mago-os/contratos";
-import { elipse, limitar, MAGO, type Parametros, type Personagem, suave } from "./desenho-do-mago";
+import {
+  type CoresDoPersonagem,
+  elipse,
+  limitar,
+  MAGO,
+  type Parametros,
+  type Personagem,
+  suave,
+} from "./desenho-do-mago";
+import type { NomeDoRostoDeLuz } from "./rostos-de-luz";
 
 type Sombra = [brilho: number, marca: number];
 
@@ -373,7 +382,9 @@ const ALIENIGENA: Personagem = {
     if (y < -0.78 || y > 0.62) return [0, 0];
     // cabeça de ovo virado: larga em cima, queixo fino
     const t = (y + 0.78) / 1.4;
-    const largura = 0.58 * (1 - t ** 2.2) + 0.12 * Math.sqrt(1 - t) + 0.02;
+    // o alto da cabeça é redondo
+    const topo = y < -0.26 ? Math.sqrt(1 - ((y + 0.26) / 0.525) ** 2) : 1;
+    const largura = (0.58 * (1 - t ** 2.2) + 0.12 * Math.sqrt(1 - t) + 0.02) * topo;
     const u = x / largura;
     if (Math.abs(u) > 1) return [0, 0];
     const curva = Math.sqrt(Math.max(0, 1 - u * u));
@@ -447,17 +458,26 @@ const ONDA: Personagem = {
   },
 };
 
-export const GALERIA: Record<NomeDoPersonagem, Personagem> = {
-  mago: MAGO,
-  robo: escalar(ROBO, 1.15),
-  coruja: CORUJA,
-  gato: GATO,
-  cachorro: escalar(CACHORRO, 1.3),
-  leao: LEAO,
-  senhor: escalar(SENHOR, 1.4),
-  mulher: MULHER,
-  homem: HOMEM,
-  alienigena: ALIENIGENA,
-  esfera: ESFERA,
-  onda: ONDA,
+/** O mesmo personagem com cor (decisão 0148): de cima à esquerda, de baixo à direita e a dos olhos. */
+const comCor = (
+  base: Personagem,
+  de: CoresDoPersonagem["de"],
+  ate: CoresDoPersonagem["ate"],
+  olhos: CoresDoPersonagem["olhos"],
+): Personagem => ({ ...base, cores: { de, ate, olhos } });
+
+/** Os de pontos. Os futuristas têm motor próprio (`rostos-de-luz.ts`). */
+export const GALERIA: Record<Exclude<NomeDoPersonagem, NomeDoRostoDeLuz>, Personagem> = {
+  mago: comCor(MAGO, [167, 139, 250], [103, 232, 249], [255, 190, 70]),
+  robo: comCor(escalar(ROBO, 1.15), [125, 211, 252], [96, 130, 250], [80, 255, 214]),
+  coruja: comCor(CORUJA, [252, 211, 140], [244, 114, 100], [255, 214, 64]),
+  gato: comCor(GATO, [253, 186, 116], [244, 114, 182], [132, 255, 140]),
+  cachorro: comCor(escalar(CACHORRO, 1.3), [253, 210, 150], [214, 140, 90], [110, 200, 255]),
+  leao: comCor(LEAO, [253, 224, 71], [249, 115, 22], [120, 255, 200]),
+  senhor: comCor(escalar(SENHOR, 1.4), [226, 232, 240], [129, 160, 220], [94, 214, 255]),
+  mulher: comCor(MULHER, [249, 168, 212], [167, 120, 250], [94, 234, 255]),
+  homem: comCor(HOMEM, [147, 197, 253], [45, 200, 190], [255, 205, 90]),
+  alienigena: comCor(ALIENIGENA, [190, 242, 100], [34, 211, 160], [232, 121, 249]),
+  esfera: comCor(ESFERA, [103, 232, 249], [192, 100, 250], [150, 236, 255]),
+  onda: comCor(ONDA, [244, 114, 182], [96, 165, 250], [255, 214, 102]),
 };

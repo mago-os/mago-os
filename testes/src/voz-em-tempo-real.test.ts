@@ -5,6 +5,7 @@
  * outra empresa sem acesso.
  */
 import { randomBytes } from "node:crypto";
+import { PERSONAGENS_FUTURISTAS } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { type Cofre, criarCofre } from "@mago-os/nucleo/contas-de-ia";
@@ -307,6 +308,12 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
     expect((await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "dragao" })).statusCode).toBe(
       400,
     );
+    // Os rostos futuristas (decisão 0148) também valem, para a pessoa e para a empresa.
+    for (const rosto of PERSONAGENS_FUTURISTAS)
+      expect((await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto })).json().rosto.efetivo).toBe(
+        rosto,
+      );
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "gato" });
     // Mudar a voz não mexe no rosto.
     await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "texto" });
     expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().rosto.efetivo).toBe("gato");

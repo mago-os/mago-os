@@ -197,6 +197,35 @@ test.describe("rosto animado da conversa", () => {
     );
   });
 
+  test("um rosto futurista se mexe na conversa falada e continua o mesmo desenho ao mudar de estado (decisão 0148)", async ({
+    page,
+  }) => {
+    await simularConversa(page, admin.empresaId as string);
+    await simularVoz(page);
+    await entrar(page, admin.email);
+    await page.goto("/perfil");
+    await expect(page.getByText("Futuristas", { exact: true })).toBeVisible();
+    await expect(page.getByText("De pontos", { exact: true })).toBeVisible();
+    await page.getByRole("radio", { name: "Mago neon" }).click({ force: true });
+    await expect(page.getByRole("radio", { name: "Mago neon" })).toBeChecked();
+
+    await comecarAFalar(page);
+    const rosto = page.getByRole("img", { name: "Rosto animado: Mago neon" });
+    await expect(rosto).toHaveAttribute("data-personagem", "mago_neon");
+    await expect.poll(() => quadros(page, /Rosto animado/)).toBeGreaterThan(3);
+    // Há desenho de verdade no canvas, e ele muda de um momento para o outro.
+    const foto = () => rosto.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+    const antes = await foto();
+    expect(antes.length).toBeGreaterThan(5000);
+    await expect.poll(foto).not.toBe(antes);
+    await dizer(page, "quais são as minhas tarefas");
+    await expect(rosto).toHaveAttribute("data-estado", "pensando");
+
+    await page.goto("/perfil");
+    await page.getByRole("radio", { name: "Coruja" }).click({ force: true });
+    await expect(page.getByRole("radio", { name: "Coruja" })).toBeChecked();
+  });
+
   test("com reduzir movimento, o rosto fica parado; desligado, fica só o ícone", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await simularConversa(page, admin.empresaId as string);
