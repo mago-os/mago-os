@@ -20,6 +20,7 @@ import {
 import { Button } from "@/componentes/ui/button";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { abrirFalarComOSuporte } from "@/suporte";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
@@ -381,7 +382,7 @@ export function PedidoAoSuporteDaPessoa({ id }: { id: string }) {
           ? "Uma imagem não entrou. Tente de novo."
           : `${falhas} imagens não entraram. Tente de novo.`,
       );
-    if (destino !== p.id) location.href = `/suporte/pedidos/${destino}`;
+    if (destino !== p.id) irPara(`/suporte/pedidos/${destino}`);
     else void carregar();
   }
 

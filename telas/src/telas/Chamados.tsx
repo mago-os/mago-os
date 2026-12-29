@@ -44,6 +44,7 @@ import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
 import { entregaDaResposta, nomeDoAutor, textoDoAcontecimento } from "@/linha-do-chamado";
+import { irPara } from "@/navegacao";
 import { CLASSES_DO_PRAZO, estadoDoPrazo } from "@/prazo-do-chamado";
 import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
@@ -554,7 +555,7 @@ function NovoChamado({ categorias, aoFechar }: { categorias: CategoriaDeChamado[
     });
     setEnviando(false);
     if (!r.ok || !r.dados) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
-    window.location.href = `/atendimento/chamados/${r.dados.chamado.id}`;
+    irPara(`/atendimento/chamados/${r.dados.chamado.id}`);
   }
 
   return (

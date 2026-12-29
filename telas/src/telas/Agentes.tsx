@@ -41,6 +41,7 @@ import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
@@ -204,7 +205,7 @@ export function Agentes({
         <FormularioDoAgente
           euId={euId}
           aoCancelar={() => setCadastrando(false)}
-          aoSalvar={(id) => window.location.assign(`/agentes/${id}`)}
+          aoSalvar={(id) => irPara(`/agentes/${id}`)}
         />
       )}
       {agentes && agentes.length === 0 && <p className="text-sm text-texto-2">Nenhum agente cadastrado.</p>}

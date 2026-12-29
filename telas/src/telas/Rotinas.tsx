@@ -25,6 +25,7 @@ import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import {
@@ -163,7 +164,7 @@ export function ListaDeRotinas() {
         <FormularioDaRotina
           aoCancelar={() => setCriando(false)}
           aoSalvar={(r) => {
-            location.href = `/rotinas/${r.id}`;
+            irPara(`/rotinas/${r.id}`);
           }}
         />
       )}
@@ -238,7 +239,7 @@ export function PaginaDaRotina({ id }: { id: string }) {
     setOcupado(false);
     if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
     if (metodo === "DELETE") {
-      location.href = "/rotinas";
+      irPara("/rotinas");
       return;
     }
     setMensagem(ok ? { tipo: "ok", texto: ok } : null);

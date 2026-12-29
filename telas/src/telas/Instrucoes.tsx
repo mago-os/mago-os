@@ -13,7 +13,7 @@ import {
   type VersaoDeInstrucoes,
 } from "@mago-os/contratos";
 import { ArrowLeft } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type AgenteNaLista, listarAgentes } from "@/agentes";
 import { Button } from "@/componentes/ui/button";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
@@ -81,6 +81,8 @@ function EditorDaCamada({
     podeEditar: boolean;
   } | null>(null);
   const [texto, setTexto] = useState("");
+  // A leitura que chega depois de a pessoa começar a escrever não apaga o que ela escreveu.
+  const mexeu = useRef(false);
   const [comparando, setComparando] = useState<VersaoDeInstrucoes | null>(null);
   const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
   const carregar = useCallback(async () => {
@@ -91,12 +93,13 @@ function EditorDaCamada({
     }>("GET", caminho);
     if (r.ok && r.dados) {
       setDados(r.dados);
-      setTexto(r.dados.atual?.texto ?? "");
+      if (!mexeu.current) setTexto(r.dados.atual?.texto ?? "");
     }
   }, [caminho]);
   useEffect(() => {
     setComparando(null);
     setMensagem(null);
+    mexeu.current = false;
     void carregar();
   }, [carregar]);
 
@@ -121,6 +124,7 @@ function EditorDaCamada({
         ? textoDaMudancaEmProva(r.dados.mudanca)
         : `Salvo como versão ${r.dados?.versao}.`,
     });
+    mexeu.current = false;
     aoSalvar?.();
     void carregar();
   }
@@ -135,6 +139,7 @@ function EditorDaCamada({
         ? textoDaMudancaEmProva(r.dados.mudanca)
         : `Voltou para a versão ${versao} (salva como versão ${r.dados?.versao}).`,
     });
+    mexeu.current = false;
     aoSalvar?.();
     setComparando(null);
     void carregar();
@@ -148,7 +153,10 @@ function EditorDaCamada({
       <textarea
         aria-label="Instruções desta camada"
         value={texto}
-        onChange={(e) => setTexto(e.target.value)}
+        onChange={(e) => {
+          mexeu.current = true;
+          setTexto(e.target.value);
+        }}
         readOnly={!dados.podeEditar}
         maxLength={CARACTERES_POR_CAMADA}
         rows={12}

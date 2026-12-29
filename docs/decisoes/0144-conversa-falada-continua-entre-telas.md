@@ -1,7 +1,7 @@
 # 0144 A conversa falada com o coordenador continua quando ele abre outra tela
 
 - **Data:** 29/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a D)
+- **Situação:** aceita (aprovada pelo Sandro em 29/12/2026: A, B e C; D para depois)
 - **Tarefa:** pedido do Sandro depois do teste do marco do M12 ("ao abrir a nova tela, manter a conversa com o
   coordenador ativa"), com a solução A escolhida por ele no chat
 
