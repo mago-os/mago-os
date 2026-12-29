@@ -351,6 +351,15 @@ export function Conversa({
     void usarTempoReal();
   }
 
+  // O mini botão de microfone do menu manda quem ainda não aceitou o aviso (ou usa "Só texto") para cá com ?falar=1:
+  // a tela liga a voz numa conversa nova assim que souber a voz da pessoa (mostrando o aviso, se preciso).
+  const falarAoAbrir = useRef(new URLSearchParams(location.search).get("falar") === "1");
+  useEffect(() => {
+    if (!falarAoAbrir.current || !minhaVoz) return;
+    falarAoAbrir.current = false;
+    ligarOuDesligarFala();
+  });
+
   async function apagar(id: string) {
     if (!window.confirm("Apagar esta conversa? As tarefas criadas continuam.")) return;
     await pedir("DELETE", `/conversas/${encodeURIComponent(id)}`);

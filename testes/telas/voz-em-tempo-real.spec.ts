@@ -291,8 +291,52 @@ test.describe("voz em tempo real na conversa falada", () => {
     expect(estado.decisoes).toEqual([{ decisao: "confirmar", porVoz: true }]);
     expect(feito).toContain("Feito: Lançar uma conta a pagar: Almoço.");
 
-    await page.getByRole("button", { name: "Encerrar a conversa falada" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Encerrar a conversa falada" }).click();
     await expect.poll(() => estado.encerradas).toEqual([{ motivo: "pessoa_encerrou" }]);
+  });
+
+  test("um clique liga a conversa falada de qualquer tela, numa conversa nova (mini botão, segurar o mago e Ctrl+Shift+J)", async ({
+    page,
+  }) => {
+    const { estado, agente } = await simular(page, { sessao: "ok" });
+    estado.responder = () => {
+      estado.mensagens.push(mensagem(agente, "Amanhã você tem uma reunião às 10h."));
+    };
+    await entrar(page, admin.email);
+    await page.goto("/projetos");
+    const caixa = page.getByRole("region", { name: "Conversa falada com o coordenador" });
+    if (test.info().project.name === "celular") {
+      // No celular: segurar o mago do menu de baixo liga a voz, e o toque não abre a conversa.
+      const mago = page.getByRole("link", { name: /segure para a conversa falada/ });
+      const b = (await mago.boundingBox()) as { x: number; y: number; width: number; height: number };
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(800);
+      await page.mouse.up();
+    } else {
+      await page.getByRole("button", { name: "Começar a conversa falada" }).click();
+    }
+    await expect(caixa).toBeVisible();
+    await expect(page).toHaveURL(/\/projetos$/);
+    await expect.poll(() => estado.sessoes).toBe(1);
+    // Conversa nova: o primeiro pedido vai sem conversa, e o coordenador cria uma.
+    await chamar(page, "pedir_ao_coordenador", { texto: "tenho reunião amanhã?" });
+    expect(estado.enviados.at(-1)).not.toHaveProperty("conversaId");
+    // O atalho desliga (e liga de novo).
+    await page.keyboard.press("Control+Shift+J");
+    await expect.poll(() => estado.encerradas).toEqual([{ motivo: "pessoa_encerrou" }]);
+  });
+
+  test("quem ainda não aceitou o aviso da voz em tempo real vai para a Conversa, que mostra o aviso", async ({
+    page,
+  }) => {
+    test.skip(test.info().project.name === "celular", "o mini botão fica no menu lateral do computador");
+    await simular(page, { sessao: "ok", minha: { preferencia: "so_texto", avisoAceito: false } });
+    await entrar(page, admin.email);
+    await page.goto("/projetos");
+    await page.getByRole("button", { name: "Começar a conversa falada" }).click();
+    await expect(page).toHaveURL(/\/conversa$/);
+    await expect(page.getByText(/o áudio vai direto do seu aparelho/)).toBeVisible();
   });
 
   test("decisão 0146: o pedido de quem está na conversa se confirma nela, pela voz ou pelos botões", async ({
