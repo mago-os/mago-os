@@ -344,6 +344,81 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
     await pedir("POST", "/voz/minha", "flora@voz.invalid", { voz: "tempo_real" });
   });
 
+  it("o nome do coordenador: o do agente, a chave da empresa e o nome de cada pessoa (decisão 0147)", async () => {
+    // Sem coordenador cadastrado, o nome é "Coordenador"; com ele, o nome do agente.
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().nomeDoCoordenador).toEqual({
+      efetivo: "Coordenador",
+      escolhido: null,
+      padrao: "Coordenador",
+      podeEscolher: false,
+    });
+    const coordenador = (
+      await dono.query<{ id: string }>(
+        `insert into agentes (empresa_id, nome, tipo, papel, responsavel_id)
+         values ($1, 'Mago', 'interno', 'coordenador', $2) returning id`,
+        [empresaId, ids.ana],
+      )
+    ).rows[0]?.id as string;
+    await dono.query(
+      `insert into agentes (empresa_id, nome, tipo, papel, especialidade, responde_a_id, responsavel_id)
+       values ($1, 'Gerente de projetos', 'interno', 'especialista', 'gerente_de_projetos', $2, $3)`,
+      [empresaId, coordenador, ids.ana],
+    );
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().nomeDoCoordenador.efetivo).toBe(
+      "Mago",
+    );
+    // Com a chave desligada (o padrão), a pessoa não escolhe.
+    const fechado = await pedir("POST", "/voz/minha", "flora@voz.invalid", { nomeDoCoordenador: "Merlin" });
+    expect(fechado.statusCode).toBe(403);
+    expect(fechado.json().code).toBe("NOME_DO_COORDENADOR_FECHADO");
+    // O administrador liga a chave; salvar sem o campo mantém o que estava.
+    const atual = (await pedir("GET", "/voz", "ana@voz.invalid")).json().configuracao;
+    expect(atual.pessoasEscolhemNome).toBe(false);
+    await pedir("POST", "/voz/configuracao", "ana@voz.invalid", { ...atual, pessoasEscolhemNome: true });
+    const { pessoasEscolhemNome: _n, ...semNome } = atual;
+    expect(
+      (await pedir("POST", "/voz/configuracao", "ana@voz.invalid", semNome)).json().pessoasEscolhemNome,
+    ).toBe(true);
+    // O nome de outro agente não vale; o da pessoa vale só para ela.
+    const deOutro = await pedir("POST", "/voz/minha", "flora@voz.invalid", {
+      nomeDoCoordenador: " gerente de PROJETOS ",
+    });
+    expect(deOutro.statusCode).toBe(409);
+    expect(deOutro.json().code).toBe("NOME_DE_OUTRO_AGENTE");
+    expect(
+      (await pedir("POST", "/voz/minha", "flora@voz.invalid", { nomeDoCoordenador: "x".repeat(41) }))
+        .statusCode,
+    ).toBe(400);
+    const merlin = await pedir("POST", "/voz/minha", "flora@voz.invalid", { nomeDoCoordenador: "  Merlin " });
+    expect(merlin.json().nomeDoCoordenador).toEqual({
+      efetivo: "Merlin",
+      escolhido: "Merlin",
+      padrao: "Mago",
+      podeEscolher: true,
+    });
+    expect((await pedir("GET", "/voz/minha", "ana@voz.invalid")).json().nomeDoCoordenador.efetivo).toBe(
+      "Mago",
+    );
+    // Mudar a voz ou o rosto não mexe no nome.
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: "gato" });
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().nomeDoCoordenador.escolhido).toBe(
+      "Merlin",
+    );
+    await pedir("POST", "/voz/minha", "flora@voz.invalid", { rosto: null });
+    // A chave desligada: todos voltam ao da empresa, e o nome da pessoa fica guardado.
+    await pedir("POST", "/voz/configuracao", "ana@voz.invalid", { ...atual, pessoasEscolhemNome: false });
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().nomeDoCoordenador).toMatchObject({
+      efetivo: "Mago",
+      escolhido: "Merlin",
+      podeEscolher: false,
+    });
+    // Ligada de novo, volta o Merlin (a sessão de voz abaixo se apresenta como ele).
+    await pedir("POST", "/voz/configuracao", "ana@voz.invalid", { ...atual, pessoasEscolhemNome: true });
+    expect((await pedir("GET", "/voz/minha", "flora@voz.invalid")).json().nomeDoCoordenador.efetivo).toBe(
+      "Merlin",
+    );
+  });
+
   it("a sessão conta o primeiro minuto, cada minuto avisado e fecha sem sinal", async () => {
     const s = await pedir("POST", "/voz/sessoes", "flora@voz.invalid");
     expect(s.statusCode).toBe(201);
@@ -353,6 +428,8 @@ describe.skipIf(!bancoDisponivel)("voz em tempo real com o coordenador", () => {
       conta: { provedor: "google", chave: "chave-da-voz-0003", modelo: "gemini-live-1" },
       voz: "Kore",
     });
+    // Decisão 0147: a voz se apresenta pelo nome que a Flora usa para o coordenador.
+    expect(voz.pedidos.at(-1)?.instrucoes).toContain("Você é Merlin, o coordenador da empresa no Mago OS");
     expect(await consumo()).toEqual({ custo: 30_000, linhas: 1 });
     const pessoa = await dono.query<{ pessoa_id: string }>(
       "select pessoa_id from consumo_de_ia where tipo = 'voz_em_tempo_real' limit 1",

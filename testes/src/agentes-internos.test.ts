@@ -1204,6 +1204,26 @@ describe.skipIf(!bancoDisponivel)("agentes internos", () => {
     );
     expect(modelos.pedidos.at(-1)?.sistema).not.toContain("ana@teste.invalid");
     expect((await dono.query("select 1 from projetos where id = $1", [ids.projeto])).rowCount).toBe(1);
+    // Decisão 0147: sem a chave da empresa, nada de apelido.
+    expect(modelos.pedidos.at(-1)?.sistema).not.toContain("# Como a pessoa chama você");
+    // Com a chave e o nome da Ana, o coordenador sabe que ela o chama de Merlin (o nome do agente continua nos registros).
+    await dono.query(
+      `insert into configuracoes_de_voz (empresa_id, pessoas_escolhem_nome) values ($1, true)
+       on conflict (empresa_id) do update set pessoas_escolhem_nome = true`,
+      [empresaId],
+    );
+    await dono.query(
+      `insert into preferencias_de_voz (empresa_id, pessoa_id, nome_do_coordenador) values ($1, $2, 'Merlin')
+       on conflict (empresa_id, pessoa_id) do update set nome_do_coordenador = 'Merlin'`,
+      [empresaId, ids.ana],
+    );
+    roteiro = [() => ({ chamadas: [{ id: "y1", nome: "responder", entrada: { texto: "Sou o Merlin." } }] })];
+    await pedir("POST", "/conversas/mensagens", ana, { texto: "quem é você?" });
+    await rodarFila();
+    expect(modelos.pedidos.at(-1)?.sistema).toContain("A pessoa chama você de Merlin.");
+    await dono.query("update configuracoes_de_voz set pessoas_escolhem_nome = false where empresa_id = $1", [
+      empresaId,
+    ]);
   });
 
   it("o agente nunca alcança mais que o responsável por ele, nem quando o administrador pede (M4-04)", async () => {

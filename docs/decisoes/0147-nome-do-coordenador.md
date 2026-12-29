@@ -1,7 +1,7 @@
 # 0147. O nome do coordenador: o da empresa e, se o administrador deixar, o de cada pessoa
 
 - **Data:** 29/12/2026
-- **Situação:** proposta (espera o "aprovado" do Sandro, com as perguntas A a E)
+- **Situação:** aceita (aprovada pelo Sandro em 29/12/2026, A a E)
 
 ## Contexto
 

@@ -22,6 +22,7 @@ import { useCallback, useEffect, useState } from "react";
 import { listarPessoas, type PessoaDaEmpresa } from "@/acesso";
 import { Mago } from "@/componentes/Mago";
 import { Button } from "@/componentes/ui/button";
+import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { VozIndisponivel } from "@/componentes/VozIndisponivel";
 import { pedir } from "@/tarefas";
@@ -279,6 +280,19 @@ export function Voz({ podeEditar }: { podeEditar: boolean }) {
               />
               Cada pessoa pode escolher o próprio personagem no Perfil
             </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={cfg.pessoasEscolhemNome ?? false}
+                disabled={!podeEditar}
+                onChange={(e) => setCfg({ ...cfg, pessoasEscolhemNome: e.target.checked })}
+              />
+              Cada pessoa pode escolher como chamar o coordenador no Perfil
+            </label>
+            <p className="text-xs text-texto-2">
+              Desligado, todos chamam o coordenador pelo nome dele em Agentes. Os registros, as aprovações e
+              as tarefas mostram sempre esse nome.
+            </p>
             {podeEditar && (
               <div>
                 <Button onClick={() => void salvar()}>Salvar o rosto</Button>
@@ -310,6 +324,19 @@ export function VozNaConversa({ podeMudarOLimite = false }: { podeMudarOLimite?:
     if (r.ok && r.dados) {
       setMinha(r.dados);
       setMensagem(null);
+    } else setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+  }
+
+  // Decisão 0147: como a pessoa chama o coordenador (quando a empresa deixa).
+  const [nome, setNome] = useState("");
+  useEffect(() => {
+    setNome(minha?.nomeDoCoordenador?.escolhido ?? "");
+  }, [minha?.nomeDoCoordenador?.escolhido]);
+  async function salvarNome(valor: string | null) {
+    const r = await pedir<MinhaVoz>("POST", "/voz/minha", { nomeDoCoordenador: valor?.trim() || null });
+    if (r.ok && r.dados) {
+      setMinha(r.dados);
+      setMensagem({ tipo: "ok", texto: "Nome do coordenador salvo." });
     } else setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
   }
 
@@ -378,6 +405,36 @@ export function VozNaConversa({ podeMudarOLimite = false }: { podeMudarOLimite?:
             </Button>
           </div>
         </section>
+      )}
+      {minha.nomeDoCoordenador?.podeEscolher && (
+        <form
+          className="grid gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void salvarNome(nome);
+          }}
+        >
+          <div className="flex flex-wrap items-end gap-2">
+            <Campo
+              id="nome-do-coordenador"
+              rotulo="Como você quer chamar o coordenador"
+              className="max-w-xs"
+              maxLength={40}
+              value={nome}
+              placeholder={minha.nomeDoCoordenador.padrao}
+              onChange={(e) => setNome(e.target.value)}
+            />
+            <Button type="submit">Salvar o nome</Button>
+            {minha.nomeDoCoordenador.escolhido && (
+              <Button type="button" variant="fantasma" onClick={() => void salvarNome(null)}>
+                Voltar ao da empresa
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-texto-2">
+            Só você vê este nome. Vazio, vale o da empresa: {minha.nomeDoCoordenador.padrao}.
+          </p>
+        </form>
       )}
       {minha.rosto && (
         <fieldset className="grid gap-2">

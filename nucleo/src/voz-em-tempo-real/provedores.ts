@@ -36,7 +36,13 @@ export class ErroDaVozEmTempoReal extends Error {}
 
 export interface VozEmTempoReal {
   /** Cria a conexão temporária do aparelho com o provedor, com as instruções e as ferramentas fixadas. */
-  conectar(conta: ContaDaVozEmTempoReal, opcoes: { voz: string | null }): Promise<Conectado>;
+  conectar(
+    conta: ContaDaVozEmTempoReal,
+    opcoes: {
+      voz: string | null /** Decisão 0147: as instruções com o nome do coordenador. */;
+      instrucoes?: string;
+    },
+  ): Promise<Conectado>;
 }
 
 const ENDERECO_DA_OPENAI = "https://api.openai.com/v1";
@@ -45,7 +51,11 @@ function texto(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 && v.length <= 4000 ? v : null;
 }
 
-async function conectarOpenAi(conta: ContaDaVozEmTempoReal, voz: string | null): Promise<Conectado> {
+async function conectarOpenAi(
+  conta: ContaDaVozEmTempoReal,
+  voz: string | null,
+  instrucoes = INSTRUCOES_DA_VOZ_EM_TEMPO_REAL,
+): Promise<Conectado> {
   const base = (conta.endereco ?? ENDERECO_DA_OPENAI).replace(/\/+$/, "");
   const r = await pedirJson(
     `${base}/realtime/client_secrets`,
@@ -55,7 +65,7 @@ async function conectarOpenAi(conta: ContaDaVozEmTempoReal, voz: string | null):
       session: {
         type: "realtime",
         model: conta.modelo,
-        instructions: INSTRUCOES_DA_VOZ_EM_TEMPO_REAL,
+        instructions: instrucoes,
         tools: FERRAMENTAS_DA_VOZ_EM_TEMPO_REAL.map((f) => ({
           type: "function",
           name: f.nome,
@@ -173,7 +183,11 @@ async function criarAgenteNaElevenLabs(conta: ContaDaVozEmTempoReal): Promise<st
   return id;
 }
 
-async function conectarElevenLabs(conta: ContaDaVozEmTempoReal, voz: string | null): Promise<Conectado> {
+async function conectarElevenLabs(
+  conta: ContaDaVozEmTempoReal,
+  voz: string | null,
+  instrucoes = INSTRUCOES_DA_VOZ_EM_TEMPO_REAL,
+): Promise<Conectado> {
   const agente = conta.agenteNoProvedor ?? (await criarAgenteNaElevenLabs(conta));
   // A cada conversa, o agente recebe os ajustes de hoje (30 segundos no silêncio, a troca de língua, as instruções).
   // Se a ElevenLabs recusar, a conversa abre do mesmo jeito, com o agente como estava.
@@ -193,12 +207,16 @@ async function conectarElevenLabs(conta: ContaDaVozEmTempoReal, voz: string | nu
   if (!endereco?.startsWith("wss://"))
     throw new ErroDaVozEmTempoReal("A ElevenLabs não devolveu o endereço.");
   return {
-    conexao: { tipo: "elevenlabs", endereco, instrucoes: INSTRUCOES_DA_VOZ_EM_TEMPO_REAL, voz },
+    conexao: { tipo: "elevenlabs", endereco, instrucoes, voz },
     ...(conta.agenteNoProvedor ? {} : { agenteNoProvedor: agente }),
   };
 }
 
-async function conectarGoogle(conta: ContaDaVozEmTempoReal, voz: string | null): Promise<Conectado> {
+async function conectarGoogle(
+  conta: ContaDaVozEmTempoReal,
+  voz: string | null,
+  instrucoes = INSTRUCOES_DA_VOZ_EM_TEMPO_REAL,
+): Promise<Conectado> {
   const agora = Date.now();
   const r = await pedirJson(
     `${ENDERECO_DO_GOOGLE}/v1alpha/auth_tokens`,
@@ -211,7 +229,7 @@ async function conectarGoogle(conta: ContaDaVozEmTempoReal, voz: string | null):
         model: `models/${conta.modelo}`,
         config: {
           responseModalities: ["AUDIO"],
-          systemInstruction: { parts: [{ text: INSTRUCOES_DA_VOZ_EM_TEMPO_REAL }] },
+          systemInstruction: { parts: [{ text: instrucoes }] },
           tools: [
             {
               functionDeclarations: FERRAMENTAS_DA_VOZ_EM_TEMPO_REAL.map((f) => ({
@@ -245,27 +263,30 @@ async function conectarGoogle(conta: ContaDaVozEmTempoReal, voz: string | null):
 
 export function vozEmTempoRealDeVerdade(): VozEmTempoReal {
   return {
-    conectar(conta, { voz }) {
-      if (conta.provedor === "elevenlabs") return conectarElevenLabs(conta, voz);
-      if (conta.provedor === "google") return conectarGoogle(conta, voz);
-      return conectarOpenAi(conta, voz);
+    conectar(conta, { voz, instrucoes }) {
+      if (conta.provedor === "elevenlabs") return conectarElevenLabs(conta, voz, instrucoes);
+      if (conta.provedor === "google") return conectarGoogle(conta, voz, instrucoes);
+      return conectarOpenAi(conta, voz, instrucoes);
     },
   };
 }
 
 /** O provedor falso dos testes: guarda os pedidos e devolve a conexão falsa (ou falha, quando pedido). */
 export function vozEmTempoRealFalsa(): VozEmTempoReal & {
-  pedidos: { conta: ContaDaVozEmTempoReal; voz: string | null }[];
+  pedidos: { conta: ContaDaVozEmTempoReal; voz: string | null; instrucoes?: string }[];
   falhar: boolean;
   /** Falha só a conta com este id (a principal, para testar a reserva). */
   falharConta: string | null;
 } {
   const f = {
-    pedidos: [] as { conta: ContaDaVozEmTempoReal; voz: string | null }[],
+    pedidos: [] as { conta: ContaDaVozEmTempoReal; voz: string | null; instrucoes?: string }[],
     falhar: false,
     falharConta: null as string | null,
-    async conectar(conta: ContaDaVozEmTempoReal, { voz }: { voz: string | null }): Promise<Conectado> {
-      f.pedidos.push({ conta, voz });
+    async conectar(
+      conta: ContaDaVozEmTempoReal,
+      { voz, instrucoes }: { voz: string | null; instrucoes?: string },
+    ): Promise<Conectado> {
+      f.pedidos.push({ conta, voz, ...(instrucoes ? { instrucoes } : {}) });
       if (f.falhar || f.falharConta === conta.id) throw new ErroDaVozEmTempoReal("O provedor de voz falhou.");
       return {
         conexao: { tipo: "falso" },

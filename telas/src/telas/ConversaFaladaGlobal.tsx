@@ -721,7 +721,9 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
         >
           <GripHorizontal className="size-4" />
         </button>
-        <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">Coordenador</span>
+        <span className="flex min-w-0 flex-1 items-center gap-2 truncate text-sm font-semibold">
+          {voz.minhaVoz?.nomeDoCoordenador?.efetivo ?? "Coordenador"}
+        </span>
         {!fim && (
           <button
             type="button"

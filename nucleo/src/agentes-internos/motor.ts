@@ -99,6 +99,7 @@ import {
   tirarTrava,
 } from "../tarefas/servico.ts";
 import { arquivoDaMidia } from "../vendas/midias.ts";
+import { apelidoDoCoordenador } from "../voz-em-tempo-real/servico.ts";
 import { pessoaEstaNaConversa, ultimaFoiFalada } from "./conversa-falada.ts";
 import {
   buscarConversa,
@@ -788,7 +789,7 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
     // M12-03 (decisão 0122): os compromissos e os fatos do contato da conversa ou da tarefa, com o recibo.
     // M12-07 (decisão 0125): os exemplos de boa resposta mais parecidos com o pedido de agora, com o recibo.
     // Quem está falando com o agente (teste do marco do M12, 21/12/2026): o nome e o perfil de quem pediu, do login.
-    const { instrucoes, skills, base, memoria, historico, exemplos, quemPediu } = await naEmpresa(
+    const { instrucoes, skills, base, memoria, historico, exemplos, quemPediu, apelido } = await naEmpresa(
       async (c) => {
         const memorias = await memoriasDoContexto(
           c,
@@ -843,6 +844,11 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
           quemPediu: quemPediuEntra(execucao.origem, agente.papel)
             ? await buscarQuemPediu(c, execucao.pedidoPor)
             : null,
+          // Decisão 0147: o nome que esta pessoa usa para o coordenador, quando a empresa deixa e é outro.
+          apelido:
+            agente.papel === "coordenador" && execucao.origem === "conversa"
+              ? await apelidoDoCoordenador(c, execucao.pedidoPor, agente.nome)
+              : null,
         };
       },
     );
@@ -874,6 +880,11 @@ async function rodar(o: OpcoesDoMotor, empresaId: string, execucaoId: string): P
             : instrucoesDoPapel(agente.papel, agente.nome, preparo.especialistas)
       }`,
       ...(quemPediu ? [textoDeQuemPediu(quemPediu)] : []),
+      ...(apelido
+        ? [
+            `# Como a pessoa chama você\n\nA pessoa chama você de ${apelido}. Atenda e se apresente por esse nome a ela. Para o resto da empresa, nos registros e nas tarefas, você continua ${agente.nome}.`,
+          ]
+        : []),
       ...(ctx.conversaFalada ? [INSTRUCAO_DA_CONVERSA_FALADA] : []),
       ...(skills.length > 0
         ? [
