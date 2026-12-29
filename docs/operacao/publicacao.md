@@ -38,6 +38,8 @@ Para o Sandro conferir uma mudança antes do merge: no GitHub, Actions › Publi
 | Pausar a publicação automática | `systemctl stop mago-os-publicar.timer mago-os-publicar.path` (voltar: `start`) |
 | Registros da API | `docker logs -f mago-os-api-azul` (ou `-verde`, a que estiver em `/opt/mago-os/estado/cor`) |
 
+A limpeza de cada publicação guarda sempre a imagem da versão no ar e a da anterior, do teste e da produção. Se a anterior faltar, o `voltar` baixa a mesma imagem do GitHub antes de começar.
+
 Voltar uma versão não desfaz migrações do banco. Se a versão nova mudou o banco de um jeito que a antiga não entende, voltar o banco é uma decisão à parte (migração de volta ou restauração do backup, ver o manual de backup).
 
 ## Peças na VPS02

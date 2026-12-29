@@ -155,4 +155,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0147](0147-nome-do-coordenador.md) | O nome do coordenador: o da empresa (o nome do agente, também na voz) e, se o administrador deixar, o que cada pessoa escolher no Perfil | Aceita |
 | [0148](0148-rostos-futuristas.md) | A galeria do coordenador passa a ter só oito rostos futuristas, em cor e luz (saem os 12 de pontos da 0136) | Aceita |
 | [0149](0149-reagir-com-emoji.md) | Reagir com emoji a uma mensagem do cliente no WhatsApp: na última mensagem, conta como resposta; e o quadro da passagem sai quando a equipe responde | Aceita |
-| [0150](0150-sugestao-pelo-botao.md) | Com a sugestão automática do canal desligada, o botão "Sugerir resposta" pede uma sugestão ao agente quando a equipe quiser | Proposta |
+| [0150](0150-sugestao-pelo-botao.md) | Com a sugestão automática do canal desligada, o botão "Sugerir resposta" pede uma sugestão ao agente quando a equipe quiser | Aceita |

@@ -1,7 +1,7 @@
 # 0150 A sugestão do agente pedida por um botão
 
 - **Data:** 29/12/2026
-- **Situação:** proposta (pedido do Sandro em 29/12/2026; vale com o "pode" dele no PR)
+- **Situação:** aceita (aprovada pelo Sandro em 29/12/2026, no merge do PR #533)
 - **Completa:** a [0056](0056-passagem-para-humano.md) (a sugestão automática com uma pessoa na conversa)
 
 ## Contexto

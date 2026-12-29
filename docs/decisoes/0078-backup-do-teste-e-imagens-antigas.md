@@ -21,6 +21,10 @@ Os dois bancos voltaram sem perda depois de apagar as imagens sem uso (com o ok 
 
 1. **O `publicar.sh` passa a apagar as imagens sem nome** que não são a atual nem a anterior de nenhum ambiente, além
    das com nome (como já fazia).
+   **Correção de 29/12/2026:** a anterior estava sendo apagada. Quando a etiqueta passa para a versão nova, a imagem
+   anterior perde o nome, e o Docker não a acha mais por "repositório@sha256"; por isso ela não entrava na lista das
+   protegidas. Agora vale também a impressão digital escrita em `estado/anterior`, e o `voltar` baixa a imagem se ela
+   faltar. Teste: `testes/src/publicar-limpeza.test.ts`.
 2. **O teste guarda só o repo1, por 7 dias** (antes: 30 dias, mais o semanal de 90 dias e o mensal de 1 ano). Os dados
    do teste são falsos. A produção continua igual (30, 90 e 365 dias).
 3. **Como:** `BACKUP_DEPOSITOS` no `ambiente.conf` (o teste ganha `/opt/mago-os/ambiente.conf` com `"1"`; a produção
