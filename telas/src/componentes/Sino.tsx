@@ -6,6 +6,7 @@ import type { Aviso } from "@mago-os/contratos";
 import { Bell } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listarAvisosDeTodas, listarMeusAvisos, marcarAvisoComoLido, marcarTodosComoLidos } from "@/agentes";
+import { irPara } from "@/navegacao";
 import { useTempoReal } from "@/tempo-real";
 import { Button } from "./ui/button";
 
@@ -70,7 +71,9 @@ export function Sino({
     const daAberta = avisos.some((x) => x.id === a.id);
     if (!daAberta && aoTrocarEmpresa) await aoTrocarEmpresa(a.empresaId);
     await marcarAvisoComoLido(a.id);
-    window.location.assign(a.link);
+    // Outra empresa: recarrega (o app inteiro muda de empresa, e a conversa falada termina, de propósito).
+    if (!daAberta) window.location.assign(a.link);
+    else irPara(a.link);
   }
 
   async function todosLidos() {

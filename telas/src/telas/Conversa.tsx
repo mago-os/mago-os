@@ -55,18 +55,18 @@ import { Mago } from "@/componentes/Mago";
 import { Button } from "@/componentes/ui/button";
 import { VozIndisponivel } from "@/componentes/VozIndisponivel";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { CartaoDeConfirmacao, PainelDaConversaFalada } from "./ConversaFalada";
+import {
+  type ConversaAberta,
+  estadoDoRosto,
+  marcaDoTempoReal,
+  TEXTO_DO_TEMPO_REAL,
+  useConversaFalada,
+} from "./ConversaFaladaGlobal";
 import { avisoDoProvedor } from "./Voz";
-import { type EstadoDoTempoReal, useVozEmTempoReal } from "./VozEmTempoReal";
-
-const TEXTO_DO_TEMPO_REAL: Record<Exclude<EstadoDoTempoReal, "desligado">, string> = {
-  conectando: "Conectando a voz em tempo real...",
-  ouvindo: "Voz em tempo real. Pode falar.",
-  falando: "Falando. Fale por cima para interromper.",
-  esperando: "Perguntando ao coordenador...",
-};
 
 interface AgenteDaConversa {
   id: string;
@@ -81,20 +81,7 @@ interface Lista {
   conversas: ConversaDoContrato[];
 }
 
-interface Aberta {
-  conversa: ConversaDoContrato;
-  mensagens: MensagemDeConversa[];
-  emAndamento: number;
-  /** M12-15: as ações guardadas da conversa falada. */
-  confirmacoes?: ConfirmacaoDeVoz[];
-}
-
-/** O que o aparelho fala de uma mensagem do agente: curta, com os detalhes na tela. */
-function textoParaFalar(m: MensagemDeConversa, pendente: ConfirmacaoDeVoz | null): string {
-  if (pendente && Date.parse(pendente.criadaEm) <= Date.parse(m.criadaEm))
-    return `${pendente.resumo}. Confirma?`;
-  return falaCurta(m.texto, idiomaDoTexto(m.texto) ?? "pt");
-}
+type Aberta = ConversaAberta;
 
 /** O arquivo escolhido, ainda não enviado; a prévia é só das imagens. */
 interface Anexo {
@@ -137,14 +124,6 @@ const SUGESTOES = [
   "Cria uma tarefa para revisar o contrato do cliente até amanhã",
 ];
 
-/** O estado do rosto pelo estado da voz: esperando a resposta (ou o coordenador trabalhando) é "pensando". */
-function estadoDoRosto(voz: string, pensando: boolean): EstadoDoMago {
-  if (voz === "falando") return "falando";
-  if (voz === "conectando" || voz === "esperando" || pensando) return "pensando";
-  if (voz === "ouvindo") return "ouvindo";
-  return "parado";
-}
-
 export function Conversa({
   euId,
   podeMudarOLimiteDaVoz = false,
@@ -177,7 +156,7 @@ export function Conversa({
     const comDestino = respostas.find((m) => m.destino && caminhoInterno(m.destino.caminho));
     if (comDestino?.destino) {
       pedidoDoMomento.current = null;
-      window.location.assign(comDestino.destino.caminho);
+      irPara(comDestino.destino.caminho);
       return;
     }
     // A resposta chegou sem lugar: o que vier depois (outra tarefa) só mostra o botão "Abrir".
@@ -191,11 +170,15 @@ export function Conversa({
       if (r.ok && r.dados) setMinhaVoz(r.dados);
     });
   }, []);
-  const tempoReal = useVozEmTempoReal({
-    ferramenta: (nome, args) => atenderFerramenta(nome, args),
-    // Decisão 0141: sem voz paga, a conversa segue por escrito, com o motivo na tela.
-    aoTerminar: (fim) => setErro(fim.motivo),
-  });
+  // Decisão 0144: a conversa falada mora acima das telas e continua quando o coordenador abre outra tela.
+  const voz = useConversaFalada();
+  const tempoReal = voz.tempoReal;
+  // Decisão 0141: sem voz paga, a conversa segue por escrito, com o motivo na tela.
+  useEffect(() => {
+    if (!voz.fim) return;
+    setErro(voz.fim);
+    voz.limparFim();
+  }, [voz.fim, voz.limparFim]);
   const fim = useRef<HTMLDivElement>(null);
   const escolherArquivo = useRef<HTMLInputElement>(null);
   const tirarFoto = useRef<HTMLInputElement>(null);
@@ -239,6 +222,23 @@ export function Conversa({
   useEffect(() => {
     void carregarLista();
   }, [carregarLista]);
+  // A conversa falada lê a conversa a cada pedido: a tela mostra na hora; e a conversa nova que a voz começou abre aqui.
+  useEffect(
+    () =>
+      voz.assinar((a) => {
+        if (idAberto.current === a.conversa.id) setAberta(a);
+      }),
+    [voz.assinar],
+  );
+  useEffect(() => {
+    if (!tempoReal.ligada || !voz.conversaId || voz.conversaId === idAberto.current) return;
+    setAbertaId(voz.conversaId);
+    void carregarLista();
+  }, [tempoReal.ligada, voz.conversaId, carregarLista]);
+  // Trocar de conversa na lista com a voz ligada: os próximos pedidos falados vão para a conversa da tela.
+  useEffect(() => {
+    if (tempoReal.ligada) voz.usarConversa(abertaId, falarCom || null);
+  }, [abertaId, falarCom, tempoReal.ligada, voz.usarConversa]);
   useEffect(() => {
     if (abertaId) void carregarAberta(abertaId);
     else setAberta(null);
@@ -297,70 +297,6 @@ export function Conversa({
     void carregarLista();
   }
 
-  /** Espera o coordenador responder (sem tarefa em andamento e com mensagem nova) e devolve o que falar. */
-  async function esperarResposta(conversaId: string, desde: string | null): Promise<string> {
-    for (let i = 0; i < 80; i++) {
-      await new Promise((pronto) => window.setTimeout(pronto, 1500));
-      const r = await pedir<Aberta>("GET", `/conversas/${encodeURIComponent(conversaId)}`);
-      if (!r.ok || !r.dados) continue;
-      if (idAberto.current === conversaId) setAberta(r.dados);
-      const mensagens = r.dados.mensagens;
-      const inicio = desde ? mensagens.findIndex((m) => m.id === desde) : -1;
-      const novas = mensagens.slice(inicio + 1).filter((m) => m.autor.tipo !== "pessoa");
-      if (r.dados.emAndamento === 0 && novas.length > 0) {
-        const pendente = r.dados.confirmacoes?.find((c) => c.situacao === "pendente") ?? null;
-        return novas.map((m) => textoParaFalar(m, pendente)).join(" ");
-      }
-    }
-    return "O coordenador ainda está trabalhando. A resposta vai aparecer na tela.";
-  }
-
-  /** As ferramentas do modelo de voz em tempo real: o pedido vai ao coordenador como mensagem falada. */
-  async function atenderFerramenta(nome: FerramentaDaVoz, args: Record<string, unknown>): Promise<string> {
-    const atual = abertaRef.current;
-    const pendente = atual?.confirmacoes?.find((c) => c.situacao === "pendente") ?? null;
-    const desde = atual?.mensagens.at(-1)?.id ?? null;
-    const texto = String(args.texto ?? "")
-      .trim()
-      .slice(0, 4000);
-    const resposta = nome === "pedir_ao_coordenador" && pendente ? respostaDaConfirmacao(texto) : null;
-    const decisao =
-      nome === "confirmar_acao" || resposta === "sim"
-        ? "confirmar"
-        : nome === "cancelar_acao" || resposta === "nao"
-          ? "cancelar"
-          : null;
-    if (decisao) {
-      if (!pendente) return "Não há nenhuma ação esperando a confirmação.";
-      const r = await pedir(
-        "POST",
-        `/conversas/${encodeURIComponent(pendente.conversaId)}/confirmacoes/${encodeURIComponent(pendente.id)}`,
-        { decisao, porVoz: true },
-      );
-      if (!r.ok) return r.mensagem ?? "Não foi possível decidir.";
-      return esperarResposta(pendente.conversaId, desde);
-    }
-    if (!texto) return "Não entendi o pedido.";
-    const r = await pedir<{ conversa: ConversaDoContrato; mensagem: MensagemDeConversa }>(
-      "POST",
-      "/conversas/mensagens",
-      {
-        ...(idAberto.current ? { conversaId: idAberto.current } : falarCom ? { agenteId: falarCom } : {}),
-        texto,
-        porVoz: true,
-      },
-    );
-    if (!r.ok || !r.dados) return r.mensagem ?? "Não foi possível enviar.";
-    const conversaId = r.dados.conversa.id;
-    pedidoDoMomento.current = { conversaId, mensagemId: r.dados.mensagem.id };
-    if (conversaId !== idAberto.current) {
-      idAberto.current = conversaId;
-      setAbertaId(conversaId);
-    }
-    void carregarLista();
-    return esperarResposta(conversaId, conversaId === atual?.conversa.id ? desde : null);
-  }
-
   /** O toque no microfone de quem estava em "Só texto": passa a usar a voz em tempo real (com o aviso na 1ª vez). */
   async function usarTempoReal(aceitoOAviso = false) {
     if (minhaVoz && !minhaVoz.avisoAceito && !aceitoOAviso) return setAvisoDoTempoReal(true);
@@ -372,7 +308,7 @@ export function Conversa({
     if (!r.ok || !r.dados) return setErro(r.mensagem ?? "Não foi possível ligar a voz.");
     setMinhaVoz(r.dados);
     setErro(null);
-    void tempoReal.ligar();
+    ligarAVoz();
   }
 
   async function decidir(c: ConfirmacaoDeVoz, decisao: "confirmar" | "cancelar") {
@@ -390,11 +326,15 @@ export function Conversa({
     await carregarAberta(c.conversaId);
   }
 
+  function ligarAVoz() {
+    voz.ligar({ conversaId: idAberto.current, agenteId: falarCom || null, rosto });
+  }
+
   function ligarOuDesligarFala() {
     if (tempoReal.ligada) return tempoReal.desligar();
     if (!minhaVoz?.tempoReal.liberada) return;
     setErro(null);
-    if (minhaVoz.preferencia === "tempo_real") return void tempoReal.ligar();
+    if (minhaVoz.preferencia === "tempo_real") return ligarAVoz();
     void usarTempoReal();
   }
 
@@ -580,13 +520,7 @@ export function Conversa({
             <PainelDaConversaFalada
               estado={tempoReal.estado === "conectando" ? "esperando" : tempoReal.estado}
               titulo={TEXTO_DO_TEMPO_REAL[tempoReal.estado]}
-              marca={
-                tempoReal.estado === "conectando"
-                  ? "conectando"
-                  : tempoReal.estado === "ouvindo"
-                    ? "pronta"
-                    : undefined
-              }
+              marca={marcaDoTempoReal(tempoReal.estado)}
               parcial={tempoReal.transcricao}
               aoParar={() => {}}
               aoEncerrar={tempoReal.desligar}

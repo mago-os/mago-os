@@ -6,6 +6,7 @@ import type { ResultadoDaBusca, TipoDeResultado } from "@mago-os/contratos";
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 
 const GRUPOS: Record<TipoDeResultado, string> = {
@@ -110,7 +111,7 @@ export function Busca(permissoes: Permissoes) {
   function ir(item: Item | undefined) {
     if (!item) return;
     setAberta(false);
-    window.location.assign(item.tipo === "comando" ? item.c.link : item.r.link);
+    irPara(item.tipo === "comando" ? item.c.link : item.r.link);
   }
 
   function aoTeclar(e: React.KeyboardEvent) {

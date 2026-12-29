@@ -7,6 +7,7 @@ import { LifeBuoy, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
+import { aoNavegar } from "@/navegacao";
 import { type DetalhesDoPedido, ouvirFalarComOSuporte, suporteDisponivel, ultimosPassos } from "@/suporte";
 import { pedir } from "@/tarefas";
 import { ImagensDoSuporte, imagensColadas, juntarImagens, mandarImagens } from "./ImagensDoSuporte";
@@ -39,6 +40,8 @@ export function FalarComOSuporte() {
   const [feito, setFeito] = useState<{ id: string; numero: number; falhas: number } | null>(null);
   const [imagens, setImagens] = useState<File[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
+  // Decisão 0144: a troca de tela não recarrega a página; a janela se fecha quando a pessoa vai para outra tela.
+  useEffect(() => aoNavegar(() => setAberta(null)), []);
   const [escondida, setEscondida] = useState(false);
 
   useEffect(

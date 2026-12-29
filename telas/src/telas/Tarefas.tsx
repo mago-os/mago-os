@@ -22,6 +22,7 @@ import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { listarProjetos } from "@/projetos";
 import {
   abrirTarefa,
@@ -164,7 +165,7 @@ export function Tarefas({
           euId={euId}
           aoCancelar={() => setCriando(false)}
           aoCriar={(t) => {
-            window.location.assign(`/tarefas/${t.id}`);
+            irPara(`/tarefas/${t.id}`);
           }}
         />
       )}
@@ -556,7 +557,7 @@ export function PaginaDaTarefa({
   async function aoExcluir() {
     if (!window.confirm("Excluir esta tarefa e os comentários dela? Isso não tem volta.")) return;
     const r = await excluirTarefa(tarefa.id);
-    if (r.ok) window.location.assign("/tarefas");
+    if (r.ok) irPara("/tarefas");
     else setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
   }
 

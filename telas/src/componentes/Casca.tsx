@@ -26,6 +26,7 @@ import type * as React from "react";
 import { useEffect } from "react";
 import type { EmpresaMinha, Sessao } from "@/acesso";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { abrirFalarComOSuporte } from "@/suporte";
 import { NOME_DO_TEMA, PROXIMO_TEMA, type Tema } from "@/tema";
 import { BotaoDoSuporte } from "./FalarComOSuporte";
@@ -144,7 +145,7 @@ export function Casca(props: PropsDaCasca) {
     const aoTeclar = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        window.location.assign("/conversa");
+        irPara("/conversa");
       }
     };
     window.addEventListener("keydown", aoTeclar);

@@ -22,6 +22,7 @@ import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { lerTexto } from "@/lib/texto-simples";
+import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 
@@ -577,7 +578,7 @@ function Editor({
     );
     if (!r.ok || !r.dados) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
     if (!artigo) {
-      window.location.assign(`/atendimento/central/artigos/${r.dados.artigo.id}`);
+      irPara(`/atendimento/central/artigos/${r.dados.artigo.id}`);
       return;
     }
     setMensagem({ tipo: "ok", texto: "Artigo salvo." });
@@ -622,7 +623,7 @@ function Editor({
   async function apagar() {
     if (!artigo || !window.confirm(`Apagar "${artigo.titulo}"? Não dá para desfazer.`)) return;
     const r = await pedir("DELETE", `/atendimento/central/artigos/${artigo.id}`);
-    if (r.ok) window.location.assign("/atendimento/central");
+    if (r.ok) irPara("/atendimento/central");
     else setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
   }
 

@@ -9,6 +9,7 @@ import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import {
   abrirProjeto,
   criarEspaco,
@@ -169,7 +170,7 @@ export function Projetos({
           euId={euId}
           espacos={ativos}
           aoCancelar={() => setCriando(null)}
-          aoSalvar={(p) => window.location.assign(`/projetos/${p.id}`)}
+          aoSalvar={(p) => irPara(`/projetos/${p.id}`)}
         />
       )}
       <fieldset className="flex flex-wrap gap-2" aria-label="Filtros">
@@ -550,7 +551,7 @@ export function PaginaDoProjeto({
   async function aoExcluir() {
     if (!window.confirm("Excluir este projeto de vez? Isso não tem volta.")) return;
     const r = await excluirProjeto(projeto.id);
-    if (r.ok) window.location.assign("/projetos");
+    if (r.ok) irPara("/projetos");
     else setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
   }
 
@@ -671,7 +672,7 @@ export function PaginaDoProjeto({
             euId={euId}
             projetoId={projeto.id}
             aoCancelar={() => setCriando(false)}
-            aoCriar={(t) => window.location.assign(`/tarefas/${t.id}`)}
+            aoCriar={(t) => irPara(`/tarefas/${t.id}`)}
           />
         )}
         {/* Lista (agrupada por lista do projeto), Kanban pelos status do projeto e calendário (M3-04). */}

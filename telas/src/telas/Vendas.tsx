@@ -49,6 +49,7 @@ import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { BotaoDeCopiar } from "@/componentes/ui/copiar";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { CadenciaDoNegocio, RegrasDasCadencias, useCadencias } from "./Cadencias";
@@ -423,16 +424,16 @@ export function Vendas({
               Novo negócio
             </Button>
           )}
-          <Button variant="contorno" onClick={() => window.location.assign("/vendas/midias")}>
+          <Button variant="contorno" onClick={() => irPara("/vendas/midias")}>
             <Images />
             Mídias
           </Button>
-          <Button variant="contorno" onClick={() => window.location.assign("/vendas/cadencias")}>
+          <Button variant="contorno" onClick={() => irPara("/vendas/cadencias")}>
             <Repeat />
             Cadências
           </Button>
           {podeConfigurar && (
-            <Button variant="contorno" onClick={() => window.location.assign("/vendas/configuracoes")}>
+            <Button variant="contorno" onClick={() => irPara("/vendas/configuracoes")}>
               <Settings />
               Configurações
             </Button>

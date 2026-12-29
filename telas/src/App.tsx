@@ -18,7 +18,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { isValidElement, useCallback, useEffect, useState } from "react";
+import { Fragment, isValidElement, useCallback, useEffect, useState } from "react";
 import {
   type AvisoDeAcesso,
   conferirSessaoNoServidor,
@@ -41,6 +41,7 @@ import { Mago } from "./componentes/Mago";
 import { Sino } from "./componentes/Sino";
 import { Button } from "./componentes/ui/button";
 import { Card } from "./componentes/ui/card";
+import { interceptarLinks, useEndereco } from "./navegacao";
 import { suporteDisponivel } from "./suporte";
 import { Entrar, RecuperarSenha, RedefinirSenha } from "./telas/Acesso";
 import { Auditoria, Pessoas, RegrasDaPlataforma, Seguranca } from "./telas/Administrador";
@@ -63,6 +64,7 @@ import { ContasDeIa } from "./telas/ContasDeIa";
 import { ListaDeContatos, PaginaDoContato } from "./telas/Contatos";
 import { Contratos } from "./telas/Contratos";
 import { Conversa } from "./telas/Conversa";
+import { CaixaDaConversaFalada, ProvedorDaConversaFalada } from "./telas/ConversaFaladaGlobal";
 import { AceitarConvite } from "./telas/Convite";
 import { Custos } from "./telas/Custos";
 import { DadosDaEmpresa } from "./telas/DadosDaEmpresa";
@@ -164,7 +166,9 @@ function TopoSimples({
 export function App() {
   const [tema, setTema] = useState<Tema>(lerTema);
   const instalar = useInstalacao();
-  const caminho = window.location.pathname;
+  // Decisão 0144: a troca de tela não recarrega a página; a versão muda a cada troca e monta a tela de novo.
+  const { caminho, versao } = useEndereco();
+  useEffect(() => interceptarLinks(), []);
   const [sessao, setSessao] = useState<Sessao | null | undefined>(undefined);
   const [empresas, setEmpresas] = useState<EmpresaMinha[]>([]);
   /** As empresas já chegaram da API (antes disso, não dá para saber o que a pessoa pode ver). */
@@ -753,48 +757,52 @@ export function App() {
     );
 
   return (
-    <Casca
-      sessao={sessao}
-      empresas={empresas}
-      caminho={caminho}
-      menuExtra={plataformaAberta ? [] : menuExtra}
-      plataforma={plataformaAberta}
-      dono={dono}
-      telaCheia={isValidElement(conteudo) && conteudo.type === CaixaDeConversas}
-      tema={tema}
-      aoTrocarTema={setTema}
-      aoTrocarEmpresa={(id) => void aoTrocarEmpresa(id)}
-      aoSair={() => void aoSair()}
-      instalar={instalar ? () => void instalar.prompt() : null}
-      sino={
-        temEmpresaAtiva && !plataformaAberta ? (
-          <Sino
-            variasEmpresas={empresas.length > 1}
-            aoMudar={() => void carregarEmpresas()}
-            aoTrocarEmpresa={async (id) => {
-              await trocarEmpresa(id);
-            }}
-          />
-        ) : null
-      }
-      busca={
-        temEmpresaAtiva && !plataformaAberta ? (
-          <Busca
-            podeAgentes={pode("agentes", "ver")}
-            podeCriarTarefa={pode("tarefas", "criar")}
-            podeCriarProjeto={pode("projetos", "criar")}
-          />
-        ) : null
-      }
-    >
-      <AvisosDeAcesso avisos={avisos} aoResponder={() => void carregarAvisos()} />
-      {temEmpresaAtiva && !plataformaAberta && <AvisosDoMago />}
-      {temEmpresaAtiva && !plataformaAberta && veConversas && (
-        <ContarConversas aoContar={setEsperandoAEquipe} />
-      )}
-      {temEmpresaAtiva && !plataformaAberta && pode("agentes", "excluir") && <AvisoDaParada />}
-      {conteudo}
-    </Casca>
+    // Decisão 0144: a conversa falada fica acima das telas (e da troca de tela), com a caixa flutuante fora da Conversa.
+    <ProvedorDaConversaFalada>
+      <Casca
+        sessao={sessao}
+        empresas={empresas}
+        caminho={caminho}
+        menuExtra={plataformaAberta ? [] : menuExtra}
+        plataforma={plataformaAberta}
+        dono={dono}
+        telaCheia={isValidElement(conteudo) && conteudo.type === CaixaDeConversas}
+        tema={tema}
+        aoTrocarTema={setTema}
+        aoTrocarEmpresa={(id) => void aoTrocarEmpresa(id)}
+        aoSair={() => void aoSair()}
+        instalar={instalar ? () => void instalar.prompt() : null}
+        sino={
+          temEmpresaAtiva && !plataformaAberta ? (
+            <Sino
+              variasEmpresas={empresas.length > 1}
+              aoMudar={() => void carregarEmpresas()}
+              aoTrocarEmpresa={async (id) => {
+                await trocarEmpresa(id);
+              }}
+            />
+          ) : null
+        }
+        busca={
+          temEmpresaAtiva && !plataformaAberta ? (
+            <Busca
+              podeAgentes={pode("agentes", "ver")}
+              podeCriarTarefa={pode("tarefas", "criar")}
+              podeCriarProjeto={pode("projetos", "criar")}
+            />
+          ) : null
+        }
+      >
+        <AvisosDeAcesso avisos={avisos} aoResponder={() => void carregarAvisos()} />
+        {temEmpresaAtiva && !plataformaAberta && <AvisosDoMago />}
+        {temEmpresaAtiva && !plataformaAberta && veConversas && (
+          <ContarConversas aoContar={setEsperandoAEquipe} />
+        )}
+        {temEmpresaAtiva && !plataformaAberta && pode("agentes", "excluir") && <AvisoDaParada />}
+        <Fragment key={versao}>{conteudo}</Fragment>
+        {temEmpresaAtiva && !plataformaAberta && <CaixaDaConversaFalada caminho={caminho} />}
+      </Casca>
+    </ProvedorDaConversaFalada>
   );
 }
 

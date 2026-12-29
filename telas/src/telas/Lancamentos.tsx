@@ -28,6 +28,7 @@ import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { centavosDoTexto } from "./Catalogo";
@@ -882,7 +883,7 @@ export function MenuDoFinanceiro({
           key={i.id}
           variant={atual === i.id ? "principal" : "contorno"}
           aria-current={atual === i.id ? "page" : undefined}
-          onClick={() => window.location.assign(`/financeiro/${i.id}`)}
+          onClick={() => irPara(`/financeiro/${i.id}`)}
         >
           {i.nome}
         </Button>

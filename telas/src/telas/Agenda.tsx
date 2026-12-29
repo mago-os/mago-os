@@ -19,6 +19,7 @@ import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { usePessoas } from "./Tarefas";
@@ -576,7 +577,7 @@ export function PaginaDoEvento({ id, euId }: { id: string; euId: string }) {
       naSerie ? { alcance, ocorrencia: dia } : {},
     );
     if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
-    location.href = "/agenda";
+    irPara("/agenda");
   }
   const quando = e.diaInteiro
     ? `${e.inicio.dia}${e.fim.dia !== e.inicio.dia ? ` a ${e.fim.dia}` : ""} (dia todo)`
@@ -620,7 +621,7 @@ export function PaginaDoEvento({ id, euId }: { id: string; euId: string }) {
           aoCancelar={() => setEditando(false)}
           aoSalvar={(novo) => {
             setEditando(false);
-            if (novo.id !== e.id) location.href = `/agenda/${novo.id}`;
+            if (novo.id !== e.id) irPara(`/agenda/${novo.id}`);
             else void carregar();
           }}
         />

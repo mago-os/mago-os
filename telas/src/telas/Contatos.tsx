@@ -27,6 +27,7 @@ import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { cn } from "@/lib/utils";
+import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { ChamadosLigados } from "./Chamados";
@@ -226,7 +227,7 @@ export function ListaDeContatos({ podeCriar }: { podeCriar: boolean }) {
           {...(inicial ? { inicial } : {})}
           aoCancelar={() => setCriando(false)}
           aoSalvar={(c) => {
-            location.href = `/contatos/${c.id}`;
+            irPara(`/contatos/${c.id}`);
           }}
         />
       )}
@@ -914,7 +915,7 @@ export function PaginaDoContato({ id }: { id: string }) {
       if (r.codigo === "CONFIRMACAO_NECESSARIA") return setConfirmar(true);
       return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
     }
-    location.href = "/contatos";
+    irPara("/contatos");
   }
 
   if (confirmar)

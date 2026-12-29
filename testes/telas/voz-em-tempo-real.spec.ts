@@ -276,6 +276,87 @@ test.describe("voz em tempo real na conversa falada", () => {
     await expect.poll(() => estado.encerradas).toEqual([{ motivo: "pessoa_encerrou" }]);
   });
 
+  test("decisão 0144: o coordenador abre outra tela sem recarregar, e a conversa falada continua na caixa flutuante", async ({
+    page,
+  }) => {
+    const { estado, agente } = await simular(page, { sessao: "ok" });
+    estado.responder = (texto) => {
+      estado.mensagens.push(
+        texto.includes("tarefas")
+          ? mensagem(agente, "Abri as suas tarefas atrasadas.", {
+              destino: { caminho: "/tarefas?prazo=atrasadas", rotulo: "Tarefas atrasadas" },
+            } as Partial<Mensagem>)
+          : mensagem(agente, "Você tem duas reuniões amanhã."),
+      );
+    };
+    await entrar(page, admin.email);
+    await page.goto(`/conversa?c=${CONVERSA}`);
+    // Um marcador na janela: some se a página recarregar.
+    await page.evaluate(() => {
+      (window as unknown as { __semRecarregar: boolean }).__semRecarregar = true;
+    });
+    await page.getByRole("button", { name: "Conversa falada", exact: true }).click();
+    await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
+
+    expect(
+      await chamar(page, "pedir_ao_coordenador", { texto: "abre as minhas tarefas atrasadas" }),
+    ).toContain("Abri as suas tarefas atrasadas.");
+    await expect(page).toHaveURL(/\/tarefas\?prazo=atrasadas$/);
+    expect(
+      await page.evaluate(() => (window as unknown as { __semRecarregar?: boolean }).__semRecarregar),
+    ).toBe(true);
+    const caixa = page.getByRole("region", { name: "Conversa falada com o coordenador" });
+    await expect(caixa).toBeVisible();
+    await expect(caixa.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
+    await expect(caixa.getByText("Abri as suas tarefas atrasadas.")).toBeVisible();
+    expect(estado.sessoes).toBe(1);
+    expect(estado.encerradas).toEqual([]);
+
+    // Escrever pela caixa: vai para a mesma conversa, por escrito, e a resposta aparece nela.
+    await caixa.getByLabel("Escrever ao coordenador").fill("tenho reunião amanhã?");
+    await caixa.getByRole("button", { name: "Enviar ao coordenador" }).click();
+    await expect(caixa.getByText("Você tem duas reuniões amanhã.")).toBeVisible();
+    expect(estado.enviados.at(-1)).toEqual({ conversaId: CONVERSA, texto: "tenho reunião amanhã?" });
+
+    // O link do menu também troca de tela sem recarregar, e a voz continua.
+    await page.getByRole("link", { name: "Projetos" }).first().click();
+    await expect(page).toHaveURL(/\/projetos$/);
+    await expect(caixa).toBeVisible();
+    expect(
+      await page.evaluate(() => (window as unknown as { __semRecarregar?: boolean }).__semRecarregar),
+    ).toBe(true);
+
+    // Voltar à conversa: a caixa some e a conversa falada segue na tela Conversa.
+    await caixa.getByRole("button", { name: "Voltar à conversa" }).click();
+    await expect(page).toHaveURL(new RegExp(`/conversa\\?c=${CONVERSA}$`));
+    await expect(caixa).toHaveCount(0);
+    await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
+    await expect(page.getByText("Você tem duas reuniões amanhã.")).toBeVisible();
+
+    // O voltar do navegador também não recarrega; o Encerrar da caixa fecha a sessão.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/projetos$/);
+    await caixa.getByRole("button", { name: "Encerrar" }).click();
+    await expect.poll(() => estado.encerradas).toEqual([{ motivo: "pessoa_encerrou" }]);
+    await expect(caixa).toHaveCount(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { __semRecarregar?: boolean }).__semRecarregar),
+    ).toBe(true);
+  });
+
+  test("decisão 0144: o clique com Ctrl/Cmd num link do menu continua abrindo outra aba", async ({
+    page,
+  }) => {
+    await simular(page, { sessao: "ok" });
+    await entrar(page, admin.email);
+    const link = page.getByRole("link", { name: "Projetos" }).first();
+    test.skip(!(await link.isVisible()), "o menu de baixo do celular não tem Projetos");
+    const nova = page.context().waitForEvent("page");
+    await link.click({ modifiers: ["ControlOrMeta"] });
+    expect(new URL((await nova).url()).pathname).toBe("/projetos");
+    await expect(page).not.toHaveURL(/\/projetos$/);
+  });
+
   test("sem voz em tempo real (o limite), a conversa segue por escrito, sem a voz do aparelho", async ({
     page,
   }) => {
