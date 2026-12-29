@@ -295,7 +295,10 @@ describe.skipIf(!bancoDisponivel)("memória dos agentes", () => {
   });
 
   it("travas das ferramentas: atendimento só no contato e não verificado; empresa só com pessoa e sem texto de outros", async () => {
-    const atendimento = { atendimento: { contatoId: ids.cliente }, origem: "atendimento" as const };
+    const atendimento = {
+      atendimento: { contatoId: ids.cliente, conversaId: crypto.randomUUID() },
+      origem: "atendimento" as const,
+    };
     const r = await ferramenta(
       "lembrar",
       {
@@ -453,7 +456,11 @@ describe.skipIf(!bancoDisponivel)("memória dos agentes", () => {
     const doCliente = await ferramenta(
       "lembrar",
       { texto: "Tem dois filhos e gosta de futebol", escopo: "contato", contatoId: ids.cliente },
-      { agenteId: ids.sdr, pedidaPor: null, atendimento: { contatoId: ids.cliente } },
+      {
+        agenteId: ids.sdr,
+        pedidaPor: null,
+        atendimento: { contatoId: ids.cliente, conversaId: crypto.randomUUID() },
+      },
     );
     await conferirMemorias({
       poolApp: api.poolApp,

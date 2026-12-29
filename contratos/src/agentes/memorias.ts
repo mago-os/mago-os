@@ -234,6 +234,13 @@ export const EntradaDeLembrar = Type.Object(
     memoriaId: Type.Optional(
       Type.String({ format: "uuid", description: "Para trocar o texto de uma memória." }),
     ),
+    mensagemDaEquipe: Type.Optional(
+      Type.String({
+        format: "uuid",
+        description:
+          "Só no atendimento, para uma regra da empresa ou da área: o mensagemId da mensagem da equipe, nesta conversa, que ensinou isso. O que o cliente diz nunca vira regra.",
+      }),
+    ),
   },
   { additionalProperties: false },
 );

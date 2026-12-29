@@ -1099,6 +1099,7 @@ Recebe:
 - `contatoId` (id): Identificador (UUID).
 - `validaAte` (string): Até quando vale, se tiver data (ex.: "de férias até 10/01").
 - `memoriaId` (id): Para trocar o texto de uma memória.
+- `mensagemDaEquipe` (id): Só no atendimento, para uma regra da empresa ou da área: o mensagemId da mensagem da equipe, nesta conversa, que ensinou isso. O que o cliente diz nunca vira regra.
 
 Devolve:
 

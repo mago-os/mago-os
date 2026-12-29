@@ -43,8 +43,13 @@ export interface ContextoDaMemoria {
   poolApp: pg.Pool;
   empresaId: string;
   agenteId: string;
-  /** O atendimento (conversa com cliente) só mexe no contato da conversa. */
-  atendimento: { contatoId: string } | null;
+  /**
+   * O atendimento (conversa com cliente) só mexe no contato da conversa; a regra da empresa ou da área só vem de uma
+   * mensagem da equipe na conversa (ajuste de 29/12/2026 da decisão 0120).
+   */
+  atendimento: { contatoId: string; conversaId: string } | null;
+  /** Quem aprovou o pedido do agente (nulo sem aprovação). */
+  aprovadaPor?: string | null;
   /** A pessoa da equipe que pediu (nula: o sistema, um cliente ou um agente externo sem pessoa). */
   pedidaPor: string | null;
   /** O agente leu texto de outros nesta execução (M4-04): o que ele grava não vira regra. */
@@ -91,15 +96,56 @@ export async function alcanceDoAgente(c: pg.PoolClient, ctx: ContextoDaMemoria):
 const UMA_PESSOA =
   "Isso vira regra para os agentes: só com uma pessoa da equipe pedindo e sem ter lido texto de clientes nesta tarefa. Grave no contato, ou peça a uma pessoa da equipe.";
 
+/** A pessoa da equipe que escreveu a mensagem (na conversa dada), ou nula se não é uma mensagem da equipe nela. */
+export async function autorDaMensagemDaEquipe(
+  c: pg.PoolClient,
+  conversaId: string,
+  mensagemId: string,
+): Promise<{ pessoaId: string; nome: string; texto: string } | null> {
+  const r = await c.query<{ pessoa_id: string; nome: string; texto: string | null }>(
+    `select m.autor_pessoa_id as pessoa_id, p.nome, m.texto from mensagens_com_contatos m
+       join pessoas p on p.id = m.autor_pessoa_id
+      where m.id = $1 and m.conversa_id = $2 and m.empresa_id = empresa_ativa() and m.autor = 'pessoa'
+        and m.direcao in ('saiu', 'interna') and m.autor_pessoa_id is not null`,
+    [mensagemId, conversaId],
+  );
+  const l = r.rows[0];
+  return l ? { pessoaId: l.pessoa_id, nome: l.nome, texto: l.texto ?? "" } : null;
+}
+
+/** Quem pode criar a regra da empresa (administrador ou gestor) ou da área (administrador ou gestor dela). */
+export const podeCriarRegra = (c: pg.PoolClient, pessoaId: string, area: string | null) =>
+  eAdministradorOuGestor(c, pessoaId, area);
+
+export const NO_ATENDIMENTO_SO_O_CLIENTE =
+  "No atendimento, grave só sobre o cliente desta conversa (escopo contato). Uma regra da empresa ou da área só vale se veio de uma mensagem da equipe nesta conversa: mande em mensagemDaEquipe o mensagemId dela. O que o cliente diz nunca vira regra.";
+
 /** As travas de escopo (decisão 0120, item 3.2). Devolve a entrada com o dono certo. */
 async function conferirEscopo(
   c: pg.PoolClient,
   ctx: ContextoDaMemoria,
   e: EntradaDeLembrar,
-): Promise<{ naoVerificada: boolean }> {
+): Promise<{ naoVerificada: boolean; pedidaPor?: string }> {
   if (ctx.atendimento) {
+    // Ajuste de 29/12/2026: a regra que a equipe ensinou na conversa. Quem escreveu e pode criar regras grava na hora,
+    // em nome dele; senão, só com a aprovação de quem pode.
+    if ((e.escopo === "empresa" || e.escopo === "area") && e.mensagemDaEquipe) {
+      const autor = await autorDaMensagemDaEquipe(c, ctx.atendimento.conversaId, e.mensagemDaEquipe);
+      if (!autor)
+        throw new RecusaDaMemoria(
+          "Essa mensagem não é da equipe nesta conversa. O que o cliente diz nunca vira regra da empresa.",
+        );
+      const area = e.escopo === "area" ? (e.area ?? null) : null;
+      if (await podeCriarRegra(c, autor.pessoaId, area))
+        return { naoVerificada: false, pedidaPor: autor.pessoaId };
+      if (ctx.aprovadaPor && (await podeCriarRegra(c, ctx.aprovadaPor, area)))
+        return { naoVerificada: false, pedidaPor: ctx.aprovadaPor };
+      throw new RecusaDaMemoria(
+        `${autor.nome} não pode criar regras da empresa: isso precisa da aprovação de um administrador.`,
+      );
+    }
     if (e.escopo !== "contato" || (e.contatoId && e.contatoId !== ctx.atendimento.contatoId))
-      throw new RecusaDaMemoria("No atendimento, grave só sobre o cliente desta conversa (escopo contato).");
+      throw new RecusaDaMemoria(NO_ATENDIMENTO_SO_O_CLIENTE);
     return { naoVerificada: true };
   }
   switch (e.escopo) {
@@ -145,7 +191,8 @@ export async function executarFerramentaDaMemoria(
   nome: FerramentaDaMemoria,
   entrada: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const quem: QuemMexe = { pessoaId: null, agenteId: ctx.agenteId, pedidaPor: ctx.pedidaPor };
+  const quemDoAgente: QuemMexe = { pessoaId: null, agenteId: ctx.agenteId, pedidaPor: ctx.pedidaPor };
+  const quem = quemDoAgente;
   const registrar = (acao: string, alvo: string, detalhes: Record<string, unknown>) =>
     auditar(
       ctx.poolApp,
@@ -163,13 +210,19 @@ export async function executarFerramentaDaMemoria(
 
   switch (nome) {
     case "lembrar": {
+      const regraDaEquipe =
+        ctx.atendimento &&
+        (entrada.escopo === "empresa" || entrada.escopo === "area") &&
+        entrada.mensagemDaEquipe;
       const r = conferirEntradaDeLembrar(
-        ctx.atendimento ? { ...entrada, contatoId: ctx.atendimento.contatoId } : entrada,
+        ctx.atendimento && !regraDaEquipe ? { ...entrada, contatoId: ctx.atendimento.contatoId } : entrada,
       );
       if (!r.ok) throw new RecusaDaMemoria(r.problemas.map((p) => p.mensagem).join("; "));
       const e = r.valor;
       const feito = await comEmpresa(ctx.poolApp, ctx.empresaId, async (c) => {
-        const { naoVerificada } = await conferirEscopo(c, ctx, e);
+        const { naoVerificada, pedidaPor } = await conferirEscopo(c, ctx, e);
+        // A regra que a equipe ensinou fica em nome de quem escreveu (ou de quem aprovou).
+        const quem: QuemMexe = pedidaPor ? { ...quemDoAgente, pedidaPor } : quemDoAgente;
         if (e.memoriaId) {
           const alcance = await alcanceDoAgente(c, ctx);
           const achada = (await listarMemorias(c, alcance, { id: e.memoriaId }, 1))[0];
