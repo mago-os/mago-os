@@ -286,7 +286,10 @@ test.describe("voz em tempo real na conversa falada", () => {
           ? mensagem(agente, "Abri as suas tarefas atrasadas.", {
               destino: { caminho: "/tarefas?prazo=atrasadas", rotulo: "Tarefas atrasadas" },
             } as Partial<Mensagem>)
-          : mensagem(agente, "Você tem duas reuniões amanhã."),
+          : mensagem(
+              agente,
+              "Você tem duas reuniões amanhã: às 9h com a equipe de vendas, para revisar o funil do mês, e às 15h com o cliente Silva, sobre a renovação do contrato anual.",
+            ),
       );
     };
     await entrar(page, admin.email);
@@ -315,7 +318,35 @@ test.describe("voz em tempo real na conversa falada", () => {
     // Escrever pela caixa: vai para a mesma conversa, por escrito, e a resposta aparece nela.
     await caixa.getByLabel("Escrever ao coordenador").fill("tenho reunião amanhã?");
     await caixa.getByRole("button", { name: "Enviar ao coordenador" }).click();
-    await expect(caixa.getByText("Você tem duas reuniões amanhã.")).toBeVisible();
+    // A resposta aparece inteira (sem cortar) e o rosto fica no alto da caixa.
+    const resposta = caixa.getByText(/^Você tem duas reuniões amanhã: .* contrato anual\.$/);
+    await expect(resposta).toBeVisible();
+    expect(await resposta.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true);
+    const rosto = await caixa.getByRole("img", { name: /^Rosto animado/ }).boundingBox();
+    const titulo = await caixa.getByText("Voz em tempo real. Pode falar.").boundingBox();
+    expect(rosto && titulo && rosto.y < titulo.y).toBe(true);
+
+    // A caixa pode ser arrastada pela barra de cima, e a posição fica guardada; Esc na alça volta ao canto.
+    const antes = (await caixa.boundingBox()) as { x: number; y: number };
+    const alca = caixa.getByRole("button", { name: /^Mover a caixa/ });
+    const a = (await alca.boundingBox()) as { x: number; y: number; width: number; height: number };
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 - 40, a.y + a.height / 2 - 120, { steps: 5 });
+    await page.mouse.up();
+    const depois = (await caixa.boundingBox()) as { x: number; y: number };
+    expect(depois.y).toBeLessThan(antes.y - 60);
+    expect(await page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada"))).not.toBeNull();
+    await alca.focus();
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => (await caixa.boundingBox())?.y).toBe(antes.y);
+    expect(await page.evaluate(() => localStorage.getItem("mago:caixa-da-conversa-falada"))).toBeNull();
+    // Recolher deixa só a barra, com o estado em uma palavra; abrir volta tudo.
+    await caixa.getByRole("button", { name: "Recolher a caixa" }).click();
+    await expect(caixa.getByLabel("Escrever ao coordenador")).toHaveCount(0);
+    await expect(caixa.getByText("Ouvindo", { exact: true })).toBeVisible();
+    await caixa.getByRole("button", { name: "Abrir a caixa" }).click();
+    await expect(caixa.getByLabel("Escrever ao coordenador")).toBeVisible();
     expect(estado.enviados.at(-1)).toEqual({ conversaId: CONVERSA, texto: "tenho reunião amanhã?" });
 
     // O link do menu também troca de tela sem recarregar, e a voz continua.
@@ -331,7 +362,7 @@ test.describe("voz em tempo real na conversa falada", () => {
     await expect(page).toHaveURL(new RegExp(`/conversa\\?c=${CONVERSA}$`));
     await expect(caixa).toHaveCount(0);
     await expect(page.getByText("Voz em tempo real. Pode falar.")).toBeVisible();
-    await expect(page.getByText("Você tem duas reuniões amanhã.")).toBeVisible();
+    await expect(page.getByText(/^Você tem duas reuniões amanhã: /)).toBeVisible();
 
     // O voltar do navegador também não recarrega; o Encerrar da caixa fecha a sessão.
     await page.goBack();
