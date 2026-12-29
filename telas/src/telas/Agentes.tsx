@@ -407,6 +407,14 @@ export function PaginaDoAgente({
   const [agente, setAgente] = useState<AgenteNaLista | null | undefined>(undefined);
   const [editando, setEditando] = useState(false);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
+  const [aba, setAba] = useState<AbaDoAgente>(abaDoEndereco);
+  function trocarDeAba(nova: AbaDoAgente) {
+    setAba(nova);
+    const url = new URL(window.location.href);
+    if (nova === "visao") url.searchParams.delete("aba");
+    else url.searchParams.set("aba", nova);
+    window.history.replaceState(window.history.state, "", url);
+  }
   const carregar = useCallback(async () => {
     const r = await verAgente(id);
     setAgente(r.ok && r.dados ? r.dados : null);
@@ -452,6 +460,162 @@ export function PaginaDoAgente({
   }
 
   const desligado = agente.situacao === "desligado";
+  const interno = agente.tipo === "interno";
+  const podeTestar = interno && !desligado && (podeEditar || agente.responsavelId === euId);
+
+  const visao = (
+    <>
+      <Card className="gap-2 text-sm">
+        <Linha rotulo="Responsável" valor={agente.responsavelNome} />
+        {agente.tipo === "externo" ? (
+          <>
+            <Linha rotulo="Onde roda" valor={agente.ondeRoda ?? "Não informado"} />
+            <Linha rotulo="Tipo" valor="Externo (entra pelo MCP)" />
+            {/* M12-11: a forma de conexão e a lista de ferramentas aparecem na página, com a explicação. */}
+            <Linha rotulo="Forma de conexão" valor={NOME_DOS_CANAIS[agente.canais]} />
+            <p className="text-xs text-texto-2">
+              Por onde a chave do agente entra: pelo servidor MCP, pela API pública ou pelos dois.
+            </p>
+            <Linha
+              rotulo="Ferramentas na lista"
+              valor={agente.listaDeFerramentas === "todas" ? "Todas" : "Só as essenciais"}
+            />
+            <p className="text-xs text-texto-2">{EXPLICACAO_DA_LISTA}</p>
+          </>
+        ) : (
+          <Linha
+            rotulo="Tipo"
+            valor={
+              agente.papel === "coordenador"
+                ? "Interno: coordenador"
+                : agente.papel === "atendimento"
+                  ? "Interno: atendimento dos clientes"
+                  : "Interno: Gerente de projetos"
+            }
+          />
+        )}
+        <Linha
+          rotulo="Tarefas abertas"
+          valor={agente.tarefasAbertas === 1 ? "1" : String(agente.tarefasAbertas)}
+        />
+        {agente.tipo === "externo" && (
+          <Linha rotulo="Sem sinal por" valor={`${agente.minutosSemSinal} min, a tarefa volta para a fila`} />
+        )}
+        {agente.desligadoEm && (
+          <Linha rotulo="Desligado em" valor={new Date(agente.desligadoEm).toLocaleString("pt-BR")} />
+        )}
+      </Card>
+      {/* M12-08: a área de testes e a prova, para quem pode editar o agente e o responsável. */}
+      {podeTestar && (
+        <Card className="gap-2">
+          <CardTitulo>Testar o agente</CardTitulo>
+          <CardDescricao>
+            Converse com o agente sem tocar em nada de verdade, com papéis de cliente prontos e um rascunho
+            que vale só no teste.
+          </CardDescricao>
+          <a href={`/agentes/${agente.id}/testar`} className="w-fit text-sm underline">
+            Abrir a área de testes
+          </a>
+        </Card>
+      )}
+      {podeTestar && (
+        <Card className="gap-2">
+          <CardTitulo>Prova do agente</CardTitulo>
+          <CardDescricao>
+            A nota de 0 a 10 dos casos de prova e a bateria de golpe. Uma mudança nas instruções, no modelo ou
+            numa skill só entra no ar se o agente passar.
+          </CardDescricao>
+          <a href={`/agentes/${agente.id}/prova`} className="w-fit text-sm underline">
+            Ver a prova
+          </a>
+        </Card>
+      )}
+      {interno && (
+        <AvaliacoesDoAgente
+          agenteId={agente.id}
+          podeVerExemplos={agente.responsavelId === euId || podeEditar}
+        />
+      )}
+    </>
+  );
+
+  const configuracao =
+    interno && !desligado ? (
+      <>
+        {podeEditar && (
+          <ModeloDoAgente
+            agenteId={agente.id}
+            pausado={agente.situacao === "pausado"}
+            aoMudar={() => void carregar()}
+          />
+        )}
+        {/* M12-14: a voz nas respostas em áudio. */}
+        {podeEditar && <VozDoAgente agenteId={agente.id} />}
+        {podeBase && <ConhecimentoNoAgente agenteId={agente.id} podeEditar={podeEditar} />}
+        {/* M9-13: criar outro SDR, voltar ao original e duplicar as skills prontas (agentes de atendimento). */}
+        {agente.papel === "atendimento" &&
+          (personalizar.duplicar || personalizar.voltar || personalizar.duplicarSkill) && (
+            <PersonalizarAgente agenteId={agente.id} nome={agente.nome} pode={personalizar} />
+          )}
+      </>
+    ) : null;
+  const temConfiguracao =
+    interno &&
+    !desligado &&
+    (podeEditar ||
+      podeBase ||
+      (agente.papel === "atendimento" &&
+        (personalizar.duplicar || personalizar.voltar || personalizar.duplicarSkill)));
+
+  const acesso =
+    agente.tipo === "externo" ? (
+      <>
+        {podeEditar && <ChavesDoAgente agenteId={agente.id} desligado={desligado} />}
+        {podeEditar && !desligado && <AvisoDoAgente agenteId={agente.id} />}
+        {/* M12-12: o limite de leitura do agente externo e o quadro da pausa por passar do limite. */}
+        {!desligado && (
+          <LimiteDeLeitura agenteId={agente.id} podeEditar={podeEditar} aoMudar={() => void carregar()} />
+        )}
+      </>
+    ) : null;
+  const temAcesso = agente.tipo === "externo" && (podeEditar || !desligado);
+
+  const abas: { id: AbaDoAgente; nome: string; conteudo: React.ReactNode }[] = [
+    { id: "visao", nome: "Visão geral", conteudo: visao },
+    ...(temConfiguracao
+      ? [{ id: "configuracao" as const, nome: "Configuração", conteudo: configuracao }]
+      : []),
+    ...(temAcesso ? [{ id: "acesso" as const, nome: "Acesso", conteudo: acesso }] : []),
+    ...(!desligado
+      ? [
+          {
+            id: "regras" as const,
+            nome: "Regras",
+            conteudo: <RegrasDoAgente agenteId={agente.id} externo={agente.tipo === "externo"} />,
+          },
+        ]
+      : []),
+    ...(interno && !desligado
+      ? [
+          {
+            id: "limites" as const,
+            nome: "Limites",
+            conteudo: <LimitesDoAgente agenteId={agente.id} podeEditar={podeEditar} />,
+          },
+        ]
+      : []),
+    ...(interno
+      ? [
+          {
+            id: "execucoes" as const,
+            nome: "Execuções",
+            conteudo: <ExecucoesDoAgente agenteId={agente.id} />,
+          },
+        ]
+      : []),
+  ];
+  const abaAtual = abas.find((a) => a.id === aba) ?? (abas[0] as (typeof abas)[number]);
+
   return (
     <main className="mx-auto grid max-w-3xl gap-4 px-4 py-5 md:py-8">
       <Voltar />
@@ -463,6 +627,31 @@ export function PaginaDoAgente({
           <Situacao situacao={agente.situacao} />
           <span>{ultimoSinal(agente.ultimoSinalEm)}</span>
         </div>
+        {/* Os botões do agente ficam no topo, perto do nome, e não no fim da página. */}
+        {!desligado && !editando && (podeEditar || podeDesligar) && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {podeEditar && (
+              <Button variant="contorno" onClick={() => setEditando(true)}>
+                Editar
+              </Button>
+            )}
+            {podeEditar && agente.situacao === "ativo" && (
+              <Button variant="contorno" onClick={() => void acao("pausar")}>
+                Pausar
+              </Button>
+            )}
+            {podeEditar && agente.situacao === "pausado" && (
+              <Button variant="contorno" onClick={() => void acao("retomar")}>
+                Retomar
+              </Button>
+            )}
+            {podeDesligar && (
+              <Button variant="perigo" onClick={() => void acao("desligar")}>
+                Desligar
+              </Button>
+            )}
+          </div>
+        )}
       </div>
       {agente.descricao && <p className="whitespace-pre-wrap text-pretty">{agente.descricao}</p>}
       {mensagem && <Aviso {...mensagem} />}
@@ -478,147 +667,65 @@ export function PaginaDoAgente({
           }}
         />
       ) : (
-        <Card className="gap-2 text-sm">
-          <Linha rotulo="Responsável" valor={agente.responsavelNome} />
-          {agente.tipo === "externo" ? (
-            <>
-              <Linha rotulo="Onde roda" valor={agente.ondeRoda ?? "Não informado"} />
-              <Linha rotulo="Tipo" valor="Externo (entra pelo MCP)" />
-              {/* M12-11: a forma de conexão e a lista de ferramentas aparecem na página, com a explicação. */}
-              <Linha rotulo="Forma de conexão" valor={NOME_DOS_CANAIS[agente.canais]} />
-              <p className="text-xs text-texto-2">
-                Por onde a chave do agente entra: pelo servidor MCP, pela API pública ou pelos dois.
-              </p>
-              <Linha
-                rotulo="Ferramentas na lista"
-                valor={agente.listaDeFerramentas === "todas" ? "Todas" : "Só as essenciais"}
-              />
-              <p className="text-xs text-texto-2">{EXPLICACAO_DA_LISTA}</p>
-            </>
+        <>
+          {abas.length > 1 && (
+            <div
+              className="-mx-4 flex gap-1 overflow-x-auto border-b border-linha px-4"
+              role="tablist"
+              aria-label="Partes do agente"
+            >
+              {abas.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="tab"
+                  id={`aba-${a.id}`}
+                  aria-selected={abaAtual.id === a.id}
+                  aria-controls="painel-do-agente"
+                  onClick={() => trocarDeAba(a.id)}
+                  className={cn(
+                    "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap",
+                    abaAtual.id === a.id
+                      ? "border-tinta text-tinta"
+                      : "border-transparent text-texto-2 hover:text-tinta",
+                  )}
+                >
+                  {a.nome}
+                </button>
+              ))}
+            </div>
+          )}
+          {abas.length > 1 ? (
+            <div
+              className="grid gap-4"
+              id="painel-do-agente"
+              role="tabpanel"
+              aria-labelledby={`aba-${abaAtual.id}`}
+            >
+              {abaAtual.conteudo}
+            </div>
           ) : (
-            <Linha
-              rotulo="Tipo"
-              valor={
-                agente.papel === "coordenador"
-                  ? "Interno: coordenador"
-                  : agente.papel === "atendimento"
-                    ? "Interno: atendimento dos clientes"
-                    : "Interno: Gerente de projetos"
-              }
-            />
+            <div className="grid gap-4">{abaAtual.conteudo}</div>
           )}
-          <Linha
-            rotulo="Tarefas abertas"
-            valor={agente.tarefasAbertas === 1 ? "1" : String(agente.tarefasAbertas)}
-          />
-          {agente.tipo === "externo" && (
-            <Linha
-              rotulo="Sem sinal por"
-              valor={`${agente.minutosSemSinal} min, a tarefa volta para a fila`}
-            />
-          )}
-          {agente.desligadoEm && (
-            <Linha rotulo="Desligado em" valor={new Date(agente.desligadoEm).toLocaleString("pt-BR")} />
-          )}
-        </Card>
-      )}
-      {/* M12-08: a área de testes, para quem pode editar o agente e o responsável. */}
-      {agente.tipo === "interno" &&
-        !desligado &&
-        !editando &&
-        (podeEditar || agente.responsavelId === euId) && (
-          <Card className="gap-2">
-            <CardTitulo>Testar o agente</CardTitulo>
-            <CardDescricao>
-              Converse com o agente sem tocar em nada de verdade, com papéis de cliente prontos e um rascunho
-              que vale só no teste.
-            </CardDescricao>
-            <a href={`/agentes/${agente.id}/testar`} className="w-fit text-sm underline">
-              Abrir a área de testes
-            </a>
-          </Card>
-        )}
-      {agente.tipo === "interno" &&
-        !desligado &&
-        !editando &&
-        (podeEditar || agente.responsavelId === euId) && (
-          <Card className="gap-2">
-            <CardTitulo>Prova do agente</CardTitulo>
-            <CardDescricao>
-              A nota de 0 a 10 dos casos de prova e a bateria de golpe. Uma mudança nas instruções, no modelo
-              ou numa skill só entra no ar se o agente passar.
-            </CardDescricao>
-            <a href={`/agentes/${agente.id}/prova`} className="w-fit text-sm underline">
-              Ver a prova
-            </a>
-          </Card>
-        )}
-      {agente.tipo === "interno" && (
-        <AvaliacoesDoAgente
-          agenteId={agente.id}
-          podeVerExemplos={agente.responsavelId === euId || podeEditar}
-        />
-      )}
-      {podeEditar && agente.tipo === "interno" && !desligado && (
-        <ModeloDoAgente
-          agenteId={agente.id}
-          pausado={agente.situacao === "pausado"}
-          aoMudar={() => void carregar()}
-        />
-      )}
-      {/* M12-14: a voz nas respostas em áudio. */}
-      {podeEditar && agente.tipo === "interno" && !desligado && <VozDoAgente agenteId={agente.id} />}
-      {podeEditar && agente.tipo === "externo" && (
-        <ChavesDoAgente agenteId={agente.id} desligado={desligado} />
-      )}
-      {podeEditar && agente.tipo === "externo" && !desligado && !editando && (
-        <AvisoDoAgente agenteId={agente.id} />
-      )}
-      {/* M12-12: o limite de leitura do agente externo e o quadro da pausa por passar do limite. */}
-      {agente.tipo === "externo" && !desligado && !editando && (
-        <LimiteDeLeitura agenteId={agente.id} podeEditar={podeEditar} aoMudar={() => void carregar()} />
-      )}
-      {!desligado && !editando && <RegrasDoAgente agenteId={agente.id} externo={agente.tipo === "externo"} />}
-      {/* M9-13: criar outro SDR, voltar ao original e duplicar as skills prontas (agentes de atendimento). */}
-      {agente.papel === "atendimento" &&
-        !desligado &&
-        !editando &&
-        (personalizar.duplicar || personalizar.voltar || personalizar.duplicarSkill) && (
-          <PersonalizarAgente agenteId={agente.id} nome={agente.nome} pode={personalizar} />
-        )}
-      {podeBase && agente.tipo === "interno" && !desligado && !editando && (
-        <ConhecimentoNoAgente agenteId={agente.id} podeEditar={podeEditar} />
-      )}
-      {agente.tipo === "interno" && !desligado && !editando && (
-        <LimitesDoAgente agenteId={agente.id} podeEditar={podeEditar} />
-      )}
-      {agente.tipo === "interno" && !editando && <ExecucoesDoAgente agenteId={agente.id} />}
-      {!desligado && !editando && (podeEditar || podeDesligar) && (
-        <div className="flex flex-wrap gap-2">
-          {podeEditar && (
-            <Button variant="contorno" onClick={() => setEditando(true)}>
-              Editar
-            </Button>
-          )}
-          {podeEditar && agente.situacao === "ativo" && (
-            <Button variant="contorno" onClick={() => void acao("pausar")}>
-              Pausar
-            </Button>
-          )}
-          {podeEditar && agente.situacao === "pausado" && (
-            <Button variant="contorno" onClick={() => void acao("retomar")}>
-              Retomar
-            </Button>
-          )}
-          {podeDesligar && (
-            <Button variant="perigo" onClick={() => void acao("desligar")}>
-              Desligar
-            </Button>
-          )}
-        </div>
+        </>
       )}
     </main>
   );
+}
+
+/** As abas da página do agente; a escolhida fica no endereço (?aba=regras), para recarregar e mandar o link. */
+type AbaDoAgente = "visao" | "configuracao" | "acesso" | "regras" | "limites" | "execucoes";
+const ABAS_DO_AGENTE: readonly AbaDoAgente[] = [
+  "visao",
+  "configuracao",
+  "acesso",
+  "regras",
+  "limites",
+  "execucoes",
+];
+function abaDoEndereco(): AbaDoAgente {
+  const a = new URLSearchParams(window.location.search).get("aba");
+  return ABAS_DO_AGENTE.includes(a as AbaDoAgente) ? (a as AbaDoAgente) : "visao";
 }
 
 const dataCurta = (iso: string) =>

@@ -128,7 +128,7 @@ test.describe("chaves de API", () => {
       },
     });
     expect(criado.ok(), await criado.text()).toBe(true);
-    await page.goto(`/agentes/${(await criado.json()).id}`);
+    await page.goto(`/agentes/${(await criado.json()).id}?aba=acesso`);
     await page.getByLabel("Endereço de aviso (https)").fill("https://hermes.exemplo.invalid/mago");
     await page.getByRole("button", { name: "Ligar aviso" }).click();
     await expect(page.getByText("Aviso imediato ligado.")).toBeVisible();

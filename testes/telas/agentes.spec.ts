@@ -82,6 +82,8 @@ test.describe("central de agentes", () => {
     ).toBeVisible();
     await page.getByRole("link", { name: /Claude no Mac/ }).click();
     await expect(page.getByText("Tarefas abertas")).toBeVisible();
+    // A página do agente é dividida em abas: as chaves ficam em Acesso.
+    await page.getByRole("tab", { name: "Acesso" }).click();
     // Chave: a inteira aparece uma vez; depois, só o começo na lista.
     await page.getByRole("button", { name: "Criar chave" }).click();
     await page.getByLabel("Nome da chave").fill("Mac da Alice");
@@ -97,9 +99,11 @@ test.describe("central de agentes", () => {
     await expect(page.getByText("Chave revogada.")).toBeVisible();
 
     // M12-11: a forma de conexão e a lista de ferramentas na página, e desligar e ligar uma ação.
+    await page.getByRole("tab", { name: "Visão geral" }).click();
     await expect(page.getByText("Forma de conexão")).toBeVisible();
     await expect(page.getByText("MCP e API pública", { exact: true })).toBeVisible();
     await expect(page.getByText("Só as essenciais", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Regras" }).click();
     await page.getByRole("button", { name: "Desligar Ver uma tarefa", exact: true }).click();
     await expect(page.getByLabel("Regra de Ver uma tarefa")).toHaveValue("bloqueado");
     await page.getByRole("button", { name: "Ligar Ver uma tarefa", exact: true }).click();
@@ -108,9 +112,11 @@ test.describe("central de agentes", () => {
     await page.getByLabel("Ferramentas na lista").selectOption("todas");
     await page.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Agente atualizado.")).toBeVisible();
+    await page.getByRole("tab", { name: "Visão geral" }).click();
     await expect(page.getByText("Todas", { exact: true })).toBeVisible();
 
     // M12-12: o limite de leitura do agente, e o quadro da pausa por passar dele, com Liberar.
+    await page.getByRole("tab", { name: "Acesso" }).click();
     await expect(page.getByText("Vale agora:")).toContainText("500 por hora");
     await page.getByLabel("Limite fixo (por hora)").fill("800");
     await page.getByRole("button", { name: "Salvar o limite" }).click();

@@ -69,10 +69,12 @@ test.describe("conversa com o mago", () => {
     await page.goto("/agentes");
     await page.getByRole("link", { name: /^Coordenador/ }).click();
     await expect(page.getByText("Interno: coordenador")).toBeVisible();
+    await page.getByRole("tab", { name: "Configuração" }).click();
     await expect(page.getByText("Modelo de IA")).toBeVisible();
     await expect(page.getByText(/Nenhum modelo liberado/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Criar chave" })).toHaveCount(0);
     // Limites de cada execução (M4-08): o administrador ajusta e volta ao padrão.
+    await page.getByRole("tab", { name: "Limites" }).click();
     await expect(page.getByText("Limites de cada execução")).toBeVisible();
     await page.getByLabel("Rodadas").fill("40");
     await page.getByRole("button", { name: "Salvar", exact: true }).click();
@@ -81,5 +83,14 @@ test.describe("conversa com o mago", () => {
     await expect(page.getByText("Limites de volta ao padrão.")).toBeVisible();
     await expect(page.getByLabel("Rodadas")).toHaveValue("30");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // A aba escolhida fica no endereço: recarregar volta nela; os botões do agente ficam no topo.
+    await expect(page).toHaveURL(/\?aba=limites$/);
+    await page.reload();
+    await expect(page.getByRole("tab", { name: "Limites" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText("Limites de cada execução")).toBeVisible();
+    await expect(page.getByText("Modelo de IA")).toHaveCount(0);
+    const topo = await page.getByRole("button", { name: "Editar", exact: true }).boundingBox();
+    const abas = await page.getByRole("tablist", { name: "Partes do agente" }).boundingBox();
+    expect((topo?.y ?? 9999) < (abas?.y ?? 0)).toBe(true);
   });
 });

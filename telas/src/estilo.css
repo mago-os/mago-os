@@ -162,6 +162,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * No celular, o menu fixo de baixo cobre o fim da tela: o que rola até ficar visível (o foco do teclado, um campo
+ * que abre) para acima dele, e não embaixo.
+ */
+@media (width < 48rem) {
+  html {
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
