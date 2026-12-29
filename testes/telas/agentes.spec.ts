@@ -184,11 +184,15 @@ test.describe("central de agentes", () => {
     await page.goto("/agentes");
     await expect(page.getByRole("link", { name: /Gerente de projetos/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Claude no Mac/ })).toHaveCount(0);
-    // O botão dos desligados fica à direita do "Parar todos os agentes".
+    // O botão dos desligados fica à direita do "Parar todos os agentes" (no celular estreito, pode descer de linha).
     const parar = await page.getByRole("button", { name: "Parar todos os agentes" }).boundingBox();
     const mostrar = await page.getByRole("button", { name: "Mostrar 1 desligado" }).boundingBox();
-    expect(Math.abs((parar?.y ?? 0) - (mostrar?.y ?? 99))).toBeLessThan(4);
-    expect((mostrar?.x ?? 0) > (parar?.x ?? 0)).toBe(true);
+    if (test.info().project.name === "computador") {
+      expect(Math.abs((parar?.y ?? 0) - (mostrar?.y ?? 99))).toBeLessThan(4);
+      expect((mostrar?.x ?? 0) > (parar?.x ?? 0)).toBe(true);
+    } else {
+      expect((mostrar?.y ?? 0) >= (parar?.y ?? 99) - 4).toBe(true);
+    }
     await page.getByRole("button", { name: "Mostrar 1 desligado" }).click();
     await expect(page.getByRole("link", { name: /Claude no Mac/ })).toBeVisible();
     await page.getByRole("button", { name: "Esconder desligados" }).click();
