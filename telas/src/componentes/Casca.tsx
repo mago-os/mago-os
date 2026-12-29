@@ -176,7 +176,10 @@ export function Casca(props: PropsDaCasca) {
       )}
     >
       {/* Menu lateral (computador) */}
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-6 border-r border-linha bg-cartao p-4 md:flex">
+      <aside
+        data-menu-lateral
+        className="sticky top-0 hidden h-dvh flex-col gap-6 border-r border-linha bg-cartao p-4 md:flex"
+      >
         <div className="shrink-0">{canto}</div>
         {!plataforma && (
           <a

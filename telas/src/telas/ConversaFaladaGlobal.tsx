@@ -22,17 +22,27 @@ import {
 } from "@mago-os/contratos";
 import {
   ArrowUpRight,
-  ChevronDown,
-  ChevronUp,
   CircleCheck,
   GripHorizontal,
   Hourglass,
+  Maximize2,
   Mic,
+  Minimize2,
+  PhoneOff,
   Send,
   Sparkles,
   X,
 } from "lucide-react";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { EstadoDoMago } from "@/componentes/desenho-do-mago";
 import { Mago } from "@/componentes/Mago";
 import { Button } from "@/componentes/ui/button";
@@ -293,14 +303,22 @@ interface Posicao {
   y: number;
 }
 const CHAVE_DA_POSICAO = "mago:caixa-da-conversa-falada";
-const CHAVE_RECOLHIDA = "mago:caixa-da-conversa-falada-recolhida";
-/** O estado em uma palavra, para a caixa recolhida. */
+const CHAVE_MINIMIZADA = "mago:caixa-da-conversa-falada-minimizada";
+/** O estado em uma palavra, lido por quem usa leitor de tela na caixa minimizada. */
 const ESTADO_CURTO: Record<Exclude<EstadoDoTempoReal, "desligado">, string> = {
   conectando: "Conectando",
   ouvindo: "Ouvindo",
   falando: "Falando",
   esperando: "Pensando",
 };
+/** Quanto dura o voo da caixa entre o tamanho cheio e o minimizado. */
+const DURACAO_DO_VOO = 480;
+
+/** Onde termina o menu lateral (no computador), para a caixa minimizada não cobrir os itens dele. Zero no celular. */
+function fimDoMenuLateral(): number {
+  const r = document.querySelector("[data-menu-lateral]")?.getBoundingClientRect();
+  return r && r.width > 0 ? r.right : 0;
+}
 const MARGEM = 8;
 
 function lerPosicao(): Posicao | null {
@@ -327,31 +345,67 @@ function dentroDaTela(p: Posicao, caixa: HTMLElement | null): Posicao {
  * ter terminado). No computador, no canto de baixo à direita; no celular, em cima do menu de baixo. Pedido do Sandro em
  * 29/12/2026: o rosto maior, no alto e no centro; os textos inteiros, sem cortar; e a caixa pode ser arrastada pela
  * barra de cima (ou movida pelas setas do teclado), e a posição fica guardada no aparelho. Dois toques na barra a
- * devolvem ao canto.
+ * devolvem ao canto. Também pedido dele no mesmo dia: o botão de minimizar deixa a caixa com 1/4 do tamanho (metade da
+ * largura e da altura), só com o rosto e os botões de voltar à conversa, encerrar e maximizar, e ela voa para o canto de
+ * baixo à esquerda (o voo é pulado para quem pediu menos movimento no aparelho).
  */
 export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
   const voz = useConversaFalada();
   const [texto, setTexto] = useState("");
   const { estado, ligada, desligar, transcricao } = voz.tempoReal;
   const [posicao, setPosicao] = useState<Posicao | null>(lerPosicao);
-  // Recolhida: só a barra de cima, com o estado (no celular, a caixa aberta ocupa boa parte da tela).
-  const [recolhida, setRecolhida] = useState(() => {
+  // Minimizada: só o rosto e três botões, no canto de baixo à esquerda.
+  const [minimizada, setMinimizada] = useState(() => {
     try {
-      return localStorage.getItem(CHAVE_RECOLHIDA) === "1";
+      return localStorage.getItem(CHAVE_MINIMIZADA) === "1";
     } catch {
       return false;
     }
   });
-  function recolher(sim: boolean) {
-    setRecolhida(sim);
+  const caixa = useRef<HTMLElement | null>(null);
+  // Onde a caixa estava antes de minimizar ou maximizar, para o voo sair dali (técnica FLIP).
+  const origemDoVoo = useRef<DOMRect | null>(null);
+  // A caixa minimizada fica logo depois do menu lateral (no computador), no canto de baixo à esquerda.
+  const [depoisDoMenu, setDepoisDoMenu] = useState(0);
+  useEffect(() => {
+    if (!minimizada) return;
+    const medir = () => setDepoisDoMenu(fimDoMenuLateral());
+    medir();
+    window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir);
+  }, [minimizada]);
+  function minimizar(sim: boolean) {
+    origemDoVoo.current = caixa.current?.getBoundingClientRect() ?? null;
+    if (sim) setDepoisDoMenu(fimDoMenuLateral());
+    setMinimizada(sim);
     try {
-      if (sim) localStorage.setItem(CHAVE_RECOLHIDA, "1");
-      else localStorage.removeItem(CHAVE_RECOLHIDA);
+      if (sim) localStorage.setItem(CHAVE_MINIMIZADA, "1");
+      else localStorage.removeItem(CHAVE_MINIMIZADA);
     } catch {
       // Sem armazenamento: vale até recarregar.
     }
   }
-  const caixa = useRef<HTMLElement | null>(null);
+  // O voo: a caixa nasce no lugar e no tamanho novos e anda de onde estava até lá, encolhendo ou crescendo.
+  useLayoutEffect(() => {
+    const de = origemDoVoo.current;
+    const el = caixa.current;
+    origemDoVoo.current = null;
+    if (!de || !el || typeof el.animate !== "function") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const para = el.getBoundingClientRect();
+    if (!para.width || !para.height) return;
+    el.animate(
+      [
+        {
+          transformOrigin: "top left",
+          transform: `translate(${de.left - para.left}px, ${de.top - para.top}px) scale(${de.width / para.width}, ${de.height / para.height})`,
+          opacity: 0.85,
+        },
+        { transformOrigin: "top left", transform: "none", opacity: 1 },
+      ],
+      { duration: DURACAO_DO_VOO, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+  }, [minimizada]);
   const arrasto = useRef<{ dx: number; dy: number } | null>(null);
   // Depois de encerrar pela caixa, o motivo não precisa aparecer (a pessoa pediu).
   const [encerrou, setEncerrou] = useState(false);
@@ -428,6 +482,67 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
       ? ""
       : TEXTO_DO_TEMPO_REAL[estado];
   const marca = voz.esperando ? undefined : marcaDoTempoReal(estado);
+  const encerrar = () => {
+    setEncerrou(true);
+    desligar();
+  };
+
+  if (minimizada && !fim) {
+    return (
+      <section
+        ref={caixa}
+        aria-label="Conversa falada com o coordenador"
+        style={depoisDoMenu ? { left: depoisDoMenu + 16 } : undefined}
+        className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-2 z-40 grid w-44 justify-items-center gap-2 rounded-xl border border-linha bg-fundo p-2 shadow-xl md:bottom-4 md:left-4 md:w-52"
+      >
+        {voz.rosto === "desligado" ? (
+          <Sparkles className="size-12 p-2" aria-hidden="true" />
+        ) : (
+          <Mago
+            tamanho={72}
+            personagem={voz.rosto}
+            seguirAVoz
+            rotulo={`Rosto animado: ${NOMES_DOS_PERSONAGENS[voz.rosto]}`}
+            estado={estadoDoRosto(estado, voz.esperando)}
+          />
+        )}
+        {estado !== "desligado" && (
+          <span className="sr-only" aria-live="polite">
+            {voz.esperando ? ESTADO_CURTO.esperando : ESTADO_CURTO[estado]}
+          </span>
+        )}
+        <div className="flex items-center gap-1">
+          <Button
+            variant="fantasma"
+            size="icone"
+            aria-label="Voltar à conversa"
+            title="Voltar à conversa"
+            onClick={() => irPara(voltar)}
+          >
+            <ArrowUpRight />
+          </Button>
+          <Button
+            variant="fantasma"
+            size="icone"
+            aria-label="Encerrar"
+            title="Encerrar a conversa falada"
+            onClick={encerrar}
+          >
+            <PhoneOff />
+          </Button>
+          <Button
+            variant="fantasma"
+            size="icone"
+            aria-label="Maximizar a caixa"
+            title="Maximizar a caixa"
+            onClick={() => minimizar(false)}
+          >
+            <Maximize2 />
+          </Button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -461,26 +576,16 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
         >
           <GripHorizontal className="size-4" />
         </button>
-        <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
-          Coordenador
-          {recolhida && !fim && estado !== "desligado" && (
-            <span className="flex items-center gap-1 font-normal text-texto-2" aria-live="polite">
-              {voz.esperando ? ESTADO_CURTO.esperando : ESTADO_CURTO[estado]}
-              {marca === "pronta" && (
-                <CircleCheck className="size-4 shrink-0 text-ok" aria-label="Conectada" role="img" />
-              )}
-            </span>
-          )}
-        </span>
+        <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">Coordenador</span>
         {!fim && (
           <button
             type="button"
-            onClick={() => recolher(!recolhida)}
-            aria-label={recolhida ? "Abrir a caixa" : "Recolher a caixa"}
-            aria-expanded={!recolhida}
+            onClick={() => minimizar(true)}
+            aria-label="Minimizar a caixa"
+            title="Minimizar a caixa"
             className="rounded p-1 text-texto-2 hover:text-texto"
           >
-            {recolhida ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+            <Minimize2 className="size-4" />
           </button>
         )}
         {fim ? (
@@ -493,14 +598,7 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
             <X className="size-4" />
           </button>
         ) : (
-          <Button
-            variant="contorno"
-            size="pequeno"
-            onClick={() => {
-              setEncerrou(true);
-              desligar();
-            }}
-          >
+          <Button variant="contorno" size="pequeno" onClick={encerrar}>
             Encerrar
           </Button>
         )}
@@ -508,7 +606,7 @@ export function CaixaDaConversaFalada({ caminho }: { caminho: string }) {
 
       {fim ? (
         <p className="p-3 text-sm text-texto-2">{fim}</p>
-      ) : recolhida ? null : (
+      ) : (
         <div className="grid min-h-0 gap-3 overflow-y-auto p-3">
           <div className="grid justify-items-center gap-1 text-center">
             {voz.rosto === "desligado" ? (
