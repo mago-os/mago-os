@@ -85,6 +85,8 @@ export const ConfiguracaoDeVoz = Type.Object(
     personagem: Type.Optional(Personagem),
     /** M12-18: se cada pessoa pode escolher o próprio personagem (sem o campo, fica o que estava). */
     pessoasEscolhemPersonagem: Type.Optional(Type.Boolean()),
+    /** Decisão 0147: se cada pessoa pode escolher como chamar o coordenador (sem o campo, fica o que estava). */
+    pessoasEscolhemNome: Type.Optional(Type.Boolean()),
   },
   {
     additionalProperties: false,
@@ -112,6 +114,7 @@ export const CONFIGURACAO_DE_VOZ_PADRAO: ConfiguracaoDeVoz = {
   limiteMensal: null,
   personagem: "mago",
   pessoasEscolhemPersonagem: true,
+  pessoasEscolhemNome: false,
 };
 
 /** A tela Agentes › Voz: a configuração, a conta (se houver) e o gasto do mês. */
@@ -135,6 +138,14 @@ export type PainelDaVoz = Static<typeof PainelDaVoz>;
 
 // A escolha de cada pessoa ------------------------------------------------------------------------------------------
 
+/** Decisão 0147: como a pessoa chama o coordenador (de 1 a 40 caracteres, sem quebra de linha). */
+export const NomeDoCoordenador = Type.String({
+  minLength: 1,
+  maxLength: 40,
+  pattern: "^[^\\n\\r\\t]*\\S[^\\n\\r\\t]*$",
+});
+export type NomeDoCoordenador = Static<typeof NomeDoCoordenador>;
+
 /** Decisão 0141: a voz do aparelho saiu; sem a voz em tempo real, a conversa fica em texto. */
 export const VOZES_DA_CONVERSA = ["texto", "tempo_real"] as const;
 export const VozDaConversa = Type.Union([Type.Literal("texto"), Type.Literal("tempo_real")], {
@@ -149,6 +160,8 @@ export const PedidoDePreferenciaDeVoz = Type.Object(
     aceitoOAviso: Type.Optional(Type.Literal(true)),
     /** M12-18: o personagem da pessoa, "desligado" (só o ícone) ou nulo (volta ao padrão da empresa). */
     rosto: Type.Optional(OuNulo(RostoDaConversa)),
+    /** Decisão 0147: como a pessoa chama o coordenador, ou nulo (volta ao nome da empresa). */
+    nomeDoCoordenador: Type.Optional(OuNulo(NomeDoCoordenador)),
   },
   { additionalProperties: false },
 );
@@ -174,6 +187,19 @@ export const MinhaVoz = Type.Object(
         efetivo: RostoDaConversa,
         escolhido: OuNulo(RostoDaConversa),
         padrao: Personagem,
+        podeEscolher: Type.Boolean(),
+      },
+      { additionalProperties: false },
+    ),
+    /**
+     * Decisão 0147: o nome que aparece para a pessoa (efetivo), a escolha dela, o da empresa (o nome do agente) e se
+     * ela pode escolher.
+     */
+    nomeDoCoordenador: Type.Object(
+      {
+        efetivo: Type.String(),
+        escolhido: OuNulo(Type.String()),
+        padrao: Type.String(),
         podeEscolher: Type.Boolean(),
       },
       { additionalProperties: false },
@@ -313,9 +339,22 @@ export const ACABOU_O_LIMITE_DA_VOZ = `O limite de voz em tempo real deste mês 
 
 // O modelo de voz: as instruções e as três ferramentas, fixadas pelo servidor -----------------------------------------
 
-export const INSTRUCOES_DA_VOZ_EM_TEMPO_REAL = [
-  "Você é o coordenador do Mago OS, numa conversa falada.",
-  "Se perguntarem quem você é, diga que é o coordenador do Mago OS, sem falar em voz, modelo ou provedor.",
+/**
+ * Decisão 0147: a voz se apresenta pelo nome do coordenador (o da empresa ou o que a pessoa escolheu). Sem nome, ou com
+ * o nome "Coordenador", fica como antes.
+ */
+export function instrucoesDaVozEmTempoReal(nome?: string | null): string {
+  const limpo = nome?.replace(/\s+/g, " ").trim().slice(0, 40) ?? "";
+  const semNome = !limpo || limpo.toLowerCase() === "coordenador";
+  const quem = semNome ? "o coordenador do Mago OS" : `${limpo}, o coordenador da empresa no Mago OS`;
+  return [
+    `Você é ${quem}, numa conversa falada.`,
+    `Se perguntarem quem você é, diga que é ${quem}, sem falar em voz, modelo ou provedor.`,
+    ...LINHAS_DA_VOZ_EM_TEMPO_REAL,
+  ].join("\n");
+}
+
+const LINHAS_DA_VOZ_EM_TEMPO_REAL = [
   "Fale na língua em que a pessoa falar. Se não der para saber, fale em português do Brasil.",
   "Fale curto, em frases simples, com no máximo três frases por vez. Nunca leia listas, tabelas, links ou códigos: diga que os detalhes estão na tela.",
   'Para qualquer pedido, consulta, tarefa ou ação da pessoa, chame pedir_ao_coordenador com o pedido nas palavras dela, na língua dela. Enquanto espera, diga só "Um momento". Depois, fale o que o coordenador respondeu (já vem curto, com os detalhes na tela), sem acrescentar nem inventar nada.',
@@ -323,7 +362,9 @@ export const INSTRUCOES_DA_VOZ_EM_TEMPO_REAL = [
   'Quando a resposta do coordenador pedir confirmação, leia exatamente o resumo e pergunte "Confirma?". Se a pessoa disser sim, chame confirmar_acao; se disser não, chame cancelar_acao.',
   "Cumprimentos e agradecimentos simples você responde sozinho, numa frase.",
   'Se a pessoa ficar calada, não puxe assunto nem pergunte se ela está aí. Se precisar dizer algo no silêncio, diga uma vez só "Estou aqui quando precisar." e depois fique calada até ela falar de novo.',
-].join("\n");
+];
+
+export const INSTRUCOES_DA_VOZ_EM_TEMPO_REAL = instrucoesDaVozEmTempoReal();
 
 export const FERRAMENTAS_DA_VOZ_EM_TEMPO_REAL = [
   {

@@ -33,6 +33,7 @@ import {
   encerrarSessao,
   gravarSessao,
   minhaVoz,
+  nomeDeOutroAgente,
   painelDaVoz,
   prepararSessao,
   salvarConfiguracaoDeVoz,
@@ -118,7 +119,29 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
           code: "AVISO_NAO_ACEITO",
           message: "Na primeira vez, aceite o aviso de que o áudio vai para o provedor de voz.",
         });
-      await salvarPreferenciaDeVoz(c, pessoaId, r.valor.voz, r.valor.aceitoOAviso === true, r.valor.rosto);
+      // Decisão 0147: só com a chave da empresa ligada, e nunca o nome de outro agente.
+      const nome = r.valor.nomeDoCoordenador;
+      if (nome !== undefined && nome !== null) {
+        if (!agora.nomeDoCoordenador.podeEscolher)
+          return resposta.code(403).send({
+            code: "NOME_DO_COORDENADOR_FECHADO",
+            message: "A empresa usa um único nome para o coordenador.",
+          });
+        if (await nomeDeOutroAgente(c, nome))
+          return resposta.code(409).send({
+            code: "NOME_DE_OUTRO_AGENTE",
+            message:
+              "Esse é o nome de outro agente da empresa. Escolha outro, para ninguém confundir quem faz o quê.",
+          });
+      }
+      await salvarPreferenciaDeVoz(
+        c,
+        pessoaId,
+        r.valor.voz,
+        r.valor.aceitoOAviso === true,
+        r.valor.rosto,
+        nome,
+      );
       return minhaVoz(c, pessoaId);
     });
   });
@@ -151,7 +174,10 @@ export function registrarRotasDaVozEmTempoReal(app: FastifyInstance, o: OpcoesDa
           : [preparo.principal];
     for (const tentativa of tentativas) {
       try {
-        conectado = await o.voz.conectar(tentativa.conta, { voz: tentativa.voz });
+        conectado = await o.voz.conectar(tentativa.conta, {
+          voz: tentativa.voz,
+          instrucoes: preparo.instrucoes,
+        });
         usada = tentativa;
         break;
       } catch (erro) {

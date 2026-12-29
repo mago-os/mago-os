@@ -701,6 +701,7 @@ erDiagram
     timestamp_with_time_zone atualizada_em
     text personagem
     boolean pessoas_escolhem_personagem
+    boolean pessoas_escolhem_nome
   }
   configuracoes_do_atendimento {
     uuid empresa_id PK
@@ -2014,6 +2015,7 @@ erDiagram
     timestamp_with_time_zone aviso_aceito_em
     timestamp_with_time_zone atualizada_em
     text rosto
+    text nome_do_coordenador
   }
   projetos {
     uuid id PK
@@ -3998,6 +4000,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Quando mudou por último. |
 | personagem | text | sim | `'mago'::text` | empresa | O personagem padrão do rosto animado da conversa (M12-18); o mago é o padrão. |
 | pessoas_escolhem_personagem | boolean | sim | `true` | empresa | Se cada pessoa pode escolher o próprio personagem (sim por padrão). |
+| pessoas_escolhem_nome | boolean | sim | `false` | empresa | Se cada pessoa pode escolher como chamar o coordenador (não por padrão: vale o nome do agente). |
 
 ### configuracoes_do_atendimento
 
@@ -6004,6 +6007,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | aviso_aceito_em | timestamp with time zone | não |  | pessoal | Quando a pessoa viu o aviso de que o áudio vai para o provedor de voz. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Quando mudou por último. |
 | rosto | text | não |  | pessoal | O personagem que a pessoa escolheu, ou desligado (só o ícone); nulo: o padrão da empresa (M12-18). |
+| nome_do_coordenador | text | não |  | pessoal | Como a pessoa chama o coordenador; nulo: o nome do agente. Só vale com pessoas_escolhem_nome. |
 
 ### projetos
 

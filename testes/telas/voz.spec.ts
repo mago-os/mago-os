@@ -74,6 +74,38 @@ test.describe("voz em tempo real", () => {
     await expect(cartao.getByText("A empresa ainda não tem uma conta de voz em tempo real.")).toBeVisible();
   });
 
+  test("decisão 0147: o administrador deixa cada pessoa escolher o nome do coordenador, e a conversa usa o nome", async ({
+    page,
+  }) => {
+    await entrar(page, admin.email);
+    // Desligada (o padrão), o Perfil não mostra o campo.
+    await page.goto("/perfil");
+    await expect(page.getByLabel("Só texto")).toBeVisible();
+    await expect(page.getByLabel("Como você quer chamar o coordenador")).toHaveCount(0);
+    await page.goto("/agentes/voz");
+    const chave = page.getByLabel("Cada pessoa pode escolher como chamar o coordenador no Perfil");
+    await expect(chave).not.toBeChecked();
+    await chave.check();
+    await page.getByRole("button", { name: "Salvar o rosto" }).click();
+    await expect(page.getByText("Configuração da voz salva.")).toBeVisible();
+
+    await page.goto("/perfil");
+    const campo = page.getByLabel("Como você quer chamar o coordenador");
+    await expect(campo).toHaveAttribute("placeholder", "Coordenador");
+    await campo.fill("Merlin");
+    await page.getByRole("button", { name: "Salvar o nome" }).click();
+    await expect(page.getByText("Nome do coordenador salvo.")).toBeVisible();
+    await page.goto("/conversa");
+    await expect(page.getByText("Fale com o Merlin")).toBeVisible();
+
+    // Voltar ao da empresa.
+    await page.goto("/perfil");
+    await page.getByRole("button", { name: "Voltar ao da empresa" }).click();
+    await expect(page.getByLabel("Como você quer chamar o coordenador")).toHaveValue("");
+    await page.goto("/conversa");
+    await expect(page.getByText("Fale com o Coordenador")).toBeVisible();
+  });
+
   test("liberada, a primeira escolha pede o aviso do provedor", async ({ page }) => {
     const minha = {
       preferencia: "texto",

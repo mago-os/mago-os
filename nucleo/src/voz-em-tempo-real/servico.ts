@@ -7,6 +7,7 @@ import {
   CONFIGURACAO_DE_VOZ_PADRAO,
   type ConfiguracaoDeVoz,
   FRACAO_DO_AVISO_DO_LIMITE,
+  instrucoesDaVozEmTempoReal,
   MINUTOS_POR_SESSAO,
   type MinhaVoz,
   type PainelDaVoz,
@@ -36,6 +37,7 @@ interface LinhaDaConfiguracao {
   avisou_no_mes: string | null;
   personagem: Personagem;
   pessoas_escolhem_personagem: boolean;
+  pessoas_escolhem_nome: boolean;
 }
 
 export async function configuracaoDeVoz(
@@ -44,7 +46,7 @@ export async function configuracaoDeVoz(
   const l = (
     await c.query<LinhaDaConfiguracao>(
       `select tempo_real, perfis, pessoas, voz, limite_mensal, to_char(avisou_no_mes, 'YYYY-MM-DD') as avisou_no_mes,
-              personagem, pessoas_escolhem_personagem
+              personagem, pessoas_escolhem_personagem, pessoas_escolhem_nome
          from configuracoes_de_voz where empresa_id = empresa_ativa()`,
     )
   ).rows[0];
@@ -57,6 +59,7 @@ export async function configuracaoDeVoz(
     limiteMensal: l.limite_mensal,
     personagem: l.personagem,
     pessoasEscolhemPersonagem: l.pessoas_escolhem_personagem,
+    pessoasEscolhemNome: l.pessoas_escolhem_nome,
     avisouNoMes: l.avisou_no_mes,
   };
 }
@@ -81,13 +84,16 @@ export async function salvarConfiguracaoDeVoz(
   const antes = await configuracaoDeVoz(c);
   const personagem = cfg.personagem ?? antes.personagem ?? "mago";
   const escolhem = cfg.pessoasEscolhemPersonagem ?? antes.pessoasEscolhemPersonagem ?? true;
+  // Decisão 0147: sem o campo, fica o que estava.
+  const escolhemNome = cfg.pessoasEscolhemNome ?? antes.pessoasEscolhemNome ?? false;
   await c.query(
     `insert into configuracoes_de_voz (empresa_id, tempo_real, perfis, pessoas, voz, limite_mensal, atualizada_por,
-                                       personagem, pessoas_escolhem_personagem)
-     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8)
+                                       personagem, pessoas_escolhem_personagem, pessoas_escolhem_nome)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
      on conflict (empresa_id) do update set tempo_real = excluded.tempo_real, perfis = excluded.perfis,
         pessoas = excluded.pessoas, voz = excluded.voz, limite_mensal = excluded.limite_mensal,
         personagem = excluded.personagem, pessoas_escolhem_personagem = excluded.pessoas_escolhem_personagem,
+        pessoas_escolhem_nome = excluded.pessoas_escolhem_nome,
         atualizada_por = excluded.atualizada_por, atualizada_em = now(),
         avisou_no_mes = case when configuracoes_de_voz.limite_mensal is distinct from excluded.limite_mensal
                              then null else configuracoes_de_voz.avisou_no_mes end`,
@@ -100,6 +106,7 @@ export async function salvarConfiguracaoDeVoz(
       pessoaId,
       personagem,
       escolhem,
+      escolhemNome,
     ],
   );
   return {
@@ -108,6 +115,7 @@ export async function salvarConfiguracaoDeVoz(
     pessoas: alguns ? pessoas : [],
     personagem,
     pessoasEscolhemPersonagem: escolhem,
+    pessoasEscolhemNome: escolhemNome,
   };
 }
 
@@ -184,8 +192,9 @@ export async function minhaVoz(c: pg.PoolClient, pessoaId: string): Promise<Minh
       voz: VozDaConversa | "aparelho";
       aviso_aceito_em: Date | null;
       rosto: RostoDaConversa | null;
+      nome_do_coordenador: string | null;
     }>(
-      `select voz, aviso_aceito_em, rosto from preferencias_de_voz
+      `select voz, aviso_aceito_em, rosto, nome_do_coordenador from preferencias_de_voz
         where empresa_id = empresa_ativa() and pessoa_id = $1`,
       [pessoaId],
     )
@@ -198,8 +207,18 @@ export async function minhaVoz(c: pg.PoolClient, pessoaId: string): Promise<Minh
   // Sem poder escolher, vale o padrão; "desligado" a pessoa sempre pode (é só não ver o rosto).
   const efetivo: RostoDaConversa =
     escolhido === "desligado" ? "desligado" : podeEscolher && escolhido ? escolhido : padrao;
+  // Decisão 0147: o nome da empresa é o nome do coordenador (o agente); o da pessoa só vale com a chave ligada.
+  const nomeDaEmpresa = await nomeDoCoordenadorDaEmpresa(c);
+  const podeEscolherNome = cfg.pessoasEscolhemNome === true;
+  const nomeEscolhido = pref?.nome_do_coordenador ?? null;
   return {
     rosto: { efetivo, escolhido, padrao, podeEscolher },
+    nomeDoCoordenador: {
+      efetivo: podeEscolherNome && nomeEscolhido ? nomeEscolhido : nomeDaEmpresa,
+      escolhido: nomeEscolhido,
+      padrao: nomeDaEmpresa,
+      podeEscolher: podeEscolherNome,
+    },
     // "aparelho" (o valor antigo, gravado pela versão anterior durante a publicação) vale como "texto" (decisão 0141).
     preferencia: pref?.voz === "tempo_real" ? "tempo_real" : "texto",
     avisoAceito: pref?.aviso_aceito_em != null,
@@ -211,21 +230,79 @@ export async function minhaVoz(c: pg.PoolClient, pessoaId: string): Promise<Minh
   };
 }
 
+/** Decisão 0147: o nome do coordenador da empresa (o nome do agente vivo; "Coordenador" se não houver). */
+export async function nomeDoCoordenadorDaEmpresa(c: pg.PoolClient): Promise<string> {
+  return (
+    (
+      await c.query<{ nome: string }>(
+        `select nome from agentes where empresa_id = empresa_ativa() and papel = 'coordenador' and situacao <> 'desligado'
+          order by criado_em limit 1`,
+      )
+    ).rows[0]?.nome ?? "Coordenador"
+  );
+}
+
+/**
+ * Decisão 0147: o nome que a pessoa usa para o coordenador, quando a empresa deixa e é diferente do nome do agente
+ * (nulo: vale o nome do agente).
+ */
+export async function apelidoDoCoordenador(
+  c: pg.PoolClient,
+  pessoaId: string,
+  nomeDoAgente: string,
+): Promise<string | null> {
+  const l = (
+    await c.query<{ nome: string | null }>(
+      `select p.nome_do_coordenador as nome from preferencias_de_voz p
+         join configuracoes_de_voz v on v.empresa_id = p.empresa_id and v.pessoas_escolhem_nome
+        where p.empresa_id = empresa_ativa() and p.pessoa_id = $1`,
+      [pessoaId],
+    )
+  ).rows[0];
+  const nome = l?.nome?.trim();
+  return nome && nome.toLowerCase() !== nomeDoAgente.trim().toLowerCase() ? nome : null;
+}
+
+/** Decisão 0147: o nome igual ao de outro agente da empresa (para ninguém confundir quem faz o quê)? */
+export async function nomeDeOutroAgente(c: pg.PoolClient, nome: string): Promise<boolean> {
+  return (
+    ((
+      await c.query(
+        `select 1 from agentes where empresa_id = empresa_ativa() and papel is distinct from 'coordenador' and situacao <> 'desligado'
+            and lower(trim(nome)) = lower(trim($1))`,
+        [nome],
+      )
+    ).rowCount ?? 0) > 0
+  );
+}
+
 export async function salvarPreferenciaDeVoz(
   c: pg.PoolClient,
   pessoaId: string,
   voz: VozDaConversa | undefined,
   aceitoOAviso: boolean,
   rosto?: RostoDaConversa | null,
+  nomeDoCoordenador?: string | null,
 ): Promise<void> {
-  // Sem a voz ou sem o rosto no pedido, fica o que estava (M12-18).
+  // Sem a voz, o rosto ou o nome no pedido, fica o que estava (M12-18, decisão 0147).
   await c.query(
-    `insert into preferencias_de_voz (empresa_id, pessoa_id, voz, aviso_aceito_em, rosto)
-     values (empresa_ativa(), $1, coalesce($2, 'texto'), case when $3 then now() end, $5)
+    `insert into preferencias_de_voz (empresa_id, pessoa_id, voz, aviso_aceito_em, rosto, nome_do_coordenador)
+     values (empresa_ativa(), $1, coalesce($2, 'texto'), case when $3 then now() end, $5, $7)
      on conflict (empresa_id, pessoa_id) do update set voz = coalesce($2, preferencias_de_voz.voz),
-        rosto = case when $4 then excluded.rosto else preferencias_de_voz.rosto end, atualizada_em = now(),
+        rosto = case when $4 then excluded.rosto else preferencias_de_voz.rosto end,
+        nome_do_coordenador = case when $6 then excluded.nome_do_coordenador
+                                   else preferencias_de_voz.nome_do_coordenador end,
+        atualizada_em = now(),
         aviso_aceito_em = coalesce(preferencias_de_voz.aviso_aceito_em, excluded.aviso_aceito_em)`,
-    [pessoaId, voz ?? null, aceitoOAviso, rosto !== undefined, rosto ?? null],
+    [
+      pessoaId,
+      voz ?? null,
+      aceitoOAviso,
+      rosto !== undefined,
+      rosto ?? null,
+      nomeDoCoordenador !== undefined,
+      nomeDoCoordenador?.replace(/\s+/g, " ").trim() || null,
+    ],
   );
 }
 
@@ -255,7 +332,9 @@ export async function prepararSessao(
   empresaId: string,
   pessoaId: string,
   cofre: Cofre | null,
-): Promise<{ motivo: string } | { principal: ContaParaAbrir; reserva: ContaParaAbrir | null }> {
+): Promise<
+  { motivo: string } | { principal: ContaParaAbrir; reserva: ContaParaAbrir | null; instrucoes: string }
+> {
   await fecharSessoesSemSinal(c);
   const pode = await podeUsar(c, pessoaId);
   if (pode.motivo !== null) return { motivo: pode.motivo };
@@ -283,7 +362,9 @@ export async function prepararSessao(
     r && !(await tetoDoTempoReal(c, r.id, pode.cfg.limiteMensal))
       ? await abrir(r, r.provedor === pode.conta.provedor ? pode.cfg.voz : null)
       : null;
-  return { principal, reserva };
+  // Decisão 0147: a voz se apresenta pelo nome que esta pessoa usa para o coordenador.
+  const instrucoes = instrucoesDaVozEmTempoReal((await minhaVoz(c, pessoaId)).nomeDoCoordenador.efetivo);
+  return { principal, reserva, instrucoes };
 }
 
 /** Grava a sessão aberta (a anterior da pessoa termina) e conta o primeiro minuto. */

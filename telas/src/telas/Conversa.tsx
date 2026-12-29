@@ -372,7 +372,10 @@ export function Conversa({
   const idDoAgente = aberta?.conversa.agenteId ?? (falarCom || lista?.coordenador?.id);
   const coordenador = agentes.find((a) => a.id === idDoAgente) ?? lista?.coordenador ?? null;
   const pensando = (aberta?.emAndamento ?? 0) > 0;
-  const nome = coordenador?.nome ?? "Coordenador";
+  // Decisão 0147: com o coordenador, o nome que esta pessoa usa para ele (o da empresa, se ela não escolheu outro).
+  const apelido = minhaVoz?.nomeDoCoordenador?.efetivo ?? null;
+  const ehOCoordenador = !!coordenador && coordenador.id === lista?.coordenador?.id;
+  const nome = (ehOCoordenador && apelido) || coordenador?.nome || "Coordenador";
 
   return (
     <main className="mx-auto grid w-full min-w-0 max-w-5xl gap-4 px-4 py-5 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)] md:py-8">
@@ -458,7 +461,7 @@ export function Conversa({
                 className="h-11 w-full min-w-0 rounded-md border border-linha bg-cartao px-3 text-base font-normal"
               >
                 <option value="">
-                  {lista?.coordenador?.nome ?? "Coordenador"} (recebe e distribui os pedidos)
+                  {apelido ?? lista?.coordenador?.nome ?? "Coordenador"} (recebe e distribui os pedidos)
                 </option>
                 {lista?.especialistas.map((e) => (
                   <option key={e.id} value={e.id}>
