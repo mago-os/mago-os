@@ -1,7 +1,7 @@
 # 0155 Cliente no evento: convite, resposta e lembretes
 
 - **Data:** 30/12/2026
-- **Situação:** proposta (perguntas A a F para o Sandro)
+- **Situação:** aceita (o Sandro aprovou as recomendações das perguntas A a F em 30/12/2026)
 - **Tarefa:** M13-04, cartão #539
 - **Usa:** a [0041](0041-agenda-simples.md) (agenda simples), a [0153](0153-google-agenda.md) (Google Agenda), a
   [0154](0154-expediente-feriados-e-sugestao.md) (expediente e feriados), os e-mails ao contato (M10-13) e a régua de
