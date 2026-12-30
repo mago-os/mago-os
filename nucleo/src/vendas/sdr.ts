@@ -15,6 +15,8 @@ import {
   type PerfilDeClienteIdeal,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { avisoDoHorario, disponibilidades, feriadosEntre } from "../agenda/expediente.ts";
+import { somarDias } from "../agenda/ocorrencias.ts";
 import { avisarPessoas, criarEvento, listarAgenda, quandoEmTexto } from "../agenda/servico.ts";
 import { definirSkillsDoAgente, salvarInstrucoes } from "../instrucoes/servico.ts";
 import { diaNoFuso, momentoNoFuso } from "../rotinas/horarios.ts";
@@ -544,12 +546,21 @@ async function calcularLivres(
   )
     .filter((o) => o.minhaResposta !== "nao_vou")
     .map((o) => ({ de: Date.parse(o.inicioEm), ate: Date.parse(o.fimEm) }));
+  // M13-03: o horário do canal só vale dentro do expediente do vendedor, fora dos feriados e das ausências dele.
+  const disponibilidade = (
+    await disponibilidades(c, [vendedor.pessoaId], somarDias(dia, -1), somarDias(dia, 1))
+  ).get(vendedor.pessoaId);
+  const feriados = await feriadosEntre(c, somarDias(dia, -1), somarDias(dia, 1));
+  const feriado = disponibilidade?.segueFeriados ? feriados.get(dia) : undefined;
+  if (feriado) return { ...base, horarios: [], mensagem: `É feriado (${feriado}): ofereça outro dia.` };
   const horarios: string[] = [];
   for (let m = emMinutos(h.inicio); m + duracao <= emMinutos(h.fim); m += PASSO_EM_MINUTOS) {
     const de = momentoNoFuso(dia, emHora(m), fuso).getTime();
     const ate = de + duracao * 60_000;
     if (de < agora.getTime() + ANTECEDENCIA_MS) continue;
     if (ocupados.some((o) => o.de < ate && o.ate > de)) continue;
+    if (disponibilidade && avisoDoHorario(disponibilidade, feriados, new Date(de), new Date(ate)) !== null)
+      continue;
     horarios.push(emHora(m));
   }
   return {

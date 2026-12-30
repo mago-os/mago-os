@@ -14,6 +14,7 @@ import {
   conferir,
   conferirPedidoDeEvento,
   conferirPedidoDeRotina,
+  conferirPedidoDeSugestao,
   confirmaNaVoz,
   DESTINOS_DA_NAVEGACAO,
   type DeclaracaoDeModulo,
@@ -41,6 +42,7 @@ import {
   type TipoDeComprovante,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { conferirHorario, sugerirHorarios } from "../agenda/expediente.ts";
 import { criarEvento, fusoDaPessoa, listarAgenda, quemVeDe, RecusaDaAgenda } from "../agenda/servico.ts";
 import type { OpcoesDaChave } from "../agentes/chaves.ts";
 import { avaliarAcao, criarAprovacao } from "../agentes/regras.ts";
@@ -2184,6 +2186,30 @@ async function executarSemMarca(
       const pedido = conferirPedidoDeEvento(entrada);
       if (!pedido.ok)
         throw new RecusaDaFerramenta(`Confira: ${pedido.problemas[0]?.mensagem ?? "os campos"}.`);
+      // M13-03: fora do expediente, feriado ou ausência de alguém: a pessoa decide antes (o aviso, nunca a trava).
+      if (!pedido.valor.confirmouOsAvisos) {
+        const v = pedido.valor;
+        const conferido = await naEmpresa(async (c) =>
+          conferirHorario(c, pessoaId, await fusoDaPessoa(c, pessoaId), {
+            inicio: v.inicio,
+            fim: v.fim,
+            ...(v.diaInteiro === undefined ? {} : { diaInteiro: v.diaInteiro }),
+            ...(v.fuso ? { fuso: v.fuso } : {}),
+            participantes: v.participantes,
+          }),
+        );
+        if (conferido.temAviso)
+          return {
+            conteudo: {
+              marcado: false,
+              avisos: conferido.participantes
+                .filter((x) => x.aviso)
+                .map((x) => ({ pessoa: x.nome, aviso: x.textoDoAviso, horaDela: x.inicio })),
+              mensagem:
+                "Não marquei. Conte os avisos à pessoa; se ela confirmar, chame de novo com confirmouOsAvisos true.",
+            },
+          };
+      }
       const evento = await naEmpresa(async (c) => {
         try {
           return await criarEvento(c, { pessoaId }, pedido.valor, ctx.agente.id);
@@ -2206,6 +2232,27 @@ async function executarSemMarca(
         ctx.log,
       );
       return { conteudo: { evento } };
+    }
+    // M13-03: horários em que todos podem. Só diz se podem, nunca o que cada um tem marcado.
+    case "sugerir_horarios": {
+      const podeVer = (p: PermissoesNaEmpresa) => (p.modulos.get("agenda")?.acoes.ver ?? "nada") !== "nada";
+      if (!podeVer(ctx.permissoes)) throw new RecusaDaFerramenta("Quem pediu não pode ver a agenda.");
+      if (responsavel && !podeVer(responsavel.permissoes))
+        throw new RecusaDaFerramenta(
+          "A pessoa responsável por você não pode ver a agenda, e você também não.",
+        );
+      const pedido = conferirPedidoDeSugestao(entrada);
+      if (!pedido.ok)
+        throw new RecusaDaFerramenta(`Confira: ${pedido.problemas[0]?.mensagem ?? "os campos"}.`);
+      const r = await naEmpresa(async (c) => {
+        try {
+          return await sugerirHorarios(c, pessoaId, await fusoDaPessoa(c, pessoaId), pedido.valor);
+        } catch (erro) {
+          if (erro instanceof RecusaDaAgenda) throw new RecusaDaFerramenta(erro.message);
+          throw erro;
+        }
+      });
+      return { conteudo: r };
     }
     // Rotinas (M5-05): com o alcance de quem pediu e o do responsável pelo agente (o menor dos dois).
     case "listar_rotinas":

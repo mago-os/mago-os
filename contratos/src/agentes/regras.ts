@@ -923,6 +923,15 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "pede_aprovacao",
     padraoExterno: null,
   },
+  // M13-03: sugerir horários só lê (diz se as pessoas podem, nunca o que têm marcado).
+  {
+    acao: "sugerir_horarios",
+    area: "agenda",
+    nome: "Sugerir horários",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
   // Rotinas (M5-05): ler executa; criar e ligar pedem aprovação (a rotina age sozinha depois); parar executa.
   {
     acao: "listar_rotinas",

@@ -1035,6 +1035,43 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "GET", `/agenda/eventos/${ids.evento}`);
     await usar(x, admin, "POST", `/agenda/eventos/${ids.evento}`, { titulo: `Reunião ${M} 2` });
     await usar(x, func, "POST", `/agenda/eventos/${ids.evento}/resposta`, { resposta: "vou" });
+    // Expediente, ausências, feriados e sugestão (M13-03).
+    await usar(x, func, "POST", "/agenda/expediente", {
+      expediente: {
+        "1": [
+          ["09:00", "12:00"],
+          ["13:00", "18:00"],
+        ],
+      },
+      segueFeriados: true,
+    });
+    await usar(x, gestor, "GET", `/agenda/expediente?pessoa=${func.id}`);
+    await usar(x, func, "POST", "/agenda/ausencias", {
+      de: "2030-02-04",
+      ate: "2030-02-08",
+      motivo: `Férias ${M}`,
+    });
+    const ausencia = await usar(x, func, "POST", "/agenda/ausencias", {
+      de: "2030-03-04",
+      ate: "2030-03-04",
+    });
+    await usar(x, func, "DELETE", `/agenda/ausencias/${ausencia.id}`);
+    await usar(x, admin, "GET", `/agenda/ausencias?pessoa=${func.id}`);
+    await usar(x, admin, "POST", "/agenda/conferir-horario", {
+      inicio: { dia: "2030-02-05", hora: "15:00" },
+      fim: { dia: "2030-02-05", hora: "16:00" },
+      participantes: [func.id],
+    });
+    await usar(x, admin, "POST", "/agenda/sugestoes", { participantes: [func.id], duracaoEmMinutos: 60 });
+    await usar(x, admin, "POST", "/empresa/agenda/expediente-padrao", {
+      expedientePadrao: { "2": [["08:00", "17:00"]] },
+    });
+    const feriadoDaEmpresa = await usar(x, admin, "POST", "/empresa/agenda/feriados", {
+      dia: "2030-11-28",
+      nome: `Feriado ${M}`,
+    });
+    await usar(x, admin, "GET", "/empresa/agenda?ano=2030");
+    await usar(x, admin, "DELETE", `/empresa/agenda/feriados/${feriadoDaEmpresa.id}`);
 
     // Contatos (M7-01): organização, pessoa ligada, repetido, tarefa, projeto, visão e juntar.
     ids.organizacao = (

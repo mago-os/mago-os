@@ -18,6 +18,7 @@ import {
   type RegraDeRecorrencia,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { feriadosEntre } from "../../agenda/expediente.ts";
 import { auditar } from "../../auditoria/registrar.ts";
 import { criarAviso } from "../../avisos/index.ts";
 import { comEmpresa } from "../../empresa.ts";
@@ -74,9 +75,10 @@ export async function dadosDoEvento(c: pg.PoolClient, eventoId: string): Promise
     link: string | null;
     regra: RegraDeRecorrencia | null;
     situacao: "marcado" | "cancelado";
+    pular_feriados: boolean;
   }>(
     `select titulo, descricao, inicio_dia::text, to_char(inicio_hora, 'HH24:MI') as inicio_hora, fim_dia::text,
-            to_char(fim_hora, 'HH24:MI') as fim_hora, dia_inteiro, fuso, local, link, regra, situacao
+            to_char(fim_hora, 'HH24:MI') as fim_hora, dia_inteiro, fuso, local, link, regra, situacao, pular_feriados
        from eventos where id = $1 and empresa_id = empresa_ativa()`,
     [eventoId],
   );
@@ -93,7 +95,19 @@ export async function dadosDoEvento(c: pg.PoolClient, eventoId: string): Promise
     link: l.link,
     regra: l.regra,
     situacao: l.situacao,
+    ...(l.regra && l.pular_feriados ? { diasPulados: await feriadosDaSerie(c, l.inicio_dia, l.regra) } : {}),
   };
+}
+
+/** M13-03: os feriados da empresa que a série pula, do começo até o fim dela (no máximo dois anos). */
+async function feriadosDaSerie(
+  c: pg.PoolClient,
+  inicio: string,
+  regra: RegraDeRecorrencia,
+): Promise<string[]> {
+  const doisAnos = `${Number(inicio.slice(0, 4)) + 2}${inicio.slice(4)}`;
+  const ate = regra.ate && regra.ate < doisAnos ? regra.ate : doisAnos;
+  return [...(await feriadosEntre(c, inicio, ate)).keys()].sort();
 }
 
 /**

@@ -105,12 +105,12 @@ Precisa da aprovação do Sandro (estrutura do banco, segurança e contratos).
 
 ### M13-03 Fusos, expediente, feriados e sugestão de horários
 
-- [ ] Expediente de cada pessoa por dia da semana, com intervalo, e ausências
-- [ ] Feriados nacionais do Brasil prontos; os estaduais, os municipais e os da empresa são acrescentados na tela. Opção de
+- [x] Expediente de cada pessoa por dia da semana, com intervalo, e ausências
+- [x] Feriados nacionais do Brasil prontos; os estaduais, os municipais e os da empresa são acrescentados na tela. Opção de
   pular feriado nas repetições
-- [ ] Ao marcar, o horário de cada participante no fuso dele, e aviso antes de salvar quando cai fora do expediente de alguém
-- [ ] **Sugerir horários** em que todos podem, na tela e pelo coordenador ("marca 1 hora com o time do projeto X esta semana")
-- [ ] `horarios_livres` do SDR passa a usar o expediente, os feriados e as agendas ligadas
+- [x] Ao marcar, o horário de cada participante no fuso dele, e aviso antes de salvar quando cai fora do expediente de alguém
+- [x] **Sugerir horários** em que todos podem, na tela e pelo coordenador ("marca 1 hora com o time do projeto X esta semana")
+- [x] `horarios_livres` do SDR passa a usar o expediente, os feriados e as agendas ligadas
 
 ### M13-04 Cliente no evento: convite, resposta e lembretes
 

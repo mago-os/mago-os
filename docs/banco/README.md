@@ -67,6 +67,12 @@ erDiagram
     jsonb detalhes
     timestamp_with_time_zone criado_em
   }
+  agenda_da_empresa {
+    uuid empresa_id PK
+    jsonb expediente_padrao
+    smallint nacionais_ate
+    timestamp_with_time_zone atualizada_em
+  }
   agendas_ligadas {
     uuid id PK
     uuid empresa_id FK
@@ -305,6 +311,16 @@ erDiagram
     text auth
     timestamp_with_time_zone criada_em
     timestamp_with_time_zone ultimo_envio_em
+  }
+  ausencias {
+    uuid id PK
+    uuid empresa_id FK
+    uuid pessoa_id
+    date de
+    date ate
+    text motivo
+    uuid criada_por
+    timestamp_with_time_zone criada_em
   }
   avaliacoes_de_resposta {
     uuid id PK
@@ -1319,6 +1335,7 @@ erDiagram
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
     uuid agenda_de_origem_id
+    boolean pular_feriados
   }
   eventos_a_enviar {
     uuid empresa_id FK
@@ -1418,6 +1435,14 @@ erDiagram
     uuid empresa_id FK
     uuid execucao_id PK
     uuid exemplo_id PK
+  }
+  expedientes {
+    uuid empresa_id PK
+    uuid pessoa_id PK
+    jsonb expediente
+    boolean segue_feriados
+    uuid atualizado_por
+    timestamp_with_time_zone atualizado_em
   }
   fatos_de_contato {
     uuid id PK
@@ -2834,6 +2859,7 @@ erDiagram
   empresas ||--o{ acontecimentos_de_chamado : "empresa_id"
   empresas ||--o{ acontecimentos_de_negocio : "empresa_id"
   empresas ||--o{ acontecimentos_de_tarefa : "empresa_id"
+  empresas ||--o{ agenda_da_empresa : "empresa_id"
   empresas ||--o{ agendas_ligadas : "empresa_id"
   empresas ||--o{ agentes : "empresa_id"
   empresas ||--o{ agentes_da_parada : "empresa_id"
@@ -2855,6 +2881,7 @@ erDiagram
   empresas ||--o{ artigos_de_ajuda : "empresa_id"
   empresas ||--o{ assinaturas_de_push : "empresa_id"
   acesso_aparelhos ||--o{ assinaturas_de_push : "aparelho_id"
+  empresas ||--o{ ausencias : "empresa_id"
   empresas ||--o{ avaliacoes_de_resposta : "empresa_id"
   empresas ||--o{ avisos : "empresa_id"
   empresas ||--o{ avisos_de_gasto : "empresa_id"
@@ -2938,6 +2965,7 @@ erDiagram
   empresas ||--o{ execucoes_de_rotina : "empresa_id"
   empresas ||--o{ exemplos_de_resposta : "empresa_id"
   empresas ||--o{ exemplos_usados : "empresa_id"
+  empresas ||--o{ expedientes : "empresa_id"
   empresas ||--o{ fatos_de_contato : "empresa_id"
   empresas ||--o{ fatos_usados : "empresa_id"
   empresas ||--o{ feriados_do_atendimento : "empresa_id"
@@ -3170,6 +3198,19 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tipo | text | sim |  | sistema | O que aconteceu (criou, mudou_status, trocou_responsavel...). |
 | detalhes | jsonb | sim | `'{}'::jsonb` | sistema | Ids e valores fixos do acontecimento (de, para...). |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando aconteceu. |
+
+### agenda_da_empresa
+
+O expediente padrão da empresa e o controle dos feriados nacionais que entram sozinhos (decisão 0154).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Chave primária. |
+| expediente_padrao | jsonb | não |  | empresa | Expediente de quem não preencheu o seu, por dia da semana ("0" domingo a "6" sábado), com os intervalos HH:MM no fuso de cada pessoa (nulo: o horário do atendimento). |
+| nacionais_ate | smallint | não |  | sistema | Até que ano os feriados nacionais do Brasil já entraram sozinhos na lista. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
 
 ### agendas_ligadas
 
@@ -3528,6 +3569,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | auth | text | sim |  | sensivel | Segredo de autenticação do navegador. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando o push foi ligado neste aparelho. |
 | ultimo_envio_em | timestamp with time zone | não |  | sistema | Último push entregue. |
+
+### ausencias
+
+Os dias inteiros em que a pessoa não está: férias, folga, viagem (decisão 0154).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| pessoa_id | uuid | sim |  | sistema | Quem não está. |
+| de | date | sim |  | pessoal | O primeiro dia da ausência. |
+| ate | date | sim |  | pessoal | O último dia da ausência. |
+| motivo | text | não |  | pessoal | Por quê (opcional). Só a pessoa, o gestor da área e o administrador veem; os colegas veem "Ausente". |
+| criada_por | uuid | sim |  | sistema | Quem marcou. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando foi marcada. |
 
 ### avaliacoes_de_resposta
 
@@ -5032,6 +5090,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
 | agenda_de_origem_id | uuid | não |  | sistema | M13-02: a agenda do Google de onde o evento veio. Tirar a agenda apaga o evento (os criados no Mago OS ficam). |
+| pular_feriados | boolean | sim | `false` | empresa | Na repetição, as vezes que caem num feriado da empresa ficam de fora. |
 
 ### eventos_a_enviar
 
@@ -5181,6 +5240,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | execucao_id | uuid | sim |  | sistema | A execução do agente. Chave primária. |
 | exemplo_id | uuid | sim |  | sistema | O exemplo que foi usado. Chave primária. |
 
+### expedientes
+
+O expediente de cada pessoa e se ela segue os feriados da empresa (decisão 0154).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa. Chave primária. |
+| pessoa_id | uuid | sim |  | sistema | A pessoa. Chave primária. |
+| expediente | jsonb | não |  | pessoal | Quando a pessoa trabalha, por dia da semana ("0" domingo a "6" sábado), com os intervalos HH:MM no fuso dela (nulo: o padrão da empresa). |
+| segue_feriados | boolean | sim | `true` | pessoal | A pessoa folga nos feriados da empresa (falso: mora em outro lugar, por exemplo). |
+| atualizado_por | uuid | não |  | sistema | Quem mudou por último (a pessoa, o gestor ou o administrador). |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+
 ### fatos_de_contato
 
 Fatos da memória de relacionamento (M12-03): o que se sabe de um contato, tirado dos episódios, com as provas.
@@ -5225,7 +5299,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 
 ### feriados_do_atendimento
 
-Feriados em que o prazo do atendimento não conta (M11-02).
+Os feriados da empresa: o prazo do atendimento não conta neles (M11-02) e a agenda os respeita (M13-03).
 
 Isolamento por empresa (Row Level Security): ligado e forçado.
 

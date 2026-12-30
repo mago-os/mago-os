@@ -20,6 +20,7 @@ import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { ConfirmarSegundoFator } from "./DoisFatores";
+import { AgendaDaEmpresaCard } from "./Expediente";
 import { FUSOS, IDIOMAS } from "./Perfil";
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
@@ -223,6 +224,7 @@ export function DadosDaEmpresa() {
           )}
         </form>
       </Card>
+      <AgendaDaEmpresaCard podeEditar={!travado} />
       {!travado && <MarcaDaEmpresa />}
     </main>
   );

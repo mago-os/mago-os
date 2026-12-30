@@ -9,6 +9,7 @@
 export const VERSAO_CONTRATOS = 1 as const;
 
 export * from "./agenda/eventos.ts";
+export * from "./agenda/expediente.ts";
 export * from "./agentes/agente.ts";
 export * from "./agentes/avaliacoes.ts";
 export * from "./agentes/chave.ts";

@@ -9,10 +9,12 @@ import {
   type AlcanceDaMudanca,
   type EventoDaAgenda,
   filtrosDoEndereco,
+  type HorarioConferido,
   NOMES_DAS_RESPOSTAS,
   type OcorrenciaNaAgenda,
   type PedidoDeEvento,
   type RespostaAoConvite,
+  type Sugestoes,
 } from "@mago-os/contratos";
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -694,6 +696,12 @@ export function PaginaDoEvento({ id, euId }: { id: string; euId: string }) {
   );
 }
 
+const SEMANA_CURTA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+function dataCurtaDaSugestao(dia: string): string {
+  const [a, m, d] = dia.split("-").map(Number) as [number, number, number];
+  return `${SEMANA_CURTA[new Date(Date.UTC(a, m - 1, d)).getUTCDay()]} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+}
+
 /** Criar ou editar: título, quando (com hora ou dia todo), repetir, onde, participantes e alertas. */
 export function FormularioDoEvento({
   euId,
@@ -743,7 +751,39 @@ export function FormularioDoEvento({
     (inicial?.regra?.frequencia as "diaria" | "semanal" | "mensal" | undefined) ?? "",
   );
   const [alertas, setAlertas] = useState(inicial?.alertas ? inicial.alertas.join(", ") : "");
+  const [pularFeriados, setPularFeriados] = useState(inicial?.pularFeriados ?? false);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
+  // M13-03: o horário de cada participante, no fuso dele, com o aviso (fora do expediente, feriado, ausente).
+  const [conferido, setConferido] = useState<HorarioConferido | null>(null);
+  const [sugestoes, setSugestoes] = useState<Sugestoes | null>(null);
+  useEffect(() => {
+    if (!dia || (!diaInteiro && (!inicio || !fim))) return;
+    const ultimo = [dia, diaDoFim].sort().at(-1) as string;
+    const espera = setTimeout(() => {
+      void pedir<HorarioConferido>("POST", "/agenda/conferir-horario", {
+        inicio: diaInteiro ? { dia } : { dia, hora: inicio },
+        fim: diaInteiro ? { dia: ultimo } : { dia: ultimo, hora: fim },
+        diaInteiro,
+        fuso: inicial?.fuso ?? FUSO_DAQUI,
+        participantes,
+      }).then((r) => setConferido(r.ok ? (r.dados ?? null) : null));
+    }, 300);
+    return () => clearTimeout(espera);
+  }, [dia, diaDoFim, inicio, fim, diaInteiro, participantes, inicial?.fuso]);
+
+  async function sugerir() {
+    const [hi, mi] = inicio.split(":").map(Number) as [number, number];
+    const [hf, mf] = fim.split(":").map(Number) as [number, number];
+    const minutos = hf * 60 + mf - (hi * 60 + mi);
+    const r = await pedir<Sugestoes>("POST", "/agenda/sugestoes", {
+      participantes: participantes.length > 0 ? participantes : [euId],
+      duracaoEmMinutos: minutos >= 15 && minutos <= 480 ? minutos : 60,
+      fuso: FUSO_DAQUI,
+      ...(dia >= hoje ? { de: dia } : {}),
+    });
+    if (!r.ok) return setMensagem({ tipo: "erro", texto: r.mensagem ?? "" });
+    setSugestoes(r.dados ?? null);
+  }
   const [ocupado, setOcupado] = useState(false);
   // M13-02: no evento novo, a agenda do Google onde ele entra (vazio: a principal).
   const [agendas, setAgendas] = useState<AgendaLigada[]>([]);
@@ -757,6 +797,15 @@ export function FormularioDoEvento({
 
   async function salvar() {
     if (!titulo.trim()) return setMensagem({ tipo: "erro", texto: "Dê um título ao evento." });
+    // M13-03: o aviso nunca trava; a pessoa confirma.
+    const avisos = (conferido?.participantes ?? []).filter((p) => p.aviso);
+    if (
+      avisos.length > 0 &&
+      !confirm(
+        `Esse horário não é bom para todos:\n${avisos.map((p) => `${p.nome}: ${p.textoDoAviso}`).join("\n")}\n\nMarcar assim mesmo?`,
+      )
+    )
+      return;
     const listaDeAlertas = alertas.trim()
       ? [
           ...new Set(
@@ -790,6 +839,7 @@ export function FormularioDoEvento({
         : {}),
       alertas: listaDeAlertas,
       ...(!inicial && agendaId ? { agendaId } : {}),
+      ...(repetir ? { pularFeriados } : {}),
     };
     setOcupado(true);
     const r = inicial
@@ -872,6 +922,16 @@ export function FormularioDoEvento({
             </select>
           </label>
         )}
+        {repetir && !(alcance && alcance.valor === "so_este") && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={pularFeriados}
+              onChange={(x) => setPularFeriados(x.target.checked)}
+            />
+            Pular os feriados
+          </label>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo
             id="evento-local"
@@ -906,6 +966,50 @@ export function FormularioDoEvento({
                 </label>
               ))}
           </div>
+          {!diaInteiro && (
+            <div>
+              <Button size="pequeno" variant="contorno" onClick={() => void sugerir()}>
+                Sugerir horários
+              </Button>
+            </div>
+          )}
+          {sugestoes && (
+            <div className="grid gap-1">
+              {sugestoes.sugestoes.length === 0 && <span className="text-texto-2">{sugestoes.mensagem}</span>}
+              <div className="flex flex-wrap gap-2">
+                {sugestoes.sugestoes.map((x) => (
+                  <Button
+                    key={x.inicioEm}
+                    size="pequeno"
+                    variant="fantasma"
+                    onClick={() => {
+                      setDia(x.inicio.dia);
+                      setDiaDoFim(x.fim.dia);
+                      setInicio(x.inicio.hora ?? inicio);
+                      setFim(x.fim.hora ?? fim);
+                      setSugestoes(null);
+                    }}
+                  >
+                    {dataCurtaDaSugestao(x.inicio.dia)} às {x.inicio.hora}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+          {conferido && (participantes.length > 0 || conferido.temAviso) && (
+            <ul className="grid gap-0.5 text-texto-2">
+              {conferido.participantes.map((p) => (
+                <li key={p.pessoaId} className={p.aviso ? "text-alerta" : undefined}>
+                  {p.nome}
+                  {p.inicio.hora ? `: ${p.inicio.hora}` : ""}
+                  {p.fuso !== (inicial?.fuso ?? FUSO_DAQUI)
+                    ? ` (${p.fuso.split("/").at(-1)?.replaceAll("_", " ")})`
+                    : ""}
+                  {p.textoDoAviso ? `, ${p.textoDoAviso}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <label className="grid gap-1.5 text-sm font-medium">
           Descrição (opcional)

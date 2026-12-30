@@ -23,6 +23,8 @@ export interface DadosDaAgenda {
   link: string | null;
   regra: RegraDeRecorrencia | null;
   situacao: "marcado" | "cancelado";
+  /** M13-03: os feriados que a repetição pula (vão ao Google como EXDATE). */
+  diasPulados?: string[];
 }
 
 const LINK = /^https:\/\/\S+$/;
@@ -109,6 +111,16 @@ function paraData(m: { dia: string; hora: string | null }, diaInteiro: boolean, 
   return { dateTime: `${m.dia}T${m.hora ?? "00:00"}:00`, timeZone: fuso };
 }
 
+/** Os dias pulados da repetição, no formato do Google (no fuso do evento, na hora do começo). */
+export function exdates(d: DadosDaAgenda): string[] {
+  const dias = d.diasPulados ?? [];
+  if (!d.regra || dias.length === 0) return [];
+  const compacto = (dia: string) => dia.replaceAll("-", "");
+  if (d.diaInteiro) return [`EXDATE;VALUE=DATE:${dias.map(compacto).join(",")}`];
+  const hora = `${(d.inicio.hora ?? "00:00").replace(":", "")}00`;
+  return [`EXDATE;TZID=${d.fuso}:${dias.map((x) => `${compacto(x)}T${hora}`).join(",")}`];
+}
+
 /** O evento do Mago OS no formato do Google (sem os campos de cada envio: iCalUID e lembretes). */
 export function paraGoogle(d: DadosDaAgenda, comRepeticao: boolean): Partial<EventoNoGoogle> {
   return {
@@ -118,7 +130,11 @@ export function paraGoogle(d: DadosDaAgenda, comRepeticao: boolean): Partial<Eve
     start: paraData(d.inicio, d.diaInteiro, d.fuso, false),
     end: paraData(d.fim, d.diaInteiro, d.fuso, true),
     ...(comRepeticao
-      ? { recurrence: d.regra ? regraParaRrule(d.regra, { inicioDia: d.inicio.dia, ...d }) : [] }
+      ? {
+          recurrence: d.regra
+            ? [...regraParaRrule(d.regra, { inicioDia: d.inicio.dia, ...d }), ...exdates(d)]
+            : [],
+        }
       : {}),
   };
 }
@@ -140,6 +156,7 @@ export function resumoDe(d: DadosDaAgenda): string {
         d.link ?? "",
         d.regra ?? null,
         d.situacao,
+        ...(d.diasPulados?.length ? [d.diasPulados] : []),
       ]),
     )
     .digest("hex")

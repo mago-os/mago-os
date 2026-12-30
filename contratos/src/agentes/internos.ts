@@ -8,6 +8,7 @@
  */
 import { type Static, type TSchema, Type } from "typebox";
 import { PedidoDeEvento } from "../agenda/eventos.ts";
+import { PedidoDeSugestao } from "../agenda/expediente.ts";
 import { EntradaDeProcurarNaCentral, EntradaDeSugerirArtigo } from "../atendimento/central.ts";
 import {
   EntradaDeMudarSituacaoDoChamado,
@@ -518,8 +519,15 @@ export const FERRAMENTAS_INTERNAS = [
   {
     nome: "criar_evento",
     descricao:
-      "Marca um evento na agenda em nome de quem pediu (ex.: reunião com a Ana quinta às 15h), com os participantes da empresa, que recebem o convite e respondem Vou, Não vou ou Talvez. Sem fuso, vale o de quem pediu. Confirme o dia, a hora e quem participa se a pessoa não disse; use procurar_pessoa para achar os participantes.",
+      "Marca um evento na agenda em nome de quem pediu (ex.: reunião com a Ana quinta às 15h), com os participantes da empresa, que recebem o convite e respondem Vou, Não vou ou Talvez. Sem fuso, vale o de quem pediu. Confirme o dia, a hora e quem participa se a pessoa não disse; use procurar_pessoa para achar os participantes. Se o horário cair fora do expediente de alguém, num feriado ou numa ausência, o evento não é marcado e volta a lista de avisos: conte à pessoa e, só se ela confirmar, chame de novo com confirmouOsAvisos true.",
     entrada: PedidoDeEvento,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "sugerir_horarios",
+    descricao:
+      "Sugere até 5 horários em que quem pediu e os participantes da empresa podem, dentro do expediente de cada um, fora dos feriados e das ausências e sem compromisso de ninguém (Google incluído). Sem período, olha os próximos 7 dias. Os horários vêm no fuso de quem pediu. Use antes de criar_evento quando a pessoa não disse o horário.",
+    entrada: PedidoDeSugestao,
     papeis: ["coordenador", "especialista"],
   },
   {
