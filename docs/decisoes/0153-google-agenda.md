@@ -1,7 +1,7 @@
 # 0153 Google Agenda nos dois sentidos, com várias contas
 
 - **Data:** 30/12/2026
-- **Situação:** proposta (esperando o ok do Sandro nas perguntas A a C)
+- **Situação:** aceita (o Sandro aprovou as recomendações das perguntas A a C em 30/12/2026)
 - **Tarefa:** M13-02, cartão #537
 - **Usa:** a [0152](0152-integracoes-ligadas-direto.md) (conexões, cofre, saúde e espera) e a [0041](0041-agenda-simples.md)
   (agenda simples)
