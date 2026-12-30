@@ -2196,15 +2196,22 @@ async function executarSemMarca(
             ...(v.diaInteiro === undefined ? {} : { diaInteiro: v.diaInteiro }),
             ...(v.fuso ? { fuso: v.fuso } : {}),
             participantes: v.participantes,
+            ...(v.contatos?.length ? { contatos: v.contatos } : {}),
           }),
         );
         if (conferido.temAviso)
           return {
             conteudo: {
               marcado: false,
-              avisos: conferido.participantes
-                .filter((x) => x.aviso)
-                .map((x) => ({ pessoa: x.nome, aviso: x.textoDoAviso, horaDela: x.inicio })),
+              avisos: [
+                ...conferido.participantes
+                  .filter((x) => x.aviso)
+                  .map((x) => ({ pessoa: x.nome, aviso: x.textoDoAviso, horaDela: x.inicio })),
+                // M13-04: o contato fora do horário comercial dele (estimado, se ninguém ajustou na ficha).
+                ...(conferido.contatos ?? [])
+                  .filter((x) => x.foraDoHorario)
+                  .map((x) => ({ pessoa: x.nome, aviso: x.textoDoAviso, horaDela: x.inicio })),
+              ],
               mensagem:
                 "Não marquei. Conte os avisos à pessoa; se ela confirmar, chame de novo com confirmouOsAvisos true.",
             },

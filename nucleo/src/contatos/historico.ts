@@ -11,10 +11,12 @@ import {
   type ItemDoHistorico,
   LIMITE_DO_HISTORICO,
   type Moeda,
+  NOMES_DAS_RESPOSTAS_DO_CONTATO,
   NOMES_DAS_SITUACOES_DO_CHAMADO,
   NOMES_DOS_EMAILS_AO_CONTATO,
   NOMES_STATUS_TAREFA,
   nomeDoDiaDoPasso,
+  type RespostaDoContato,
   type SituacaoDeConversa,
   type SituacaoDoChamado,
   type Tarefa,
@@ -98,6 +100,8 @@ const GRUPO_DO_TIPO: Record<TipoDoHistorico, GrupoDoHistorico> = {
   tarefa_encerrada: "tarefas",
   chamado_aberto: "atendimento",
   chamado_resolvido: "atendimento",
+  evento_marcado: "agenda",
+  evento_respondido: "agenda",
 };
 
 /** Os acontecimentos de cada grupo (sobre os ids que quem olha alcança), num formato só. */
@@ -226,7 +230,21 @@ const ACONTECIMENTOS = `
   select 'chamado_resolvido', ch.resolvido_em, ch.id::text, 'chamado', ch.id, null, null,
          jsonb_build_object('numero', ch.numero, 'titulo', ch.titulo)
     from chamados ch
-   where ch.empresa_id = empresa_ativa() and ch.id = any($9::uuid[]) and ch.resolvido_em is not null`;
+   where ch.empresa_id = empresa_ativa() and ch.id = any($9::uuid[]) and ch.resolvido_em is not null
+  union all
+  select 'evento_marcado', x.convidado_em, ev.id::text || ':' || x.contato_id::text, 'evento', ev.id,
+         case when ev.criado_por_agente_id is not null then 'agente' else 'pessoa' end,
+         coalesce(ev.criado_por_agente_id, ev.criado_por),
+         jsonb_build_object('titulo', ev.titulo, 'inicio', ev.inicio_em, 'fuso', ev.fuso,
+           'dia_inteiro', ev.dia_inteiro, 'situacao', ev.situacao)
+    from contatos_de_evento x join eventos ev on ev.id = x.evento_id and ev.empresa_id = x.empresa_id
+   where x.empresa_id = empresa_ativa() and x.contato_id = $1 and ev.id = any($10::uuid[])
+  union all
+  select 'evento_respondido', x.respondeu_em, ev.id::text || ':' || x.contato_id::text, 'evento', ev.id,
+         'contato', null, jsonb_build_object('titulo', ev.titulo, 'resposta', x.resposta, 'recado', x.recado)
+    from contatos_de_evento x join eventos ev on ev.id = x.evento_id and ev.empresa_id = x.empresa_id
+   where x.empresa_id = empresa_ativa() and x.contato_id = $1 and ev.id = any($10::uuid[])
+     and x.respondeu_em is not null`;
 
 const dinheiro = (d: Record<string, unknown>) =>
   dinheiroParaMostrar(Number(d.valor ?? 0), (d.moeda as Moeda | undefined) ?? "BRL");
@@ -300,6 +318,25 @@ function texto(l: Linha): { titulo: string; detalhe: string | null } {
       };
     case "chamado_resolvido":
       return { titulo: `Chamado #${d.numero} resolvido: ${d.titulo}`, detalhe: null };
+    case "evento_marcado": {
+      const inicio = new Date(String(d.inicio));
+      const quando = inicio.toLocaleString("pt-BR", {
+        timeZone: String(d.fuso ?? "America/Sao_Paulo"),
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        ...(d.dia_inteiro ? {} : { hour: "2-digit", minute: "2-digit" }),
+      });
+      return {
+        titulo: `Reunião marcada: ${d.titulo}`,
+        detalhe: `${quando}${d.situacao === "cancelado" ? ", cancelada" : ""}`,
+      };
+    }
+    case "evento_respondido":
+      return {
+        titulo: `${NOMES_DAS_RESPOSTAS_DO_CONTATO[d.resposta as RespostaDoContato] ?? d.resposta}: ${d.titulo}`,
+        detalhe: d.recado ? String(d.recado) : null,
+      };
     default:
       return { titulo: String(l.tipo), detalhe: null };
   }
@@ -317,6 +354,12 @@ async function idsQueVeem(c: pg.PoolClient, olham: OlharDoHistorico[], contatoId
   const financeiro = olham.map((o) => filtroDaAcao(o.permissoes, o.pessoaId, "financeiro", "ver"));
   const veFinanceiro = financeiro.every((f) => f !== null);
   const chamados = olham.map((o) => quemOlhaChamados(o.permissoes, o.pessoaId, "ver"));
+  // Os eventos com o contato: quem tem "agenda.ver" com alcance "tudo" vê todos; os outros, os que criaram ou em que
+  // são participantes.
+  const agenda = olham.map((o) => ({
+    pessoaId: o.pessoaId,
+    alcance: o.permissoes.modulos.get("agenda")?.acoes.ver,
+  }));
   return {
     conversas: conversas.some((q) => q.alcance === "nada")
       ? null
@@ -352,6 +395,22 @@ async function idsQueVeem(c: pg.PoolClient, olham: OlharDoHistorico[], contatoId
       : await ids(
           (v) => `select ch.id from chamados ch
                    where ch.empresa_id = empresa_ativa() and ch.contato_id = $1 and ${condicaoDosChamados(chamados, v)}`,
+        ),
+    eventos: agenda.some((q) => !q.alcance || q.alcance === "nada")
+      ? null
+      : await ids(
+          (
+            v,
+          ) => `select e.id from contatos_de_evento x join eventos e on e.id = x.evento_id and e.empresa_id = x.empresa_id
+                   where x.empresa_id = empresa_ativa() and x.contato_id = $1${agenda
+                     .filter((q) => q.alcance !== "tudo")
+                     .map((q) => {
+                       v.push(q.pessoaId);
+                       const n = v.length;
+                       return ` and (e.criado_por = $${n} or exists (select 1 from participantes_de_evento pe
+                                 where pe.empresa_id = e.empresa_id and pe.evento_id = e.id and pe.pessoa_id = $${n}))`;
+                     })
+                     .join("")}`,
         ),
   };
 }
@@ -448,6 +507,7 @@ export async function historicoDoContato(
       limite + 1,
       tipos,
       quer("atendimento") ? (ids.chamados ?? vazio) : vazio,
+      quer("agenda") ? (ids.eventos ?? vazio) : vazio,
     ],
   );
   const linhas = r.rows.map((l) => ({ ...l, quando: new Date(l.quando) }));

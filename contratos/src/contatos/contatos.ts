@@ -10,6 +10,7 @@
  * traz o aviso "já existe em outro contato". Juntar e apagar são de alto risco e não viram ferramenta de agente.
  */
 import { type Static, Type } from "typebox";
+import { HorarioDeAtendimento, problemasDoHorario } from "../atendimento/filas.ts";
 import { conferir, DataHora, Email, Id, OuNulo, type Problema, Texto } from "../comum.ts";
 import { FusoHorario } from "../identidade/pessoa.ts";
 
@@ -134,6 +135,12 @@ export const Contato = Type.Object(
     /** A pessoa da equipe que cuida do contato. */
     responsavelId: OuNulo(Id),
     fuso: OuNulo(FusoHorario),
+    /**
+     * M13-04: quando o contato atende, no mesmo formato do expediente (nulo: segunda a sexta, das 9h às 18h). O fuso
+     * nulo é estimado pelo telefone (fusoEstimado), para os convites e o aviso de fora do horário.
+     */
+    horarioComercial: Type.Optional(OuNulo(HorarioDeAtendimento)),
+    fusoEstimado: Type.Optional(FusoHorario),
     observacoes: OuNulo(Observacoes),
     situacao: SituacaoDeContato,
     /** No contato juntado: o contato em que ele foi juntado. */
@@ -186,14 +193,27 @@ export const PedidoDeContato = Type.Object(
     etiquetas: Type.Optional(Type.Array(Id, { maxItems: MAXIMO_DE_ETIQUETAS_NO_CONTATO, uniqueItems: true })),
     responsavelId: Type.Optional(OuNulo(Id)),
     fuso: Type.Optional(OuNulo(FusoHorario)),
+    horarioComercial: Type.Optional(OuNulo(HorarioDeAtendimento)),
     observacoes: Type.Optional(OuNulo(Observacoes)),
   },
   { additionalProperties: false },
 );
 export type PedidoDeContato = Static<typeof PedidoDeContato>;
 
+const problemasDoHorarioComercial = (c: { horarioComercial?: HorarioDeAtendimento | null }): Problema[] =>
+  c.horarioComercial ? problemasDoHorario(c.horarioComercial, "/horarioComercial") : [];
+
+/** M13-04: o horário comercial de quem não preencheu, no fuso do contato. */
+export const HORARIO_COMERCIAL_PADRAO: HorarioDeAtendimento = {
+  "1": [["09:00", "18:00"]],
+  "2": [["09:00", "18:00"]],
+  "3": [["09:00", "18:00"]],
+  "4": [["09:00", "18:00"]],
+  "5": [["09:00", "18:00"]],
+};
+
 export function conferirPedidoDeContato(valor: unknown) {
-  return conferir(PedidoDeContato, valor, [problemasDoContato]);
+  return conferir(PedidoDeContato, valor, [problemasDoContato, problemasDoHorarioComercial]);
 }
 
 /**
@@ -210,6 +230,7 @@ export const PedidoDeEditarContato = Type.Object(
     etiquetas: Type.Optional(Type.Array(Id, { maxItems: MAXIMO_DE_ETIQUETAS_NO_CONTATO, uniqueItems: true })),
     responsavelId: Type.Optional(OuNulo(Id)),
     fuso: Type.Optional(OuNulo(FusoHorario)),
+    horarioComercial: Type.Optional(OuNulo(HorarioDeAtendimento)),
     observacoes: Type.Optional(OuNulo(Observacoes)),
     situacao: Type.Optional(Type.Enum(["ativo", "arquivado"] as const)),
   },
@@ -218,7 +239,7 @@ export const PedidoDeEditarContato = Type.Object(
 export type PedidoDeEditarContato = Static<typeof PedidoDeEditarContato>;
 
 export function conferirPedidoDeEditarContato(valor: unknown) {
-  return conferir(PedidoDeEditarContato, valor, [problemasDoContato]);
+  return conferir(PedidoDeEditarContato, valor, [problemasDoContato, problemasDoHorarioComercial]);
 }
 
 /**

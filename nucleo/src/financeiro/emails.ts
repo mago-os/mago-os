@@ -21,6 +21,8 @@ import {
 import type pg from "pg";
 import { escapar } from "../acesso/carteiro.ts";
 import type { Carteiro, EmailDaEmpresaAoContato } from "../acesso/login.ts";
+import { avisarResponsavel, type OpcoesDoLink } from "../agenda/contatos-do-evento.ts";
+import { emailDoEvento } from "../agenda/email-do-evento.ts";
 import type { Deposito } from "../anexos/deposito.ts";
 import { criarAviso } from "../avisos/index.ts";
 import { comEmpresa } from "../empresa.ts";
@@ -238,6 +240,8 @@ export interface ConteudoDoEmail {
   linkDaProposta: string | null;
   /** Um botão depois dos parágrafos (o portal do cliente, M11-07), com o endereço escrito embaixo. */
   botao?: { texto: string; link: string } | null;
+  /** M13-04: botões lado a lado (Confirmar, Remarcar, Cancelar), sem o endereço escrito. */
+  botoes?: { texto: string; link: string; principal?: boolean }[];
   rodape: string;
 }
 
@@ -284,6 +288,16 @@ ${
 <p style="margin:0 0 12px;font-size:13px;color:#6b6b74;line-height:1.5">Se o botão não funcionar, copie o endereço no navegador:<br>${escapar(e.botao.link)}</p>`
     : ""
 }
+${
+  e.botoes?.length
+    ? `<p style="margin:8px 0 16px">${e.botoes
+        .map(
+          (b) =>
+            `<a href="${escapar(b.link)}" style="display:inline-block;margin:0 8px 8px 0;${b.principal ? "background:#0a0a0b;color:#fff" : "background:#fff;color:#0a0a0b;border:1px solid #d4d4d8"};text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600;font-size:14px">${escapar(b.texto)}</a>`,
+        )
+        .join("")}</p>`
+    : ""
+}
 ${itens}
 ${parcelas ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 16px">${parcelas}</table>` : ""}
 ${e.linkDaProposta ? `<p style="margin:0 0 12px;font-size:14px"><a href="${escapar(e.linkDaProposta)}" style="color:#0a0a0b">Ver a proposta aceita</a></p>` : ""}
@@ -304,6 +318,8 @@ ${
     "",
     ...e.paragrafos.flatMap((p) => [p, ""]),
     ...(e.botao ? [`${e.botao.texto}: ${e.botao.link}`, ""] : []),
+    ...(e.botoes ?? []).flatMap((b) => [`${b.texto}: ${b.link}`]),
+    ...(e.botoes?.length ? [""] : []),
     ...(e.itens.length
       ? [
           ...e.itens.map(
@@ -352,6 +368,8 @@ export interface OpcoesDosEmailsAosContatos {
   deposito: Deposito | null;
   /** O link da página pública da proposta (vendas monta com o segredo do servidor). */
   linkDaProposta: (propostaId: string) => string;
+  /** M13-04: o endereço público e o segredo, para os links do convite. Sem eles, o convite sai sem os botões. */
+  linkDoConvite?: OpcoesDoLink;
   log?: { warn(obj: unknown, msg?: string): void };
 }
 
@@ -363,6 +381,7 @@ interface LinhaDoEmail {
   proposta_id: string | null;
   contrato_id: string | null;
   chamado_id: string | null;
+  evento_id: string | null;
   assunto: string | null;
   texto: string | null;
   tentativas: number;
@@ -374,7 +393,8 @@ async function reservar(c: pg.PoolClient, id: string, agora: Date): Promise<Linh
     `update emails_aos_contatos set tentativas = tentativas + 1,
             proxima_tentativa_em = $2::timestamptz + make_interval(mins => $3)
       where empresa_id = empresa_ativa() and id = $1 and situacao = 'pendente' and proxima_tentativa_em <= $2
-      returning tipo, para, contato_id, lancamento_ids, proposta_id, contrato_id, chamado_id, assunto, texto, tentativas`,
+      returning tipo, para, contato_id, lancamento_ids, proposta_id, contrato_id, chamado_id, evento_id, assunto, texto,
+                tentativas`,
     [id, agora, MINUTOS_ENTRE_TENTATIVAS],
   );
   return r.rows[0] ?? null;
@@ -453,6 +473,21 @@ async function montar(
           },
         ]
       : [];
+
+  // M13-04: o convite (com o arquivo de agenda) e o lembrete de uma reunião.
+  if (m.tipo === "convite_de_evento" || m.tipo === "lembrete_de_evento") {
+    if (!m.evento_id) return null;
+    return emailDoEvento(c, {
+      tipo: m.tipo,
+      eventoId: m.evento_id,
+      contatoId: m.contato_id,
+      para: m.para,
+      empresa,
+      emailDaEmpresa: daEmpresa?.email ?? null,
+      anexosDoLogo: anexosDoLogo(),
+      link: o.linkDoConvite ?? null,
+    });
+  }
 
   // A resposta do chamado (M11-03) e a confirmação do "não achei" (decisão 0118): sem contas; a resposta do cliente vai
   // para o e-mail da empresa ou de quem cuida do chamado.
@@ -763,7 +798,9 @@ export async function enviarEmailsAosContatos(
             id,
             reservado.tipo === "resposta_do_chamado" || reservado.tipo === "confirmacao_do_chamado"
               ? "O chamado não existe mais."
-              : "A venda ou o contrato não existe mais.",
+              : reservado.tipo === "convite_de_evento" || reservado.tipo === "lembrete_de_evento"
+                ? "O evento não existe mais."
+                : "A venda ou o contrato não existe mais.",
           ],
         ),
       );
@@ -815,6 +852,19 @@ export async function enviarEmailsAosContatos(
           reservado.chamado_id,
           `A confirmação do pedido por e-mail para ${reservado.para} não saiu depois de ${TENTATIVAS_DO_EMAIL} tentativas. Confira o e-mail do contato antes de responder.`,
         );
+        return;
+      }
+      // M13-04: o convite ou o lembrete que não saiu vai ao responsável pelo evento.
+      if (
+        (reservado.tipo === "convite_de_evento" || reservado.tipo === "lembrete_de_evento") &&
+        reservado.evento_id
+      ) {
+        await avisarResponsavel(c, {
+          eventoId: reservado.evento_id,
+          contatoId: reservado.contato_id,
+          tipo: "lembrete_ao_cliente_falhou",
+          texto: `O ${reservado.tipo === "convite_de_evento" ? "convite" : "lembrete"} por e-mail para ${reservado.para} não saiu depois de ${TENTATIVAS_DO_EMAIL} tentativas. Confira o e-mail do contato e avise por outro canal.`,
+        });
         return;
       }
       // A pesquisa de satisfação que não saiu não pede ação de ninguém: fica só o registro do e-mail.

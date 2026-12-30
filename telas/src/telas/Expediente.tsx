@@ -2,13 +2,20 @@
  * Expediente, ausências e feriados (M13-03, decisão 0154). O editor da semana (com o almoço) serve ao expediente de
  * cada pessoa, no Perfil, e ao padrão da empresa, em Dados da empresa. A API confere quem pode mudar.
  */
-import type { AgendaDaEmpresa, Ausencia, Expediente, ExpedienteDaPessoa } from "@mago-os/contratos";
+import {
+  type AgendaDaEmpresa,
+  type Ausencia,
+  type Expediente,
+  type ExpedienteDaPessoa,
+  LEMBRETES_PADRAO_AO_CONTATO,
+} from "@mago-os/contratos";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { Lembretes } from "./Agenda";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
@@ -287,6 +294,37 @@ export function AgendaDaEmpresaCard({ podeEditar }: { podeEditar: boolean }) {
           </div>
         )}
       </form>
+
+      <div className="mt-2 grid gap-2 text-sm">
+        <h3 className="font-semibold">Lembretes aos clientes nas reuniões</h3>
+        <p className="text-texto-2">
+          Os lembretes que o cliente convidado para uma reunião recebe, quando o evento não escolhe outros.
+        </p>
+        {podeEditar ? (
+          <Lembretes
+            padrao
+            valor={dados.lembretesAoContato ?? LEMBRETES_PADRAO_AO_CONTATO}
+            aoMudar={async (v) => {
+              const r = await pedir("POST", "/empresa/agenda/lembretes-ao-contato", {
+                lembretesAoContato: v,
+              });
+              setMensagem(
+                r.ok
+                  ? { tipo: "ok", texto: "Lembretes aos clientes salvos." }
+                  : { tipo: "erro", texto: r.mensagem ?? "" },
+              );
+              void carregar();
+            }}
+          />
+        ) : (
+          <p>
+            {(dados.lembretesAoContato ?? LEMBRETES_PADRAO_AO_CONTATO).minutos
+              .map((m) => (m >= 1440 ? `${m / 1440} dia(s)` : m >= 60 ? `${m / 60} hora(s)` : `${m} minutos`))
+              .join(" e ")}{" "}
+            antes
+          </p>
+        )}
+      </div>
 
       <div className="mt-2 flex flex-wrap items-end gap-2">
         <h3 className="text-sm font-semibold">Feriados de</h3>

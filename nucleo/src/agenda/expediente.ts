@@ -16,7 +16,10 @@ import {
   type Feriado,
   feriadosNacionais,
   type HorarioConferido,
+  type HorarioDoContato,
   type HorarioDoParticipante,
+  LEMBRETES_PADRAO_AO_CONTATO,
+  type LembretesAoContato,
   MAXIMO_DE_SUGESTOES,
   type MotivoDoAvisoDeHorario,
   PASSO_DA_SUGESTAO_EM_MINUTOS,
@@ -31,6 +34,7 @@ import type pg from "pg";
 import { horarioDoAtendimento } from "../atendimento/filas.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { diaNoFuso, momentoNoFuso } from "../rotinas/horarios.ts";
+import { horariosDosContatos } from "./fuso-do-contato.ts";
 import { somarDias } from "./ocorrencias.ts";
 import { areasDePessoas, listarAgenda, RecusaDaAgenda } from "./servico.ts";
 
@@ -257,11 +261,27 @@ export async function feriadosDoAno(c: pg.PoolClient, ano: number): Promise<Feri
 
 export async function agendaDaEmpresa(c: pg.PoolClient, ano: number): Promise<AgendaDaEmpresa> {
   const padrao = await expedientePadrao(c);
+  const lembretes = (
+    await c.query<{ l: LembretesAoContato | null }>(
+      "select lembretes_ao_contato as l from agenda_da_empresa where empresa_id = empresa_ativa()",
+    )
+  ).rows[0]?.l;
   return {
     expedientePadrao: padrao.expediente,
     padraoDoAtendimento: padrao.doAtendimento,
     feriados: await feriadosDoAno(c, ano),
+    lembretesAoContato: lembretes ?? LEMBRETES_PADRAO_AO_CONTATO,
+    lembretesDoPadrao: !lembretes,
   };
+}
+
+/** M13-04: o padrão dos lembretes aos contatos dos eventos (nulo volta para 1 dia e 1 hora antes, pelos dois). */
+export async function salvarLembretesPadrao(c: pg.PoolClient, l: LembretesAoContato | null): Promise<void> {
+  await c.query(
+    `insert into agenda_da_empresa (empresa_id, lembretes_ao_contato) values (empresa_ativa(), $1)
+     on conflict (empresa_id) do update set lembretes_ao_contato = excluded.lembretes_ao_contato, atualizada_em = now()`,
+    [l ? JSON.stringify(l) : null],
+  );
 }
 
 /**
@@ -480,7 +500,30 @@ export async function conferirHorario(
       textoDoAviso: aviso?.texto ?? null,
     });
   }
-  return { participantes, temAviso: participantes.some((x) => x.aviso !== null) };
+  // M13-04: os contatos, no fuso e no horário comercial deles (estimados quando ninguém ajustou na ficha).
+  const contatos: HorarioDoContato[] = [];
+  for (const h of await horariosDosContatos(c, p.contatos ?? [])) {
+    const fora =
+      !diaInteiro && fim.getTime() > inicio.getTime() && !dentroDoExpediente(h.horario, h.fuso, inicio, fim);
+    contatos.push({
+      contatoId: h.contatoId,
+      nome: h.nome,
+      fuso: h.fuso,
+      estimado: h.estimado,
+      inicio: diaInteiro
+        ? { dia: p.inicio.dia, hora: null }
+        : { dia: diaNoFuso(inicio, h.fuso), hora: horaNoFuso(inicio, h.fuso) },
+      foraDoHorario: fora,
+      textoDoAviso: fora
+        ? `fora do horário comercial${h.estimado ? " (estimado)" : ""}: ${horaNoFuso(inicio, h.fuso)} no fuso dele`
+        : null,
+    });
+  }
+  return {
+    participantes,
+    ...(p.contatos ? { contatos } : {}),
+    temAviso: participantes.some((x) => x.aviso !== null) || contatos.some((x) => x.foraDoHorario),
+  };
 }
 
 /** Os horários em que todos podem (quem pede entra sozinho). */

@@ -127,6 +127,9 @@ export const AVISOS_URGENTES_NO_TELEGRAM = [
   // M10-02: a conta vence amanhã ou venceu sem baixa.
   "lancamento_vencendo",
   "lancamento_vencido",
+  // M13-04: o cliente cancelou, pediu para remarcar ou não confirmou a reunião.
+  "cliente_respondeu_ao_evento",
+  "cliente_sem_resposta_ao_evento",
 ] as const satisfies readonly TipoDeAviso[];
 
 /**

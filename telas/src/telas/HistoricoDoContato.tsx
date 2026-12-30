@@ -12,6 +12,7 @@ import {
 import {
   Bot,
   Building2,
+  CalendarDays,
   CircleDollarSign,
   LifeBuoy,
   ListTodo,
@@ -31,6 +32,7 @@ const FILTROS: (GrupoDoHistorico | "tudo")[] = [
   "financeiro",
   "tarefas",
   "atendimento",
+  "agenda",
 ];
 
 const ICONES: Record<GrupoDoHistorico, typeof MessageCircle> = {
@@ -39,6 +41,7 @@ const ICONES: Record<GrupoDoHistorico, typeof MessageCircle> = {
   financeiro: CircleDollarSign,
   tarefas: ListTodo,
   atendimento: LifeBuoy,
+  agenda: CalendarDays,
 };
 
 const quando = (iso: string) =>
@@ -69,6 +72,8 @@ function linkDo(item: ItemDoHistorico): string | null {
     // A tela dos chamados chega no M11-03; até lá, o item aparece sem link.
     case "chamado":
       return null;
+    case "evento":
+      return `/agenda/${l.id}`;
   }
 }
 

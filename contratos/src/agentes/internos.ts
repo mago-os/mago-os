@@ -519,7 +519,7 @@ export const FERRAMENTAS_INTERNAS = [
   {
     nome: "criar_evento",
     descricao:
-      "Marca um evento na agenda em nome de quem pediu (ex.: reunião com a Ana quinta às 15h), com os participantes da empresa, que recebem o convite e respondem Vou, Não vou ou Talvez. Sem fuso, vale o de quem pediu. Confirme o dia, a hora e quem participa se a pessoa não disse; use procurar_pessoa para achar os participantes. Se o horário cair fora do expediente de alguém, num feriado ou numa ausência, o evento não é marcado e volta a lista de avisos: conte à pessoa e, só se ela confirmar, chame de novo com confirmouOsAvisos true.",
+      "Marca um evento na agenda em nome de quem pediu (ex.: reunião com a Ana quinta às 15h), com os participantes da empresa, que recebem o convite e respondem Vou, Não vou ou Talvez. Sem fuso, vale o de quem pediu. Confirme o dia, a hora e quem participa se a pessoa não disse; use procurar_pessoa para achar os participantes. Clientes e outros contatos de fora vão em contatos (até 20, ache com listar_contatos): recebem o convite por e-mail com o arquivo de agenda e os botões Confirmar, Remarcar e Cancelar, e os lembretes antes (padrão: 1 dia e 1 hora antes, por WhatsApp e e-mail); ligue o evento ao negócio ou ao chamado quando houver. Se o horário cair fora do expediente de alguém, num feriado, numa ausência ou fora do horário comercial de um contato, o evento não é marcado e volta a lista de avisos: conte à pessoa e, só se ela confirmar, chame de novo com confirmouOsAvisos true.",
     entrada: PedidoDeEvento,
     papeis: ["coordenador", "especialista"],
   },
