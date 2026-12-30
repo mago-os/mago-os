@@ -160,3 +160,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0152](0152-integracoes-ligadas-direto.md) | Integrações ligadas direto ao núcleo, sem intermediário: conexões da empresa e da pessoa, token só no cofre, saúde, trabalho que espera e avisos (substitui a 0046) | Aceita |
 | [0153](0153-google-agenda.md) | Google Agenda nos dois sentidos, com várias contas: agendas completas ou só ocupado, uma principal, sem eco, a última mudança vale, e quem manda o alerta | Aceita |
 | [0154](0154-expediente-feriados-e-sugestao.md) | Expediente de cada pessoa, ausências, feriados da empresa numa lista só, aviso de fora do expediente e sugestão de horários | Aceita |
+| [0155](0155-cliente-no-evento.md) | Cliente no evento: convite por e-mail com arquivo de agenda, resposta pela página do link, lembretes por WhatsApp e e-mail e avisos ao responsável | Proposta |
