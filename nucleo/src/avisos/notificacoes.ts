@@ -100,6 +100,8 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   voz_em_tempo_real_perto_do_limite: "A voz em tempo real passou de 80% do limite do mês",
   rotina_sem_etiqueta: "Uma rotina perdeu o filtro de etiqueta",
   voz_reserva_entrou: "A conta principal de uma IA falhou e a reserva entrou",
+  conexao_caiu: "Uma integração caiu e precisa de você",
+  conexoes_paradas: "Integrações paradas porque uma pessoa saiu da empresa",
 };
 
 /**

@@ -308,6 +308,11 @@ export const TIPOS_DE_AVISO = [
   "voz_reserva_entrou",
   // Decisão 0137: a rotina que filtrava por uma etiqueta apagada perdeu o filtro.
   "rotina_sem_etiqueta",
+  // M13-01 (decisão 0152): uma conexão com um provedor caiu (autorização vencida na hora; provedor fora do ar depois
+  // de 1 hora), vai ao responsável e, sem ele, aos administradores; e as conexões que pararam porque a pessoa saiu
+  // da empresa, com a lista do que dependia delas (vai aos administradores).
+  "conexao_caiu",
+  "conexoes_paradas",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

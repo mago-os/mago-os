@@ -1386,3 +1386,25 @@ A decisão 0148 troca os personagens da galeria (migração 0146). `configuracoe
 que vira o padrão da coluna, e `preferencias_de_voz.rosto` fica nulo (o padrão da empresa), menos para quem desligou. Os
 dois CHECK aceitam os oito novos e, para a versão anterior da API (decisão 0044), também os 12 antigos, que o núcleo novo
 lê como o padrão. Sem tabela, coluna nem política nova.
+
+## 143. As integrações ligadas direto (30/12/2026)
+
+A M13-01 (decisão 0152, migração 0148) cria a base das conexões com os provedores de fora (agendas e caixas de e-mail):
+
+- `conexoes`: da empresa ou de uma pessoa (`tipo`, com `dona_id` só no tipo pessoa), com o responsável pelos avisos.
+  O token ou a senha ficam só em `segredo_cifrado`, cifrado pelo cofre da empresa (decisão 0021, rótulo
+  `integracoes:<id>`), e saem do banco ao desligar. A saúde fica em `estado` (funcionando, autorizacao_vencida,
+  provedor_fora, parada, desligada), com `fora_desde`, `avisada_em` e `proximo_teste_em`. A mesma conta do mesmo
+  provedor não entra duas vezes para a mesma dona (índice único parcial): reconectar reaproveita a conexão.
+- `pedidos_de_conexao`: o login na página do provedor em andamento. Guarda só o resumo SHA-256 do `state` e o
+  verificador do PKCE cifrado, vence em 10 minutos e sai do banco no primeiro uso.
+- `esperas_de_conexao`: o trabalho que espera uma conexão caída, só com ids, na ordem de chegada (UUID v7).
+- Isolamento: as três têm `empresa_id` com RLS (`ENABLE` e `FORCE`). A conexão de uma pessoa tem política própria: só
+  aparece para a dona, para os administradores ativos e para o trabalho do sistema (sem pessoa ativa). O pedido de
+  login só aparece para quem o abriu. As chaves estrangeiras prendem as pessoas (pelo vínculo) e a conexão à mesma
+  empresa.
+- A pessoa sai da empresa: o gatilho `parar_conexoes` (como o das rotinas, seção 48) para na hora as conexões dela e
+  tira o responsável das da empresa, marcando `saida_de`. A fila cancela a autorização no provedor, apaga o segredo e
+  avisa os administradores (`conexoes_paradas`). `empresas_com_integracoes_a_cuidar()` devolve só os ids das
+  empresas com algo a fazer.
+- Dois tipos de aviso novos: `conexao_caiu` e `conexoes_paradas`.

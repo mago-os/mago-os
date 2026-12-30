@@ -101,6 +101,13 @@ import {
 } from "./financeiro/rotina.ts";
 import { registrarRotasDaImportacao } from "./importacao/rotas.ts";
 import { registrarRotasDasInstrucoes } from "./instrucoes/index.ts";
+import {
+  type CamadaDoProvedor,
+  criarProvedores,
+  cuidarDasIntegracoes,
+  type OpcoesDasIntegracoes,
+  registrarRotasDasIntegracoes,
+} from "./integracoes/index.ts";
 import { registrarRotasDosLayouts } from "./layouts/index.ts";
 import { registrarServidorMcp } from "./mcp/index.ts";
 import { conferirMemorias } from "./memorias/conferencia.ts";
@@ -213,6 +220,8 @@ const FILA_TRANSCRICAO = "conversas-transcricao";
 const FILA_WHATSAPP = "whatsapp";
 const FILA_WHATSAPP_ENTREGAS = "whatsapp-entregas";
 const FILA_TELEGRAM_ENTREGAS = "telegram-entregas";
+/** As integrações (M13-01): a cada minuto, os testes, os avisos, quem saiu da empresa e o que esperava uma conexão. */
+const FILA_INTEGRACOES = "integracoes";
 
 /** O que a API recebe pronto de quem a monta. */
 export interface DependenciasDaApi {
@@ -245,6 +254,8 @@ export interface DependenciasDaApi {
   carteiroDaMeta?: CarteiroDaMeta;
   /** Nos testes: o gateway de pagamento falso (M10-04). Padrão: o Asaas de verdade. */
   conectoresDePagamento?: FabricaDeConectores;
+  /** Os provedores das integrações (M13-01). Nos testes, o falso. */
+  integracoes?: CamadaDoProvedor[];
 }
 
 /** As peças de dentro, para os testes rodarem os trabalhos da fila com a mesma montagem (M6-01). */
@@ -406,6 +417,32 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       poolApp: banco.pool,
       cofre,
       voz: deps.vozEmTempoReal ?? vozEmTempoRealDeVerdade(),
+    });
+    // Integrações (M13-01, decisão 0152): as conexões com os provedores de fora, a saúde e o que espera por elas. Os
+    // provedores de verdade chegam com as tarefas seguintes do M13 (o Google Agenda na M13-02).
+    const opcoesDasIntegracoes: OpcoesDasIntegracoes = {
+      poolApp: banco.pool,
+      cofre,
+      provedores: criarProvedores(deps.integracoes ?? []),
+      log: app.log,
+      reenviar: async (nome, dados) => {
+        await fila.send(nome, dados);
+      },
+    };
+    registrarRotasDasIntegracoes(app, {
+      ...opcoesDasIntegracoes,
+      verificador,
+      urlPublica: config.acesso.urlPublica,
+    });
+    trabalhos.push(async () => {
+      await fila.createQueue(FILA_INTEGRACOES);
+      await fila.schedule(FILA_INTEGRACOES, "* * * * *");
+      await fila.work(FILA_INTEGRACOES, () =>
+        continuarRastreio(null, FILA_INTEGRACOES, async () => {
+          const n = await cuidarDasIntegracoes(opcoesDasIntegracoes);
+          if (n > 0) app.log.info({ evento: "integracoes.cuidou", n }, "Integrações");
+        }),
+      );
     });
     // Telegram (M5-01, decisão 0032): sem o token, desligado.
     let usuarioDoBot: string | null = null;

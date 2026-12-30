@@ -52,7 +52,7 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0043](0043-rastreio-de-ponta-a-ponta.md) | Rastreio de ponta a ponta: o número segue a fila, os agentes e o Telegram; registros sem dado pessoal; Grafana Cloud por OTLP; número com Copiar no erro do sistema | Aceita |
 | [0044](0044-producao-na-vps02.md) | Produção na VPS02 separada do teste (pasta, compose, Infisical e buckets próprios), publicação só com a aprovação do Sandro, backup antes e migrações compatíveis com a versão anterior | Aceita |
 | [0045](0045-contatos.md) | Contatos: pessoa e organização, identificadores repetidos só avisam, juntar só na tela, etiquetas da empresa e ferramentas dos agentes | Aceita |
-| [0046](0046-email-pelo-agregador.md) | E-mail dos clientes só por um agregador (Composio ou concorrente), com o app verificado dele; app próprio no Google no centésimo cliente pagante | Aceita |
+| [0046](0046-email-pelo-agregador.md) | E-mail dos clientes só por um agregador (Composio ou concorrente), com o app verificado dele; app próprio no Google no centésimo cliente pagante | Substituída pela 0152 |
 | [0047](0047-api-publica.md) | API pública em /api/v1: chave de API da empresa em nome de uma pessoa, escopo por módulo, validade de 1 ano, troca com 24 horas, IPs e limites por chave e por empresa | Aceita |
 | [0048](0048-webhooks-de-saida.md) | Webhooks de saída: só o administrador, endereço público, segredo gerado e cifrado, aviso só com ids, assinatura HMAC com a hora, 7 tentativas em 20 horas e desligar após 3 dias falhando | Aceita |
 | [0049](0049-aviso-imediato-aos-agentes.md) | Aviso imediato aos agentes externos pelo mesmo caminho dos webhooks (um por agente, na tela do agente), três eventos e a pergunta a cada minuto como reserva | Aceita |
@@ -157,3 +157,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0149](0149-reagir-com-emoji.md) | Reagir com emoji a uma mensagem do cliente no WhatsApp: na última mensagem, conta como resposta; e o quadro da passagem sai quando a equipe responde | Aceita |
 | [0150](0150-sugestao-pelo-botao.md) | Com a sugestão automática do canal desligada, o botão "Sugerir resposta" pede uma sugestão ao agente quando a equipe quiser | Aceita |
 | [0151](0151-memoria-do-sistema.md) | A memória é do sistema: item próprio no menu, uma aba para cada memória (e "Para revisar"), os fatos de todos os contatos juntos, e "Escrever correção" | Aceita |
+| [0152](0152-integracoes-ligadas-direto.md) | Integrações ligadas direto ao núcleo, sem intermediário: conexões da empresa e da pessoa, token só no cofre, saúde, trabalho que espera e avisos (substitui a 0046) | Aceita |
