@@ -10,10 +10,10 @@ oficiais em 30/12/2026:
 
 | Passo | Quem | Situação |
 | --- | --- | --- |
-| 1. Acrescentar as permissões da agenda no projeto do login com Google | Sandro, no Google Cloud | Falta |
-| 2. Cadastrar os endereços de retorno do teste e da produção | Sandro, no Google Cloud | Falta |
+| 1. Acrescentar as permissões da agenda no projeto do login com Google | Sandro, no Google Cloud | Feito em 30/12/2026 |
+| 2. Cadastrar os endereços de retorno do teste e da produção | Sandro, no Google Cloud | Feito em 30/12/2026 |
 | 3. Aprovar o trecho novo da Política de Privacidade | Sandro | Falta (texto abaixo) |
-| 4. Gravar o vídeo da demonstração | Claude, no teste, depois da M13-02 | Espera a M13-02 (pergunta F) |
+| 4. Gravar o vídeo da demonstração | Claude, no teste, depois da M13-02 | Pode ser feito (a M13-02 entrou em 30/12/2026) |
 | 5. Enviar para a verificação | Sandro, no Google Cloud | Depois do 3 e do 4 |
 
 Até a verificação sair, até 100 pessoas conseguem conectar, vendo um aviso do Google de app não verificado. O Google
