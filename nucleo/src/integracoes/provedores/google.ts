@@ -34,6 +34,22 @@ export const PERMISSOES_DO_GOOGLE_AGENDA: PermissaoDoProvedor[] = [
   { id: "email", texto: "Saber qual conta do Google foi ligada" },
 ];
 
+/**
+ * As permissões que o Google devolve, com os nomes do nosso catálogo. Pedimos "email", mas o Google devolve
+ * o nome longo (userinfo.email), e o "openid" só identifica a conta: sem isso a tela dizia que faltava a
+ * permissão do e-mail (achado no primeiro uso com o Google de verdade, 30/12/2026).
+ */
+export function permissoesDoGoogle(scope: string | undefined): string[] {
+  const nomes: Record<string, string> = {
+    "https://www.googleapis.com/auth/userinfo.email": "email",
+  };
+  const lista = (scope ?? "")
+    .split(" ")
+    .filter((p) => p && p !== "openid")
+    .map((p) => nomes[p] ?? p);
+  return [...new Set(lista)];
+}
+
 const LOGIN = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
 const REVOGAR = "https://oauth2.googleapis.com/revoke";
@@ -252,7 +268,7 @@ export function provedorGoogleAgenda(app: { id: string; segredo: string } | null
         client_secret: segredo,
         redirect_uri: retorno,
       });
-      const permissoes = (t.scope ?? "").split(" ").filter(Boolean);
+      const permissoes = permissoesDoGoogle(t.scope);
       // A tela do Google deixa desmarcar cada permissão: sem a dos eventos, a agenda não funciona.
       if (!permissoes.includes(ESCOPO_EVENTOS) || !permissoes.includes(ESCOPO_LISTA_DE_AGENDAS))
         throw new ErroDeAutorizacao(
