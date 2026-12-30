@@ -181,6 +181,12 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.reconhecer_telegram": "reconhece a pessoa e a empresa pela conta do Telegram vinculada",
   "public.usar_passo_do_autenticador": "o código do autenticador da própria pessoa não vale duas vezes",
   "public.vincular_telegram": "vincula a conta do Telegram pelo resumo do código de uso único",
+  "public.empresas_com_agendas_a_cuidar":
+    "empresas com agenda do Google na hora de ler ou evento a enviar, para a fila de cada minuto (só ids)",
+  "public.marcar_evento_a_enviar":
+    "gatilho: marca o evento mudado para ir ao Google, na empresa do próprio evento (só o id)",
+  "public.tirar_agendas_da_conexao":
+    "gatilho: a conta do Google desligada ou parada tira as agendas dela, na empresa da própria conexão",
 };
 
 describe.skipIf(!bancoDisponivel)("regras do banco", () => {

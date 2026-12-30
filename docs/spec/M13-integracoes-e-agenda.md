@@ -92,16 +92,16 @@ Precisa da aprovação do Sandro (estrutura do banco, segurança e contratos).
 
 ### M13-02 Google Agenda nos dois sentidos, com várias contas
 
-- [ ] A pessoa conecta **uma ou mais contas do Google** e escolhe quais agendas de cada uma entram
-- [ ] Cada agenda entra **completa** (título, detalhes e mudanças nos dois lados) ou **só ocupado** (bloqueia o horário, sem
+- [x] A pessoa conecta **uma ou mais contas do Google** e escolhe quais agendas de cada uma entram
+- [x] Cada agenda entra **completa** (título, detalhes e mudanças nos dois lados) ou **só ocupado** (bloqueia o horário, sem
   dizer o que é)
-- [ ] Uma agenda principal recebe os eventos novos, e dá para trocar ao criar
-- [ ] Criar, mudar e cancelar valem nos dois lados, com repetição ("só este", "este e os seguintes", "todos") e fuso
-- [ ] Sem repetição nem eco: o mesmo convite em duas agendas aparece uma vez. Se os dois lados mudarem juntos, vale a última
+- [x] Uma agenda principal recebe os eventos novos, e dá para trocar ao criar
+- [x] Criar, mudar e cancelar valem nos dois lados, com repetição ("só este", "este e os seguintes", "todos") e fuso
+- [x] Sem repetição nem eco: o mesmo convite em duas agendas aparece uma vez. Se os dois lados mudarem juntos, vale a última
   mudança, e a pessoa é avisada
-- [ ] Os colegas veem só "ocupado", como na decisão 0041, e o SDR não oferece esse horário
-- [ ] A pessoa escolhe quem manda o alerta, para não receber em dobro
-- [ ] Testes: duas contas, série com exceção, mudança dos dois lados, fuso, conexão que cai no meio e isolamento
+- [x] Os colegas veem só "ocupado", como na decisão 0041, e o SDR não oferece esse horário
+- [x] A pessoa escolhe quem manda o alerta, para não receber em dobro
+- [x] Testes: duas contas, série com exceção, mudança dos dois lados, fuso, conexão que cai no meio e isolamento
 
 ### M13-03 Fusos, expediente, feriados e sugestão de horários
 

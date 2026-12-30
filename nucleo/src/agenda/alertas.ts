@@ -36,6 +36,16 @@ function emQuanto(minutos: number): string {
 }
 
 /** A verificação a cada minuto. Devolve quantos alertas saíram. */
+/** O evento (ou a série dele) está numa agenda completa do Google da pessoa. */
+async function estaNoGoogle(c: pg.PoolClient, eventoId: string, pessoaId: string): Promise<boolean> {
+  const r = await c.query(
+    `select 1 from eventos_no_google l join agendas_ligadas a on a.id = l.agenda_id
+      where l.empresa_id = empresa_ativa() and l.evento_id = $1 and a.pessoa_id = $2 limit 1`,
+    [eventoId, pessoaId],
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
 export async function cuidarDosAlertasDaAgenda(
   poolApp: pg.Pool,
   log: { error(obj: unknown, msg?: string): void },
@@ -75,7 +85,7 @@ export async function alertasDaEmpresa(c: pg.PoolClient, agora: Date): Promise<n
       )
     ).rows.map((x) => x.chave),
   );
-  const prefs = new Map<string, number[]>();
+  const prefs = new Map<string, { alertas: number[]; google: boolean }>();
   const fusos = new Map<string, string>();
   let n = 0;
   for (const { id } of ids.rows) {
@@ -87,15 +97,17 @@ export async function alertasDaEmpresa(c: pg.PoolClient, agora: Date): Promise<n
       if (o.inicioEm.getTime() <= desde.getTime()) continue;
       for (const p of e.participantes) {
         if (p.resposta === "nao_vou") continue;
-        let alertas = e.alertas;
-        if (!alertas) {
-          if (!prefs.has(p.pessoaId))
-            prefs.set(
-              p.pessoaId,
-              (await preferenciasDe(c, p.pessoaId)).alertasDaAgenda ?? [...ALERTAS_PADRAO],
-            );
-          alertas = prefs.get(p.pessoaId) as number[];
+        if (!prefs.has(p.pessoaId)) {
+          const x = await preferenciasDe(c, p.pessoaId);
+          prefs.set(p.pessoaId, {
+            alertas: x.alertasDaAgenda ?? [...ALERTAS_PADRAO],
+            google: x.quemMandaOAlerta === "google",
+          });
         }
+        const pref = prefs.get(p.pessoaId) as { alertas: number[]; google: boolean };
+        // M13-02: quem escolheu o alerta do Google não recebe o do Mago OS dos eventos que estão na agenda dela lá.
+        if (pref.google && (await estaNoGoogle(c, e.serieId ?? e.id, p.pessoaId))) continue;
+        const alertas = e.alertas ?? pref.alertas;
         for (const m of alertas) {
           const hora = o.inicioEm.getTime() - m * 60_000;
           if (hora > agora.getTime()) continue;

@@ -64,6 +64,18 @@ const FORA: Record<string, string> = {
     "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
   "DELETE /integracoes/conexoes/:id":
     "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
+  "GET /integracoes/agendas":
+    "agendas do Google (M13-02): o roteiro não tem conta do Google ligada; agenda-google.test.ts confere que o colega e a outra empresa não leem, não mudam e não tiram as agendas de outra pessoa (404 ou 403)",
+  "GET /integracoes/conexoes/:id/agendas":
+    "agendas do Google (M13-02): o roteiro não tem conta do Google ligada; agenda-google.test.ts confere que o colega e a outra empresa não leem, não mudam e não tiram as agendas de outra pessoa (404 ou 403)",
+  "POST /integracoes/conexoes/:id/agendas":
+    "agendas do Google (M13-02): o roteiro não tem conta do Google ligada; agenda-google.test.ts confere que o colega e a outra empresa não leem, não mudam e não tiram as agendas de outra pessoa (404 ou 403)",
+  "POST /integracoes/agendas/:id":
+    "agendas do Google (M13-02): o roteiro não tem conta do Google ligada; agenda-google.test.ts confere que o colega e a outra empresa não leem, não mudam e não tiram as agendas de outra pessoa (404 ou 403)",
+  "DELETE /integracoes/agendas/:id":
+    "agendas do Google (M13-02): o roteiro não tem conta do Google ligada; agenda-google.test.ts confere que o colega e a outra empresa não leem, não mudam e não tiram as agendas de outra pessoa (404 ou 403)",
+  "POST /integracoes/agendas/:id/sincronizar":
+    "agendas do Google (M13-02): o roteiro não tem conta do Google ligada; agenda-google.test.ts confere que o colega e a outra empresa não leem, não mudam e não tiram as agendas de outra pessoa (404 ou 403)",
   "POST /conversas-com-contatos/:id/mensagens/:mensagemId/traducao":
     "ver em português (decisão 0143): pede o modelo do agente do canal (sem modelo no roteiro); atendimento.test.ts confere que a outra empresa recebe 404",
   "POST /conversas-com-contatos/:id/mensagens/:mensagemId/reacao":

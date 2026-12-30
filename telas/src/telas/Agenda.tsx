@@ -5,6 +5,7 @@
  * "todos" numa série). Na agenda de um colega, o funcionário vê só "ocupado".
  */
 import {
+  type AgendaLigada,
   type AlcanceDaMudanca,
   type EventoDaAgenda,
   filtrosDoEndereco,
@@ -313,6 +314,11 @@ export function Agenda({ euId }: { euId: string }) {
   );
 }
 
+/** O que aparece no bloco: o título, ou "Ocupado" (com o nome da agenda do Google para a dona dela). */
+function rotuloDa(o: OcorrenciaNaAgenda): string {
+  return o.titulo ?? (o.nomeDaAgenda ? `Ocupado (${o.nomeDaAgenda})` : "Ocupado");
+}
+
 function linkDa(o: OcorrenciaNaAgenda): string | undefined {
   return o.ocupado ? undefined : `/agenda/${o.eventoId}?dia=${o.ocorrencia}`;
 }
@@ -365,9 +371,9 @@ function GradeDeHoras({
                     key={`${o.eventoId}:${o.ocorrencia}`}
                     href={linkDa(o)}
                     className={cn("truncate rounded border-l-4 px-1.5 py-0.5 text-xs", corDe(o))}
-                    title={o.titulo ?? "Ocupado"}
+                    title={rotuloDa(o)}
                   >
-                    {o.titulo ?? "Ocupado"}
+                    {rotuloDa(o)}
                   </a>
                 ))}
               </div>
@@ -438,9 +444,9 @@ function GradeDeHoras({
                         left: `calc(${(coluna / n) * 100}% + 2px)`,
                         width: `calc(${100 / n}% - 4px)`,
                       }}
-                      title={`${hora(o.inicioEm)}–${hora(o.fimEm)} ${o.titulo ?? "Ocupado"}`}
+                      title={`${hora(o.inicioEm)}–${hora(o.fimEm)} ${rotuloDa(o)}`}
                     >
-                      <span className="block truncate font-medium">{o.titulo ?? "Ocupado"}</span>
+                      <span className="block truncate font-medium">{rotuloDa(o)}</span>
                       <span className="block truncate text-texto-2">
                         {hora(o.inicioEm)}–{hora(o.fimEm)}
                         {nomeDe && o.pessoas.length > 0 ? ` · ${o.pessoas.map(nomeDe).join(", ")}` : ""}
@@ -514,10 +520,10 @@ function GradeDoMes({
                   key={`${o.eventoId}:${o.ocorrencia}`}
                   href={linkDa(o)}
                   className={cn("truncate rounded border-l-4 px-1 py-0.5 text-[0.7rem]", corDe(o))}
-                  title={o.titulo ?? "Ocupado"}
+                  title={rotuloDa(o)}
                 >
                   {ehDoDiaTodo(o) ? "" : `${hora(o.inicioEm)} `}
-                  {o.titulo ?? "Ocupado"}
+                  {rotuloDa(o)}
                 </a>
               ))}
               {doDia.length > MAXIMO && (
@@ -648,7 +654,15 @@ export function PaginaDoEvento({ id, euId }: { id: string; euId: string }) {
               Marcado por {d.nomes[e.criadoPorAgenteId] ?? "um agente"}, a pedido.
             </CardDescricao>
           )}
-          {d.podeMudar && e.situacao === "marcado" && (
+          {e.google && (
+            <CardDescricao>
+              Veio do Google Agenda{e.google.nomeDaAgenda ? ` (${e.google.nomeDaAgenda})` : ""}.
+              {e.google.mudaNoMago
+                ? " O que mudar aqui muda lá também."
+                : " Só muda no Google: quem organiza é outra pessoa ou a repetição é de lá. Aqui você só responde."}
+            </CardDescricao>
+          )}
+          {d.podeMudar && e.situacao === "marcado" && (!e.google || e.google.mudaNoMago) && (
             <div className="mt-3 grid gap-2">
               {naSerie && (
                 <label className="grid gap-1.5 text-sm font-medium">
@@ -731,6 +745,15 @@ export function FormularioDoEvento({
   const [alertas, setAlertas] = useState(inicial?.alertas ? inicial.alertas.join(", ") : "");
   const [mensagem, setMensagem] = useState<Mensagem>(null);
   const [ocupado, setOcupado] = useState(false);
+  // M13-02: no evento novo, a agenda do Google onde ele entra (vazio: a principal).
+  const [agendas, setAgendas] = useState<AgendaLigada[]>([]);
+  const [agendaId, setAgendaId] = useState("");
+  useEffect(() => {
+    if (inicial) return;
+    void pedir<{ agendas: AgendaLigada[] }>("GET", "/integracoes/agendas").then((r) => {
+      if (r.ok) setAgendas((r.dados?.agendas ?? []).filter((a) => a.modo === "completa"));
+    });
+  }, [inicial]);
 
   async function salvar() {
     if (!titulo.trim()) return setMensagem({ tipo: "erro", texto: "Dê um título ao evento." });
@@ -766,6 +789,7 @@ export function FormularioDoEvento({
         ? { regra: repetir ? { frequencia: repetir, intervalo: 1 } : null }
         : {}),
       alertas: listaDeAlertas,
+      ...(!inicial && agendaId ? { agendaId } : {}),
     };
     setOcupado(true);
     const r = inicial
@@ -891,6 +915,21 @@ export function FormularioDoEvento({
             onChange={(x) => setDescricao(x.target.value)}
           />
         </label>
+        {agendas.length > 1 && (
+          <label className="grid gap-1.5 text-sm font-medium">
+            No seu Google Agenda, entra em
+            <select className={caixa} value={agendaId} onChange={(x) => setAgendaId(x.target.value)}>
+              <option value="">{agendas.find((a) => a.principal)?.nome ?? "A principal"} (principal)</option>
+              {agendas
+                .filter((a) => !a.principal)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.nome} ({a.conta})
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
         <Campo
           id="evento-alertas"
           rotulo="Alertas para todos, em minutos antes (vazio: cada um usa o seu padrão, 10 minutos)"

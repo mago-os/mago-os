@@ -20,10 +20,13 @@ import {
 import type pg from "pg";
 import { preferenciasDe } from "../avisos/notificacoes.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
-import { momentoNoFuso } from "../rotinas/horarios.ts";
+import { diaNoFuso, momentoNoFuso } from "../rotinas/horarios.ts";
 import { type BaseDoEvento, ehOcorrencia, ocorrenciasEntre, somarDias, vezesAntesDe } from "./ocorrencias.ts";
 
 export class RecusaDaAgenda extends Error {}
+
+const SO_NO_GOOGLE =
+  "Este evento só muda no Google Agenda: quem organiza é outra pessoa ou a repetição é de lá.";
 
 interface LinhaDoEvento {
   id: string;
@@ -51,12 +54,18 @@ interface LinhaDoEvento {
   alertas: number[] | null;
   criado_em: Date;
   atualizado_em: Date;
+  agenda_de_origem_id: string | null;
+  nome_da_agenda: string | null;
+  so_no_google: boolean;
 }
 
 const COLUNAS = `e.id, e.empresa_id, e.titulo, e.descricao, e.inicio_dia::text, to_char(e.inicio_hora, 'HH24:MI') as inicio_hora,
   e.fim_dia::text, to_char(e.fim_hora, 'HH24:MI') as fim_hora, e.dia_inteiro, e.fuso, e.inicio_em, e.fim_em, e.local,
   e.link, e.criado_por, e.criado_por_agente_id, e.tarefa_id, e.projeto_id, e.regra, e.serie_id,
-  e.ocorrencia_original::text, e.situacao, e.alertas, e.criado_em, e.atualizado_em`;
+  e.ocorrencia_original::text, e.situacao, e.alertas, e.criado_em, e.atualizado_em, e.agenda_de_origem_id,
+  (select a.nome from agendas_ligadas a where a.id = e.agenda_de_origem_id) as nome_da_agenda,
+  exists (select 1 from eventos_no_google l where l.evento_id = coalesce(e.serie_id, e.id)
+           and l.agenda_id = e.agenda_de_origem_id and (l.so_muda_no_google or not l.organiza)) as so_no_google`;
 
 type Participantes = EventoDaAgenda["participantes"];
 
@@ -86,6 +95,10 @@ function paraEvento(l: LinhaDoEvento, participantes: Participantes): EventoDaAge
     alertas: l.alertas,
     criadoEm: l.criado_em.toISOString(),
     atualizadoEm: l.atualizado_em.toISOString(),
+    // M13-02: o evento que veio de uma agenda do Google. Muda no Mago OS só quando a pessoa o organiza lá.
+    google: l.agenda_de_origem_id
+      ? { agendaId: l.agenda_de_origem_id, nomeDaAgenda: l.nome_da_agenda, mudaNoMago: !l.so_no_google }
+      : null,
   };
 }
 
@@ -252,6 +265,38 @@ export async function listarAgenda(
         minhaResposta: inteiro ? minha : null,
       });
     }
+  }
+  // M13-02: os horários das agendas do Google "só ocupado" (e os eventos longos das completas). Só a dona vê o nome.
+  const ocupados = await c.query<{
+    id: string;
+    pessoa_id: string;
+    inicio_em: Date;
+    fim_em: Date;
+    dia_inteiro: boolean;
+    nome: string | null;
+  }>(
+    `select h.id, h.pessoa_id, h.inicio_em, h.fim_em, h.dia_inteiro, a.nome
+       from horarios_ocupados h left join agendas_ligadas a on a.id = h.agenda_id
+      where h.empresa_id = empresa_ativa() and h.pessoa_id = any($1::uuid[]) and h.inicio_em < $3 and h.fim_em > $2
+      order by h.inicio_em limit 2000`,
+    [d.pessoas, inicio, fim],
+  );
+  for (const h of ocupados.rows) {
+    const dona = h.pessoa_id === olham[0]?.pessoaId;
+    saida.push({
+      eventoId: h.id,
+      ocorrencia: h.dia_inteiro ? h.inicio_em.toISOString().slice(0, 10) : diaNoFuso(h.inicio_em, d.fuso),
+      inicioEm: h.inicio_em.toISOString(),
+      fimEm: h.fim_em.toISOString(),
+      diaInteiro: h.dia_inteiro,
+      recorrente: false,
+      ocupado: true,
+      titulo: null,
+      pessoas: [h.pessoa_id],
+      minhaResposta: null,
+      soOcupado: true,
+      nomeDaAgenda: dona ? h.nome : null,
+    });
   }
   return saida.sort((a, b) => a.inicioEm.localeCompare(b.inicioEm));
 }
@@ -432,11 +477,25 @@ export async function criarEvento(
     },
     { criadoPor: criador.pessoaId, agenteId },
   );
+  if (pedido.agendaId) {
+    // M13-02: a cópia de quem cria vai para a agenda do Google escolhida (uma completa, dela, em que ela escreve).
+    const minha = await c.query(
+      `select 1 from agendas_ligadas where id = $1 and empresa_id = empresa_ativa() and pessoa_id = $2
+          and modo = 'completa' and pode_escrever`,
+      [pedido.agendaId, criador.pessoaId],
+    );
+    if (!minha.rowCount) throw new RecusaDaAgenda("Essa agenda do Google não é sua ou não aceita eventos.");
+  }
   const convidados = pedido.participantes.filter((p) => p !== criador.pessoaId);
   await gravarParticipantes(c, id, [
     { pessoaId: criador.pessoaId, resposta: "vou", respondeuEm: null },
     ...convidados.map((p) => ({ pessoaId: p, resposta: "pendente" as const, respondeuEm: null })),
   ]);
+  if (pedido.agendaId)
+    await c.query(
+      "update eventos_a_enviar set agenda_id = $2 where evento_id = $1 and empresa_id = empresa_ativa()",
+      [id, pedido.agendaId],
+    );
   const evento = (await eventoPorId(c, id)) as EventoDaAgenda;
   await avisarPessoas(c, {
     tipo: "convite_de_evento",
@@ -536,6 +595,7 @@ export async function editarEvento(
   pedido: PedidoDeEdicaoDeEvento,
 ): Promise<EventoDaAgenda> {
   if (e.situacao === "cancelado") throw new RecusaDaAgenda("Esse evento foi cancelado.");
+  if (e.google && !e.google.mudaNoMago) throw new RecusaDaAgenda(SO_NO_GOOGLE);
   const dia = pedido.ocorrencia;
   // "Esta e as seguintes" na primeira vez é a série inteira.
   const pedido0 = e.regra ? (pedido.alcance ?? "todos") : "todos";
@@ -654,6 +714,7 @@ export async function cancelarEvento(
   p: { alcance?: AlcanceDaMudanca | undefined; ocorrencia?: string | undefined },
 ): Promise<void> {
   if (e.situacao === "cancelado") return;
+  if (e.google && !e.google.mudaNoMago) throw new RecusaDaAgenda(SO_NO_GOOGLE);
   const alcance: AlcanceDaMudanca = e.regra ? (p.alcance ?? "todos") : "todos";
   const dia = p.ocorrencia;
   if (e.regra && alcance !== "todos" && (!dia || !ehOcorrencia(baseDo(e), dia)))

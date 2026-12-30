@@ -8,6 +8,7 @@
 import { type Static, Type } from "typebox";
 import { Aviso, TIPOS_DE_AVISO, type TipoDeAviso } from "../agentes/chave.ts";
 import { DataHora, Id, OuNulo, Texto } from "../comum.ts";
+import { QuemMandaOAlerta } from "../integracoes/agenda.ts";
 import { Hora } from "../tarefas/prazos.ts";
 
 /** A assinatura de push que o navegador entrega (padrão Web Push). Uma por aparelho. */
@@ -77,6 +78,11 @@ export const PreferenciasDeNotificacao = Type.Object(
     alertasDaAgenda: Type.Optional(
       Type.Array(Type.Integer({ minimum: 0, maximum: 10080 }), { maxItems: 5, uniqueItems: true }),
     ),
+    /**
+     * M13-02 (decisão 0153): quem manda o alerta dos eventos que estão nas agendas do Google ligadas. Sem o campo, o
+     * Mago OS.
+     */
+    quemMandaOAlerta: Type.Optional(QuemMandaOAlerta),
   },
   { additionalProperties: false, description: "O que chega por onde, e o horário de silêncio." },
 );

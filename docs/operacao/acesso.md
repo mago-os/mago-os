@@ -57,7 +57,7 @@ ssh vps02 "docker exec -i mago-os-db-1 psql -U mago -d mago -c \"delete from ace
 - **Onde:** Google Cloud, projeto **Mago OS**, dono `nlk.osmago77@gmail.com` (conta separada, só para o Mago OS). Menu "Google Auth Platform".
 - **Cliente OAuth:** "Mago OS teste", aplicativo da Web. Origem `https://teste.osmago.com`; endereço de volta `https://teste.osmago.com/api/acesso/callback/google`. O ID e a chave secreta ficam no Infisical (`MAGO_GOOGLE_ID` e `MAGO_GOOGLE_SEGREDO`, ver [segredos.md](segredos.md)).
 - **Escopos:** só `openid`, `userinfo.email` e `userinfo.profile`. Domínio autorizado: `osmago.com`.
-- **Público: "Testando".** Só entra pelo Google quem está em "Usuários de teste" (até 100). Hoje: `nlk.osmago77@gmail.com`. Para publicar ("Em produção"), o Google pede a página inicial e a Política de Privacidade no Branding: fica para quando o Mago OS tiver a página de privacidade. Sem logo, os escopos básicos não precisam de revisão do Google.
+- **Público: "Em produção"** desde 25/11/2026: qualquer conta do Google entra. Os escopos básicos do login não precisam de revisão do Google. Os da agenda (M13-02, acrescentados em 30/12/2026) são sensíveis: até a verificação do Google sair, quem conecta a agenda vê o aviso de app não verificado, com limite de 100 contas (ver [google-agenda.md](google-agenda.md)). O login não muda.
 - **Outro ambiente (produção):** criar outro cliente (ou somar os endereços) com a origem e o endereço de volta do novo domínio.
 - **Trocar a chave secreta:** em Clientes › Mago OS teste, criar uma chave nova, gravar no Infisical, rodar `segredos.sh` e `publicar.sh forcar` na VPS02, e só então apagar a antiga no Google.
 

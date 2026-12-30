@@ -38,7 +38,7 @@ const ASSINATURAS: Record<string, string> = {
   pegar_skill: "dfed5bf9f13544f2",
   ver_custos: "ad0af9c1bceefbcb",
   ver_agenda: "5c90bfd6bfc76376",
-  criar_evento: "09b2ac27944fe017",
+  criar_evento: "32c95a140b4b6897",
   listar_contatos: "3d39a1b87765eb47",
   ver_contato: "3183e95b071d2017",
   // M8-01 (ajuste de 13/12/2026, decisão 0101): o histórico do contato.

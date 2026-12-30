@@ -100,6 +100,7 @@ const NOMES: Record<TipoDeAviso, string> = {
   voz_reserva_entrou: "A reserva de uma IA entrou no lugar da principal",
   conexao_caiu: "Integração que caiu",
   conexoes_paradas: "Integrações paradas de quem saiu da empresa",
+  agenda_mudou_nos_dois_lados: "Evento mudado no Mago OS e no Google ao mesmo tempo",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;
@@ -379,6 +380,19 @@ export function Notificacoes() {
         <span className="text-xs text-texto-2">
           (vale para os eventos sem alertas próprios; vazio: sem alerta)
         </span>
+      </label>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        Alerta dos eventos que estão no seu Google Agenda
+        <select
+          aria-label="Quem manda o alerta dos eventos no Google Agenda"
+          className="h-9 rounded-md border border-linha bg-cartao px-2"
+          value={prefs.quemMandaOAlerta ?? "mago"}
+          onChange={(e) => void salvar({ ...prefs, quemMandaOAlerta: e.target.value as "mago" | "google" })}
+        >
+          <option value="mago">O Mago OS manda (o Google fica quieto)</option>
+          <option value="google">O Google manda (o Mago OS fica quieto)</option>
+        </select>
+        <span className="text-xs text-texto-2">(para o alerta não chegar em dobro)</span>
       </label>
       <p className="text-xs text-texto-2">
         O Telegram vale quando ele está vinculado nesta empresa (cartão Telegram, acima). O pedido de

@@ -1,4 +1,8 @@
+export { GoogleFalso, googleAgendaFalso } from "./agenda/falso.ts";
+export { registrarRotasDasAgendas } from "./agenda/rotas.ts";
+export { agendasQueDependem, cuidarDasAgendas, ligarAgendaDaConta } from "./agenda/servico.ts";
 export { controleDoProvedorFalso, PERMISSOES_DO_FALSO, provedorFalso } from "./falso.ts";
+export { provedorGoogleAgenda } from "./provedores/google.ts";
 export {
   type CamadaDoProvedor,
   type ConexaoFeita,

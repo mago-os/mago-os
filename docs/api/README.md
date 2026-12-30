@@ -1464,6 +1464,7 @@ Recebe:
 - `silencio` (objeto ou null, obrigatório)
 - `resumoDoDia` (objeto ou null)
 - `alertasDaAgenda` (lista de integer)
+- `quemMandaOAlerta` ("mago" | "google"): mago: o Mago OS manda (padrão). google: o Google manda os dos eventos que estão nas agendas ligadas.
 
 ### POST `/visoes`
 

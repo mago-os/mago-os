@@ -4,6 +4,7 @@
  * vazamento percorre todas elas), trocando só o que fala com fora (Telegram, modelos e provedores de IA).
  */
 
+import { PROVEDOR_GOOGLE_AGENDA } from "@mago-os/contratos";
 import { symmetricDecrypt } from "better-auth/crypto";
 import type { FastifyInstance, RouteOptions } from "fastify";
 import type { PgBoss } from "pg-boss";
@@ -102,10 +103,15 @@ import {
 import { registrarRotasDaImportacao } from "./importacao/rotas.ts";
 import { registrarRotasDasInstrucoes } from "./instrucoes/index.ts";
 import {
+  agendasQueDependem,
   type CamadaDoProvedor,
   criarProvedores,
+  cuidarDasAgendas,
   cuidarDasIntegracoes,
+  ligarAgendaDaConta,
   type OpcoesDasIntegracoes,
+  provedorGoogleAgenda,
+  registrarRotasDasAgendas,
   registrarRotasDasIntegracoes,
 } from "./integracoes/index.ts";
 import { registrarRotasDosLayouts } from "./layouts/index.ts";
@@ -222,6 +228,7 @@ const FILA_WHATSAPP_ENTREGAS = "whatsapp-entregas";
 const FILA_TELEGRAM_ENTREGAS = "telegram-entregas";
 /** As integrações (M13-01): a cada minuto, os testes, os avisos, quem saiu da empresa e o que esperava uma conexão. */
 const FILA_INTEGRACOES = "integracoes";
+const FILA_AGENDA_GOOGLE = "agenda_google";
 
 /** O que a API recebe pronto de quem a monta. */
 export interface DependenciasDaApi {
@@ -418,12 +425,15 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       cofre,
       voz: deps.vozEmTempoReal ?? vozEmTempoRealDeVerdade(),
     });
-    // Integrações (M13-01, decisão 0152): as conexões com os provedores de fora, a saúde e o que espera por elas. Os
-    // provedores de verdade chegam com as tarefas seguintes do M13 (o Google Agenda na M13-02).
+    // Integrações (M13-01, decisão 0152): as conexões com os provedores de fora, a saúde e o que espera por elas. O
+    // Google Agenda (M13-02, decisão 0153) liga com MAGO_GOOGLE_ID e MAGO_GOOGLE_SEGREDO.
     const opcoesDasIntegracoes: OpcoesDasIntegracoes = {
       poolApp: banco.pool,
       cofre,
-      provedores: criarProvedores(deps.integracoes ?? []),
+      provedores: criarProvedores(
+        deps.integracoes ?? (config.acesso?.google ? [provedorGoogleAgenda(config.acesso.google)] : []),
+      ),
+      dependentes: [agendasQueDependem],
       log: app.log,
       reenviar: async (nome, dados) => {
         await fila.send(nome, dados);
@@ -433,6 +443,21 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       ...opcoesDasIntegracoes,
       verificador,
       urlPublica: config.acesso.urlPublica,
+      aoConectar: async (empresaId, conexaoId, provedor) => {
+        if (provedor === PROVEDOR_GOOGLE_AGENDA)
+          await ligarAgendaDaConta(opcoesDasIntegracoes, empresaId, conexaoId);
+      },
+    });
+    registrarRotasDasAgendas(app, { ...opcoesDasIntegracoes, verificador });
+    trabalhos.push(async () => {
+      await fila.createQueue(FILA_AGENDA_GOOGLE);
+      await fila.schedule(FILA_AGENDA_GOOGLE, "* * * * *");
+      await fila.work(FILA_AGENDA_GOOGLE, () =>
+        continuarRastreio(null, FILA_AGENDA_GOOGLE, async () => {
+          const n = await cuidarDasAgendas(opcoesDasIntegracoes);
+          if (n > 0) app.log.info({ evento: "agenda_google.cuidou", n }, "Agenda do Google");
+        }),
+      );
     });
     trabalhos.push(async () => {
       await fila.createQueue(FILA_INTEGRACOES);
