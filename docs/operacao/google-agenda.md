@@ -15,7 +15,7 @@ oficiais em 30/12/2026:
 | 3. Aprovar o trecho novo da Política de Privacidade | Sandro | Aprovado em 30/12/2026; versão 2 no ar no teste e na produção (app.osmago.com/privacidade) em 30/12/2026 |
 | 4. Gravar o vídeo da demonstração | Sandro gravou no teste, Claude editou (lista de contas borrada, esperas cortadas) | Feito em 30/12/2026: https://youtu.be/AQoCpdfnNuI (não listado) |
 | 4b. Confirmar a posse de osmago.com no Search Console e verificar a marca | Sandro, conta nlk.osmago77 | Feito em 30/12/2026: registro TXT `google-site-verification` na zona osmago.com da Cloudflare (pelo atalho da própria Cloudflare); marca verificada e publicada |
-| 5. Enviar para a verificação (Central de verificação › Prepare for verification) | Sandro, no Google Cloud | Pode ser feito: textos na seção 5 |
+| 5. Enviar para a verificação (Central de verificação › Prepare for verification) | Sandro, no Google Cloud | Enviado em 30/12/2026 (só `calendar.events` é tratada como sensível; a justificativa avisa que o vídeo usa o cliente "Mago OS teste"). Resposta por e-mail na nlk.osmago77 |
 
 **Não apague** o registro TXT `google-site-verification=...` de osmago.com na Cloudflare: sem ele, o Google perde a
 confirmação do domínio e a marca deixa de valer. Os endereços cadastrados no Branding são a página inicial
