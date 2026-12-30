@@ -27,13 +27,13 @@ export function textoDoResumo(n: NumerosDaSemana, area: string | null): string |
     n.apagadas > 0 ? plural(n.apagadas, "apagada", "apagadas") : null,
   ].filter((p): p is string => p !== null);
   if (partes.length === 0 && n.pendentes === 0) return null;
-  const onde = area ? ` da área ${area}` : "";
+  const onde = area ? ` da área ${area}` : " da empresa";
   const mudou =
     partes.length > 0
-      ? `Memória dos agentes${onde} na última semana: ${
+      ? `Memória${onde} na última semana: ${
           partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}`
         }.`
-      : `Memória dos agentes${onde}:`;
+      : `Memória${onde}:`;
   const espera =
     n.pendentes > 0 ? ` ${plural(n.pendentes, "memória espera", "memórias esperam")} aprovação.` : "";
   return `${mudou}${espera}`;
@@ -71,7 +71,7 @@ export async function resumirMemoriaDaEmpresa(c: pg.PoolClient, agora = new Date
         pessoaId: a.pessoa_id,
         tipo: "resumo_da_memoria",
         texto: geral,
-        link: "/agentes/memoria",
+        link: "/memoria",
       });
       enviados += 1;
     }
@@ -89,7 +89,7 @@ export async function resumirMemoriaDaEmpresa(c: pg.PoolClient, agora = new Date
       pessoaId: g.pessoa_id,
       tipo: "resumo_da_memoria",
       texto,
-      link: "/agentes/memoria",
+      link: "/memoria",
     });
     enviados += 1;
   }

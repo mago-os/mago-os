@@ -889,6 +889,42 @@ describe.skipIf(!bancoDisponivel)("memória de relacionamento", () => {
     ).rejects.toBeInstanceOf(SemSugestao);
   });
 
+  it("escrever correção: o texto da pessoa vai ao coordenador sem CPF, volta como mudanças e nada muda", async () => {
+    const ler = () =>
+      dono.query("select id, texto, valido_ate from fatos_de_contato where contato_id = $1 order by id", [
+        ids.maria,
+      ]);
+    const antes = await ler();
+    roteiro = [
+      (p) => {
+        const orcamento = /\[F(\d+)\] \(fato\) Orçamento/.exec(JSON.stringify(p))?.[1];
+        return {
+          chamadas: [
+            {
+              id: "e1",
+              nome: "sugerir_correcao",
+              entrada: {
+                itens: [{ fato: `F${orcamento}`, acao: "apagar", motivo: "A equipe pediu." }],
+                fato_novo: "Prefere pagar em duas vezes",
+              },
+            },
+          ],
+        };
+      },
+    ];
+    const s = await sugerirCorrecao(opcoes(), ids.um, ids.maria, {
+      ponto: "O orçamento não bate.",
+      fatoId: null,
+      instrucao: "Pode apagar o orçamento, ela paga em duas vezes. CPF 529.982.247-25",
+    });
+    expect(s.itens).toMatchObject([{ acao: "apagar" }]);
+    expect(s.fatoNovo).toBe("Prefere pagar em duas vezes");
+    const enviado = JSON.stringify(pedidos.at(-1));
+    expect(enviado).toContain("ela paga em duas vezes");
+    expect(enviado).not.toContain("529.982.247-25");
+    expect((await ler()).rows).toEqual(antes.rows);
+  });
+
   it("a ficha não vaza: outro contato e outra empresa não veem os fatos da Maria; quem não vê contatos é recusado", async () => {
     const outro = await contato("Sem Fatos");
     const ficha = await comEmpresa(poolApp, ids.um, (c) => lerFicha(c, outro, false));

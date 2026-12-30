@@ -148,7 +148,7 @@ export const MODULOS_DO_NUCLEO: readonly DeclaracaoDeModulo[] = [
   // apaga as memórias sobre ela, e quem é responsável por um agente, as daquele agente.
   {
     id: "memoria",
-    nome: "Memória dos agentes",
+    nome: "Memória",
     acoes: ["ver", "editar"],
     temDadosSensiveis: false,
     area: null,

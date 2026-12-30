@@ -134,5 +134,39 @@ test.describe("ficha viva do contato", () => {
     await sugestao.getByRole("button", { name: "Salvar" }).click();
     await expect(sugestao.getByText("Feito.")).toBeVisible();
     await expect(secao.getByRole("button", { name: "Corrigir: Orçamento de até R$ 17 mil" })).toBeVisible();
+
+    // Escrever correção (decisão 0151): a pessoa escreve, vê como fica e confirma tudo de uma vez.
+    await page.reload();
+    await page.route(`**/api/contatos/${contatoId}/ficha/sugestao`, (rota) => {
+      expect(rota.request().postDataJSON().instrucao).toBe(
+        "O orçamento é de 20 mil e ela quer começar em maio",
+      );
+      return rota.fulfill({
+        json: {
+          itens: [
+            {
+              fatoId: orcamentoId,
+              textoAtual: "Orçamento de até R$ 17 mil",
+              acao: "corrigir",
+              textoNovo: "Orçamento de até R$ 20 mil",
+              motivo: "A equipe escreveu.",
+            },
+          ],
+          perguntar: null,
+          fatoNovo: "Quer começar em maio",
+        },
+      });
+    });
+    await faltando.getByRole("button", { name: "Escrever correção" }).click();
+    await faltando.getByLabel("O que está certo?").fill("O orçamento é de 20 mil e ela quer começar em maio");
+    await faltando.getByRole("button", { name: "Ver como fica" }).click();
+    const comoFica = faltando.getByRole("region", { name: "Como vai ficar" });
+    await expect(comoFica.getByText("Orçamento de até R$ 20 mil")).toBeVisible();
+    await expect(comoFica.getByText("Quer começar em maio")).toBeVisible();
+    // Nada mudou ainda.
+    await expect(secao.getByRole("button", { name: "Corrigir: Orçamento de até R$ 17 mil" })).toBeVisible();
+    await comoFica.getByRole("button", { name: "Confirmar" }).click();
+    await expect(secao.getByRole("button", { name: "Corrigir: Orçamento de até R$ 20 mil" })).toBeVisible();
+    await expect(secao.getByRole("button", { name: "Corrigir: Quer começar em maio" })).toBeVisible();
   });
 });

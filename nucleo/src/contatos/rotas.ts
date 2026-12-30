@@ -12,6 +12,7 @@ import {
   conferirPedidoDeEditarContato,
   conferirPedidoDeJuntar,
   FiltroDeContatos,
+  FiltroDosFatos,
   PedidoDeContatosLigados,
   PedidoDeFato,
   PedidoDeHistorico,
@@ -39,6 +40,7 @@ import {
   corrigirFato,
   fatosDaExecucao,
   lerFicha,
+  listarFatos,
   RecusaDaFicha,
 } from "../relacionamento/ficha.ts";
 import { indiciosDe } from "../relacionamento/indicios.ts";
@@ -389,6 +391,21 @@ export function registrarRotasDosContatos(
       ? buscarContato(c, [olha(pedido, "editar")], id, true)
       : null;
 
+  // Memória › Contatos (decisão 0151): os fatos que valem de todos os contatos que a pessoa vê, com busca.
+  app.get(
+    "/contatos/fatos",
+    { preHandler: verificador.exigir("contatos", "ver") },
+    async (pedido, resposta) => {
+      const q = pedido.query as Record<string, string>;
+      const r = conferir(FiltroDosFatos, {
+        ...(q.texto ? { texto: q.texto } : {}),
+        ...(q.pagina ? { pagina: Number(q.pagina) } : {}),
+      });
+      if (!r.ok) return invalido(resposta, r.problemas);
+      return naEmpresa(pedido, (c) => listarFatos(c, olha(pedido, "ver"), olha(pedido, "editar"), r.valor));
+    },
+  );
+
   app.post(
     "/contatos/:id/fatos",
     { preHandler: verificador.exigir("contatos", "editar") },
@@ -471,7 +488,11 @@ export function registrarRotasDosContatos(
           pedido,
           "fato.pediu_sugestao",
           { tipo: "contato", id },
-          { fatoId: r.valor.fatoId ?? null, itens: sugestao.itens.length },
+          {
+            fatoId: r.valor.fatoId ?? null,
+            itens: sugestao.itens.length,
+            ...(r.valor.instrucao ? { escreveu: true } : {}),
+          },
         );
         return sugestao;
       } catch (erro) {

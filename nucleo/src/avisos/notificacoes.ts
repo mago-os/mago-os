@@ -90,7 +90,7 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   comentario_do_cliente: "O cliente comentou numa tarefa pelo portal",
   nota_baixa: "O cliente deu nota baixa na pesquisa de satisfação",
   triagem_falhou: "A triagem de um chamado não rodou",
-  memoria_para_aprovar: "Uma memória dos agentes espera aprovação",
+  memoria_para_aprovar: "Uma memória espera aprovação",
   resumo_da_memoria: "Resumo semanal das memórias dos agentes",
   achados_da_memoria: "A manutenção da memória achou algo para decidir",
   agente_prova_passou: "A mudança no agente passou na prova",

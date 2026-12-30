@@ -154,6 +154,29 @@ export const FatoNaFicha = Type.Object(
 );
 export type FatoNaFicha = Static<typeof FatoNaFicha>;
 
+/** Memória › Contatos (decisão 0151): um fato que vale, com o contato de quem ele é. */
+export const FatoComContato = Type.Object(
+  {
+    contato: Type.Object({ id: Id, nome: Type.String() }, { additionalProperties: false }),
+    fato: FatoNaFicha,
+    /** Quem pede pode corrigir e apagar (editar esse contato). */
+    podeEditar: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type FatoComContato = Static<typeof FatoComContato>;
+
+export const FATOS_POR_PAGINA = 50;
+export const FiltroDosFatos = Type.Object(
+  {
+    /** No texto do fato ou no nome do contato. */
+    texto: Type.Optional(Type.String({ maxLength: 120 })),
+    pagina: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+  },
+  { additionalProperties: false },
+);
+export type FiltroDosFatos = Static<typeof FiltroDosFatos>;
+
 export const FichaDoContato = Type.Object(
   {
     contatoId: Id,
@@ -203,6 +226,8 @@ export const PedidoDeSugestaoDeCorrecao = Type.Object(
     ponto: Type.String({ minLength: 3, maxLength: 300 }),
     /** O fato que o ponto aponta, quando houver. */
     fatoId: Type.Optional(OuNulo(Id)),
+    /** "Escrever correção" (decisão 0151): o que a pessoa quer mudar, nas palavras dela. */
+    instrucao: Type.Optional(Type.String({ minLength: 3, maxLength: 500 })),
   },
   { additionalProperties: false },
 );
@@ -227,6 +252,8 @@ export const SugestaoDeCorrecao = Type.Object(
     ),
     /** Quando os fatos não bastam: o que perguntar ao cliente (ou à equipe). */
     perguntar: OuNulo(Type.String({ maxLength: 300 })),
+    /** "Escrever correção": o que a pessoa contou e nenhum fato diz ainda (vira um fato novo, se ela aceitar). */
+    fatoNovo: OuNulo(Type.String({ maxLength: CARACTERES_MAXIMOS_DO_FATO })),
   },
   { additionalProperties: false },
 );

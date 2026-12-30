@@ -1,16 +1,15 @@
 /**
- * Agentes › Memória (M12-01, decisão 0120): o que os agentes lembram, com busca e filtros; as que esperam aprovação no
- * alto (aprovar, corrigir e aprovar, recusar); gravar uma memória nova; corrigir, apagar e desfazer (30 dias). Cada
- * pessoa vê sempre as memórias sobre ela e as dos agentes de que é responsável; o gestor, as das áreas dele; o
- * administrador, todas. O alcance vem da API.
+ * Memória (M12-01, decisões 0120 e 0151): a memória é do sistema, e os agentes a usam. Uma aba para cada memória
+ * (empresa, áreas, contatos, pessoas e agentes), com busca, gravar, corrigir, apagar e desfazer (30 dias), e a primeira,
+ * "Para revisar", com o que pede uma decisão. Cada pessoa vê sempre as memórias sobre ela e as dos agentes de que é
+ * responsável; o gestor, as das áreas dele; o administrador, todas. O alcance vem da API.
  */
 import {
   CARACTERES_MAXIMOS_DA_MEMORIA,
   type EscopoDaMemoria,
-  type Memoria,
+  type Memoria as MemoriaGuardada,
   type SituacaoDaMemoria,
 } from "@mago-os/contratos";
-import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { listarAgentes } from "@/agentes";
 import { Button } from "@/componentes/ui/button";
@@ -20,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { AchadosDaMemoria } from "./AchadosDaMemoria";
+import { MemoriaDosContatos } from "./MemoriaDosContatos";
 import { usePessoas } from "./Tarefas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -59,7 +59,7 @@ function useNomes() {
   return { pessoas, agentes };
 }
 
-function DeQuem({ m, nomes }: { m: Memoria; nomes: ReturnType<typeof useNomes> }) {
+function DeQuem({ m, nomes }: { m: MemoriaGuardada; nomes: ReturnType<typeof useNomes> }) {
   let dono = "";
   if (m.escopo === "area") dono = m.area ?? "";
   if (m.escopo === "pessoa") dono = nomes.pessoas.find((p) => p.id === m.pessoaId)?.nome ?? "";
@@ -80,7 +80,7 @@ function DeQuem({ m, nomes }: { m: Memoria; nomes: ReturnType<typeof useNomes> }
   );
 }
 
-function Marcas({ m }: { m: Memoria }) {
+function Marcas({ m }: { m: MemoriaGuardada }) {
   const marcas: { texto: string; alerta?: boolean }[] = [];
   if (m.situacao !== "ativa") marcas.push({ texto: NOMES_DAS_SITUACOES[m.situacao], alerta: true });
   if (m.naoVerificada) marcas.push({ texto: "Disse o cliente (não verificado)" });
@@ -106,78 +106,83 @@ function Marcas({ m }: { m: Memoria }) {
   );
 }
 
-/** Agentes › Memória. `aberta`: a memória que o aviso mandou abrir. */
-export function MemoriaDosAgentes({
+const ABAS = [
+  { id: "revisar", nome: "Para revisar" },
+  { id: "empresa", nome: "Empresa" },
+  { id: "areas", nome: "Áreas" },
+  { id: "contatos", nome: "Contatos" },
+  { id: "pessoas", nome: "Pessoas" },
+  { id: "agentes", nome: "Agentes" },
+] as const;
+type Aba = (typeof ABAS)[number]["id"];
+
+/** As abas que mostram memórias, com o escopo e a explicação de cada uma. */
+const DAS_ABAS: Record<Exclude<Aba, "revisar" | "contatos">, { escopo: EscopoDaMemoria; sobre: string }> = {
+  empresa: { escopo: "empresa", sobre: "Regras e informações que valem para a empresa toda." },
+  areas: { escopo: "area", sobre: "O que vale só para uma área, como o comercial ou o financeiro." },
+  pessoas: {
+    escopo: "pessoa",
+    sobre:
+      "As preferências de cada pessoa da equipe. Você vê sempre o que está guardado sobre você, e pode corrigir ou apagar.",
+  },
+  agentes: { escopo: "agente", sobre: "O que cada agente aprendeu para o trabalho dele." },
+};
+
+/** Memória (decisão 0151). `aberta`: a memória que o aviso mandou abrir. */
+export function Memoria({
   euId,
   aberta,
   ehAdministrador = false,
+  veContatos,
+  editaContatos,
 }: {
   euId: string;
   aberta?: string;
   ehAdministrador?: boolean;
+  veContatos: boolean;
+  editaContatos: boolean;
 }) {
   const nomes = useNomes();
-  const [memorias, setMemorias] = useState<Memoria[] | null>(null);
-  const [pendentes, setPendentes] = useState<Memoria[]>([]);
-  const [destaque, setDestaque] = useState<Memoria | null>(null);
-  const [texto, setTexto] = useState("");
-  const [escopo, setEscopo] = useState<EscopoDaMemoria | "">("");
-  const [situacao, setSituacao] = useState<SituacaoDaMemoria | "">("");
-  const [soDoCliente, setSoDoCliente] = useState(false);
-  const [revisar, setRevisar] = useState(false);
-  const [nova, setNova] = useState(false);
+  const abas = ABAS.filter((a) => a.id !== "contatos" || veContatos);
+  const [pedida, setAba] = useState(() => new URLSearchParams(window.location.search).get("aba"));
+  // As permissões chegam depois da tela: a aba do endereço vale assim que ela existir para a pessoa.
+  const aba: Aba = abas.find((a) => a.id === pedida)?.id ?? "revisar";
+  const [destaque, setDestaque] = useState<MemoriaGuardada | null>(null);
   const [mensagem, setMensagem] = useState<Mensagem>(null);
+  // Muda a cada mudança feita: as listas da aba leem de novo.
+  const [versao, setVersao] = useState(0);
 
-  const carregar = useCallback(async () => {
-    const q = new URLSearchParams();
-    if (texto.trim()) q.set("texto", texto.trim());
-    if (escopo) q.set("escopo", escopo);
-    if (situacao) q.set("situacao", situacao);
-    if (soDoCliente) q.set("naoVerificadas", "1");
-    if (revisar) q.set("revisar", "1");
-    const [lista, espera] = await Promise.all([
-      pedir<{ memorias: Memoria[] }>("GET", `/memorias?${q}`),
-      pedir<{ memorias: Memoria[] }>("GET", "/memorias?situacao=aguardando_aprovacao"),
-    ]);
-    setMemorias(
-      (lista.dados?.memorias ?? []).filter((m) => m.situacao !== "aguardando_aprovacao" || !!situacao),
-    );
-    setPendentes(espera.dados?.memorias ?? []);
-  }, [texto, escopo, situacao, soDoCliente, revisar]);
-  useEffect(() => {
-    const t = setTimeout(() => void carregar(), 250);
-    return () => clearTimeout(t);
-  }, [carregar]);
-  useEffect(() => {
+  const lerAberta = useCallback(() => {
     if (!aberta) return;
-    void pedir<{ memoria: Memoria }>("GET", `/memorias/${aberta}`).then((r) =>
+    void pedir<{ memoria: MemoriaGuardada }>("GET", `/memorias/${aberta}`).then((r) =>
       setDestaque(r.dados?.memoria ?? null),
     );
   }, [aberta]);
+  useEffect(lerAberta, [lerAberta]);
 
+  function trocarDeAba(nova: Aba) {
+    setAba(nova);
+    setMensagem(null);
+    const url = new URL(window.location.href);
+    if (nova === "revisar") url.searchParams.delete("aba");
+    else url.searchParams.set("aba", nova);
+    window.history.replaceState(window.history.state, "", url);
+  }
   const depois = (m: Mensagem) => {
     setMensagem(m);
-    void carregar();
-    if (aberta)
-      void pedir<{ memoria: Memoria }>("GET", `/memorias/${aberta}`).then((r) =>
-        setDestaque(r.dados?.memoria ?? null),
-      );
+    setVersao((v) => v + 1);
+    lerAberta();
   };
 
   return (
     <main className="mx-auto grid max-w-3xl gap-4 px-4 py-5 md:py-8">
-      <a href="/agentes" className="flex items-center gap-1 text-sm text-texto-2 hover:underline">
-        <ArrowLeft className="size-4" /> Agentes
-      </a>
       <header className="grid gap-1">
-        <h1 className="text-2xl font-bold tracking-tight">Memória dos agentes</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Memória da empresa</h1>
         <p className="text-texto-2">
-          O que os agentes lembram de uma tarefa para a outra: preferências da equipe, regras da empresa e de
-          cada área, e o que os clientes contaram. CPF, cartão e senha nunca ficam guardados. Você vê sempre o
-          que os agentes lembram sobre você, e pode corrigir ou apagar.
+          O que o Mago OS sabe da empresa, das áreas, dos contatos, da equipe e dos agentes. Os agentes usam
+          essa memória no trabalho. CPF, cartão e senha nunca ficam guardados.
         </p>
       </header>
-      {mensagem && <Aviso {...mensagem} />}
 
       {destaque && (
         <section aria-label="Memória aberta" className="grid gap-2">
@@ -186,40 +191,165 @@ export function MemoriaDosAgentes({
         </section>
       )}
 
-      {pendentes.length > 0 && (
+      <div
+        className="-mx-4 flex gap-1 overflow-x-auto border-b border-linha px-4"
+        role="tablist"
+        aria-label="As memórias"
+      >
+        {abas.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            role="tab"
+            id={`aba-${a.id}`}
+            aria-selected={aba === a.id}
+            aria-controls="painel-da-memoria"
+            onClick={() => trocarDeAba(a.id)}
+            className={cn(
+              "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap",
+              aba === a.id ? "border-tinta text-tinta" : "border-transparent text-texto-2 hover:text-tinta",
+            )}
+          >
+            {a.nome}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4" id="painel-da-memoria" role="tabpanel" aria-labelledby={`aba-${aba}`}>
+        {mensagem && <Aviso {...mensagem} />}
+        {aba === "revisar" ? (
+          <ParaRevisar
+            versao={versao}
+            nomes={nomes}
+            euId={euId}
+            aoMudar={depois}
+            ehAdministrador={ehAdministrador}
+          />
+        ) : aba === "contatos" ? (
+          <>
+            <MemoriaDosContatos podeEditar={editaContatos} />
+            <MemoriasDosContatos versao={versao} nomes={nomes} euId={euId} aoMudar={depois} />
+          </>
+        ) : (
+          <ListaDaAba
+            key={aba}
+            aba={aba}
+            versao={versao}
+            nomes={nomes}
+            euId={euId}
+            ehAdministrador={ehAdministrador}
+            aoMudar={depois}
+          />
+        )}
+      </div>
+    </main>
+  );
+}
+
+interface DaLista {
+  versao: number;
+  nomes: ReturnType<typeof useNomes>;
+  euId: string;
+  aoMudar: (m: Mensagem) => void;
+}
+
+/** As memórias de uma consulta; leem de novo quando a consulta ou a versão muda. Nulo: ainda carregando. */
+function useMemorias(consulta: string, versao: number): MemoriaGuardada[] | null {
+  const [memorias, setMemorias] = useState<MemoriaGuardada[] | null>(null);
+  useEffect(() => {
+    let vale = true;
+    const t = setTimeout(() => {
+      void pedir<{ memorias: MemoriaGuardada[] }>("GET", `/memorias?${consulta}`).then((r) => {
+        if (vale) setMemorias(r.dados?.memorias ?? []);
+      });
+    }, 250);
+    return () => {
+      vale = false;
+      clearTimeout(t);
+    };
+  }, [consulta, versao]);
+  return memorias;
+}
+
+function Cartoes({
+  memorias,
+  nomes,
+  euId,
+  aoMudar,
+}: { memorias: MemoriaGuardada[] } & Omit<DaLista, "versao">) {
+  return (
+    <ul className="grid gap-2">
+      {memorias.map((m) => (
+        <li key={m.id}>
+          <CartaoDaMemoria m={m} nomes={nomes} euId={euId} aoMudar={aoMudar} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** O que pede uma decisão: as que esperam aprovação, os achados da madrugada e as antigas. */
+function ParaRevisar({ versao, ehAdministrador, ...resto }: DaLista & { ehAdministrador: boolean }) {
+  const pendentes = useMemorias("situacao=aguardando_aprovacao", versao);
+  const antigas = useMemorias("revisar=1", versao)?.filter((m) => m.situacao !== "aguardando_aprovacao");
+  return (
+    <>
+      {pendentes && pendentes.length > 0 && (
         <section aria-label="Esperando aprovação" className="grid gap-2">
           <h2 className="text-lg font-semibold">Esperando aprovação ({pendentes.length})</h2>
           <p className="text-sm text-texto-2">
             Até alguém decidir, os agentes seguem sem estas memórias. O pedido não vence.
           </p>
-          <ul className="grid gap-2">
-            {pendentes.map((m) => (
-              <li key={m.id}>
-                <CartaoDaMemoria m={m} nomes={nomes} euId={euId} aoMudar={depois} />
-              </li>
-            ))}
-          </ul>
+          <Cartoes memorias={pendentes} {...resto} />
         </section>
       )}
-
       <AchadosDaMemoria ehAdministrador={ehAdministrador} />
-
-      {!nova && (
-        <div>
-          <Button onClick={() => setNova(true)}>Nova memória</Button>
-        </div>
+      {antigas && antigas.length > 0 && (
+        <section aria-label="Há mais de 12 meses sem mudar" className="grid gap-2">
+          <h2 className="text-lg font-semibold">Há mais de 12 meses sem mudar ({antigas.length})</h2>
+          <p className="text-sm text-texto-2">Confira se ainda valem. Corrija ou apague o que mudou.</p>
+          <Cartoes memorias={antigas} {...resto} />
+        </section>
       )}
-      {nova && (
-        <NovaMemoria
-          euId={euId}
-          agentes={nomes.agentes}
-          aoTerminar={(m) => {
-            setNova(false);
-            if (m) depois(m);
-          }}
-        />
+      {pendentes?.length === 0 && antigas?.length === 0 && (
+        <p className="text-sm text-texto-2">Nenhuma memória espera a sua decisão.</p>
       )}
+    </>
+  );
+}
 
+/** As memórias que um agente guardou sobre um contato, fora dos fatos da ficha (aparecem só se houver). */
+function MemoriasDosContatos({ versao, ...resto }: DaLista) {
+  const memorias = useMemorias("escopo=contato", versao);
+  if (!memorias || memorias.length === 0) return null;
+  return (
+    <section aria-label="Anotações dos agentes" className="grid gap-2">
+      <h2 className="text-lg font-semibold">Anotações dos agentes sobre contatos</h2>
+      <Cartoes memorias={memorias} {...resto} />
+    </section>
+  );
+}
+
+function ListaDaAba({
+  aba,
+  versao,
+  ehAdministrador,
+  ...resto
+}: DaLista & { aba: keyof typeof DAS_ABAS; ehAdministrador: boolean }) {
+  const { escopo, sobre } = DAS_ABAS[aba];
+  const [texto, setTexto] = useState("");
+  const [situacao, setSituacao] = useState<SituacaoDaMemoria | "">("");
+  const [deQuem, setDeQuem] = useState("");
+  const [nova, setNova] = useState(false);
+  const donos = escopo === "pessoa" ? resto.nomes.pessoas : escopo === "agente" ? resto.nomes.agentes : [];
+  const q = new URLSearchParams({ escopo });
+  if (texto.trim()) q.set("texto", texto.trim());
+  if (situacao) q.set("situacao", situacao);
+  if (deQuem) q.set(escopo === "pessoa" ? "pessoaId" : "agenteId", deQuem);
+  const memorias = useMemorias(q.toString(), versao);
+
+  return (
+    <>
+      <p className="text-sm text-texto-2">{sobre}</p>
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-48 flex-1">
           <Campo
@@ -229,60 +359,63 @@ export function MemoriaDosAgentes({
             onChange={(e) => setTexto(e.target.value)}
           />
         </div>
-        <label className="grid gap-1.5 text-sm font-medium">
-          De quem
-          <select
-            value={escopo}
-            onChange={(e) => setEscopo(e.target.value as EscopoDaMemoria | "")}
-            className="h-10 rounded-md border border-linha bg-cartao px-2 font-normal"
-          >
-            <option value="">Todas</option>
-            {(Object.keys(NOMES_DOS_ESCOPOS) as EscopoDaMemoria[]).map((e) => (
-              <option key={e} value={e}>
-                {NOMES_DOS_ESCOPOS[e]}
-              </option>
-            ))}
-          </select>
-        </label>
+        {donos.length > 1 && (
+          <label className="grid gap-1.5 text-sm font-medium">
+            De quem
+            <select
+              value={deQuem}
+              onChange={(e) => setDeQuem(e.target.value)}
+              className="h-10 max-w-48 rounded-md border border-linha bg-cartao px-2 font-normal"
+            >
+              <option value="">Todos</option>
+              {donos.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="grid gap-1.5 text-sm font-medium">
           Situação
           <select
             value={situacao}
             onChange={(e) => setSituacao(e.target.value as SituacaoDaMemoria | "")}
-            className="h-10 rounded-md border border-linha bg-cartao px-2 font-normal"
+            className="h-10 max-w-full rounded-md border border-linha bg-cartao px-2 font-normal"
           >
-            <option value="">Valendo e conferindo</option>
+            <option value="">Em uso ou esperando aprovação</option>
             <option value="ativa">Ativas</option>
             <option value="conferindo">Conferindo</option>
+            <option value="aguardando_aprovacao">Esperando aprovação</option>
             <option value="recusada">Recusadas</option>
             <option value="apagada">Apagadas (dá para desfazer em 30 dias)</option>
           </select>
         </label>
+        {!nova && <Button onClick={() => setNova(true)}>Nova memória</Button>}
       </div>
-      <div className="flex flex-wrap gap-x-5">
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" checked={soDoCliente} onChange={(e) => setSoDoCliente(e.target.checked)} />
-          Só o que os clientes contaram
-        </label>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" checked={revisar} onChange={(e) => setRevisar(e.target.checked)} />
-          Só as para revisar
-        </label>
-      </div>
-
-      {memorias && memorias.length === 0 && (
+      {nova && (
+        <NovaMemoria
+          escopo={escopo}
+          euId={resto.euId}
+          pessoas={ehAdministrador ? resto.nomes.pessoas : []}
+          agentes={resto.nomes.agentes}
+          aoTerminar={(m) => {
+            setNova(false);
+            if (m) resto.aoMudar(m);
+          }}
+        />
+      )}
+      {memorias?.length === 0 && (
         <Card>
-          <p className="text-sm text-texto-2">Nenhuma memória por aqui.</p>
+          <p className="text-sm text-texto-2">
+            {texto.trim() || situacao || deQuem
+              ? "Nada encontrado com essa busca."
+              : "Nenhuma memória por aqui."}
+          </p>
         </Card>
       )}
-      <ul className="grid gap-2">
-        {(memorias ?? []).map((m) => (
-          <li key={m.id}>
-            <CartaoDaMemoria m={m} nomes={nomes} euId={euId} aoMudar={depois} />
-          </li>
-        ))}
-      </ul>
-    </main>
+      <Cartoes memorias={memorias ?? []} {...resto} />
+    </>
   );
 }
 
@@ -293,7 +426,7 @@ function CartaoDaMemoria({
   aoMudar,
   aberto = false,
 }: {
-  m: Memoria;
+  m: MemoriaGuardada;
   nomes: ReturnType<typeof useNomes>;
   euId: string;
   aoMudar: (m: Mensagem) => void;
@@ -496,15 +629,19 @@ function CartaoDaMemoria({
 }
 
 function NovaMemoria({
+  escopo,
   euId,
+  pessoas,
   agentes,
   aoTerminar,
 }: {
+  escopo: EscopoDaMemoria;
   euId: string;
+  /** Para o administrador escolher de quem é a preferência; vazia, é a de quem grava. */
+  pessoas: { id: string; nome: string }[];
   agentes: { id: string; nome: string }[];
   aoTerminar: (m: Mensagem) => void;
 }) {
-  const [escopo, setEscopo] = useState<"pessoa" | "empresa" | "area" | "agente">("pessoa");
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -516,12 +653,12 @@ function NovaMemoria({
       texto: String(f.get("texto")).trim(),
       escopo,
       ...(validaAte ? { validaAte } : {}),
-      ...(escopo === "pessoa" ? { pessoaId: euId } : {}),
+      ...(escopo === "pessoa" ? { pessoaId: String(f.get("pessoa") ?? euId) } : {}),
       ...(escopo === "area" ? { area: String(f.get("area")).trim().toLowerCase() } : {}),
       ...(escopo === "agente" ? { agenteId: String(f.get("agente")) } : {}),
     };
     setEnviando(true);
-    const r = await pedir<{ memoria: Memoria; removidos: string[] }>("POST", "/memorias", corpo);
+    const r = await pedir<{ memoria: MemoriaGuardada; removidos: string[] }>("POST", "/memorias", corpo);
     setEnviando(false);
     if (!r.ok) return setErro(r.mensagem ?? "Confira os campos e tente de novo.");
     const espera = r.dados?.memoria.situacao === "aguardando_aprovacao";
@@ -546,19 +683,22 @@ function NovaMemoria({
       </CardDescricao>
       {erro && <Aviso tipo="erro" texto={erro} />}
       <form className="grid gap-3" onSubmit={(e) => void guardar(e)}>
-        <label className="grid gap-1.5 text-sm font-medium">
-          Vale para
-          <select
-            value={escopo}
-            onChange={(e) => setEscopo(e.target.value as typeof escopo)}
-            className="h-10 rounded-md border border-linha bg-cartao px-2 font-normal"
-          >
-            <option value="pessoa">Só para mim (minha preferência)</option>
-            <option value="empresa">A empresa toda</option>
-            <option value="area">Uma área</option>
-            <option value="agente">Um agente</option>
-          </select>
-        </label>
+        {escopo === "pessoa" && pessoas.length > 1 && (
+          <label className="grid gap-1.5 text-sm font-medium">
+            De quem é
+            <select
+              name="pessoa"
+              defaultValue={euId}
+              className="h-10 rounded-md border border-linha bg-cartao px-2 font-normal"
+            >
+              {pessoas.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.id === euId ? `${p.nome} (você)` : p.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {escopo === "area" && (
           <Campo id="memoria-area" name="area" rotulo="Área (ex.: comercial)" required maxLength={40} />
         )}

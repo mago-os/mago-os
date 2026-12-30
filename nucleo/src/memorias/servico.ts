@@ -239,8 +239,8 @@ export async function pedirAprovacao(
     await criarAviso(c, {
       pessoaId,
       tipo: "memoria_para_aprovar",
-      texto: `Uma memória dos agentes espera a sua aprovação: ela ${NOMES_DOS_MOTIVOS[motivo]}.`,
-      link: `/agentes/memoria/${memoriaId}`,
+      texto: `Uma memória espera a sua aprovação: ela ${NOMES_DOS_MOTIVOS[motivo]}.`,
+      link: `/memoria/${memoriaId}`,
     });
   return pessoas;
 }

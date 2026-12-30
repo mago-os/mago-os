@@ -1,11 +1,12 @@
 /**
  * "Sugerir correção" numa contradição da ficha (decisão 0138): o coordenador lê os fatos e sugere corrigir, apagar
  * ou manter cada um. Nada muda sem a pessoa: cada sugestão tem Aceitar (com o texto que dá para editar), Ignorar e
- * Apagar direto.
+ * Apagar direto. Ao lado, "Escrever correção" (decisão 0151): a pessoa já diz o que está certo.
  */
 import type { FichaDoContato, SugestaoDeCorrecao } from "@mago-os/contratos";
-import { Sparkles } from "lucide-react";
+import { PencilLine, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { EscreverCorrecao } from "@/componentes/EscreverCorrecao";
 import { Button } from "@/componentes/ui/button";
 import { pedir } from "@/tarefas";
 
@@ -30,6 +31,7 @@ export function SugerirCorrecao({
   /** A ficha nova depois de aceitar uma sugestão. */
   aoMudar?: (ficha: FichaDoContato) => void;
 }) {
+  const [escrevendo, setEscrevendo] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [sugestao, setSugestao] = useState<SugestaoDeCorrecao | null>(null);
@@ -66,20 +68,42 @@ export function SugerirCorrecao({
     if (r.dados?.ficha) aoMudar?.(r.dados.ficha);
   }
 
+  if (escrevendo)
+    return (
+      <EscreverCorrecao
+        contatoId={contatoId}
+        ponto={ponto}
+        fatoId={fatoId}
+        {...(aoMudar ? { aoMudar } : {})}
+        aoFechar={() => setEscrevendo(false)}
+      />
+    );
+
   if (!sugestao)
     return (
       <div className="grid gap-1">
-        <Button
-          type="button"
-          size="pequeno"
-          variant="contorno"
-          className="w-fit"
-          disabled={carregando}
-          onClick={() => void pedirSugestao()}
-        >
-          <Sparkles className="size-3.5" />
-          {carregando ? "O coordenador está lendo os fatos..." : "Sugerir correção"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="pequeno"
+            variant="contorno"
+            disabled={carregando}
+            onClick={() => void pedirSugestao()}
+          >
+            <Sparkles className="size-3.5" />
+            {carregando ? "O coordenador está lendo os fatos..." : "Sugerir correção"}
+          </Button>
+          <Button
+            type="button"
+            size="pequeno"
+            variant="contorno"
+            disabled={carregando}
+            onClick={() => setEscrevendo(true)}
+          >
+            <PencilLine className="size-3.5" />
+            Escrever correção
+          </Button>
+        </div>
         {erro && <p className="text-xs text-perigo">{erro}</p>}
       </div>
     );

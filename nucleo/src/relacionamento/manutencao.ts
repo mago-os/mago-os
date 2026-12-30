@@ -203,7 +203,7 @@ export async function manterMemoriaDaEmpresa(c: pg.PoolClient, agora = new Date(
   }
   const pessoas = await quemRecebeOsAchados(c);
   for (const pessoaId of pessoas)
-    await criarAviso(c, { pessoaId, tipo: "achados_da_memoria", texto, link: "/agentes/memoria" });
+    await criarAviso(c, { pessoaId, tipo: "achados_da_memoria", texto, link: "/memoria" });
   return pessoas.length;
 }
 
