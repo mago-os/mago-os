@@ -6,7 +6,8 @@
  * uma vez só, não saem para quem cancelou nem para quem pediu para não receber; o aviso de "não confirmou" chega a uma
  * pessoa mesmo quando quem marcou saiu da empresa (regra 13); e o histórico do contato mostra a reunião.
  */
-import type { EmailDaEmpresaAoContato, EventoDaAgenda } from "@mago-os/contratos";
+import type { EventoDaAgenda } from "@mago-os/contratos";
+import type { EmailDaEmpresaAoContato } from "@mago-os/nucleo/acesso";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import {
   lembretesDaEmpresa,
