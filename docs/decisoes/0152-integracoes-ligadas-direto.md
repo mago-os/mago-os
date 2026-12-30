@@ -1,7 +1,7 @@
 # 0152 Integrações ligadas direto ao núcleo: conexões da empresa e da pessoa, cofre, saúde e avisos
 
 - **Data:** 30/12/2026
-- **Situação:** proposta (esperando o ok do Sandro nas perguntas A a F)
+- **Situação:** aceita (o Sandro aprovou as recomendações das perguntas A a F em 30/12/2026)
 - **Tarefa:** M13-01, cartão #536
 - **Substitui:** a [0046](0046-email-pelo-agregador.md) (e-mail dos clientes só por um agregador)
 

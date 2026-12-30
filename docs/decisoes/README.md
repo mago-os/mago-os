@@ -157,4 +157,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0149](0149-reagir-com-emoji.md) | Reagir com emoji a uma mensagem do cliente no WhatsApp: na última mensagem, conta como resposta; e o quadro da passagem sai quando a equipe responde | Aceita |
 | [0150](0150-sugestao-pelo-botao.md) | Com a sugestão automática do canal desligada, o botão "Sugerir resposta" pede uma sugestão ao agente quando a equipe quiser | Aceita |
 | [0151](0151-memoria-do-sistema.md) | A memória é do sistema: item próprio no menu, uma aba para cada memória (e "Para revisar"), os fatos de todos os contatos juntos, e "Escrever correção" | Aceita |
-| [0152](0152-integracoes-ligadas-direto.md) | Integrações ligadas direto ao núcleo, sem intermediário: conexões da empresa e da pessoa, token só no cofre, saúde, trabalho que espera e avisos (substitui a 0046) | Proposta |
+| [0152](0152-integracoes-ligadas-direto.md) | Integrações ligadas direto ao núcleo, sem intermediário: conexões da empresa e da pessoa, token só no cofre, saúde, trabalho que espera e avisos (substitui a 0046) | Aceita |
