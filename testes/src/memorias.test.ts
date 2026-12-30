@@ -435,7 +435,7 @@ describe.skipIf(!bancoDisponivel)("memória dos agentes", () => {
     );
     expect(avisos.rows.map((a) => a.pessoa_id).sort()).toEqual([ids.ana, ids.gil].sort());
     expect(avisos.rows.find((a) => a.pessoa_id === ids.gil)?.texto).toContain("da área comercial");
-    expect(avisos.rows.every((a) => a.link === "/agentes/memoria")).toBe(true);
+    expect(avisos.rows.every((a) => a.link === "/memoria")).toBe(true);
     // Na mesma semana, não repete; a outra empresa (sem memória) não recebe.
     expect(await resumirMemorias(api.poolApp, new Date("2026-12-21T18:00:00Z"))).toBe(0);
     expect(

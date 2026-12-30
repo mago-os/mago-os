@@ -88,7 +88,7 @@ const NOMES: Record<TipoDeAviso, string> = {
   comentario_do_cliente: "Comentário do cliente no portal",
   nota_baixa: "Nota baixa na pesquisa de satisfação",
   triagem_falhou: "Triagem do chamado que não rodou",
-  memoria_para_aprovar: "Memória dos agentes para aprovar",
+  memoria_para_aprovar: "Memória para aprovar",
   resumo_da_memoria: "Resumo semanal das memórias",
   achados_da_memoria: "Achados da manutenção da memória",
   agente_prova_passou: "Mudança aprovada na prova",

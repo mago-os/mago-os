@@ -10,8 +10,11 @@ import {
   CARACTERES_DO_CARTAO,
   type CorrecaoDeFato,
   DIAS_ATE_O_FATO_VELHO,
+  FATOS_POR_PAGINA,
+  type FatoComContato,
   type FatoNaFicha,
   type FichaDoContato,
+  type FiltroDosFatos,
   type PedidoDeFato,
   type PontoQueFalta,
   SEMANAS_SEM_NOVIDADE,
@@ -19,6 +22,7 @@ import {
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { ErroDoModelo } from "../contas-de-ia/conversa.ts";
+import { condicaoDosContatos, type QuemOlhaContatos } from "../contatos/servico.ts";
 import { comEmpresa } from "../empresa.ts";
 import { filtrarSensiveis } from "../memorias/filtro.ts";
 import { type ModeloPronto, type OpcoesDoRelacionamento, prepararModelo, SemModelo } from "./modelo.ts";
@@ -66,10 +70,7 @@ const paraFato = (l: LinhaDoFato): FatoNaFicha => ({
   vezes: l.vezes,
 });
 
-/** Os fatos do contato: os que valem (compromissos em aberto primeiro) e, à parte, os que mudaram ou encerraram. */
-export async function fatosDoContato(c: pg.PoolClient, contatoId: string) {
-  const r = await c.query<LinhaDoFato>(
-    `select f.id, f.texto, f.tipo, f.dito_por, f.nao_verificado, f.confianca,
+const COLUNAS_DO_FATO = `f.id, f.texto, f.tipo, f.dito_por, f.nao_verificado, f.confianca,
             to_char(f.valido_desde, 'YYYY-MM-DD') as valido_desde, to_char(f.valido_ate, 'YYYY-MM-DD') as valido_ate,
             to_char(f.prazo, 'YYYY-MM-DD') as prazo, f.situacao_do_compromisso, f.tarefa_id, f.corrigido_por,
             f.corrigido_em, f.atualizado_em, f.importancia,
@@ -77,7 +78,12 @@ export async function fatosDoContato(c: pg.PoolClient, contatoId: string) {
               select ep.tipo, coalesce(ep.conversa_id, ep.chamado_id, ep.negocio_id) as id, p.citacao, ep.evento_em as em
                 from provas_de_fato p join episodios_de_contato ep on ep.id = p.episodio_id and ep.empresa_id = p.empresa_id
                where p.fato_id = f.id order by ep.evento_em desc limit 20) x), '[]') as provas,
-            (select count(*)::int from provas_de_fato p where p.fato_id = f.id) as vezes
+            (select count(*)::int from provas_de_fato p where p.fato_id = f.id) as vezes`;
+
+/** Os fatos do contato: os que valem (compromissos em aberto primeiro) e, à parte, os que mudaram ou encerraram. */
+export async function fatosDoContato(c: pg.PoolClient, contatoId: string) {
+  const r = await c.query<LinhaDoFato>(
+    `select ${COLUNAS_DO_FATO}
        from fatos_de_contato f
       where f.empresa_id = empresa_ativa() and f.contato_id = $1
       order by (f.tipo = 'compromisso' and f.situacao_do_compromisso = 'aberto') desc, f.importancia desc, f.atualizado_em desc
@@ -87,6 +93,51 @@ export async function fatosDoContato(c: pg.PoolClient, contatoId: string) {
   const valem = (l: LinhaDoFato) =>
     l.valido_ate === null && (l.tipo !== "compromisso" || l.situacao_do_compromisso === "aberto");
   return { valem: r.rows.filter(valem), antigos: r.rows.filter((l) => !valem(l)) };
+}
+
+/**
+ * Memória › Contatos (decisão 0151): os fatos que valem de todos os contatos que a pessoa vê, os mais novos primeiro,
+ * com a busca (sem acento) no texto do fato e no nome do contato.
+ */
+export async function listarFatos(
+  c: pg.PoolClient,
+  veem: QuemOlhaContatos,
+  editam: QuemOlhaContatos,
+  filtro: FiltroDosFatos,
+): Promise<{ fatos: FatoComContato[]; temMais: boolean }> {
+  const valores: unknown[] = [];
+  const v = (x: unknown) => {
+    valores.push(x);
+    return `$${valores.length}`;
+  };
+  const visiveis = condicaoDosContatos([veem], valores);
+  const editaveis = condicaoDosContatos([editam], valores);
+  const palavras = (filtro.texto ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  // Cada palavra precisa estar no fato ou no nome: "maria proposta" acha a proposta da Maria.
+  const busca = palavras.map((p) => {
+    const contem = `'%' || para_busca(${v(p.replace(/[\\%_]/g, "\\$&"))}::text) || '%'`;
+    return ` and (para_busca(f.texto) like ${contem} or para_busca(k.nome) like ${contem})`;
+  });
+  const pular = ((filtro.pagina ?? 1) - 1) * FATOS_POR_PAGINA;
+  const r = await c.query<LinhaDoFato & { contato_id: string; contato_nome: string; pode_editar: boolean }>(
+    `select ${COLUNAS_DO_FATO}, k.id as contato_id, k.nome as contato_nome, (${editaveis}) as pode_editar
+       from fatos_de_contato f
+       join contatos k on k.id = f.contato_id and k.empresa_id = f.empresa_id
+      where f.empresa_id = empresa_ativa() and f.valido_ate is null
+        and (f.tipo <> 'compromisso' or f.situacao_do_compromisso = 'aberto')
+        and ${visiveis}${busca.join("")}
+      order by f.atualizado_em desc, f.id
+      limit ${v(FATOS_POR_PAGINA + 1)} offset ${v(pular)}`,
+    valores,
+  );
+  return {
+    fatos: r.rows.slice(0, FATOS_POR_PAGINA).map((l) => ({
+      contato: { id: l.contato_id, nome: l.contato_nome },
+      fato: paraFato(l),
+      podeEditar: l.pode_editar,
+    })),
+    temMais: r.rows.length > FATOS_POR_PAGINA,
+  };
 }
 
 interface Atencao {

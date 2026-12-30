@@ -1,5 +1,5 @@
 /**
- * Memória dos agentes (M12-01) na tela: o administrador aprova a memória que esperava aprovação, grava uma
+ * Memória da empresa (M12-01, decisão 0151) na tela: o administrador aprova a memória que esperava aprovação, grava uma
  * preferência sua, corrige, apaga e desfaz. As regras (filtro, aprovação, alcance, conferência) estão em
  * testes/src/memorias.test.ts.
  */
@@ -23,7 +23,7 @@ async function autenticadorVirtual(page: Page) {
   });
 }
 
-test.describe("memória dos agentes", () => {
+test.describe("memória da empresa", () => {
   let admin: PessoaDeTeste;
 
   test.beforeAll(async () => {
@@ -56,9 +56,16 @@ test.describe("memória dos agentes", () => {
     await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
     await expect(page.getByRole("heading", { name: /, Mel!$/ })).toBeVisible();
 
-    await page.goto("/agentes");
-    await page.getByRole("link", { name: "Memória", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Memória dos agentes" })).toBeVisible();
+    await page.getByRole("link", { name: "Memória", exact: true }).filter({ visible: true }).first().click();
+    await expect(page.getByRole("heading", { name: "Memória da empresa" })).toBeVisible();
+    await expect(page.getByRole("tab")).toHaveText([
+      "Para revisar",
+      "Empresa",
+      "Áreas",
+      "Contatos",
+      "Pessoas",
+      "Agentes",
+    ]);
 
     // A pendente aparece no alto, com o motivo; aprovar tira da espera.
     const espera = page.getByRole("region", { name: "Esperando aprovação" });
@@ -68,7 +75,12 @@ test.describe("memória dos agentes", () => {
     await expect(page.getByText("Memória aprovada.")).toBeVisible();
     await expect(espera).toBeHidden();
 
+    // A aprovada está na aba da empresa.
+    await page.getByRole("tab", { name: "Empresa" }).click();
+    await expect(page.getByText("Desconto de 10% para pagamento à vista")).toBeVisible();
+
     // Uma preferência minha.
+    await page.getByRole("tab", { name: "Pessoas" }).click();
     await page.getByRole("button", { name: "Nova memória" }).click();
     await page.getByLabel("O que lembrar").fill("Prefiro receber os relatórios às sextas");
     await page.getByRole("button", { name: "Guardar" }).click();
@@ -126,7 +138,10 @@ test.describe("memória dos agentes", () => {
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await page.getByRole("button", { name: "Usar passkey (recomendado)" }).click();
     await expect(page.getByRole("heading", { name: /, Mel!$/ })).toBeVisible();
+    // O endereço antigo (o dos avisos já enviados) leva ao novo.
     await page.goto("/agentes/memoria");
+    await expect(page).toHaveURL(/\/memoria$/);
+    await expect(page).not.toHaveURL(/agentes/);
 
     const achados = page.getByRole("region", { name: "Achados da madrugada" });
     await expect(achados.getByText("Contatos que parecem o mesmo (1)")).toBeVisible();
@@ -135,5 +150,30 @@ test.describe("memória dos agentes", () => {
     await expect(page.getByText("Sugestão descartada. Não volta.")).toBeVisible();
     await expect(achados.getByText("Nada para decidir agora.")).toBeVisible();
     await expect(achados.getByLabel("Responsável pela memória (recebe o aviso)")).toHaveValue("");
+
+    // Aba Contatos (decisão 0151): grava, acha pelo nome, corrige e apaga sem abrir a ficha.
+    await page.getByRole("tab", { name: "Contatos" }).click();
+    await page.getByRole("button", { name: "Nova informação" }).click();
+    await page.getByLabel("Contato", { exact: true }).fill("Teodoro");
+    await page
+      .getByRole("button", { name: /Teodoro Achado/ })
+      .first()
+      .click();
+    await page.getByLabel("O que se sabe").fill("Prefere falar por e-mail");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await expect(page.getByText("Informação guardada na ficha de Teodoro Achado.")).toBeVisible();
+    await page.getByLabel("Procurar").fill("teodoro e-mail");
+    const fato = page.getByRole("listitem").filter({ hasText: "Prefere falar por e-mail" });
+    await expect(fato.getByRole("link", { name: "Teodoro Achado" })).toHaveAttribute("href", /^\/contatos\//);
+    await fato.getByRole("button", { name: /^Corrigir/ }).click();
+    await page.getByLabel("Corrigir o fato").fill("Prefere falar por e-mail, de manhã");
+    await page.getByRole("button", { name: "Salvar correção" }).click();
+    await expect(page.getByText("Informação corrigida.")).toBeVisible();
+    page.once("dialog", (d) => void d.accept());
+    await page.getByRole("button", { name: "Apagar: Prefere falar por e-mail, de manhã" }).click();
+    await expect(page.getByText("Nada encontrado com essa busca.")).toBeVisible();
+    // Recarregar mantém a aba.
+    await page.reload();
+    await expect(page.getByRole("tab", { name: "Contatos" })).toHaveAttribute("aria-selected", "true");
   });
 });

@@ -32,12 +32,15 @@ const ORIGEM: Record<FatoNaFicha["provas"][number]["tipo"], string> = {
 
 const dia = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("pt-BR");
 
-function Fato({
+/** Um fato, com de onde veio. Com `contato` (na tela Memória), mostra de quem é. */
+export function Fato({
   f,
+  contato,
   podeEditar,
   aoMudar,
 }: {
   f: FatoNaFicha;
+  contato?: { id: string; nome: string };
   podeEditar: boolean;
   aoMudar: (metodo: "POST" | "DELETE", fatoId: string, texto?: string) => Promise<void>;
 }) {
@@ -46,6 +49,11 @@ function Fato({
   const ultima = f.provas[0];
   return (
     <li className="grid gap-1 rounded-md border border-linha p-3 text-sm">
+      {contato && (
+        <a className="w-fit font-medium underline" href={`/contatos/${contato.id}`}>
+          {contato.nome}
+        </a>
+      )}
       {editando ? (
         <form
           className="grid gap-2"
@@ -95,7 +103,7 @@ function Fato({
                 variant="fantasma"
                 aria-label={`Apagar: ${f.texto}`}
                 onClick={() => {
-                  if (window.confirm("Apagar este fato? Ele sai da memória dos agentes."))
+                  if (window.confirm("Apagar este fato? Os agentes deixam de usar."))
                     void aoMudar("DELETE", f.id);
                 }}
               >

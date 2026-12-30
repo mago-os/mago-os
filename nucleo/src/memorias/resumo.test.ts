@@ -8,10 +8,10 @@ describe("resumo semanal da memória", () => {
   });
   it("conta o que mudou e lembra as pendentes", () => {
     expect(textoDoResumo({ ...zero, novas: 3, recusadas: 1, pendentes: 2 }, null)).toBe(
-      "Memória dos agentes na última semana: 3 novas e 1 recusada. 2 memórias esperam aprovação.",
+      "Memória da empresa na última semana: 3 novas e 1 recusada. 2 memórias esperam aprovação.",
     );
     expect(textoDoResumo({ ...zero, pendentes: 1 }, "comercial")).toBe(
-      "Memória dos agentes da área comercial: 1 memória espera aprovação.",
+      "Memória da área comercial: 1 memória espera aprovação.",
     );
   });
 });

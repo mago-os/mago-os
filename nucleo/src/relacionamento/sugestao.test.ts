@@ -63,4 +63,15 @@ describe("sugerir correção", () => {
     ]);
     expect(s.perguntar).not.toContain("529.982.247-25");
   });
+
+  it("escrever correção: o que a pessoa escreveu vai primeiro; o fato novo só vale nesse caso, sem repetir", () => {
+    const t = textoDaSugestao("Os nomes divergem.", valem, "É João, pode apagar o outro.");
+    expect(t.startsWith("O que a pessoa da equipe escreveu: É João, pode apagar o outro.")).toBe(true);
+    const entrada = { itens: [], fato_novo: "O filho faz aniversário em maio" };
+    expect(interpretarSugestao(entrada, valem, true).fatoNovo).toBe("O filho faz aniversário em maio");
+    expect(interpretarSugestao(entrada, valem).fatoNovo).toBeNull();
+    expect(
+      interpretarSugestao({ itens: [], fato_novo: "O filho se chama João" }, valem, true).fatoNovo,
+    ).toBeNull();
+  });
 });

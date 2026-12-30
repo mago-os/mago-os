@@ -1052,6 +1052,8 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", `/contatos/${ids.organizacao}/fatos/${ids.fato}`, {
       texto: `Prefere WhatsApp ${M}`,
     });
+    // Memória › Contatos (decisão 0151): os fatos de todos os contatos.
+    await usar(x, admin, "GET", "/contatos/fatos");
     await usar(x, admin, "DELETE", `/contatos/${ids.organizacao}/fatos/${ids.fato}`);
     await usar(x, admin, "POST", `/contatos/${ids.contato}`, {
       observacoes: `Mudou ${M}`,

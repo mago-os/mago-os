@@ -489,4 +489,39 @@ describe.skipIf(!bancoDisponivel)("contatos", () => {
       ).statusCode,
     ).toBe(400);
   });
+
+  it("Memória › Contatos (decisão 0151): os fatos de todos os contatos que a pessoa vê, com busca", async () => {
+    const ana = await como("ana@teste.invalid");
+    const { contato } = await criar("rita@teste.invalid", { tipo: "pessoa", nome: "Zélia Memória" });
+    for (const texto of ["Prefere reunião às terças", "Mora em Évora"])
+      expect(
+        (await pedir("POST", `/contatos/${contato.id}/fatos`, ana, { texto, tipo: "fato" })).statusCode,
+      ).toBe(200);
+    const buscar = async (email: string, q: string) => {
+      const r = await pedir("GET", `/contatos/fatos?${new URLSearchParams({ texto: q })}`, await como(email));
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json() as {
+        fatos: { contato: { nome: string }; fato: { texto: string }; podeEditar: boolean }[];
+        temMais: boolean;
+      };
+    };
+    // Pelo nome (sem acento), pelo texto, e pelos dois juntos.
+    expect((await buscar("ana@teste.invalid", "zelia")).fatos).toHaveLength(2);
+    const achado = await buscar("ana@teste.invalid", "zelia evora");
+    expect(achado).toMatchObject({
+      fatos: [{ contato: { nome: "Zélia Memória" }, fato: { texto: "Mora em Évora" }, podeEditar: true }],
+      temMais: false,
+    });
+    // Os sinais da busca do banco são só texto.
+    expect((await buscar("ana@teste.invalid", "%")).fatos).toEqual([]);
+    // Quem não vê o contato e a outra empresa não acham nada.
+    for (const email of ["flora@teste.invalid", "olga@teste.invalid"])
+      expect((await buscar(email, "zelia")).fatos).toEqual([]);
+    // O fato que se encerrou sai da lista.
+    await dono.query("update fatos_de_contato set valido_ate = current_date where contato_id = $1", [
+      contato.id,
+    ]);
+    expect((await buscar("ana@teste.invalid", "zelia")).fatos).toEqual([]);
+    expect((await pedir("GET", "/contatos/fatos?pagina=0", ana)).statusCode).toBe(400);
+  });
 });

@@ -1,5 +1,6 @@
 import {
   Bot,
+  Brain,
   CalendarClock,
   CalendarDays,
   Contact,
@@ -41,7 +42,7 @@ import { Mago } from "./componentes/Mago";
 import { Sino } from "./componentes/Sino";
 import { Button } from "./componentes/ui/button";
 import { Card } from "./componentes/ui/card";
-import { interceptarLinks, useEndereco } from "./navegacao";
+import { interceptarLinks, irPara, useEndereco } from "./navegacao";
 import { suporteDisponivel } from "./suporte";
 import { Entrar, RecuperarSenha, RedefinirSenha } from "./telas/Acesso";
 import { Auditoria, Pessoas, RegrasDaPlataforma, Seguranca } from "./telas/Administrador";
@@ -79,7 +80,7 @@ import { ImportarAgente } from "./telas/ImportarAgente";
 import { Instrucoes } from "./telas/Instrucoes";
 import { Lancamentos } from "./telas/Lancamentos";
 import { LinksDePagamento } from "./telas/LinksDePagamento";
-import { MemoriaDosAgentes } from "./telas/MemoriaDosAgentes";
+import { Memoria } from "./telas/Memoria";
 import { MeuFinanceiro, Reembolsos } from "./telas/MeuFinanceiro";
 import { MeusPedidosAoSuporte, PedidoAoSuporteDaPessoa } from "./telas/MeusPedidosAoSuporte";
 import { NovaConta } from "./telas/NovaConta";
@@ -277,6 +278,11 @@ export function App() {
     if (dono && (caminho === "/plataforma" || caminho === "/empresas"))
       window.location.replace("/plataforma/empresas");
   }, [dono, caminho]);
+  // Decisão 0151: a Memória saiu de Agentes; os avisos já enviados ainda trazem o endereço antigo.
+  useEffect(() => {
+    if (/^\/agentes\/memoria(\/|$)/.test(caminho))
+      irPara(caminho.replace("/agentes/memoria", "/memoria") + window.location.search, { substituir: true });
+  }, [caminho]);
 
   async function aoTrocarEmpresa(empresaId: string) {
     if (empresaId === "plataforma") {
@@ -397,6 +403,7 @@ export function App() {
       ? [{ caminho: "/pessoas", nome: "Pessoas", icone: Users }]
       : []),
     ...(pode("agentes", "ver") ? [{ caminho: "/agentes", nome: "Agentes", icone: Bot }] : []),
+    ...(temEmpresaAtiva ? [{ caminho: "/memoria", nome: "Memória", icone: Brain }] : []),
     ...(pode("conversas", "ver")
       ? [{ caminho: "/conversas", nome: "Conversas", icone: MessagesSquare, contador: esperandoAEquipe }]
       : []),
@@ -435,7 +442,7 @@ export function App() {
   const exemplosDoAgente = /^\/agentes\/([0-9a-f-]{36})\/exemplos$/i.exec(caminho)?.[1];
   const testarAgente = /^\/agentes\/([0-9a-f-]{36})\/testar$/i.exec(caminho)?.[1];
   const provaDoAgente = /^\/agentes\/([0-9a-f-]{36})\/prova$/i.exec(caminho)?.[1];
-  const memoriaAberta = /^\/agentes\/memoria\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
+  const memoriaAberta = /^\/memoria\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const projetoAberto = /^\/projetos\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const aprovacaoAberta = /^\/aprovacoes\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
   const execucaoAberta = /^\/execucoes\/([0-9a-f-]{36})$/i.exec(caminho)?.[1];
@@ -489,10 +496,12 @@ export function App() {
         podeEditar={pode("conhecimento", "editar")}
       />
     );
-  // M12-01: a memória dos agentes (cada pessoa vê ao menos a própria; o alcance vem da API).
-  else if ((caminho === "/agentes/memoria" || memoriaAberta) && temEmpresaAtiva)
+  // Decisão 0151: a memória do sistema (cada pessoa vê ao menos a própria; o alcance vem da API).
+  else if ((caminho === "/memoria" || memoriaAberta) && temEmpresaAtiva)
     conteudo = (
-      <MemoriaDosAgentes
+      <Memoria
+        veContatos={pode("contatos", "ver")}
+        editaContatos={pode("contatos", "editar")}
         euId={sessao.pessoa.id}
         ehAdministrador={permissoes?.perfil === "administrador"}
         {...(memoriaAberta ? { aberta: memoriaAberta } : {})}

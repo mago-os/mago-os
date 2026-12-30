@@ -1,5 +1,5 @@
 /**
- * Agentes › Memória › Achados da madrugada (M12-05, decisão 0124): o que a manutenção da noite achou. Nada muda
+ * Memória › Para revisar › Achados da madrugada (M12-05, decisão 0124): o que a manutenção da noite achou. Nada muda
  * sozinho: contatos repetidos (juntar ou descartar), contradições das fichas, compromissos vencidos e memórias para
  * revisar. O administrador escolhe quem recebe o aviso (sem ninguém, os administradores).
  */
@@ -173,10 +173,7 @@ export function AchadosDaMemoria({ ehAdministrador }: { ehAdministrador: boolean
             </li>
           )}
           {achados.memoriasParaRevisar > 0 && (
-            <li>
-              {achados.memoriasParaRevisar} memória(s) há mais de 12 meses sem mudar: marque "Só as para
-              revisar".
-            </li>
+            <li>{achados.memoriasParaRevisar} memória(s) há mais de 12 meses sem mudar (veja abaixo).</li>
           )}
           {achados.memoriasVencidas > 0 && (
             <li>

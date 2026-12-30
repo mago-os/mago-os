@@ -14,7 +14,6 @@ import {
   AudioLines,
   BookOpen,
   Bot,
-  Brain,
   CircleDollarSign,
   Import,
   KeyRound,
@@ -193,12 +192,6 @@ export function Agentes({
             className="inline-flex h-10 items-center gap-1.5 rounded-md border border-linha px-3 text-sm font-medium hover:bg-suave"
           >
             <BookOpen className="size-4" /> Skills
-          </a>
-          <a
-            href="/agentes/memoria"
-            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-linha px-3 text-sm font-medium hover:bg-suave"
-          >
-            <Brain className="size-4" /> Memória
           </a>
           {podeBase && (
             <a
