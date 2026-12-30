@@ -1,8 +1,8 @@
 # Spec da Fase 2: M13 Integrações e agenda
 
-Sétimo marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: **proposta de 30/12/2026, esperando a
-aprovação do Sandro**. A primeira versão, de 29/12/2026, tinha 16 tarefas, e o Sandro achou muita coisa para um marco só.
-Esta tem 10, revistas com ele uma a uma. Nenhum código começa antes da aprovação.
+Sétimo marco da Fase 2 (ordem aprovada pelo Sandro em 25/11/2026). Estado: **aprovado pelo Sandro em
+30/12/2026**. A primeira versão, de 29/12/2026, tinha 16 tarefas, e o Sandro achou muita coisa para um marco só.
+Esta tem 10, revistas com ele uma a uma. A construção começa depois da melhoria que ele pediu para fazer antes.
 
 O M13 cuida só do que é **núcleo** e liga o Mago OS ao que a empresa já usa fora dele:
 
@@ -213,7 +213,8 @@ Precisa da aprovação do Sandro (segurança e Política de Privacidade).
 7. O Assistente de e-mail de cada pessoa fica no M14.
 8. A visão "E-mails" na tela Conversas, para as caixas da equipe.
 
-**Falta aprovar:** o escopo das 10 tarefas, a ordem e o destino do que saiu, com o M16 novo para os módulos opcionais.
+**Aprovado em 30/12/2026:** o escopo das 10 tarefas, a ordem e o destino do que saiu, com o M16 novo para os módulos
+opcionais.
 
 **O que vai depender do Sandro durante o marco:** enviar a verificação do app do Google, fazer a verificação do editor na
 Microsoft, aprovar os textos da Política de Privacidade e dar o ok do registro no DNS da tarefa por e-mail.
