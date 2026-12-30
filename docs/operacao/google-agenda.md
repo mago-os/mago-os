@@ -38,13 +38,14 @@ Também ligar a **Google Calendar API** em **APIs e serviços › Biblioteca**.
 
 ## 2. Endereços de retorno
 
-Em **Google Auth Platform › Clientes › (o cliente web do login) › URIs de redirecionamento autorizados**, acrescentar:
+Há dois clientes web do login, um por ambiente. Em **Google Auth Platform › Clientes › (o cliente) › URIs de
+redirecionamento autorizados**, acrescentar um endereço em cada (feito pelo Sandro em 30/12/2026):
 
-- `https://teste.osmago.com/api/integracoes/retorno`
-- `https://app.osmago.com/api/integracoes/retorno`
+- no cliente **Mago OS teste**: `https://teste.osmago.com/api/integracoes/retorno`
+- no cliente **Mago OS**: `https://app.osmago.com/api/integracoes/retorno`
 
-O ID e o segredo do cliente são os mesmos do login (`MAGO_GOOGLE_ID` e `MAGO_GOOGLE_SEGREDO`, no Infisical). Nada de
-segredo novo.
+Os endereços que já estavam (os do login, que terminam em `/callback/google`) ficam. O ID e o segredo de cada cliente
+são os mesmos do login daquele ambiente (`MAGO_GOOGLE_ID` e `MAGO_GOOGLE_SEGREDO`, no Infisical). Nada de segredo novo.
 
 ## 3. Trecho novo da Política de Privacidade (para o Sandro aprovar)
 

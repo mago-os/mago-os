@@ -44,6 +44,8 @@ export interface OpcoesDasRotasDasIntegracoes extends OpcoesDasIntegracoes {
   verificador: Verificador;
   /** O endereço público do Mago OS, para o retorno do login (https://app.osmago.com). */
   urlPublica: string;
+  /** Logo depois de uma conexão por login (ex.: a agenda principal da conta do Google entra sozinha, M13-02). */
+  aoConectar?: (empresaId: string, conexaoId: string, provedor: string) => Promise<void>;
 }
 
 const enderecoDeRetorno = (urlPublica: string) => `${new URL(urlPublica).origin}/api/integracoes/retorno`;
@@ -250,6 +252,14 @@ export function registrarRotasDasIntegracoes(app: FastifyInstance, o: OpcoesDasR
             forma: "login",
           },
         );
+        await o
+          .aoConectar?.(sessao.empresaId, feito.conexaoId, camada.id)
+          .catch((erro: unknown) =>
+            pedido.log.warn(
+              { provedor: camada.id, erro: textoDoErro(erro) },
+              "Integrações: depois de conectar",
+            ),
+          );
         return voltar(tela, `conexao=${feito.conexaoId}`);
       } catch (erro) {
         // A conta errada ao reconectar: o token novo não fica com a gente.

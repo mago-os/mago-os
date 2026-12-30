@@ -313,6 +313,8 @@ export const TIPOS_DE_AVISO = [
   // da empresa, com a lista do que dependia delas (vai aos administradores).
   "conexao_caiu",
   "conexoes_paradas",
+  // M13-02: o mesmo evento mudou no Mago OS e no Google entre duas leituras; vale a última mudança.
+  "agenda_mudou_nos_dois_lados",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

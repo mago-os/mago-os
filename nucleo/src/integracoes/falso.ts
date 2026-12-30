@@ -85,7 +85,12 @@ export function provedorFalso(
       const renovacao = `renovacao-${codigo}`;
       controle.validos.add(renovacao);
       return {
-        credencial: { acesso: `acesso-${codigo}`, renovacao, venceEm: Date.now() + 3_600_000 },
+        credencial: {
+          acesso: `acesso-${codigo}`,
+          renovacao,
+          venceEm: Date.now() + 3_600_000,
+          conta: dados.conta,
+        },
         conta: dados.conta,
         permissoes: dados.permissoes,
       };

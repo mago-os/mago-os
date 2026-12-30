@@ -7,14 +7,21 @@
  *
  * O token e a senha nunca voltam da API: a tela mostra a conta, o que a conexão acessa, desde quando e a saúde.
  */
-import type { Conexao, EstadoDaConexao, ProvedorDeIntegracao, TipoDeConexao } from "@mago-os/contratos";
+import {
+  type Conexao,
+  type EstadoDaConexao,
+  PROVEDOR_GOOGLE_AGENDA,
+  type ProvedorDeIntegracao,
+  type TipoDeConexao,
+} from "@mago-os/contratos";
 import { Plug, RefreshCw, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { AgendasDoGoogle } from "./AgendasDoGoogle";
 import { ConfirmarSegundoFator } from "./DoisFatores";
 import { usePessoas } from "./Tarefas";
 
@@ -218,12 +225,14 @@ function CartaoDaConexao({
   podeTrocarResponsavel,
   aoMudar,
   aoMensagem,
+  children,
 }: {
   conexao: Conexao;
   provedor: ProvedorDeIntegracao | undefined;
   podeTrocarResponsavel: boolean;
   aoMudar: () => void;
   aoMensagem: (m: Mensagem) => void;
+  children?: ReactNode;
 }) {
   const [ocupado, setOcupado] = useState(false);
   const [senhaNova, setSenhaNova] = useState(false);
@@ -414,6 +423,7 @@ function CartaoDaConexao({
           )}
         </div>
       )}
+      {children}
     </li>
   );
 }
@@ -540,7 +550,11 @@ export function MinhasConexoes() {
             podeTrocarResponsavel={false}
             aoMudar={() => void carregar()}
             aoMensagem={setMensagem}
-          />
+          >
+            {c.provedor === PROVEDOR_GOOGLE_AGENDA && c.podeMexer && c.estado === "funcionando" && (
+              <AgendasDoGoogle conexaoId={c.id} aoMensagem={setMensagem} />
+            )}
+          </CartaoDaConexao>
         ))}
         {paraLigar.map((p) => (
           <Conectar

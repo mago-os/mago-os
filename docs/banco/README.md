@@ -67,6 +67,24 @@ erDiagram
     jsonb detalhes
     timestamp_with_time_zone criado_em
   }
+  agendas_ligadas {
+    uuid id PK
+    uuid empresa_id FK
+    uuid conexao_id
+    uuid pessoa_id
+    text id_no_google
+    text nome
+    text cor
+    text fuso
+    text modo
+    boolean principal
+    boolean pode_escrever
+    text ponto_da_leitura
+    timestamp_with_time_zone proxima_em
+    timestamp_with_time_zone sincronizada_em
+    text erro
+    timestamp_with_time_zone ligada_em
+  }
   agentes {
     uuid id PK
     uuid empresa_id FK
@@ -1300,6 +1318,27 @@ erDiagram
     integer[] alertas
     timestamp_with_time_zone criado_em
     timestamp_with_time_zone atualizado_em
+    uuid agenda_de_origem_id
+  }
+  eventos_a_enviar {
+    uuid empresa_id FK
+    uuid evento_id PK
+    uuid agenda_id
+    timestamp_with_time_zone desde
+  }
+  eventos_no_google {
+    uuid empresa_id FK
+    uuid agenda_id PK
+    text id_no_google PK
+    uuid evento_id
+    text ical_uid
+    text versao
+    text resumo
+    timestamp_with_time_zone mudou_no_google_em
+    timestamp_with_time_zone igual_desde
+    boolean organiza
+    boolean so_muda_no_google
+    text serie_no_google
   }
   eventos_para_rotinas {
     uuid id PK
@@ -1453,6 +1492,16 @@ erDiagram
     boolean gerar_cobranca_ao_aceitar
     uuid categoria_da_receita_id
     text[] canais_da_cobranca
+  }
+  horarios_ocupados {
+    uuid id PK
+    uuid empresa_id FK
+    uuid agenda_id
+    uuid pessoa_id
+    text id_no_google
+    timestamp_with_time_zone inicio_em
+    timestamp_with_time_zone fim_em
+    boolean dia_inteiro
   }
   identificadores_de_contato {
     uuid id PK
@@ -2785,6 +2834,7 @@ erDiagram
   empresas ||--o{ acontecimentos_de_chamado : "empresa_id"
   empresas ||--o{ acontecimentos_de_negocio : "empresa_id"
   empresas ||--o{ acontecimentos_de_tarefa : "empresa_id"
+  empresas ||--o{ agendas_ligadas : "empresa_id"
   empresas ||--o{ agentes : "empresa_id"
   empresas ||--o{ agentes_da_parada : "empresa_id"
   empresas ||--o{ ajustes_de_permissao : "empresa_id"
@@ -2881,6 +2931,8 @@ erDiagram
   empresas ||--o{ etiquetas_de_tarefa : "empresa_id"
   empresas ||--o{ etiquetas_do_documento : "empresa_id"
   empresas ||--o{ eventos : "empresa_id"
+  empresas ||--o{ eventos_a_enviar : "empresa_id"
+  empresas ||--o{ eventos_no_google : "empresa_id"
   empresas ||--o{ eventos_para_rotinas : "empresa_id"
   empresas ||--o{ execucoes_de_agente : "empresa_id"
   empresas ||--o{ execucoes_de_rotina : "empresa_id"
@@ -2892,6 +2944,7 @@ erDiagram
   empresas ||--o{ fichas_de_contato : "empresa_id"
   empresas ||--o{ filas_de_atendimento : "empresa_id"
   empresas ||--o{ funis : "empresa_id"
+  empresas ||--o{ horarios_ocupados : "empresa_id"
   empresas ||--o{ identificadores_de_contato : "empresa_id"
   empresas ||--o{ imagens_de_artigo : "empresa_id"
   empresas ||--o{ indicios_tirados : "empresa_id"
@@ -3117,6 +3170,31 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | tipo | text | sim |  | sistema | O que aconteceu (criou, mudou_status, trocou_responsavel...). |
 | detalhes | jsonb | sim | `'{}'::jsonb` | sistema | Ids e valores fixos do acontecimento (de, para...). |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando aconteceu. |
+
+### agendas_ligadas
+
+As agendas do Google que cada pessoa escolheu, de cada conta ligada, com o modo e a principal (decisão 0153).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa da agenda. Aponta para empresas.id. |
+| conexao_id | uuid | sim |  | sistema | A conta do Google (conexão da pessoa) de onde vem a agenda. |
+| pessoa_id | uuid | sim |  | sistema | A dona da agenda (a dona da conexão). |
+| id_no_google | text | sim |  | sistema | O id da agenda no Google. |
+| nome | text | sim |  | pessoal | O nome da agenda no Google. |
+| cor | text | não |  | pessoal | A cor da agenda no Google. |
+| fuso | text | sim | `'UTC'::text` | sistema | O fuso da agenda no Google (vale para o evento que vem sem fuso). |
+| modo | text | sim |  | pessoal | completa: título, detalhes e mudanças nos dois lados. so_ocupado: só o começo e o fim. |
+| principal | boolean | sim | `false` | pessoal | A agenda em que os eventos novos do Mago OS são criados (uma por pessoa). |
+| pode_escrever | boolean | sim | `true` | sistema | A pessoa pode criar e mudar eventos nela no Google. |
+| ponto_da_leitura | text | não |  | sistema | O syncToken do Google: a próxima leitura traz só o que mudou depois dele. |
+| proxima_em | timestamp with time zone | sim | `now()` | sistema | Quando a agenda é lida de novo. |
+| sincronizada_em | timestamp with time zone | não |  | sistema | A última leitura que deu certo. |
+| erro | text | não |  | sistema | O que deu errado na última leitura, em texto curto e sem segredo. |
+| ligada_em | timestamp with time zone | sim | `now()` | sistema | Quando a pessoa ligou a agenda. |
 
 ### agentes
 
@@ -4953,6 +5031,41 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | alertas | integer[] | não |  | empresa | Minutos antes do começo para os alertas, valendo para todos. Nulo: cada participante usa o padrão dele. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi criado. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
+| agenda_de_origem_id | uuid | não |  | sistema | M13-02: a agenda do Google de onde o evento veio. Tirar a agenda apaga o evento (os criados no Mago OS ficam). |
+
+### eventos_a_enviar
+
+Os eventos mudados no Mago OS que ainda vão ao Google (decisão 0153). Só ids.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa do evento. Aponta para empresas.id. |
+| evento_id | uuid | sim |  | sistema | O evento mudado. Chave primária. |
+| agenda_id | uuid | não |  | sistema | A agenda escolhida ao criar o evento (nula: a principal de cada pessoa). |
+| desde | timestamp with time zone | sim | `now()` | sistema | Desde quando espera o envio. |
+
+### eventos_no_google
+
+A ligação de cada evento do Mago OS com a cópia dele em cada agenda do Google ligada (decisão 0153).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa do evento. Aponta para empresas.id. |
+| agenda_id | uuid | sim |  | sistema | A agenda ligada onde está a cópia. Chave primária. |
+| id_no_google | text | sim |  | sistema | O id do evento (ou da ocorrência) no Google. Chave primária. |
+| evento_id | uuid | sim |  | sistema | O evento do Mago OS. |
+| ical_uid | text | sim |  | sistema | O iCalUID: o mesmo convite em várias agendas tem o mesmo (junta em um evento só). |
+| versao | text | não |  | sistema | O etag que o Google devolveu na última leitura ou envio (a mesma versão de volta é eco). |
+| resumo | text | não |  | sistema | O resumo (hash) do evento quando os dois lados ficaram iguais: outro resumo no Mago OS quer dizer que ele mudou aqui. |
+| mudou_no_google_em | timestamp with time zone | não |  | sistema | O updated do Google na última leitura ou envio. |
+| igual_desde | timestamp with time zone | sim | `now()` | sistema | Desde quando o Mago OS e o Google estão iguais (para achar a mudança dos dois lados). |
+| organiza | boolean | sim | `true` | sistema | A dona da agenda organiza o evento no Google (senão, o Mago OS só responde ao convite). |
+| so_muda_no_google | boolean | sim | `false` | sistema | Repetição que o Mago OS não sabe guardar: entra ocorrência por ocorrência e só muda no Google. |
+| serie_no_google | text | não |  | sistema | Nessas ocorrências, o id da série no Google. |
 
 ### eventos_para_rotinas
 
@@ -5183,6 +5296,23 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | gerar_cobranca_ao_aceitar | boolean | sim | `false` | empresa | Com o Asaas ligado, o aceite gera as cobranças e manda a primeira pela conversa. |
 | categoria_da_receita_id | uuid | não |  | empresa | Categoria das contas a receber criadas pelo aceite. |
 | canais_da_cobranca | text[] | não |  | empresa | Os canais da cobrança das vendas deste funil (nulo: os da empresa). |
+
+### horarios_ocupados
+
+Os compromissos das agendas do Google ligadas como "só ocupado" e os longos demais para um evento: só o começo e o fim (decisão 0153).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
+| agenda_id | uuid | sim |  | sistema | A agenda ligada de onde veio. |
+| pessoa_id | uuid | sim |  | sistema | A pessoa ocupada. |
+| id_no_google | text | não |  | sistema | O id do evento no Google (o evento longo de uma agenda completa). |
+| inicio_em | timestamp with time zone | sim |  | pessoal | O começo. |
+| fim_em | timestamp with time zone | sim |  | pessoal | O fim. |
+| dia_inteiro | boolean | sim | `false` | pessoal | Ocupa os dias inteiros. |
 
 ### identificadores_de_contato
 

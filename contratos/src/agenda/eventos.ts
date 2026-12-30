@@ -13,6 +13,7 @@
 import { type Static, Type } from "typebox";
 import { conferir, DataHora, Dia, Id, OuNulo, type Problema, Texto } from "../comum.ts";
 import { FusoHorario } from "../identidade/pessoa.ts";
+import { OrigemNoGoogle } from "../integracoes/agenda.ts";
 import { Hora, RegraDeRecorrencia } from "../tarefas/prazos.ts";
 
 /** Até 5 alertas por evento, de 0 a 7 dias antes (em minutos). */
@@ -102,6 +103,8 @@ export const EventoDaAgenda = Type.Object(
     alertas: OuNulo(Alertas),
     criadoEm: DataHora,
     atualizadoEm: DataHora,
+    /** O evento veio de uma agenda do Google (M13-02): de qual, e se muda no Mago OS. */
+    google: Type.Optional(OuNulo(OrigemNoGoogle)),
   },
   { additionalProperties: false, description: "Evento da agenda simples." },
 );
@@ -125,6 +128,12 @@ export const OcorrenciaNaAgenda = Type.Object(
     /** De quem é a agenda em que aparece (os participantes e quem criou que o filtro pediu). */
     pessoas: Type.Array(Id),
     minhaResposta: OuNulo(RespostaAoConvite),
+    /**
+     * M13-02: um horário de uma agenda do Google ligada como "só ocupado" (não é um evento: não abre). Para a dona, o
+     * nome da agenda; para os outros, nulo.
+     */
+    soOcupado: Type.Optional(Type.Boolean()),
+    nomeDaAgenda: Type.Optional(OuNulo(Texto(300, "O nome da agenda no Google."))),
   },
   { additionalProperties: false },
 );
@@ -177,6 +186,8 @@ export const PedidoDeEvento = Type.Object(
     projetoId: Type.Optional(OuNulo(Id)),
     regra: Type.Optional(OuNulo(RegraDeRecorrencia)),
     alertas: Type.Optional(OuNulo(Alertas)),
+    /** M13-02: a agenda completa do Google em que o evento é criado. Sem ela, a principal de quem cria. */
+    agendaId: Type.Optional(OuNulo(Id)),
   },
   { additionalProperties: false },
 );

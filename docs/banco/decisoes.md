@@ -1408,3 +1408,25 @@ A M13-01 (decisão 0152, migração 0148) cria a base das conexões com os prove
   avisa os administradores (`conexoes_paradas`). `empresas_com_integracoes_a_cuidar()` devolve só os ids das
   empresas com algo a fazer.
 - Dois tipos de aviso novos: `conexao_caiu` e `conexoes_paradas`.
+
+## 144. O Google Agenda nos dois sentidos (30/12/2026)
+
+A M13-02 (decisão 0153, migração 0149) liga as agendas do Google de cada pessoa à agenda do Mago OS:
+
+- `agendas_ligadas`: as agendas que a pessoa escolheu em cada conta do Google (`conexao_id`), com o `modo`
+  (`completa` ou `so_ocupado`), a `principal` (uma por pessoa, completa e em que ela escreve; os eventos do Mago OS
+  vão para ela) e o ponto da última leitura (`ponto_da_leitura`, o syncToken). Política própria, como a da conexão
+  pessoal (seção 143): só a dona, os administradores ativos e o trabalho do sistema veem.
+- `eventos_no_google`: a ligação de cada evento do Mago OS com a cópia dele em cada agenda (`id_no_google`,
+  `ical_uid`, a versão `versao` e o `resumo` do que andava entre os lados quando ficaram iguais). O resumo e a versão
+  evitam o eco; os dois mudados ao mesmo tempo são a mudança dos dois lados (vale a mais recente, com aviso).
+- `horarios_ocupados`: só o começo e o fim dos compromissos das agendas "só ocupado" e dos eventos longos (mais de 14
+  dias) das completas. Sem título, sem lugar, sem convidados.
+- `eventos_a_enviar`: o gatilho `marcar_evento_a_enviar` (em `eventos` e `participantes_de_evento`) marca o evento
+  mudado no Mago OS, e a fila o envia ao Google. A agenda escolhida ao criar fica em `agenda_id`. A mudança feita na
+  mesma transação com `mago.vindo_do_google = 'sim'` não é marcada.
+- `eventos.agenda_de_origem_id`: o evento que veio de uma agenda do Google. Tirar a agenda (ou a conta) tira esses
+  eventos (`ON DELETE CASCADE`); os do Mago OS ficam.
+- A conta desligada ou parada tira as agendas dela (gatilho `tirar_agendas_da_conexao`).
+  `empresas_com_agendas_a_cuidar()` devolve só os ids das empresas com agenda na hora de ler ou evento a enviar.
+- Um tipo de aviso novo: `agenda_mudou_nos_dois_lados`.

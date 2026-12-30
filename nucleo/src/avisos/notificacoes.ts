@@ -102,6 +102,7 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   voz_reserva_entrou: "A conta principal de uma IA falhou e a reserva entrou",
   conexao_caiu: "Uma integração caiu e precisa de você",
   conexoes_paradas: "Integrações paradas porque uma pessoa saiu da empresa",
+  agenda_mudou_nos_dois_lados: "Evento mudado no Mago OS e no Google ao mesmo tempo",
 };
 
 /**
@@ -150,6 +151,9 @@ export async function preferenciasDe(c: pg.PoolClient, pessoaId: string): Promis
     silencio: p?.silencio ?? null,
     // M5-08: sem o campo, o resumo do dia vai às 8h (horaDoResumo); nulo, desligado.
     ...(p && "resumoDoDia" in p ? { resumoDoDia: p.resumoDoDia ?? null } : {}),
+    // Os alertas padrão da agenda (M5-07) e quem manda o alerta dos eventos no Google (M13-02).
+    ...(p?.alertasDaAgenda ? { alertasDaAgenda: p.alertasDaAgenda } : {}),
+    ...(p?.quemMandaOAlerta ? { quemMandaOAlerta: p.quemMandaOAlerta } : {}),
   };
 }
 

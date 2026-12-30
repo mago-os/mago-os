@@ -71,6 +71,7 @@ export * from "./identidade/pessoa.ts";
 export * from "./identidade/plataforma.ts";
 export * from "./identidade/sessao.ts";
 export * from "./identidade/vinculo.ts";
+export * from "./integracoes/agenda.ts";
 export * from "./integracoes.ts";
 export * from "./mcp/ferramentas.ts";
 export * from "./permissoes.ts";
