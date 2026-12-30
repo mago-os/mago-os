@@ -21,6 +21,7 @@ import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { Aviso } from "./Acesso";
 import { AtivarDoisFatores, ConfirmarSegundoFator } from "./DoisFatores";
+import { MeuExpediente } from "./Expediente";
 import { MinhasConexoes } from "./Integracoes";
 import { Notificacoes } from "./Notificacoes";
 import { Telegram } from "./Telegram";
@@ -136,6 +137,7 @@ export function MeuPerfil({ podeMudarOLimiteDaVoz = false }: { podeMudarOLimiteD
       <VozNaConversa podeMudarOLimite={podeMudarOLimiteDaVoz} />
       <Telegram />
       <WhatsappDaEquipe />
+      <MeuExpediente />
       <MinhasConexoes />
       <Notificacoes />
     </main>

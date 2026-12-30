@@ -26,7 +26,7 @@ describe.skipIf(!bancoDisponivel)("expediente, feriados e sugestão de horários
   let app: FastifyInstance;
   let empresaId: string;
   let ip = 0;
-  const ids: Record<string, string> = {};
+  const ids = {} as { ana: string; gil: string; rita: string; flora: string; sandro: string };
   const cookies: Record<string, string> = {};
 
   async function criarPessoa(
