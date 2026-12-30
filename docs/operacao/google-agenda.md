@@ -12,9 +12,14 @@ oficiais em 30/12/2026:
 | --- | --- | --- |
 | 1. Acrescentar as permissões da agenda no projeto do login com Google | Sandro, no Google Cloud | Feito em 30/12/2026 |
 | 2. Cadastrar os endereços de retorno do teste e da produção | Sandro, no Google Cloud | Feito em 30/12/2026 |
-| 3. Aprovar o trecho novo da Política de Privacidade | Sandro | Aprovado e publicado na versão 2 em 30/12/2026 |
-| 4. Gravar o vídeo da demonstração | Claude, no teste, depois da M13-02 | Pode ser feito (a M13-02 entrou em 30/12/2026) |
-| 5. Enviar para a verificação | Sandro, no Google Cloud | Depois do 3 e do 4 |
+| 3. Aprovar o trecho novo da Política de Privacidade | Sandro | Aprovado em 30/12/2026; versão 2 no ar no teste e na produção (app.osmago.com/privacidade) em 30/12/2026 |
+| 4. Gravar o vídeo da demonstração | Sandro gravou no teste, Claude editou (lista de contas borrada, esperas cortadas) | Feito em 30/12/2026: https://youtu.be/AQoCpdfnNuI (não listado) |
+| 4b. Confirmar a posse de osmago.com no Search Console e verificar a marca | Sandro, conta nlk.osmago77 | Feito em 30/12/2026: registro TXT `google-site-verification` na zona osmago.com da Cloudflare (pelo atalho da própria Cloudflare); marca verificada e publicada |
+| 5. Enviar para a verificação (Central de verificação › Prepare for verification) | Sandro, no Google Cloud | Pode ser feito: textos na seção 5 |
+
+**Não apague** o registro TXT `google-site-verification=...` de osmago.com na Cloudflare: sem ele, o Google perde a
+confirmação do domínio e a marca deixa de valer. Os endereços cadastrados no Branding são a página inicial
+https://app.osmago.com/sobre e a política https://app.osmago.com/privacidade (osmago.com sozinho não tem site).
 
 Até a verificação sair, até 100 pessoas conseguem conectar, vendo um aviso do Google de app não verificado. O Google
 diz que a verificação de permissões sensíveis leva por volta de 10 dias, contando as perguntas e os reenvios. A
