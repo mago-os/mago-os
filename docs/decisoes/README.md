@@ -159,4 +159,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0151](0151-memoria-do-sistema.md) | A memória é do sistema: item próprio no menu, uma aba para cada memória (e "Para revisar"), os fatos de todos os contatos juntos, e "Escrever correção" | Aceita |
 | [0152](0152-integracoes-ligadas-direto.md) | Integrações ligadas direto ao núcleo, sem intermediário: conexões da empresa e da pessoa, token só no cofre, saúde, trabalho que espera e avisos (substitui a 0046) | Aceita |
 | [0153](0153-google-agenda.md) | Google Agenda nos dois sentidos, com várias contas: agendas completas ou só ocupado, uma principal, sem eco, a última mudança vale, e quem manda o alerta | Aceita |
-| [0154](0154-expediente-feriados-e-sugestao.md) | Expediente de cada pessoa, ausências, feriados da empresa numa lista só, aviso de fora do expediente e sugestão de horários | Proposta |
+| [0154](0154-expediente-feriados-e-sugestao.md) | Expediente de cada pessoa, ausências, feriados da empresa numa lista só, aviso de fora do expediente e sugestão de horários | Aceita |

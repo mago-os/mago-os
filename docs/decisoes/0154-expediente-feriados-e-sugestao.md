@@ -1,7 +1,7 @@
 # 0154 Expediente, feriados e sugestão de horários
 
 - **Data:** 30/12/2026
-- **Situação:** proposta (esperando o ok do Sandro nas perguntas A a E)
+- **Situação:** aceita (o Sandro aprovou as recomendações das perguntas A a E em 30/12/2026)
 - **Tarefa:** M13-03, cartão #538
 - **Usa:** a [0041](0041-agenda-simples.md) (agenda simples), a [0153](0153-google-agenda.md) (Google Agenda) e os
   feriados e o horário do atendimento (M11-02)
