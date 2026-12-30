@@ -12,7 +12,7 @@ oficiais em 30/12/2026:
 | --- | --- | --- |
 | 1. Acrescentar as permissões da agenda no projeto do login com Google | Sandro, no Google Cloud | Feito em 30/12/2026 |
 | 2. Cadastrar os endereços de retorno do teste e da produção | Sandro, no Google Cloud | Feito em 30/12/2026 |
-| 3. Aprovar o trecho novo da Política de Privacidade | Sandro | Falta (texto abaixo) |
+| 3. Aprovar o trecho novo da Política de Privacidade | Sandro | Aprovado e publicado na versão 2 em 30/12/2026 |
 | 4. Gravar o vídeo da demonstração | Claude, no teste, depois da M13-02 | Pode ser feito (a M13-02 entrou em 30/12/2026) |
 | 5. Enviar para a verificação | Sandro, no Google Cloud | Depois do 3 e do 4 |
 
@@ -47,7 +47,7 @@ redirecionamento autorizados**, acrescentar um endereço em cada (feito pelo San
 Os endereços que já estavam (os do login, que terminam em `/callback/google`) ficam. O ID e o segredo de cada cliente
 são os mesmos do login daquele ambiente (`MAGO_GOOGLE_ID` e `MAGO_GOOGLE_SEGREDO`, no Infisical). Nada de segredo novo.
 
-## 3. Trecho novo da Política de Privacidade (para o Sandro aprovar)
+## 3. Trecho novo da Política de Privacidade (aprovado pelo Sandro em 30/12/2026)
 
 Substitui a seção 5 de `telas/src/textos/politica-de-privacidade.md`, que hoje diz que não pedimos acesso à agenda. A
 versão da política sobe para 2, com a data do dia em que for publicada, e quem usa o Mago OS recebe o aviso (seção 14).

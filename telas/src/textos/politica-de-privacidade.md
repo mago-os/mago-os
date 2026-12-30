@@ -7,7 +7,7 @@ A página entende só: títulos (#, ##), parágrafos, listas com "- ", tabelas s
 
 # Política de Privacidade do Mago OS
 
-Versão 1, de 25 de novembro de 2026.
+Versão 2, de 30 de dezembro de 2026.
 
 ## 1. Quem somos
 
@@ -55,11 +55,23 @@ assim numa tarefa ou anexo, eles ficam sob a responsabilidade dela, com a mesma 
 Não vendemos os seus dados, não fazemos publicidade com eles e não os usamos para treinar modelos de inteligência
 artificial.
 
-## 5. Login com Google
+## 5. Google: login e agenda
 
-Se você entra com o Google, recebemos do Google apenas o seu nome, e-mail, foto e um identificador da sua conta, só
-para criar e reconhecer o seu acesso ao Mago OS. Não pedimos acesso ao seu Gmail, Drive, agenda ou contatos. O uso
-dos dados recebidos das APIs do Google segue a
+**Login.** Se você entra com o Google, recebemos do Google apenas o seu nome, e-mail, foto e um identificador da sua
+conta, só para criar e reconhecer o seu acesso ao Mago OS.
+
+**Agenda.** Se você mesmo conectar a sua agenda do Google pelo seu Perfil, o Mago OS lê e muda os eventos das agendas
+que você escolher, para mostrar os seus compromissos no Mago OS, marcar reuniões nos horários livres e manter as duas
+agendas iguais. Os eventos ficam guardados no Mago OS só enquanto a conexão existir. A autorização fica guardada
+cifrada e nunca aparece na tela, nos registros nem para os agentes de IA. Você desliga quando quiser, pelo Perfil ou
+pela sua conta do Google, e ao desligar nós cancelamos a autorização também no Google. Quando você sai da empresa, a
+conexão para na hora.
+
+**O que não fazemos.** Não pedimos acesso ao seu Gmail, Drive ou contatos do Google. Não vendemos os dados do Google,
+não os usamos para anúncios e não os usamos para treinar modelos de inteligência artificial. Os agentes de IA da sua
+empresa só leem um evento quando uma pessoa que pode vê-lo pede.
+
+O uso dos dados recebidos das APIs do Google segue a
 [Política de Dados do Usuário dos Serviços de API do Google](https://developers.google.com/terms/api-services-user-data-policy),
 incluindo os requisitos de uso limitado.
 
@@ -72,7 +84,7 @@ Só com os fornecedores que fazem o Mago OS funcionar, cada um com o mínimo nec
 | Hostinger | Servidor onde o sistema e o banco de dados rodam |
 | Cloudflare | Endereço (DNS) e proteção contra ataques; os pedidos passam por ela |
 | Backblaze | Cópias de segurança cifradas, anexos e a cópia travada da auditoria |
-| Google | Login com Google, quando você escolhe |
+| Google | Login com Google e agenda do Google, quando você escolhe |
 | Resend | Envio dos e-mails do sistema |
 | Telegram | Conversa com o bot, quando você liga |
 | Provedores de IA escolhidos pela sua empresa (por exemplo Anthropic ou OpenAI) | Responder aos agentes, com o conteúdo da tarefa que o agente precisa ler |
