@@ -1,7 +1,7 @@
 # 0046 E-mail dos clientes pelo agregador
 
 - **Data:** 25/11/2026
-- **Situação:** aceita (decisão do Sandro no chat em 25/11/2026)
+- **Situação:** substituída pela [0152](0152-integracoes-ligadas-direto.md) em 30/12/2026 (antes aceita, decisão do Sandro no chat em 25/11/2026)
 - **Tarefa:** M7-06 (o uso vem no M13)
 
 ## Contexto
