@@ -689,6 +689,33 @@ erDiagram
     uuid enviado_por_agente_id
     timestamp_with_time_zone enviado_em
   }
+  conexoes {
+    uuid id PK
+    uuid empresa_id FK
+    text provedor
+    text tipo
+    uuid dona_id
+    uuid responsavel_id
+    uuid conectada_por
+    text forma
+    text via
+    text conta
+    text[] permissoes
+    jsonb configuracao
+    bytea segredo_cifrado
+    text estado
+    text ultimo_erro
+    integer falhas_seguidas
+    timestamp_with_time_zone fora_desde
+    timestamp_with_time_zone avisada_em
+    timestamp_with_time_zone testada_em
+    timestamp_with_time_zone proximo_teste_em
+    uuid saida_de
+    timestamp_with_time_zone conectada_em
+    timestamp_with_time_zone atualizada_em
+    timestamp_with_time_zone desligada_em
+    uuid desligada_por
+  }
   configuracoes_de_voz {
     uuid empresa_id PK
     text tempo_real
@@ -1178,6 +1205,14 @@ erDiagram
     smallint ordem
     timestamp_with_time_zone criado_em
     uuid time_id
+  }
+  esperas_de_conexao {
+    uuid id PK
+    uuid empresa_id FK
+    uuid conexao_id
+    text fila
+    jsonb dados
+    timestamp_with_time_zone criada_em
   }
   estados_de_prioridade {
     uuid empresa_id PK
@@ -1935,6 +1970,18 @@ erDiagram
     text conferencia
     timestamp_with_time_zone aberto_em
     timestamp_with_time_zone vale_ate
+  }
+  pedidos_de_conexao {
+    uuid id PK
+    uuid empresa_id FK
+    uuid pessoa_id
+    text provedor
+    text tipo
+    uuid conexao_id
+    text resumo_do_estado
+    bytea verificador_cifrado
+    timestamp_with_time_zone vence_em
+    timestamp_with_time_zone criado_em
   }
   pedidos_do_balao {
     uuid id PK
@@ -2788,6 +2835,7 @@ erDiagram
   empresas ||--o{ comentarios_com_o_cliente : "empresa_id"
   empresas ||--o{ comentarios_de_tarefa : "empresa_id"
   empresas ||--o{ comprovantes_financeiros : "empresa_id"
+  empresas ||--o{ conexoes : "empresa_id"
   empresas ||--o{ configuracoes_de_voz : "empresa_id"
   pessoas ||--o{ configuracoes_de_voz : "atualizada_por"
   empresas ||--o{ configuracoes_do_atendimento : "empresa_id"
@@ -2821,6 +2869,7 @@ erDiagram
   empresas ||--o{ episodios_de_contato : "empresa_id"
   empresas ||--o{ espacos : "empresa_id"
   empresas ||--o{ especialistas_do_canal : "empresa_id"
+  empresas ||--o{ esperas_de_conexao : "empresa_id"
   empresas ||--o{ estados_de_prioridade : "empresa_id"
   empresas ||--o{ etapas_de_funil : "empresa_id"
   empresas ||--o{ etapas_do_especialista : "empresa_id"
@@ -2887,6 +2936,7 @@ erDiagram
   empresas ||--o{ pedidos_da_central : "empresa_id"
   empresas ||--o{ pedidos_de_codigo_no_telegram : "empresa_id"
   empresas ||--o{ pedidos_de_codigo_no_whatsapp : "empresa_id"
+  empresas ||--o{ pedidos_de_conexao : "empresa_id"
   empresas ||--o{ pedidos_do_balao : "empresa_id"
   empresas ||--o{ perfis_de_cliente_ideal : "empresa_id"
   empresas ||--o{ pesquisas_de_satisfacao : "empresa_id"
@@ -3984,6 +4034,40 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | enviado_por_agente_id | uuid | não |  | sistema | Agente que enviou. |
 | enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi enviado. |
 
+### conexoes
+
+Conexões com provedores de fora (agendas, caixas de e-mail), da empresa ou de uma pessoa (decisão 0152). O token e a senha ficam só cifrados.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da conexão (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa da conexão. Aponta para empresas.id. |
+| provedor | text | sim |  | empresa | Provedor no catálogo do núcleo (ex.: google_agenda). |
+| tipo | text | sim |  | empresa | empresa: serve a empresa toda. pessoa: só a dona conecta e usa. |
+| dona_id | uuid | não |  | sistema | A pessoa dona, só nas conexões do tipo pessoa. |
+| responsavel_id | uuid | não |  | sistema | Quem recebe os avisos da conexão. Nulo numa conexão da empresa cujo responsável saiu: os administradores recebem. |
+| conectada_por | uuid | não |  | sistema | Quem conectou. |
+| forma | text | sim |  | sistema | login (página do provedor, OAuth) ou senha (guardada no cofre). |
+| via | text | sim | `'direto'::text` | sistema | Por onde fala com o provedor. Hoje sempre direto; um intermediário pode entrar depois. |
+| conta | text | sim |  | pessoal | A conta no provedor (ex.: o e-mail), para a pessoa reconhecer. |
+| permissoes | text[] | sim | `'{}'::text[]` | sistema | As permissões que o provedor de fato concedeu (ex.: os escopos do OAuth). |
+| configuracao | jsonb | sim | `'{}'::jsonb` | empresa | Dados da conexão que não são segredo (ex.: o servidor e a porta do IMAP). |
+| segredo_cifrado | bytea | não |  | sensivel | Os tokens ou a senha, cifrados pelo cofre da empresa (AES-256-GCM). Nunca sai pela API. |
+| estado | text | sim | `'funcionando'::text` | sistema | funcionando, autorizacao_vencida, provedor_fora, parada (a pessoa saiu) ou desligada. |
+| ultimo_erro | text | não |  | sistema | O que deu errado, em texto curto e sem segredo. |
+| falhas_seguidas | integer | sim | `0` | sistema | Falhas seguidas desde o último uso que deu certo. |
+| fora_desde | timestamp with time zone | não |  | sistema | Desde quando a conexão não está funcionando (nulo: funcionando). |
+| avisada_em | timestamp with time zone | não |  | sistema | O último aviso de que a conexão caiu (volta a cada 3 dias enquanto ela estiver caída). |
+| testada_em | timestamp with time zone | não |  | sistema | O último teste ou uso. |
+| proximo_teste_em | timestamp with time zone | não |  | sistema | Quando a fila testa de novo (a cada hora; com o provedor fora, a cada 15 minutos). |
+| saida_de | uuid | não |  | sistema | A pessoa ligada à conexão que saiu da empresa; a fila cancela a autorização (se a conexão era dela) e avisa os administradores, e limpa a marca. |
+| conectada_em | timestamp with time zone | sim | `now()` | sistema | Quando a conexão foi feita. |
+| atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+| desligada_em | timestamp with time zone | não |  | sistema | Quando foi desligada. |
+| desligada_por | uuid | não |  | sistema | Quem desligou. |
+
 ### configuracoes_de_voz
 
 Quem pode usar a voz em tempo real paga na empresa (M12-16) e o limite mensal de gasto com ela.
@@ -4690,6 +4774,21 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | ordem | smallint | sim | `0` | empresa | Ordem na lista do canal. |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando entrou no canal. |
 | time_id | uuid | não |  | sistema | Time do funil (vazio quando é de um canal). |
+
+### esperas_de_conexao
+
+Trabalho que depende de uma conexão caída: espera aqui e volta para a fila, na ordem, quando ela volta (decisão 0152).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador da espera (UUID v7, também a ordem de chegada). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do trabalho. Aponta para empresas.id. |
+| conexao_id | uuid | sim |  | sistema | A conexão de que o trabalho depende. |
+| fila | text | sim |  | sistema | A fila para onde o trabalho volta. |
+| dados | jsonb | sim | `'{}'::jsonb` | sistema | Os dados do trabalho, só com ids (nunca conteúdo de e-mail ou evento). |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando o trabalho começou a esperar. |
 
 ### estados_de_prioridade
 
@@ -5881,6 +5980,25 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | conferencia | text | sim |  | sistema | A conferência que a pessoa viu. |
 | aberto_em | timestamp with time zone | sim | `now()` | sistema | Quando tocou. |
 | vale_ate | timestamp with time zone | sim |  | sistema | Até quando espera (5 minutos). |
+
+### pedidos_de_conexao
+
+O login na página do provedor em andamento (state e PKCE do OAuth), de uso único e por 10 minutos (decisão 0152).
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do pedido (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do pedido. Aponta para empresas.id. |
+| pessoa_id | uuid | sim |  | sistema | Quem abriu o login (só ela conclui). |
+| provedor | text | sim |  | sistema | Provedor do login. |
+| tipo | text | sim |  | sistema | Tipo da conexão que vai nascer (empresa ou pessoa). |
+| conexao_id | uuid | não |  | sistema | A conexão que está sendo reconectada (nulo: conexão nova). |
+| resumo_do_estado | text | sim |  | sistema | SHA-256 do state enviado ao provedor (o state em si não fica guardado). |
+| verificador_cifrado | bytea | sim |  | sensivel | O verificador do PKCE, cifrado pelo cofre da empresa. |
+| vence_em | timestamp with time zone | sim |  | sistema | Depois disso o login não é mais aceito. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o login foi aberto. |
 
 ### pedidos_do_balao
 

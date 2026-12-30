@@ -76,17 +76,19 @@ começo do marco. A M13-10 não depende das outras e pode subir na fila. Cada ta
 
 Precisa da aprovação do Sandro (estrutura do banco, segurança e contratos).
 
-- [ ] Tela **Integrações**: o que dá para ligar, o que está ligado, por quem, desde quando e o que cada conexão acessa
-- [ ] Dois tipos: **da empresa** (o administrador conecta uma vez) e **da pessoa** (só ela conecta, pelo Perfil)
-- [ ] Conectar com login na página do provedor, ou com senha guardada no cofre; testar e desligar com um toque, cancelando a
+- [x] Tela **Integrações**: o que dá para ligar, o que está ligado, por quem, desde quando e o que cada conexão acessa
+- [x] Dois tipos: **da empresa** (o administrador conecta uma vez) e **da pessoa** (só ela conecta, pelo Perfil)
+- [x] Conectar com login na página do provedor, ou com senha guardada no cofre; testar e desligar com um toque, cancelando a
   autorização também no provedor quando ele permite
-- [ ] **Saúde:** funcionando, autorização vencida ou provedor fora do ar. O que depende da conexão espera na fila e continua
+- [x] **Saúde:** funcionando, autorização vencida ou provedor fora do ar. O que depende da conexão espera na fila e continua
   sozinho quando ela volta. O responsável recebe o aviso e reconecta com um toque
-- [ ] Pessoa desativada: as conexões dela param na hora, e o administrador recebe a lista do que dependia delas
-- [ ] App do Google do Mago OS para a agenda: textos e vídeo da verificação prontos para o Sandro enviar
-- [ ] A camada aceita um intermediário no futuro, sem mudar o resto. Nenhum é ligado agora
-- [ ] Decisão técnica nova, no lugar da 0046
-- [ ] Testes: isolamento, token que nunca sai do cofre, conexão vencida com aviso e pessoa desativada
+- [x] Pessoa desativada: as conexões dela param na hora, e o administrador recebe a lista do que dependia delas
+- [ ] App do Google do Mago OS para a agenda: textos e vídeo da verificação prontos para o Sandro enviar. Textos, roteiro do
+  vídeo e trecho da Política de Privacidade em `docs/operacao/google-agenda.md`; o vídeo é gravado depois da M13-02
+  (pergunta F da decisão 0152)
+- [x] A camada aceita um intermediário no futuro, sem mudar o resto. Nenhum é ligado agora
+- [x] Decisão técnica nova (0152), no lugar da 0046
+- [x] Testes (`testes/src/integracoes.test.ts`): isolamento, token que nunca sai do cofre, conexão vencida com aviso e pessoa desativada
 
 ### M13-02 Google Agenda nos dois sentidos, com várias contas
 

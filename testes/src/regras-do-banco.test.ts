@@ -82,6 +82,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.empresas_com_prazo_para_avisar": "empresas com prazos a avisar (só ids)",
   "public.empresas_com_push_pendente": "empresas com push a mandar (só ids)",
   "public.empresas_com_rotinas_a_cuidar": "empresas com rotinas na hora (só ids)",
+  "public.empresas_com_integracoes_a_cuidar":
+    "empresas com integrações a testar, avisar, devolver à fila ou com quem saiu (só ids)",
   "public.empresas_com_telegram": "empresas com Telegram vinculado (só ids)",
   "public.empresas_com_telegram_pendente": "empresas com mensagens a entregar no Telegram (só ids)",
   "public.espaco_total_dos_anexos": "soma do espaço de todos os anexos (o aviso da conta grátis)",
@@ -91,6 +93,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.anexo_deixa_arquivo":
     "gatilho: o arquivo do anexo apagado entra na lista para apagar, na mesma empresa",
   "public.conferir_empresa_do_telegram": "gatilho: o vínculo do Telegram é da empresa da pessoa",
+  "public.parar_conexoes_do_vinculo":
+    "gatilho: quem sai da empresa tem as conexões paradas e as da empresa sem responsável, na mesma empresa",
   "public.desligar_rotinas_do_vinculo":
     "gatilho: quem sai da empresa tem as rotinas desligadas, na mesma empresa",
   "public.desligar_telegram_do_vinculo": "gatilho: quem sai da empresa perde o Telegram, na mesma empresa",

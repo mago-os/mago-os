@@ -66,6 +66,7 @@ const PADRAO_DO_NUCLEO: Record<
     memoria: { ver: "equipe", editar: "equipe" },
     vendas: { ver: "tudo", criar: "tudo", editar: "tudo" },
     conversas: { ver: "tudo", criar: "tudo", editar: "tudo" },
+    integracoes: { ver: "meus", criar: "meus", editar: "meus", excluir: "meus" },
   },
   funcionario: {
     empresa: { ver: "tudo" },
@@ -82,6 +83,7 @@ const PADRAO_DO_NUCLEO: Record<
     conhecimento: { ver: "tudo" },
     vendas: { ver: "equipe", criar: "equipe", editar: "equipe" },
     conversas: { ver: "equipe", criar: "equipe", editar: "equipe" },
+    integracoes: { ver: "meus", criar: "meus", editar: "meus", excluir: "meus" },
   },
 };
 

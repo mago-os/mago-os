@@ -98,6 +98,8 @@ const NOMES: Record<TipoDeAviso, string> = {
   voz_em_tempo_real_perto_do_limite: "Voz em tempo real perto do limite",
   rotina_sem_etiqueta: "Rotina sem o filtro de etiqueta",
   voz_reserva_entrou: "A reserva de uma IA entrou no lugar da principal",
+  conexao_caiu: "Integração que caiu",
+  conexoes_paradas: "Integrações paradas de quem saiu da empresa",
 };
 
 type Mensagem = { texto: string; tipo: "erro" | "ok" } | null;

@@ -49,6 +49,15 @@ export const MODULOS_DO_NUCLEO: readonly DeclaracaoDeModulo[] = [
     temDadosSensiveis: true,
     area: null,
   },
+  // Integrações (M13-01, decisão 0152): o administrador cuida das conexões da empresa e vê (e desliga) as das pessoas;
+  // cada pessoa cuida só das próprias, pelo Perfil (alcance "meus"). Sensível: a conta de cada pessoa no provedor.
+  {
+    id: "integracoes",
+    nome: "Integrações",
+    acoes: ["ver", "criar", "editar", "excluir"],
+    temDadosSensiveis: true,
+    area: null,
+  },
   // Instruções e skills dos agentes (M4-05): todos veem; editar as camadas da empresa e dos agentes, criar e
   // atribuir skills e publicá-las (aprovar) é do administrador por padrão.
   {

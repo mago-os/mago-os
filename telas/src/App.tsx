@@ -13,6 +13,7 @@ import {
   MessageCircle,
   MessagesSquare,
   Package,
+  Plug,
   ScrollText,
   Shield,
   Tags,
@@ -78,6 +79,7 @@ import { ConfigDoFinanceiro } from "./telas/Financeiro";
 import { FluxoDeCaixa } from "./telas/FluxoDeCaixa";
 import { ImportarAgente } from "./telas/ImportarAgente";
 import { Instrucoes } from "./telas/Instrucoes";
+import { Integracoes } from "./telas/Integracoes";
 import { Lancamentos } from "./telas/Lancamentos";
 import { LinksDePagamento } from "./telas/LinksDePagamento";
 import { Memoria } from "./telas/Memoria";
@@ -431,6 +433,10 @@ export function App() {
         ]
       : []),
     ...(pode("canais", "ver") ? [{ caminho: "/canais", nome: "Canais", icone: MessageCircle }] : []),
+    // M13-01: as conexões da empresa e as das pessoas, para quem cuida das integrações (alcance "tudo").
+    ...(permissoes?.modulos.integracoes?.acoes.ver === "tudo"
+      ? [{ caminho: "/integracoes", nome: "Integrações", icone: Plug }]
+      : []),
     ...(pode("seguranca", "ver") ? [{ caminho: "/seguranca", nome: "Segurança", icone: Shield }] : []),
     ...(pode("auditoria", "ver") ? [{ caminho: "/auditoria", nome: "Auditoria", icone: ScrollText }] : []),
     ...(suporteNoAr ? [{ caminho: "/suporte", nome: "Meus pedidos ao suporte", icone: Headset }] : []),
@@ -734,6 +740,8 @@ export function App() {
         chamados={{ ver: pode("atendimento", "ver"), criar: pode("atendimento", "criar") }}
       />
     );
+  else if (caminho === "/integracoes" && menuExtra.some((m) => m.caminho === "/integracoes"))
+    conteudo = <Integracoes />;
   else if (caminho === "/canais" && menuExtra.some((m) => m.caminho === "/canais"))
     conteudo = <Canais podeCriar={pode("canais", "criar")} />;
   else if (caminho === "/prioridades" && temEmpresaAtiva) conteudo = <Prioridades />;

@@ -48,6 +48,22 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
  * Rotas fora do roteiro, com o motivo. Cada uma é coberta de outro jeito (nesta mesma suíte ou num teste próprio).
  */
 const FORA: Record<string, string> = {
+  "GET /integracoes/provedores":
+    "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
+  "GET /integracoes/conexoes":
+    "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
+  "POST /integracoes/conexoes":
+    "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
+  "GET /integracoes/retorno":
+    "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
+  "POST /integracoes/conexoes/:id/testar":
+    "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
+  "POST /integracoes/conexoes/:id/reconectar":
+    "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
+  "POST /integracoes/conexoes/:id/responsavel":
+    "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
+  "DELETE /integracoes/conexoes/:id":
+    "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
   "POST /conversas-com-contatos/:id/mensagens/:mensagemId/traducao":
     "ver em português (decisão 0143): pede o modelo do agente do canal (sem modelo no roteiro); atendimento.test.ts confere que a outra empresa recebe 404",
   "POST /conversas-com-contatos/:id/mensagens/:mensagemId/reacao":
