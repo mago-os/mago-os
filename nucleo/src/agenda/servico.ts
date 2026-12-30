@@ -21,6 +21,7 @@ import type pg from "pg";
 import { preferenciasDe } from "../avisos/notificacoes.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { diaNoFuso, momentoNoFuso } from "../rotinas/horarios.ts";
+import { feriadosEntre } from "./expediente.ts";
 import { type BaseDoEvento, ehOcorrencia, ocorrenciasEntre, somarDias, vezesAntesDe } from "./ocorrencias.ts";
 
 export class RecusaDaAgenda extends Error {}
@@ -57,12 +58,13 @@ interface LinhaDoEvento {
   agenda_de_origem_id: string | null;
   nome_da_agenda: string | null;
   so_no_google: boolean;
+  pular_feriados: boolean;
 }
 
 const COLUNAS = `e.id, e.empresa_id, e.titulo, e.descricao, e.inicio_dia::text, to_char(e.inicio_hora, 'HH24:MI') as inicio_hora,
   e.fim_dia::text, to_char(e.fim_hora, 'HH24:MI') as fim_hora, e.dia_inteiro, e.fuso, e.inicio_em, e.fim_em, e.local,
   e.link, e.criado_por, e.criado_por_agente_id, e.tarefa_id, e.projeto_id, e.regra, e.serie_id,
-  e.ocorrencia_original::text, e.situacao, e.alertas, e.criado_em, e.atualizado_em, e.agenda_de_origem_id,
+  e.ocorrencia_original::text, e.situacao, e.alertas, e.criado_em, e.atualizado_em, e.agenda_de_origem_id, e.pular_feriados,
   (select a.nome from agendas_ligadas a where a.id = e.agenda_de_origem_id) as nome_da_agenda,
   exists (select 1 from eventos_no_google l where l.evento_id = coalesce(e.serie_id, e.id)
            and l.agenda_id = e.agenda_de_origem_id and (l.so_muda_no_google or not l.organiza)) as so_no_google`;
@@ -99,6 +101,7 @@ function paraEvento(l: LinhaDoEvento, participantes: Participantes): EventoDaAge
     google: l.agenda_de_origem_id
       ? { agendaId: l.agenda_de_origem_id, nomeDaAgenda: l.nome_da_agenda, mudaNoMago: !l.so_no_google }
       : null,
+    pularFeriados: l.pular_feriados,
   };
 }
 
@@ -245,6 +248,10 @@ export async function listarAgenda(
     for (const l of x.rows) excecoes.add(`${l.serie_id}:${l.dia}`);
   }
   const areas = await areasDe(c, eventos);
+  // M13-03: as séries que pulam feriado deixam de fora as vezes que caem num feriado da empresa (no fuso do evento).
+  const feriados = eventos.some((e) => e.pularFeriados)
+    ? await feriadosEntre(c, somarDias(d.de, -1), somarDias(d.ate, 1))
+    : new Map<string, string>();
   const saida: OcorrenciaNaAgenda[] = [];
   for (const e of eventos) {
     const inteiro = veInteiro(e, olham, areas);
@@ -252,6 +259,7 @@ export async function listarAgenda(
     const minha = e.participantes.find((p) => p.pessoaId === olham[0]?.pessoaId)?.resposta ?? null;
     for (const o of ocorrenciasEntre(baseDo(e), inicio, fim)) {
       if (excecoes.has(`${e.id}:${o.dia}`)) continue;
+      if (e.pularFeriados && feriados.has(o.dia)) continue;
       saida.push({
         eventoId: e.id,
         ocorrencia: o.dia,
@@ -298,7 +306,60 @@ export async function listarAgenda(
       nomeDaAgenda: dona ? h.nome : null,
     });
   }
+  // M13-03: as ausências, como um dia inteiro "Ausente" (o motivo só para quem pode vê-lo).
+  const ausencias = await c.query<{
+    id: string;
+    pessoa_id: string;
+    de: string;
+    ate: string;
+    motivo: string | null;
+  }>(
+    `select id, pessoa_id, to_char(de, 'YYYY-MM-DD') as de, to_char(ate, 'YYYY-MM-DD') as ate, motivo from ausencias
+      where empresa_id = empresa_ativa() and pessoa_id = any($1::uuid[]) and de <= $3 and ate >= $2
+      order by de limit 500`,
+    [d.pessoas, d.de, d.ate],
+  );
+  if (ausencias.rows.length > 0) {
+    const areasDasPessoas = await areasDePessoas(
+      c,
+      ausencias.rows.map((a) => a.pessoa_id),
+    );
+    for (const a of ausencias.rows) {
+      const veMotivo = olham.every(
+        (q) =>
+          q.pessoaId === a.pessoa_id ||
+          q.alcance === "tudo" ||
+          (q.alcance === "equipe" &&
+            (areasDasPessoas.get(a.pessoa_id) ?? []).some((x) => q.areas.includes(x))),
+      );
+      saida.push({
+        eventoId: a.id,
+        ocorrencia: a.de,
+        inicioEm: momentoNoFuso(a.de, "00:00", d.fuso).toISOString(),
+        fimEm: momentoNoFuso(somarDias(a.ate, 1), "00:00", d.fuso).toISOString(),
+        diaInteiro: true,
+        recorrente: false,
+        ocupado: true,
+        titulo: veMotivo && a.motivo ? `Ausente: ${a.motivo}` : "Ausente",
+        pessoas: [a.pessoa_id],
+        minhaResposta: null,
+        ausencia: true,
+      });
+    }
+  }
   return saida.sort((a, b) => a.inicioEm.localeCompare(b.inicioEm));
+}
+
+/** As áreas de cada pessoa na empresa. */
+export async function areasDePessoas(c: pg.PoolClient, ids: string[]): Promise<Map<string, string[]>> {
+  const r = await c.query<{ pessoa_id: string; areas: string[] }>(
+    `select v.pessoa_id, coalesce(array_agg(av.area) filter (where av.area is not null), '{}') as areas
+       from vinculos v left join areas_do_vinculo av on av.vinculo_id = v.id
+      where v.empresa_id = empresa_ativa() and v.pessoa_id = any($1::uuid[])
+      group by v.pessoa_id`,
+    [[...new Set(ids)]],
+  );
+  return new Map(r.rows.map((x) => [x.pessoa_id, x.areas]));
 }
 
 /** Os participantes são pessoas ativas da empresa; a tarefa e o projeto existem nela. */
@@ -349,6 +410,7 @@ interface DadosDoEvento {
   projetoId: string | null;
   regra: RegraDeRecorrencia | null;
   alertas: number[] | null;
+  pularFeriados: boolean;
 }
 
 async function inserir(
@@ -365,9 +427,9 @@ async function inserir(
   const r = await c.query<{ id: string }>(
     `insert into eventos (empresa_id, titulo, descricao, inicio_dia, inicio_hora, fim_dia, fim_hora, dia_inteiro, fuso,
                           inicio_em, fim_em, local, link, criado_por, criado_por_agente_id, tarefa_id, projeto_id, regra,
-                          serie_id, ocorrencia_original, situacao, alertas)
+                          serie_id, ocorrencia_original, situacao, alertas, pular_feriados)
      values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, now(), now() + interval '1 second', $9, $10, $11, $12, $13,
-             $14, $15, $16, $17, $18, $19)
+             $14, $15, $16, $17, $18, $19, $20)
      returning id`,
     [
       d.titulo.trim(),
@@ -389,6 +451,7 @@ async function inserir(
       extras.ocorrencia ?? null,
       extras.situacao ?? "marcado",
       d.alertas,
+      d.regra ? d.pularFeriados : false,
     ],
   );
   return (r.rows[0] as { id: string }).id;
@@ -474,6 +537,7 @@ export async function criarEvento(
       projetoId: pedido.projetoId ?? null,
       regra: pedido.regra ?? null,
       alertas: pedido.alertas ?? null,
+      pularFeriados: pedido.pularFeriados ?? false,
     },
     { criadoPor: criador.pessoaId, agenteId },
   );
@@ -526,6 +590,7 @@ function dadosDe(e: EventoDaAgenda): DadosDoEvento {
     projetoId: e.projetoId,
     regra: e.regra,
     alertas: e.alertas,
+    pularFeriados: e.pularFeriados ?? false,
   };
 }
 
@@ -547,6 +612,7 @@ function aplicar(d: DadosDoEvento, p: PedidoDeEdicaoDeEvento): DadosDoEvento {
     projetoId: p.projetoId === undefined ? d.projetoId : p.projetoId,
     regra: p.regra === undefined ? d.regra : p.regra,
     alertas: p.alertas === undefined ? d.alertas : p.alertas,
+    pularFeriados: p.pularFeriados ?? d.pularFeriados,
   };
 }
 
@@ -618,7 +684,7 @@ export async function editarEvento(
     await c.query(
       `update eventos set titulo = $2, descricao = $3, inicio_dia = $4, inicio_hora = $5, fim_dia = $6, fim_hora = $7,
               dia_inteiro = $8, fuso = $9, local = $10, link = $11, tarefa_id = $12, projeto_id = $13, regra = $14,
-              alertas = $15, atualizado_em = now()
+              alertas = $15, pular_feriados = $16, atualizado_em = now()
         where id = $1 and empresa_id = empresa_ativa()`,
       [
         e.id,
@@ -636,6 +702,7 @@ export async function editarEvento(
         depois.projetoId,
         depois.regra ? JSON.stringify(depois.regra) : null,
         depois.alertas,
+        depois.regra ? depois.pularFeriados : false,
       ],
     );
     alvo = e.id;

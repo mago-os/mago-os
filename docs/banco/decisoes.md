@@ -1430,3 +1430,21 @@ A M13-02 (decisão 0153, migração 0149) liga as agendas do Google de cada pess
 - A conta desligada ou parada tira as agendas dela (gatilho `tirar_agendas_da_conexao`).
   `empresas_com_agendas_a_cuidar()` devolve só os ids das empresas com agenda na hora de ler ou evento a enviar.
 - Um tipo de aviso novo: `agenda_mudou_nos_dois_lados`.
+
+## 145. Expediente, ausências e feriados na agenda (30/12/2026)
+
+A M13-03 (decisão 0154, migração 0150) dá à agenda o expediente de cada pessoa, as ausências e os feriados:
+
+- `agenda_da_empresa`: o expediente padrão da empresa (`expediente_padrao`, nulo: vale o horário do atendimento) e
+  até que ano os feriados nacionais já entraram sozinhos na lista (`nacionais_ate`). Um ano entra uma vez só: o
+  feriado nacional que a empresa tirou não volta.
+- `expedientes`: o expediente de cada pessoa (`expediente`, nulo: o padrão da empresa), no fuso dela, no mesmo formato
+  do horário do atendimento, e se ela segue os feriados da empresa (`segue_feriados`). Todos da empresa leem (a
+  sugestão de horários cruza o de todos); quem muda, a API confere (a pessoa, o gestor da área e o administrador).
+- `ausencias`: os dias inteiros em que a pessoa não está, com o motivo opcional (`[pessoal]`). A agenda mostra
+  "Ausente" e o motivo só para a própria pessoa, o gestor da área e o administrador. A auditoria guarda só as datas.
+- `eventos.pular_feriados`: a repetição deixa de fora as vezes que caem num feriado da empresa. Na cópia do Google,
+  esses dias vão como `EXDATE` (até dois anos à frente). Um feriado cadastrado depois só chega ao Google na próxima
+  mudança do evento.
+- Os feriados continuam em `feriados_do_atendimento`, agora a lista da empresa toda (atendimento e agenda), sem trocar o
+  nome da tabela.

@@ -12,7 +12,11 @@ import { carteiroDoLog, carteiroResend } from "./acesso/carteiro.ts";
 import { apagarLimitesAntigos } from "./acesso/limite-de-pedidos.ts";
 import { criarLogin, type criarPoolDoLogin } from "./acesso/login.ts";
 import { registrarRotasDoLogin } from "./acesso/rotas.ts";
-import { cuidarDosAlertasDaAgenda, registrarRotasDaAgenda } from "./agenda/index.ts";
+import {
+  cuidarDosAlertasDaAgenda,
+  registrarRotasDaAgenda,
+  registrarRotasDoExpediente,
+} from "./agenda/index.ts";
 import { verificarAgentesVivos } from "./agentes/chaves.ts";
 import { registrarRotasDoAgente, registrarRotasDosAgentes } from "./agentes/rotas.ts";
 import { registrarRotasDaParada, registrarRotasDaParadaDaPlataforma } from "./agentes/rotas-da-parada.ts";
@@ -709,6 +713,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosAvisos(app, verificador, banco.pool, config.acesso.vapid?.publica ?? null);
     // Agenda (M5-07): as rotas e os alertas, na verificação a cada minuto.
     registrarRotasDaAgenda(app, verificador, banco.pool);
+    registrarRotasDoExpediente(app, verificador, banco.pool);
     registrarRotasDosContatos(app, verificador, banco.pool, {
       poolApp: banco.pool,
       cofre,

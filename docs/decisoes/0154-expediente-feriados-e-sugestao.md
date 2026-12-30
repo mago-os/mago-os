@@ -58,8 +58,11 @@ de feriados (M11-02), usados só no relógio dos prazos.
 
 ## Consequências
 
-- A tabela `feriados_do_atendimento` passa a se chamar `feriados` (os prazos do atendimento continuam usando a mesma
-  lista). As rotas antigas dos feriados continuam respondendo.
+- A tabela `feriados_do_atendimento` vira a lista da empresa toda, sem trocar o nome (menos risco para os prazos do
+  atendimento, que continuam usando a mesma lista). As rotas antigas dos feriados continuam respondendo, e Dados da
+  empresa ganha as suas.
+- Na cópia do Google, os feriados pulados vão como `EXDATE` (até dois anos à frente). Um feriado cadastrado depois só
+  chega ao Google na próxima mudança do evento; no Mago OS ele vale na hora.
 - Contratos novos: expediente, ausência, sugestão e o aviso de fora do expediente; a ferramenta `sugerir_horarios`
   entra com a descrição congelada por teste (regra 12) e confere `ctx.responsavel`.
 - Os clientes (de fora da empresa) entram na sugestão na M13-04.

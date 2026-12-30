@@ -105,6 +105,8 @@ export const EventoDaAgenda = Type.Object(
     atualizadoEm: DataHora,
     /** O evento veio de uma agenda do Google (M13-02): de qual, e se muda no Mago OS. */
     google: Type.Optional(OuNulo(OrigemNoGoogle)),
+    /** M13-03: na repetição, as vezes que caem num feriado da empresa ficam de fora. */
+    pularFeriados: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false, description: "Evento da agenda simples." },
 );
@@ -134,6 +136,11 @@ export const OcorrenciaNaAgenda = Type.Object(
      */
     soOcupado: Type.Optional(Type.Boolean()),
     nomeDaAgenda: Type.Optional(OuNulo(Texto(300, "O nome da agenda no Google."))),
+    /**
+     * M13-03: uma ausência (dia inteiro, não abre). O título é "Ausente", ou o motivo para quem pode vê-lo (a pessoa,
+     * o gestor da área e o administrador).
+     */
+    ausencia: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -188,6 +195,13 @@ export const PedidoDeEvento = Type.Object(
     alertas: Type.Optional(OuNulo(Alertas)),
     /** M13-02: a agenda completa do Google em que o evento é criado. Sem ela, a principal de quem cria. */
     agendaId: Type.Optional(OuNulo(Id)),
+    /** M13-03: na repetição, deixar de fora as vezes que caem num feriado da empresa. */
+    pularFeriados: Type.Optional(Type.Boolean()),
+    /**
+     * M13-03: a pessoa já viu e aceitou os avisos de horário (fora do expediente, feriado ou ausência de alguém). Sem
+     * isso, o coordenador conta os avisos e não marca.
+     */
+    confirmouOsAvisos: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -224,6 +238,7 @@ export const PedidoDeEdicaoDeEvento = Type.Object(
     projetoId: Type.Optional(OuNulo(Id)),
     regra: Type.Optional(OuNulo(RegraDeRecorrencia)),
     alertas: Type.Optional(OuNulo(Alertas)),
+    pularFeriados: Type.Optional(Type.Boolean()),
     alcance: Type.Optional(AlcanceDaMudanca),
     ocorrencia: Type.Optional(Dia),
   },
