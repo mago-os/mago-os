@@ -284,6 +284,24 @@ const FORA: Record<string, string> = {
     "link público do convite ao contato, pela chave e a assinatura do servidor (agenda-cliente.test.ts)",
   "POST /publico/convites/:codigo/resposta":
     "link público do convite ao contato, pela chave e a assinatura do servidor (agenda-cliente.test.ts)",
+  "POST /publico/google/agenda":
+    "aviso do Google sem dados: confere o id do canal e o segredo e só antecipa a leitura da agenda (canais.ts)",
+  "GET /publico/agendamentos/pessoa/:endereco/:apelido":
+    "link público da pessoa pelo endereço e o apelido, só ligado e só o nome da empresa e de quem atende (agenda-link.test.ts)",
+  "GET /publico/agendamentos/:codigo":
+    "link público de agendamento, pela chave e a assinatura do servidor (agenda-link.test.ts)",
+  "GET /publico/agendamentos/:codigo/logo":
+    "link público de agendamento, pela chave e a assinatura do servidor (agenda-link.test.ts)",
+  "GET /publico/agendamentos/:codigo/horarios":
+    "link público de agendamento, pela chave e a assinatura do servidor (agenda-link.test.ts)",
+  "GET /publico/agendamentos/:codigo/desafio":
+    "link público de agendamento, pela chave e a assinatura do servidor (agenda-link.test.ts)",
+  "POST /publico/agendamentos/:codigo/marcar":
+    "link público de agendamento, pela chave e a assinatura do servidor (agenda-link.test.ts)",
+  "GET /publico/convites/:codigo/horarios":
+    "link público do convite ao contato, pela chave e a assinatura do servidor (agenda-link.test.ts)",
+  "POST /publico/convites/:codigo/remarcar":
+    "link público do convite ao contato, pela chave e a assinatura do servidor (agenda-link.test.ts)",
   "GET /publico/pesquisas/:codigo":
     "link público da pesquisa, pelo código de 43 caracteres (satisfacao.test.ts)",
   "POST /publico/pesquisas/:codigo":
@@ -1069,6 +1087,9 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       participantes: [func.id],
     });
     await usar(x, admin, "POST", "/agenda/sugestoes", { participantes: [func.id], duracaoEmMinutos: 60 });
+    // Link de agendamento (M13-05).
+    await usar(x, func, "POST", "/agenda/meu-link", { titulo: `Conversa ${M}`, boasVindas: `Olá ${M}` });
+    await usar(x, func, "GET", "/agenda/meu-link");
     await usar(x, admin, "POST", "/empresa/agenda/expediente-padrao", {
       expedientePadrao: { "2": [["08:00", "17:00"]] },
     });
@@ -1712,6 +1733,13 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
       })
     ).negocio.id;
     await usar(x, func, "GET", `/vendas/negocios?texto=${M}`);
+    await usar(x, admin, "POST", "/agenda/links-de-reuniao", {
+      titulo: `Reunião do link ${M}`,
+      duracaoEmMinutos: 30,
+      participantes: [func.id],
+      negocioId: ids.negocio,
+    });
+    await usar(x, admin, "GET", `/agenda/links-de-reuniao?negocioId=${ids.negocio}`);
     await usar(x, admin, "GET", `/vendas/negocios/${ids.negocio}`);
     await usar(x, admin, "POST", `/vendas/negocios/${ids.negocio}`, { valorCentavos: 99000 });
     // Agente SDR (M9-06): a nota na ficha, o perfil de cliente ideal e "Usar o agente SDR" no canal.

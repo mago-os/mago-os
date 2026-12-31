@@ -454,6 +454,15 @@ erDiagram
     text idioma_padrao
     boolean responder_no_idioma_do_cliente
   }
+  canais_do_google {
+    uuid id PK
+    uuid empresa_id FK
+    uuid agenda_id
+    text id_do_recurso
+    text segredo_hash
+    timestamp_with_time_zone vence_em
+    timestamp_with_time_zone criado_em
+  }
   casos_de_prova {
     uuid id PK
     uuid empresa_id FK
@@ -1352,6 +1361,7 @@ erDiagram
     uuid negocio_id
     uuid chamado_id
     jsonb lembretes_ao_contato
+    uuid link_de_agendamento_id
   }
   eventos_a_enviar {
     uuid empresa_id FK
@@ -1724,6 +1734,33 @@ erDiagram
     text motivo
     timestamp_with_time_zone enviado_em
   }
+  links_de_agendamento {
+    uuid id PK
+    uuid empresa_id FK
+    text tipo
+    uuid pessoa_id
+    uuid chave
+    text apelido
+    boolean ligado
+    text titulo
+    text boas_vindas
+    integer duracao_em_minutos
+    integer antecedencia_em_minutos
+    integer intervalo_em_minutos
+    integer limite_por_dia
+    integer dias_a_frente
+    uuid[] participantes
+    text local
+    text link
+    uuid negocio_id
+    uuid chamado_id
+    timestamp_with_time_zone vence_em
+    uuid evento_id
+    uuid criado_por
+    uuid criado_por_agente_id
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone mudado_em
+  }
   links_de_pagamento {
     uuid id PK
     uuid empresa_id FK
@@ -1759,6 +1796,13 @@ erDiagram
     text versao
     uuid enviado_por_pessoa_id FK
     timestamp_with_time_zone atualizado_em
+  }
+  marcacoes_pelo_link {
+    uuid id PK
+    uuid empresa_id FK
+    uuid link_id
+    text ip_hash
+    timestamp_with_time_zone criado_em
   }
   marcas_de_criterio {
     uuid empresa_id FK
@@ -2917,6 +2961,7 @@ erDiagram
   empresas ||--o{ baixas_financeiras : "empresa_id"
   empresas ||--o{ cadencias : "empresa_id"
   empresas ||--o{ canais_de_contato : "empresa_id"
+  empresas ||--o{ canais_do_google : "empresa_id"
   empresas ||--o{ casos_de_prova : "empresa_id"
   empresas ||--o{ categorias_da_ajuda : "empresa_id"
   empresas ||--o{ categorias_de_chamado : "empresa_id"
@@ -3016,10 +3061,12 @@ erDiagram
   empresas ||--o{ lancamentos_financeiros : "empresa_id"
   empresas ||--o{ layouts_de_tela : "empresa_id"
   empresas ||--o{ lembretes_ao_contato : "empresa_id"
+  empresas ||--o{ links_de_agendamento : "empresa_id"
   empresas ||--o{ links_de_pagamento : "empresa_id"
   empresas ||--o{ listas : "empresa_id"
   empresas ||--o{ logos_de_empresa : "empresa_id"
   pessoas ||--o{ logos_de_empresa : "enviado_por_pessoa_id"
+  empresas ||--o{ marcacoes_pelo_link : "empresa_id"
   empresas ||--o{ marcas_de_criterio : "empresa_id"
   empresas ||--o{ membros_da_fila : "empresa_id"
   empresas ||--o{ membros_de_projeto : "empresa_id"
@@ -3797,6 +3844,22 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | respostas_do_agente | text | sim | `'audio_quando_o_cliente_mandar'::text` | empresa | Como o agente responde (M12-14): audio_quando_o_cliente_mandar (em áudio quando o cliente mandou áudio) ou sempre_texto. |
 | idioma_padrao | text | sim | `'pt'::text` | empresa | O idioma da conversa quando as regras ficam na dúvida (M12-14): pt ou en. |
 | responder_no_idioma_do_cliente | boolean | sim | `true` | empresa | O agente responde ao cliente na língua dele (decisão 0143). Falso: sempre em português do Brasil. |
+
+### canais_do_google
+
+Os canais de aviso de mudança do Google (Calendar API, M13-05): o Google avisa que a agenda mudou e o Mago OS lê na hora. Vencem em até 7 dias e são renovados antes; a leitura a cada 5 minutos continua.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador do canal (vai ao Google como o id do canal). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa da agenda. Aponta para empresas.id. |
+| agenda_id | uuid | sim |  | sistema | A agenda ligada que o canal acompanha. |
+| id_do_recurso | text | sim |  | sistema | O id do recurso que o Google devolve (resourceId), para parar o canal. |
+| segredo_hash | text | sim |  | sensivel | O resumo (SHA-256) do segredo que o Google manda em cada aviso, para recusar aviso falso. |
+| vence_em | timestamp with time zone | sim |  | sistema | Quando o canal vence. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o canal foi aberto. |
 
 ### casos_de_prova
 
@@ -5144,6 +5207,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | negocio_id | uuid | não |  | sistema | Negócio ligado ao evento (M13-04). |
 | chamado_id | uuid | não |  | sistema | Chamado ligado ao evento (M13-04). |
 | lembretes_ao_contato | jsonb | não |  | empresa | Os lembretes aos contatos do evento: minutos antes e canais (whatsapp, email). Nulo: o padrão da empresa. |
+| link_de_agendamento_id | uuid | não |  | sistema | O link de agendamento por onde o cliente marcou o evento (M13-05). |
 
 ### eventos_a_enviar
 
@@ -5719,6 +5783,40 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | motivo | text | não |  | sistema | Por que não saiu (ou por que saiu só por um canal). |
 | enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi cuidado. |
 
+### links_de_agendamento
+
+Os links de agendamento (M13-05): o de cada pessoa, que ela liga e configura, e os de uma reunião, com as pessoas que vão participar, para uma marcação só.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do link. Aponta para empresas.id. |
+| tipo | text | sim |  | sistema | pessoa (o link de uma pessoa) ou reuniao (o link de uma reunião). |
+| pessoa_id | uuid | sim |  | sistema | Quem atende: a dona do link, ou, no de uma reunião, quem fica responsável pela reunião marcada. |
+| chave | uuid | sim | `gen_random_uuid()` | sensivel | A chave do link. O endereço leva também a assinatura do servidor, que não é guardada. |
+| apelido | text | não |  | empresa | O apelido do link da pessoa, no endereço /agendar/<endereço da empresa>/<apelido>. |
+| ligado | boolean | sim | `true` | empresa | Se o link está no ar. |
+| titulo | text | sim |  | empresa | O título da reunião marcada pelo link. |
+| boas_vindas | text | não |  | empresa | O texto que a página mostra ao cliente. |
+| duracao_em_minutos | integer | sim |  | empresa | A duração da reunião. |
+| antecedencia_em_minutos | integer | sim |  | empresa | Com quanto tempo de antecedência, no mínimo, dá para marcar. |
+| intervalo_em_minutos | integer | sim |  | empresa | O intervalo livre antes e depois de cada compromisso de quem atende. |
+| limite_por_dia | integer | não |  | empresa | Quantas reuniões o link marca por dia, no máximo (nulo: sem limite). |
+| dias_a_frente | integer | sim |  | empresa | Até quantos dias à frente dá para marcar. |
+| participantes | uuid[] | sim | `'{}'::uuid[]` | sistema | As outras pessoas da equipe na reunião (só no link de uma reunião). |
+| local | text | não |  | empresa | O local da reunião. |
+| link | text | não |  | empresa | O link da chamada de vídeo. |
+| negocio_id | uuid | não |  | sistema | O negócio de onde veio o link de uma reunião. |
+| chamado_id | uuid | não |  | sistema | O chamado de onde veio o link de uma reunião. |
+| vence_em | timestamp with time zone | não |  | sistema | Quando o link de uma reunião vence (14 dias). |
+| evento_id | uuid | não |  | sistema | O evento marcado pelo link de uma reunião (preenchido, o link já foi usado). |
+| criado_por | uuid | sim |  | sistema | Quem criou o link. |
+| criado_por_agente_id | uuid | não |  | sistema | O agente que criou o link, se foi um. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando o link foi criado. |
+| mudado_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
+
 ### links_de_pagamento
 
 Os links de pagamento avulsos criados no gateway (M10-05): cada pagamento vira um lançamento a receber pago.
@@ -5775,6 +5873,20 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | versao | text | sim |  | sistema | Começo da impressão digital SHA-256 da imagem; muda o endereço quando o logo muda (cache do navegador). |
 | enviado_por_pessoa_id | uuid | não |  | sistema | Quem enviou o logo. Aponta para pessoas.id. |
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | Quando o logo foi enviado. |
+
+### marcacoes_pelo_link
+
+As tentativas de marcar pela página do link de agendamento, para o limite por endereço de internet (M13-05). Um dia.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador (UUID v7). Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do link. Aponta para empresas.id. |
+| link_id | uuid | sim |  | sistema | O link usado. |
+| ip_hash | text | sim |  | pessoal | O resumo (SHA-256, com sal) do endereço de internet de quem tentou. O endereço não é guardado. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando tentou. |
 
 ### marcas_de_criterio
 

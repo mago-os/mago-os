@@ -1473,3 +1473,26 @@ A M13-04 (decisão 0155, migração 0151) põe os contatos (os clientes) nos eve
 - Três tipos de aviso novos: `cliente_respondeu_ao_evento`, `cliente_sem_resposta_ao_evento` e
   `lembrete_ao_cliente_falhou`. Vão a quem marcou; sem ele ativo, a quem cuida do contato e, por fim, ao administrador
   mais antigo (regra 13).
+
+## 147. O link de agendamento e o aviso do Google (31/12/2026)
+
+A M13-05 (decisão 0156, migração 0152) deixa o cliente marcar sozinho e traz a volta rápida do Google:
+
+- `links_de_agendamento`: o link de cada pessoa (`tipo = 'pessoa'`, um por pessoa, com o `apelido` único na empresa e
+  as regras: duração, antecedência, intervalo, limite por dia e dias à frente) e o link de uma reunião específica
+  (`tipo = 'reuniao'`, com os `participantes`, o negócio ou o chamado, o `vence_em` de 14 dias e o `evento_id` quando
+  foi usado). A `chave` é aleatória e, como no convite (seção 146), sozinha não abre nada: o código do link leva uma
+  assinatura do servidor sobre ela, que não fica no banco. O link da pessoa nasce desligado.
+- `link_de_agendamento_da_chave(chave)` e `link_de_agendamento_do_endereco(endereco, apelido)`: as funções
+  (`SECURITY DEFINER`, só ids) que a página pública usa para achar a empresa e o link antes de entrar na empresa. A do
+  endereço usa o endereço da central de ajuda e só acha link ligado de pessoa ativa. Daí em diante, tudo passa pelo
+  `comEmpresa`, com o RLS.
+- `eventos.link_de_agendamento_id`: o evento que veio de um link (para as regras do "Remarcar" e o limite por dia).
+- `marcacoes_pelo_link`: cada tentativa de marcar, com o resumo do endereço de internet (com sal, nunca o endereço),
+  para o limite por endereço. Linhas com mais de 1 dia não contam.
+- `canais_do_google`: o canal de aviso de mudança de cada agenda completa do Google (id do canal, id do recurso, o
+  resumo do segredo e quando vence, em até 7 dias). `agenda_do_canal_do_google(id)` acha a empresa e a agenda do aviso
+  que chega sem login; `empresas_com_canais_do_google_a_cuidar()` lista as empresas para a rotina de hora em hora que
+  abre e renova os canais.
+- Um tipo de aviso novo: `cliente_marcou_pelo_link`, para o dono do link (ou quem criou o link da reunião).
+

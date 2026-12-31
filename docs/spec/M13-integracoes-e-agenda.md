@@ -125,12 +125,12 @@ Precisa da aprovação do Sandro (estrutura do banco, segurança e contratos).
 
 ### M13-05 Link de agendamento
 
-- [ ] Um link por pessoa, com duração, antecedência mínima, intervalo entre reuniões e limite por dia
-- [ ] Um link para uma reunião específica, com os horários em que todos da equipe que vão participar estão livres
-- [ ] A página mostra os horários no fuso do cliente, com a marca da empresa, sem cadastro e com proteção contra abuso
-- [ ] Quem marca vira contato, sem duplicar, e o responsável é avisado. Dois clientes não pegam o mesmo horário
-- [ ] Remarcar e cancelar pela mesma página
-- [ ] O SDR e os outros agentes mandam o link na conversa
+- [x] Um link por pessoa, com duração, antecedência mínima, intervalo entre reuniões e limite por dia
+- [x] Um link para uma reunião específica, com os horários em que todos da equipe que vão participar estão livres
+- [x] A página mostra os horários no fuso do cliente, com a marca da empresa, sem cadastro e com proteção contra abuso
+- [x] Quem marca vira contato, sem duplicar, e o responsável é avisado. Dois clientes não pegam o mesmo horário
+- [x] Remarcar e cancelar pela mesma página
+- [x] O SDR e os outros agentes mandam o link na conversa
 
 ### M13-06 E-mail da empresa em Conversas, com a visão "E-mails"
 
