@@ -1,7 +1,7 @@
 # 0156 Link de agendamento
 
 - **Data:** 31/12/2026
-- **Situação:** proposta (esperando as respostas do Sandro às perguntas A a G)
+- **Situação:** aceita (o Sandro aprovou as recomendações das perguntas A a G em 31/12/2026)
 - **Tarefa:** M13-05, cartão #540
 - **Usa:** a [0153](0153-google-agenda.md) (Google Agenda), a [0154](0154-expediente-feriados-e-sugestao.md) (expediente,
   feriados e sugestão de horários), a [0155](0155-cliente-no-evento.md) (cliente no evento, convite e página do link) e
