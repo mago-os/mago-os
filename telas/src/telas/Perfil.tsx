@@ -20,6 +20,7 @@ import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
 import { Aviso } from "./Acesso";
+import { MeuLinkDeAgendamento } from "./Agendamento";
 import { AtivarDoisFatores, ConfirmarSegundoFator } from "./DoisFatores";
 import { MeuExpediente } from "./Expediente";
 import { MinhasConexoes } from "./Integracoes";
@@ -138,6 +139,7 @@ export function MeuPerfil({ podeMudarOLimiteDaVoz = false }: { podeMudarOLimiteD
       <Telegram />
       <WhatsappDaEquipe />
       <MeuExpediente />
+      <MeuLinkDeAgendamento />
       <MinhasConexoes />
       <Notificacoes />
     </main>

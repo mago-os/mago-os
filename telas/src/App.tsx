@@ -48,6 +48,7 @@ import { suporteDisponivel } from "./suporte";
 import { Entrar, RecuperarSenha, RedefinirSenha } from "./telas/Acesso";
 import { Auditoria, Pessoas, RegrasDaPlataforma, Seguranca } from "./telas/Administrador";
 import { Agenda, PaginaDoEvento } from "./telas/Agenda";
+import { AgendarPublico } from "./telas/Agendamento";
 import { Agentes, PaginaDoAgente } from "./telas/Agentes";
 import { AjudaPublica } from "./telas/AjudaPublica";
 import { AvisosDeAcesso, MeusAparelhos } from "./telas/Aparelhos";
@@ -332,6 +333,18 @@ export function App() {
     );
   }
 
+  // O link de agendamento (M13-05): /agendar/<código> ou /agendar/<empresa>/<apelido>, sem login e sem a casca.
+  if (
+    /^\/agendar\/[0-9a-f]{32}\.[A-Za-z0-9_-]{43}$/.test(caminho) ||
+    /^\/agendar\/[a-z0-9-]{1,40}\/[a-z0-9-]{1,40}$/.test(caminho)
+  ) {
+    return (
+      <div className="min-h-dvh">
+        <AgendarPublico caminho={caminho} />
+      </div>
+    );
+  }
+
   // A pesquisa de satisfação (M11-11): pelo link, sem login e sem a casca.
   if (/^\/s\/[A-Za-z0-9_-]{43}$/.test(caminho)) {
     return (
@@ -566,7 +579,9 @@ export function App() {
   else if (caminho === "/vendas/cadencias" && temEmpresaAtiva && pode("vendas", "ver"))
     conteudo = <Cadencias podeConfigurar={pode("vendas", "aprovar")} />;
   else if (negocioAberto && temEmpresaAtiva && pode("vendas", "ver"))
-    conteudo = <PaginaDoNegocio id={negocioAberto} podeEditar={pode("vendas", "editar")} />;
+    conteudo = (
+      <PaginaDoNegocio id={negocioAberto} podeEditar={pode("vendas", "editar")} euId={sessao.pessoa.id} />
+    );
   else if (
     (caminho === "/financeiro/a-pagar" ||
       caminho === "/financeiro/a-receber" ||

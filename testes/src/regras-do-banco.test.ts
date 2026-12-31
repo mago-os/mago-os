@@ -139,6 +139,14 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.pesquisas_devidas": "as pesquisas de satisfação agendadas que já podem sair (M11-11, só ids)",
   "public.convite_do_link":
     "a empresa, o evento e o contato do link do convite pela chave (M13-04, só ids; a API confere a assinatura antes)",
+  "public.link_de_agendamento_da_chave":
+    "a empresa e o link de agendamento pela chave (M13-05, só ids; a API confere a assinatura antes)",
+  "public.link_de_agendamento_do_endereco":
+    "a empresa e o link da pessoa pelo endereço da central e o apelido (M13-05, só ids, só link ligado de pessoa ativa)",
+  "public.agenda_do_canal_do_google":
+    "a empresa e a agenda do canal de aviso do Google pelo id do canal (M13-05, só ids e o resumo do segredo)",
+  "public.empresas_com_canais_do_google_a_cuidar":
+    "as empresas com agenda do Google ligada, para abrir e renovar os canais de aviso (M13-05, só ids)",
   "public.pesquisa_do_link": "a empresa e a pesquisa do link público pelo resumo do código (M11-11, só ids)",
   "public.emails_para_enviar":
     "e-mails ao cliente pendentes de todas as empresas, na hora da tentativa (só ids)",

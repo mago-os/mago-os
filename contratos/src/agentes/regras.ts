@@ -237,6 +237,15 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoExterno: null,
     soNaPropriaConversa: true,
   },
+  {
+    acao: "link_de_agendamento_do_vendedor",
+    area: "vendas",
+    nome: "Mandar o link de agendamento do vendedor",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+    soNaPropriaConversa: true,
+  },
   // Agentes especialistas (M9-07, decisão 0075): passar e devolver a conversa entre os agentes do canal, pôr os itens
   // do catálogo no negócio do cliente e oferecer desconto. O desconto executa dentro dos limites do especialista; acima
   // deles (ou sem limites), o núcleo transforma em pedido de aprovação.
@@ -929,6 +938,24 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     area: "agenda",
     nome: "Sugerir horários",
     mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
+  // M13-05: o link de agendamento. Ver só lê; criar o de uma reunião executa (o link não marca nada sozinho, e quem
+  // marca é o cliente, nos horários livres).
+  {
+    acao: "ver_link_de_agendamento",
+    area: "agenda",
+    nome: "Ver o link de agendamento",
+    mudaDados: false,
+    padraoInterno: "executa",
+    padraoExterno: null,
+  },
+  {
+    acao: "criar_link_de_reuniao",
+    area: "agenda",
+    nome: "Criar o link de uma reunião",
+    mudaDados: true,
     padraoInterno: "executa",
     padraoExterno: null,
   },

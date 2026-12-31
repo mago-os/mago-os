@@ -13,6 +13,7 @@ import {
   caminhoDoFormulario,
   conferir,
   conferirPedidoDeEvento,
+  conferirPedidoDeLinkDeReuniao,
   conferirPedidoDeRotina,
   conferirPedidoDeSugestao,
   confirmaNaVoz,
@@ -42,6 +43,7 @@ import {
   type TipoDeComprovante,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { criarLinkDeReuniao, linkLigadoDaPessoa, meuLink } from "../agenda/agendamento.ts";
 import { conferirHorario, sugerirHorarios } from "../agenda/expediente.ts";
 import { criarEvento, fusoDaPessoa, listarAgenda, quemVeDe, RecusaDaAgenda } from "../agenda/servico.ts";
 import type { OpcoesDaChave } from "../agentes/chaves.ts";
@@ -145,6 +147,7 @@ import {
   exigirNegocio,
   horariosLivres,
   itensDoNegocioDoCliente,
+  linkDoVendedor,
   marcarReuniao,
   moverNegocioDoCliente,
   oferecerDesconto,
@@ -447,6 +450,7 @@ function fontesDaFerramenta(
     case "atualizar_negocio_do_cliente":
     case "horarios_livres":
     case "marcar_reuniao":
+    case "link_de_agendamento_do_vendedor":
     case "passar_para_especialista":
     case "devolver_ao_agente_geral":
     case "itens_do_negocio_do_cliente":
@@ -1575,6 +1579,7 @@ async function executarSemMarca(
     case "atualizar_negocio_do_cliente":
     case "horarios_livres":
     case "marcar_reuniao":
+    case "link_de_agendamento_do_vendedor":
     // M9-07 (decisão 0075): os itens do catálogo no negócio e o desconto (dentro dos limites; acima, aprovação).
     case "itens_do_negocio_do_cliente":
     case "oferecer_desconto":
@@ -1590,7 +1595,9 @@ async function executarSemMarca(
           "Esta ferramenta não vale agora: uma pessoa da equipe cuida da conversa.",
         );
       const acao: AcaoEmVendas =
-        nome === "ver_negocio_do_cliente" || nome === "horarios_livres"
+        nome === "ver_negocio_do_cliente" ||
+        nome === "horarios_livres" ||
+        nome === "link_de_agendamento_do_vendedor"
           ? "ver"
           : nome === "abrir_negocio_do_cliente"
             ? "criar"
@@ -1690,6 +1697,15 @@ async function executarSemMarca(
           case "horarios_livres":
             return {
               conteudo: await naEmpresa((c) => horariosLivres(c, olham, conversaId, entrada.dia as string)),
+            };
+          case "link_de_agendamento_do_vendedor":
+            return {
+              conteudo: await naEmpresa((c) =>
+                linkDoVendedor(c, olham, conversaId, {
+                  urlPublica: ctx.opcoesMcp.urlPublica,
+                  segredo: ctx.opcoesMcp.segredoDosLinks ?? "",
+                }),
+              ),
             };
           case "abrir_negocio_do_cliente": {
             const negocio = await naEmpresa((c) =>
@@ -2260,6 +2276,69 @@ async function executarSemMarca(
         }
       });
       return { conteudo: r };
+    }
+    // M13-05: o link de agendamento de uma pessoa (o próprio, ou o de outra se estiver ligado) e o link de uma reunião.
+    case "ver_link_de_agendamento":
+    case "criar_link_de_reuniao": {
+      const acaoDaAgenda = nome === "ver_link_de_agendamento" ? "ver" : "criar";
+      const pode = (p: PermissoesNaEmpresa) =>
+        (p.modulos.get("agenda")?.acoes[acaoDaAgenda] ?? "nada") !== "nada";
+      if (!pode(ctx.permissoes)) throw new RecusaDaFerramenta("Quem pediu não pode usar a agenda.");
+      if (responsavel && !pode(responsavel.permissoes))
+        throw new RecusaDaFerramenta(
+          "A pessoa responsável por você não pode usar a agenda, e você também não.",
+        );
+      if (!ctx.opcoesMcp.segredoDosLinks)
+        throw new RecusaDaFerramenta("Os links não estão ligados neste servidor.");
+      const opcoes = { urlPublica: ctx.opcoesMcp.urlPublica, segredo: ctx.opcoesMcp.segredoDosLinks };
+      if (nome === "ver_link_de_agendamento") {
+        const de = typeof entrada.pessoaId === "string" ? entrada.pessoaId : pessoaId;
+        const r = await naEmpresa(async (c) => {
+          if (de === pessoaId) {
+            const meu = await meuLink(c, opcoes, pessoaId);
+            return {
+              link: meu.url,
+              ligado: meu.ligado,
+              duracaoEmMinutos: meu.regras.duracaoEmMinutos,
+              ...(meu.ligado
+                ? {}
+                : {
+                    mensagem: "O link está desligado: a pessoa liga em Perfil, Agendamento, antes de mandar.",
+                  }),
+            };
+          }
+          const dela = await linkLigadoDaPessoa(c, opcoes, de);
+          return dela
+            ? { link: dela.url, ligado: true, duracaoEmMinutos: dela.duracaoEmMinutos }
+            : { link: null, ligado: false, mensagem: "Essa pessoa não tem o link de agendamento ligado." };
+        });
+        return { conteudo: r };
+      }
+      const pedido = conferirPedidoDeLinkDeReuniao(entrada);
+      if (!pedido.ok)
+        throw new RecusaDaFerramenta(`Confira: ${pedido.problemas[0]?.mensagem ?? "os campos"}.`);
+      const link = await naEmpresa(async (c) => {
+        try {
+          return await criarLinkDeReuniao(c, opcoes, { pessoaId, agenteId: ctx.agente.id }, pedido.valor);
+        } catch (erro) {
+          if (erro instanceof RecusaDaAgenda) throw new RecusaDaFerramenta(erro.message);
+          throw erro;
+        }
+      });
+      await auditar(
+        ctx.poolApp,
+        {
+          empresaId: ctx.empresaId,
+          ator: { tipo: "agente", agenteId: ctx.agente.id },
+          acao: "link_de_agendamento.criou_de_reuniao",
+          alvo: { tipo: "link_de_agendamento", id: link.id },
+          origem: ctx.opcoesMcp.origem,
+          rastreio: null,
+          detalhes: { execucaoId, pedidoPor: pessoaId },
+        },
+        ctx.log,
+      );
+      return { conteudo: { link: link.url, venceEm: link.venceEm, duracaoEmMinutos: link.duracaoEmMinutos } };
     }
     // Rotinas (M5-05): com o alcance de quem pediu e o do responsável pelo agente (o menor dos dois).
     case "listar_rotinas":

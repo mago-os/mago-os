@@ -393,6 +393,8 @@ describe.skipIf(!bancoDisponivel)("agente na conversa com o cliente", () => {
         // M12-01: a memória do cliente da conversa.
         "lembrar",
         "buscar_memoria",
+        // M13-05: o link de agendamento do vendedor.
+        "link_de_agendamento_do_vendedor",
       ].sort(),
     );
     const parte = ultimo.partes[0];

@@ -8,6 +8,7 @@
 /** Versão do formato dos contratos. Sobe quando um contrato muda de forma incompatível. */
 export const VERSAO_CONTRATOS = 1 as const;
 
+export * from "./agenda/agendamento.ts";
 export * from "./agenda/contatos-no-evento.ts";
 export * from "./agenda/eventos.ts";
 export * from "./agenda/expediente.ts";

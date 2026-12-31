@@ -13,10 +13,12 @@ import {
   controleDoProvedorFalso,
   criarProvedores,
   cuidarDasAgendas,
+  cuidarDosCanais,
   GoogleFalso,
   googleAgendaFalso,
   ligarAgendaDaConta,
   type OpcoesDasIntegracoes,
+  registrarAvisoDoGoogle,
   registrarRotasDasAgendas,
   registrarRotasDasIntegracoes,
 } from "@mago-os/nucleo/integracoes";
@@ -196,6 +198,7 @@ describe.skipIf(!bancoDisponivel)("Google Agenda nos dois sentidos", () => {
     });
     registrarRotasDasAgendas(app, { ...opcoes, verificador });
     registrarRotasDaAgenda(app, verificador, poolApp);
+    registrarAvisoDoGoogle(app, opcoes);
     await app.ready();
   });
 
@@ -438,5 +441,68 @@ describe.skipIf(!bancoDisponivel)("Google Agenda nos dois sentidos", () => {
     expect(restantes.rows).toEqual([]);
     const doMago = await dono.query("select 1 from eventos where id = $1", [ids.planejamento]);
     expect(doMago.rowCount).toBe(1);
+  });
+  it("M13-05: cada agenda completa ganha o canal de aviso; o aviso certo lê a agenda na hora, o errado não faz nada", async () => {
+    // Sem https, os canais ficam desligados.
+    expect(await cuidarDosCanais({ ...opcoes, urlPublica: "http://127.0.0.1:3000" })).toBe(0);
+    const abertos = await cuidarDosCanais({ ...opcoes, urlPublica: SITE });
+    const completas = await dono.query<{ id: string }>(
+      "select id from agendas_ligadas where modo = 'completa'",
+    );
+    expect(abertos).toBe(completas.rowCount);
+    expect(google.canais.size).toBe(abertos);
+    // Na hora seguinte, nada a abrir (vencem em 7 dias).
+    expect(await cuidarDosCanais({ ...opcoes, urlPublica: SITE })).toBe(0);
+
+    const [canalId, canal] = [...google.canais.entries()][0] as [string, { agenda: string; segredo: string }];
+    const agenda = await dono.query<{ id: string }>(
+      "select agenda_id as id from canais_do_google where id = $1",
+      [canalId],
+    );
+    const agendaId = agenda.rows[0]?.id as string;
+    await dono.query("update agendas_ligadas set proxima_em = now() + interval '1 hour' where id = $1", [
+      agendaId,
+    ]);
+    const avisar = (token: string, estado = "exists") =>
+      app.inject({
+        method: "POST",
+        url: "/publico/google/agenda",
+        headers: {
+          "x-goog-channel-id": canalId,
+          "x-goog-channel-token": token,
+          "x-goog-resource-state": estado,
+        },
+      });
+    const proxima = async () =>
+      (
+        await dono.query<{ cedo: boolean }>(
+          "select proxima_em <= now() as cedo from agendas_ligadas where id = $1",
+          [agendaId],
+        )
+      ).rows[0]?.cedo;
+    expect((await avisar("segredo-errado")).statusCode).toBe(204);
+    expect(await proxima()).toBe(false);
+    expect((await avisar(canal.segredo, "sync")).statusCode).toBe(204);
+    expect(await proxima()).toBe(false);
+    expect((await avisar(canal.segredo)).statusCode).toBe(204);
+    expect(await proxima()).toBe(true);
+  });
+
+  it("M13-05: o Google recusar o canal não derruba a conexão, e o canal vencido é renovado", async () => {
+    await dono.query("update canais_do_google set vence_em = now() + interval '1 hour'");
+    google.recusarCanais = true;
+    expect(await cuidarDosCanais({ ...opcoes, urlPublica: SITE })).toBe(0);
+    const caidas = await dono.query(
+      "select 1 from conexoes where estado in ('autorizacao_vencida', 'provedor_fora') or ultimo_erro is not null",
+    );
+    expect(caidas.rowCount).toBe(0);
+    google.recusarCanais = false;
+    const antes = google.canais.size;
+    const renovados = await cuidarDosCanais({ ...opcoes, urlPublica: SITE });
+    expect(renovados).toBeGreaterThan(0);
+    // O canal antigo parou: o Google fica só com os novos.
+    expect(google.canais.size).toBe(antes);
+    const linhas = await dono.query("select 1 from canais_do_google");
+    expect(linhas.rowCount).toBe(renovados);
   });
 });

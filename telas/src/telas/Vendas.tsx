@@ -53,6 +53,7 @@ import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
 import { linkParaMarcarReuniao } from "./Agenda";
+import { LinkDeReuniao } from "./Agendamento";
 import { CadenciaDoNegocio, RegrasDasCadencias, useCadencias } from "./Cadencias";
 import { SeletorDeCanais } from "./CanaisDaCobranca";
 import { centavosDoTexto } from "./Catalogo";
@@ -621,7 +622,7 @@ function detalheDoAcontecimento(
   return "";
 }
 
-export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: boolean }) {
+export function PaginaDoNegocio({ id, podeEditar, euId }: { id: string; podeEditar: boolean; euId: string }) {
   const [ficha, setFicha] = useState<FichaDoNegocio | null | undefined>(undefined);
   const { funis } = useFunis(true);
   const motivos = useMotivos();
@@ -724,6 +725,9 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
             Marcar reunião
           </a>
         </p>
+        {n.situacao === "aberto" && (
+          <LinkDeReuniao euId={euId} titulo={`Reunião: ${n.titulo}`.slice(0, 200)} negocioId={n.id} />
+        )}
         {n.motivoDaPerda && (
           <p className="text-sm text-texto-2">
             Motivo: {n.motivoDaPerda.nome}

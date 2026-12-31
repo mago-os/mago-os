@@ -130,6 +130,8 @@ export const AVISOS_URGENTES_NO_TELEGRAM = [
   // M13-04: o cliente cancelou, pediu para remarcar ou não confirmou a reunião.
   "cliente_respondeu_ao_evento",
   "cliente_sem_resposta_ao_evento",
+  // M13-05: um cliente marcou uma reunião pelo link de agendamento.
+  "cliente_marcou_pelo_link",
 ] as const satisfies readonly TipoDeAviso[];
 
 /**

@@ -5,6 +5,8 @@
  */
 import {
   type ConviteAoContato,
+  type HorarioLivre,
+  type HorariosLivres,
   NOMES_DAS_RESPOSTAS_DO_CONTATO,
   type PedidoDeRespostaAoConvite,
 } from "@mago-os/contratos";
@@ -14,6 +16,7 @@ import { Button } from "@/componentes/ui/button";
 import { Card } from "@/componentes/ui/card";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { EscolherHorario } from "./Agendamento";
 
 type Escolha = PedidoDeRespostaAoConvite["resposta"];
 
@@ -32,7 +35,17 @@ export function ConvitePublico({ codigo }: { codigo: string }) {
   );
   const [recado, setRecado] = useState("");
   const [enviando, setEnviando] = useState(false);
-  const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(null);
+  const [mensagem, setMensagem] = useState<{ tipo: "erro" | "ok"; texto: string } | null>(
+    new URLSearchParams(window.location.search).get("marcado")
+      ? {
+          tipo: "ok",
+          texto: "Reunião marcada. O convite chegou no seu e-mail, com o arquivo para a sua agenda.",
+        }
+      : null,
+  );
+  // M13-05: remarcar mostra os horários livres (nulo: esta reunião só aceita o pedido com recado).
+  const [podeEscolher, setPodeEscolher] = useState(true);
+  const [versao, setVersao] = useState(0);
 
   const carregar = useCallback(async () => {
     const r = await pedir<{ convite: ConviteAoContato }>("GET", base);
@@ -61,6 +74,40 @@ export function ConvitePublico({ codigo }: { codigo: string }) {
       setRecado("");
       setMensagem({ tipo: "ok", texto: FRASES[resposta] });
     } else setMensagem({ tipo: "erro", texto: r.mensagem ?? "Não deu para enviar agora. Tente de novo." });
+  }
+
+  const buscar = useCallback(
+    async (de: string | null, fuso: string) => {
+      const q = new URLSearchParams({ fuso, ...(de ? { de } : {}) });
+      const r = await pedir<{ horarios: HorariosLivres | null }>("GET", `${base}/horarios?${q}`);
+      if (r.ok && r.dados && r.dados.horarios === null) setPodeEscolher(false);
+      return r.ok ? (r.dados?.horarios ?? null) : null;
+    },
+    // biome-ignore lint/correctness/useExhaustiveDependencies: versao recarrega de propósito
+    [base, versao],
+  );
+
+  async function remarcarPara(h: HorarioLivre, fuso: string) {
+    if (
+      !confirm(
+        `Remarcar para ${new Date(h.inicioEm).toLocaleString("pt-BR", { timeZone: fuso, dateStyle: "full", timeStyle: "short" })}?`,
+      )
+    )
+      return;
+    setEnviando(true);
+    const r = await pedir<{ quando: string }>("POST", `${base}/remarcar`, { inicioEm: h.inicioEm, fuso });
+    setEnviando(false);
+    if (r.ok && r.dados) {
+      setEscolha(null);
+      setMensagem({
+        tipo: "ok",
+        texto: `Reunião remarcada para ${r.dados.quando}. O convite novo chegou no seu e-mail.`,
+      });
+      void carregar();
+      return;
+    }
+    if (r.codigo === "HORARIO_PEGO") setVersao((v) => v + 1);
+    setMensagem({ tipo: "erro", texto: r.mensagem ?? "Não deu para remarcar agora. Tente de novo." });
   }
 
   if (dados === undefined) return <main className="min-h-dvh" aria-busy="true" />;
@@ -138,7 +185,25 @@ export function ConvitePublico({ codigo }: { codigo: string }) {
           </Button>
         </div>
       )}
-      {aberto && escolha && escolha !== "vou" && (
+      {aberto && escolha === "remarcar" && podeEscolher && (
+        <Card className="gap-3">
+          <p className="font-medium">Escolha o novo horário</p>
+          <EscolherHorario
+            buscar={buscar}
+            aoEscolher={(h, fuso) => void remarcarPara(h, fuso)}
+            desabilitado={enviando}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="contorno" disabled={enviando} onClick={() => setPodeEscolher(false)}>
+              Nenhum horário serve
+            </Button>
+            <Button variant="fantasma" disabled={enviando} onClick={() => setEscolha(null)}>
+              Voltar
+            </Button>
+          </div>
+        </Card>
+      )}
+      {aberto && escolha && escolha !== "vou" && (escolha !== "remarcar" || !podeEscolher) && (
         <Card className="gap-3">
           <label className="grid gap-1 text-sm" htmlFor="recado-do-convite">
             {escolha === "remarcar"

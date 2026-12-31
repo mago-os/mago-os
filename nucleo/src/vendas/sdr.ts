@@ -15,6 +15,7 @@ import {
   type PerfilDeClienteIdeal,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { linkLigadoDaPessoa, type OpcoesDoAgendamento } from "../agenda/agendamento.ts";
 import { avisoDoHorario, disponibilidades, feriadosEntre } from "../agenda/expediente.ts";
 import { somarDias } from "../agenda/ocorrencias.ts";
 import { avisarPessoas, criarEvento, listarAgenda, quandoEmTexto } from "../agenda/servico.ts";
@@ -212,7 +213,7 @@ export const INSTRUCOES_DO_SDR = `Você é o SDR da empresa: conversa com quem c
 1. Responda primeiro ao que o cliente perguntou. Depois, uma pergunta por vez, entenda o que ele precisa, o prazo, o orçamento e quem decide.
 2. Quando houver interesse de compra, abra o negócio (abrir_negocio_do_cliente). Veja os critérios de qualificação do funil (ver_negocio_do_cliente) e marque cada um com avaliar_lead (sim, não ou ainda não sei, com o que o cliente disse); o sistema soma a nota. Pergunte o que falta, uma coisa por vez, e marque de novo quando aprender algo.
 3. Preço só do catálogo (procurar_no_catalogo). Mande a mídia certa quando ajudar (listar_midias e enviar_midia_ao_cliente).
-4. Lead quente (a nota passou da nota de lead quente da empresa) e com interesse: mova o negócio para a etapa certa e ofereça a reunião com o vendedor (horarios_livres e marcar_reuniao), ou passe a conversa ao vendedor (passar_para_uma_pessoa, motivo lead_qualificado) com um resumo.
+4. Lead quente (a nota passou da nota de lead quente da empresa) e com interesse: mova o negócio para a etapa certa e ofereça a reunião com o vendedor: mande o link de agendamento dele (link_de_agendamento_do_vendedor), para o cliente escolher o horário; sem link, ofereça os horários (horarios_livres e marcar_reuniao). Ou passe a conversa ao vendedor (passar_para_uma_pessoa, motivo lead_qualificado) com um resumo.
 5. Desconto, condição especial, contrato e dúvida técnica vão para uma pessoa da equipe.`;
 
 const SKILLS_DO_SDR = [
@@ -587,6 +588,35 @@ export async function horariosLivres(
     horarios: l.horarios,
     ...(l.mensagem ? { mensagem: l.mensagem } : {}),
   };
+}
+
+/**
+ * M13-05: o link de agendamento do vendedor da reunião (o responsável pelo negócio ou o vendedor padrão). Sem o link
+ * ligado, diz para oferecer os horários como antes.
+ */
+export async function linkDoVendedor(
+  c: pg.PoolClient,
+  olham: QuemOlhaNegocios[],
+  conversaId: string,
+  o: OpcoesDoAgendamento,
+): Promise<{ vendedor: string; link: string | null; duracaoEmMinutos?: number; mensagem: string }> {
+  const cliente = await clienteDaConversa(c, conversaId);
+  const negocio = await negocioAberto(c, olham, cliente);
+  const vendedor = await vendedorDaReuniao(c, negocio);
+  const l = await linkLigadoDaPessoa(c, o, vendedor.pessoaId);
+  return l
+    ? {
+        vendedor: vendedor.nome,
+        link: l.url,
+        duracaoEmMinutos: l.duracaoEmMinutos,
+        mensagem: "Mande o link ao cliente: ele escolhe o horário e recebe o convite por e-mail.",
+      }
+    : {
+        vendedor: vendedor.nome,
+        link: null,
+        mensagem:
+          "O vendedor ainda não ligou o link de agendamento. Ofereça os horários com horarios_livres.",
+      };
 }
 
 /**
