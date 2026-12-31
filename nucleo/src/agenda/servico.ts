@@ -10,6 +10,7 @@ import {
   canaisDoTipo,
   DIAS_MAXIMOS_DO_EVENTO,
   type EventoDaAgenda,
+  type LembretesAoContato,
   type OcorrenciaNaAgenda,
   type PedidoDeEdicaoDeEvento,
   type PedidoDeEvento,
@@ -21,6 +22,13 @@ import type pg from "pg";
 import { preferenciasDe } from "../avisos/notificacoes.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { diaNoFuso, momentoNoFuso } from "../rotinas/horarios.ts";
+import {
+  contatosDosEventos,
+  contatosQueExistem,
+  enfileirarConvite,
+  gravarContatos,
+  respostasDosContatos,
+} from "./contatos-do-evento.ts";
 import { feriadosEntre } from "./expediente.ts";
 import { type BaseDoEvento, ehOcorrencia, ocorrenciasEntre, somarDias, vezesAntesDe } from "./ocorrencias.ts";
 
@@ -59,19 +67,27 @@ interface LinhaDoEvento {
   nome_da_agenda: string | null;
   so_no_google: boolean;
   pular_feriados: boolean;
+  negocio_id: string | null;
+  chamado_id: string | null;
+  lembretes_ao_contato: LembretesAoContato | null;
 }
 
 const COLUNAS = `e.id, e.empresa_id, e.titulo, e.descricao, e.inicio_dia::text, to_char(e.inicio_hora, 'HH24:MI') as inicio_hora,
   e.fim_dia::text, to_char(e.fim_hora, 'HH24:MI') as fim_hora, e.dia_inteiro, e.fuso, e.inicio_em, e.fim_em, e.local,
   e.link, e.criado_por, e.criado_por_agente_id, e.tarefa_id, e.projeto_id, e.regra, e.serie_id,
   e.ocorrencia_original::text, e.situacao, e.alertas, e.criado_em, e.atualizado_em, e.agenda_de_origem_id, e.pular_feriados,
+  e.negocio_id, e.chamado_id, e.lembretes_ao_contato,
   (select a.nome from agendas_ligadas a where a.id = e.agenda_de_origem_id) as nome_da_agenda,
   exists (select 1 from eventos_no_google l where l.evento_id = coalesce(e.serie_id, e.id)
            and l.agenda_id = e.agenda_de_origem_id and (l.so_muda_no_google or not l.organiza)) as so_no_google`;
 
 type Participantes = EventoDaAgenda["participantes"];
 
-function paraEvento(l: LinhaDoEvento, participantes: Participantes): EventoDaAgenda {
+function paraEvento(
+  l: LinhaDoEvento,
+  participantes: Participantes,
+  contatos: NonNullable<EventoDaAgenda["contatos"]>,
+): EventoDaAgenda {
   return {
     id: l.id,
     empresaId: l.empresa_id,
@@ -102,6 +118,10 @@ function paraEvento(l: LinhaDoEvento, participantes: Participantes): EventoDaAge
       ? { agendaId: l.agenda_de_origem_id, nomeDaAgenda: l.nome_da_agenda, mudaNoMago: !l.so_no_google }
       : null,
     pularFeriados: l.pular_feriados,
+    contatos,
+    negocioId: l.negocio_id,
+    chamadoId: l.chamado_id,
+    lembretesAoContato: l.lembretes_ao_contato,
   };
 }
 
@@ -137,7 +157,11 @@ async function comParticipantes(c: pg.PoolClient, linhas: LinhaDoEvento[]): Prom
     });
     porEvento.set(x.evento_id, lista);
   }
-  return linhas.map((l) => paraEvento(l, porEvento.get(l.id) ?? []));
+  const contatos = await contatosDosEventos(
+    c,
+    linhas.map((l) => l.id),
+  );
+  return linhas.map((l) => paraEvento(l, porEvento.get(l.id) ?? [], contatos.get(l.id) ?? []));
 }
 
 export async function eventoPorId(
@@ -365,7 +389,15 @@ export async function areasDePessoas(c: pg.PoolClient, ids: string[]): Promise<M
 /** Os participantes são pessoas ativas da empresa; a tarefa e o projeto existem nela. */
 async function conferirLigacoes(
   c: pg.PoolClient,
-  d: { participantes?: string[]; tarefaId?: string | null; projetoId?: string | null; fuso?: string },
+  d: {
+    participantes?: string[];
+    tarefaId?: string | null;
+    projetoId?: string | null;
+    fuso?: string;
+    negocioId?: string | null;
+    chamadoId?: string | null;
+    contatos?: string[];
+  },
 ): Promise<void> {
   if (d.participantes && d.participantes.length > 0) {
     const r = await c.query<{ n: number }>(
@@ -388,6 +420,20 @@ async function conferirLigacoes(
     ]);
     if (!r.rowCount) throw new RecusaDaAgenda("O projeto ligado não existe nesta empresa.");
   }
+  if (d.negocioId) {
+    const r = await c.query("select 1 from negocios where id = $1 and empresa_id = empresa_ativa()", [
+      d.negocioId,
+    ]);
+    if (!r.rowCount) throw new RecusaDaAgenda("O negócio ligado não existe nesta empresa.");
+  }
+  if (d.chamadoId) {
+    const r = await c.query("select 1 from chamados where id = $1 and empresa_id = empresa_ativa()", [
+      d.chamadoId,
+    ]);
+    if (!r.rowCount) throw new RecusaDaAgenda("O chamado ligado não existe nesta empresa.");
+  }
+  if (d.contatos?.length && (await contatosQueExistem(c, d.contatos)) !== d.contatos.length)
+    throw new RecusaDaAgenda("Algum contato do evento não existe nesta empresa ou está arquivado.");
   if (d.fuso) {
     try {
       new Intl.DateTimeFormat("pt-BR", { timeZone: d.fuso });
@@ -411,6 +457,9 @@ interface DadosDoEvento {
   regra: RegraDeRecorrencia | null;
   alertas: number[] | null;
   pularFeriados: boolean;
+  negocioId: string | null;
+  chamadoId: string | null;
+  lembretesAoContato: LembretesAoContato | null;
 }
 
 async function inserir(
@@ -427,9 +476,10 @@ async function inserir(
   const r = await c.query<{ id: string }>(
     `insert into eventos (empresa_id, titulo, descricao, inicio_dia, inicio_hora, fim_dia, fim_hora, dia_inteiro, fuso,
                           inicio_em, fim_em, local, link, criado_por, criado_por_agente_id, tarefa_id, projeto_id, regra,
-                          serie_id, ocorrencia_original, situacao, alertas, pular_feriados)
+                          serie_id, ocorrencia_original, situacao, alertas, pular_feriados, negocio_id,
+                          chamado_id, lembretes_ao_contato)
      values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, now(), now() + interval '1 second', $9, $10, $11, $12, $13,
-             $14, $15, $16, $17, $18, $19, $20)
+             $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
      returning id`,
     [
       d.titulo.trim(),
@@ -452,6 +502,9 @@ async function inserir(
       extras.situacao ?? "marcado",
       d.alertas,
       d.regra ? d.pularFeriados : false,
+      d.negocioId,
+      d.chamadoId,
+      d.lembretesAoContato ? JSON.stringify(d.lembretesAoContato) : null,
     ],
   );
   return (r.rows[0] as { id: string }).id;
@@ -538,6 +591,9 @@ export async function criarEvento(
       regra: pedido.regra ?? null,
       alertas: pedido.alertas ?? null,
       pularFeriados: pedido.pularFeriados ?? false,
+      negocioId: pedido.negocioId ?? null,
+      chamadoId: pedido.chamadoId ?? null,
+      lembretesAoContato: pedido.lembretesAoContato ?? null,
     },
     { criadoPor: criador.pessoaId, agenteId },
   );
@@ -559,6 +615,17 @@ export async function criarEvento(
     await c.query(
       "update eventos_a_enviar set agenda_id = $2 where evento_id = $1 and empresa_id = empresa_ativa()",
       [id, pedido.agendaId],
+    );
+  // M13-04: os contatos recebem o convite por e-mail, com o arquivo de agenda.
+  if (pedido.contatos?.length)
+    await gravarContatos(
+      c,
+      { id, titulo: pedido.titulo.trim() },
+      {
+        contatos: pedido.contatos,
+        mudouOHorario: false,
+        mudouOResto: false,
+      },
     );
   const evento = (await eventoPorId(c, id)) as EventoDaAgenda;
   await avisarPessoas(c, {
@@ -591,6 +658,9 @@ function dadosDe(e: EventoDaAgenda): DadosDoEvento {
     regra: e.regra,
     alertas: e.alertas,
     pularFeriados: e.pularFeriados ?? false,
+    negocioId: e.negocioId ?? null,
+    chamadoId: e.chamadoId ?? null,
+    lembretesAoContato: e.lembretesAoContato ?? null,
   };
 }
 
@@ -613,6 +683,9 @@ function aplicar(d: DadosDoEvento, p: PedidoDeEdicaoDeEvento): DadosDoEvento {
     regra: p.regra === undefined ? d.regra : p.regra,
     alertas: p.alertas === undefined ? d.alertas : p.alertas,
     pularFeriados: p.pularFeriados ?? d.pularFeriados,
+    negocioId: p.negocioId === undefined ? d.negocioId : p.negocioId,
+    chamadoId: p.chamadoId === undefined ? d.chamadoId : p.chamadoId,
+    lembretesAoContato: p.lembretesAoContato === undefined ? d.lembretesAoContato : p.lembretesAoContato,
   };
 }
 
@@ -684,7 +757,8 @@ export async function editarEvento(
     await c.query(
       `update eventos set titulo = $2, descricao = $3, inicio_dia = $4, inicio_hora = $5, fim_dia = $6, fim_hora = $7,
               dia_inteiro = $8, fuso = $9, local = $10, link = $11, tarefa_id = $12, projeto_id = $13, regra = $14,
-              alertas = $15, pular_feriados = $16, atualizado_em = now()
+              alertas = $15, pular_feriados = $16, negocio_id = $17, chamado_id = $18, lembretes_ao_contato = $19,
+              atualizado_em = now()
         where id = $1 and empresa_id = empresa_ativa()`,
       [
         e.id,
@@ -703,6 +777,9 @@ export async function editarEvento(
         depois.regra ? JSON.stringify(depois.regra) : null,
         depois.alertas,
         depois.regra ? depois.pularFeriados : false,
+        depois.negocioId,
+        depois.chamadoId,
+        depois.lembretesAoContato ? JSON.stringify(depois.lembretesAoContato) : null,
       ],
     );
     alvo = e.id;
@@ -748,6 +825,30 @@ export async function editarEvento(
       return { pessoaId, resposta: antiga.resposta, respondeuEm: antiga.respondeuEm };
     }),
   );
+  // M13-04: os contatos. Quem entrou recebe o convite; quem saiu, o cancelamento; quem continua, o convite atualizado
+  // se algo que ele vê mudou (o horário volta a resposta para "sem resposta").
+  const contatosAntes = await respostasDosContatos(c, e.id);
+  const contatosDepois = pedido.contatos ?? [...contatosAntes.keys()];
+  const mudouOResto =
+    base.titulo !== depois.titulo ||
+    base.descricao !== depois.descricao ||
+    base.local !== depois.local ||
+    base.link !== depois.link;
+  if (contatosDepois.length > 0 || contatosAntes.size > 0)
+    await gravarContatos(
+      c,
+      { id: alvo, titulo: depois.titulo },
+      {
+        contatos: contatosDepois,
+        respostas: contatosAntes,
+        mudouOHorario: mudou,
+        mudouOResto,
+      },
+    );
+  // "Esta e as seguintes": a série antiga acaba antes; a agenda do contato recebe a série encurtada.
+  if (alcance === "este_e_seguintes")
+    for (const contatoId of contatosAntes.keys())
+      await enfileirarConvite(c, { eventoId: e.id, contatoId, titulo: e.titulo });
   const final = (await eventoPorId(c, alvo)) as EventoDaAgenda;
   const novos = participantesNovos.filter((p) => !respostaDe.has(p) && p !== e.criadoPor);
   const antigos = participantesNovos.filter((p) => respostaDe.has(p) && p !== e.criadoPor);
@@ -787,24 +888,27 @@ export async function cancelarEvento(
   if (e.regra && alcance !== "todos" && (!dia || !ehOcorrencia(baseDo(e), dia)))
     throw new RecusaDaAgenda("Esse dia não é uma das vezes do evento.");
   let texto: string;
+  let alvoDosContatos: string;
   if (alcance === "todos" || (alcance === "este_e_seguintes" && dia === e.inicio.dia)) {
     await c.query(
       "update eventos set situacao = 'cancelado', atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()",
       [e.id],
     );
     texto = `Cancelado: ${e.titulo}, ${quandoEmTexto(e)}${e.regra ? " (todas as vezes)" : ""}.`;
+    alvoDosContatos = e.id;
   } else if (alcance === "so_este") {
     const d = naOcorrencia(dadosDe(e), dia as string);
     const existente = await c.query<{ id: string }>(
       "select id from eventos where empresa_id = empresa_ativa() and serie_id = $1 and ocorrencia_original = $2",
       [e.id, dia],
     );
-    if (existente.rows[0])
+    if (existente.rows[0]) {
       await c.query("update eventos set situacao = 'cancelado', atualizado_em = now() where id = $1", [
         existente.rows[0].id,
       ]);
-    else
-      await inserir(c, d, {
+      alvoDosContatos = existente.rows[0].id;
+    } else
+      alvoDosContatos = await inserir(c, d, {
         criadoPor: e.criadoPor,
         agenteId: e.criadoPorAgenteId,
         serieId: e.id,
@@ -821,6 +925,7 @@ export async function cancelarEvento(
       "update eventos set regra = $2, atualizado_em = now() where id = $1 and empresa_id = empresa_ativa()",
       [e.id, JSON.stringify(regraQueAcabaAntes(e, dia as string))],
     );
+    alvoDosContatos = e.id;
     texto = `Cancelado: ${e.titulo}, a partir de ${quandoEmTexto({ ...e, inicio: { ...e.inicio, dia: dia as string } })}.`;
   }
   await avisarPessoas(c, {
@@ -829,6 +934,12 @@ export async function cancelarEvento(
     link: `/agenda/${e.id}`,
     para: e.participantes.map((x) => x.pessoaId).filter((x) => x !== e.criadoPor),
   });
+  // M13-04: os contatos recebem o cancelamento (ou, em "esta e as seguintes", a série encurtada). Os contatos de uma
+  // vez mudada da série estão nela; os de uma vez cancelada sem mudança, na série.
+  const doAlvo = await respostasDosContatos(c, alvoDosContatos);
+  const contatos = doAlvo.size > 0 ? [...doAlvo.keys()] : (e.contatos ?? []).map((x) => x.contatoId);
+  for (const contatoId of contatos)
+    await enfileirarConvite(c, { eventoId: alvoDosContatos, contatoId, titulo: e.titulo });
 }
 
 /** A resposta ao convite (só o próprio participante). Quem criou é avisado só pelo que a tela mostra. */

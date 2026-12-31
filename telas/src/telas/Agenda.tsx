@@ -10,7 +10,11 @@ import {
   type EventoDaAgenda,
   filtrosDoEndereco,
   type HorarioConferido,
+  LEMBRETES_PADRAO_AO_CONTATO,
+  type LembretesAoContato,
+  MAXIMO_DE_CONTATOS_NO_EVENTO,
   NOMES_DAS_RESPOSTAS,
+  NOMES_DAS_RESPOSTAS_DO_CONTATO,
   type OcorrenciaNaAgenda,
   type PedidoDeEvento,
   type RespostaAoConvite,
@@ -25,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { EscolherContato } from "./Contatos";
 import { usePessoas } from "./Tarefas";
 
 type Mensagem = { tipo: "erro" | "ok"; texto: string } | null;
@@ -172,7 +177,21 @@ export function Agenda({ euId }: { euId: string }) {
   );
   const [pessoas, setPessoas] = useState<string[]>([euId]);
   const [ocorrencias, setOcorrencias] = useState<OcorrenciaNaAgenda[] | null>(null);
-  const [criando, setCriando] = useState<{ dia: string; hora?: string } | null>(null);
+  // M13-04: "Marcar reunião" no negócio, no chamado ou na ficha do contato abre o evento novo já ligado.
+  const [ligacao] = useState(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get("novo") !== "1") return undefined;
+    const contatoId = q.get("contato");
+    return {
+      ...(contatoId ? { contato: { id: contatoId, nome: q.get("nome") ?? "Contato" } } : {}),
+      ...(q.get("negocio") ? { negocioId: q.get("negocio") as string } : {}),
+      ...(q.get("chamado") ? { chamadoId: q.get("chamado") as string } : {}),
+      ...(q.get("titulo") ? { titulo: q.get("titulo") as string } : {}),
+    };
+  });
+  const [criando, setCriando] = useState<{ dia: string; hora?: string } | null>(
+    ligacao ? { dia: diaLocal(new Date()) } : null,
+  );
   const todas = usePessoas();
   const nomeDe = (id: string) => (id === euId ? "Eu" : (todas.find((p) => p.id === id)?.nome ?? "Alguém"));
   const dias = diasDaVisao(visao, referencia);
@@ -284,6 +303,7 @@ export function Agenda({ euId }: { euId: string }) {
           key={`${criando.dia}-${criando.hora ?? ""}`}
           euId={euId}
           sugestao={criando}
+          ligacao={ligacao}
           aoCancelar={() => setCriando(null)}
           aoSalvar={() => {
             setCriando(null);
@@ -651,6 +671,46 @@ export function PaginaDoEvento({ id, euId }: { id: string; euId: string }) {
               </li>
             ))}
           </ul>
+          {e.contatos && e.contatos.length > 0 && (
+            <>
+              <CardTitulo className="mt-2">Clientes</CardTitulo>
+              <ul className="grid gap-1 text-sm">
+                {e.contatos.map((k) => (
+                  <li key={k.contatoId}>
+                    <a className="underline" href={`/contatos/${k.contatoId}`}>
+                      {k.nome}
+                    </a>
+                    : {NOMES_DAS_RESPOSTAS_DO_CONTATO[k.resposta]}
+                    {k.recado ? ` ("${k.recado}")` : ""}
+                    <span className="text-texto-2">
+                      {k.convite === "sem_email"
+                        ? " · sem e-mail, o convite não foi"
+                        : k.convite === "falhou"
+                          ? " · o convite não chegou"
+                          : k.convite === "na_fila"
+                            ? " · convite saindo"
+                            : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {(e.negocioId || e.chamadoId) && (
+            <p className="text-sm">
+              {e.negocioId && (
+                <a className="text-tinta underline" href={`/vendas/${e.negocioId}`}>
+                  Ver o negócio
+                </a>
+              )}
+              {e.negocioId && e.chamadoId ? " · " : ""}
+              {e.chamadoId && (
+                <a className="text-tinta underline" href={`/atendimento/chamados/${e.chamadoId}`}>
+                  Ver o chamado
+                </a>
+              )}
+            </p>
+          )}
           {e.criadoPorAgenteId && (
             <CardDescricao>
               Marcado por {d.nomes[e.criadoPorAgenteId] ?? "um agente"}, a pedido.
@@ -702,16 +762,132 @@ function dataCurtaDaSugestao(dia: string): string {
   return `${SEMANA_CURTA[new Date(Date.UTC(a, m - 1, d)).getUTCDay()]} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
 }
 
+/** M13-04: o endereço para marcar uma reunião já ligada ao contato e ao negócio ou chamado de onde veio. */
+export function linkParaMarcarReuniao(o: {
+  contato: { id: string; nome: string };
+  negocioId?: string;
+  chamadoId?: string;
+  titulo?: string;
+}): string {
+  const q = new URLSearchParams({ novo: "1", contato: o.contato.id, nome: o.contato.nome });
+  if (o.negocioId) q.set("negocio", o.negocioId);
+  if (o.chamadoId) q.set("chamado", o.chamadoId);
+  if (o.titulo) q.set("titulo", o.titulo);
+  return `/agenda?${q.toString()}`;
+}
+
+const OPCOES_DE_LEMBRETE = [
+  { minutos: 10080, nome: "1 semana antes" },
+  { minutos: 2880, nome: "2 dias antes" },
+  { minutos: 1440, nome: "1 dia antes" },
+  { minutos: 240, nome: "4 horas antes" },
+  { minutos: 120, nome: "2 horas antes" },
+  { minutos: 60, nome: "1 hora antes" },
+  { minutos: 30, nome: "30 minutos antes" },
+  { minutos: 15, nome: "15 minutos antes" },
+];
+
+/**
+ * Os lembretes aos clientes do evento (M13-04): o padrão da empresa (undefined ou null), ou os deste evento, com até 3
+ * horários e os canais (WhatsApp, e-mail ou os dois).
+ */
+export function Lembretes({
+  valor,
+  aoMudar,
+  padrao,
+}: {
+  valor: LembretesAoContato | null | undefined;
+  aoMudar: (v: LembretesAoContato | null) => void;
+  /** Na configuração da empresa: sem a opção "padrão da empresa". */
+  padrao?: boolean;
+}) {
+  const proprio = valor ?? null;
+  const atual = proprio ?? LEMBRETES_PADRAO_AO_CONTATO;
+  const trocarMinuto = (m: number, ligado: boolean) => {
+    const minutos = ligado ? [...atual.minutos, m] : atual.minutos.filter((x) => x !== m);
+    if (minutos.length === 0 || minutos.length > 3) return;
+    aoMudar({ ...atual, minutos: minutos.sort((a, b) => b - a) });
+  };
+  const trocarCanal = (c: "whatsapp" | "email", ligado: boolean) => {
+    const canais = ligado ? [...atual.canais, c] : atual.canais.filter((x) => x !== c);
+    if (canais.length === 0) return;
+    aoMudar({ ...atual, canais });
+  };
+  return (
+    <fieldset className="grid gap-1.5 rounded-md border border-linha p-3">
+      <legend className="px-1 font-medium">Lembretes aos clientes</legend>
+      {!padrao && (
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={proprio === null}
+            onChange={(x) => aoMudar(x.target.checked ? null : { ...atual })}
+          />
+          Usar o padrão da empresa
+        </label>
+      )}
+      {(padrao || proprio !== null) && (
+        <>
+          <div className="flex flex-wrap gap-3">
+            {OPCOES_DE_LEMBRETE.map((o) => (
+              <label key={o.minutos} className="flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  checked={atual.minutos.includes(o.minutos)}
+                  disabled={!atual.minutos.includes(o.minutos) && atual.minutos.length >= 3}
+                  onChange={(x) => trocarMinuto(o.minutos, x.target.checked)}
+                />
+                {o.nome}
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={atual.canais.includes("whatsapp")}
+                onChange={(x) => trocarCanal("whatsapp", x.target.checked)}
+              />
+              WhatsApp
+            </label>
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={atual.canais.includes("email")}
+                onChange={(x) => trocarCanal("email", x.target.checked)}
+              />
+              E-mail
+            </label>
+          </div>
+          <span className="text-xs text-texto-2">
+            Até 3 horários. O WhatsApp sai pela última conversa com o cliente.
+          </span>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 /** Criar ou editar: título, quando (com hora ou dia todo), repetir, onde, participantes e alertas. */
 export function FormularioDoEvento({
   euId,
   inicial,
   alcance,
   sugestao,
+  ligacao,
   aoCancelar,
   aoSalvar,
 }: {
   euId: string;
+  /** M13-04: o evento novo já ligado ao contato, ao negócio ou ao chamado de onde veio. */
+  ligacao?:
+    | {
+        contato?: { id: string; nome: string };
+        negocioId?: string;
+        chamadoId?: string;
+        titulo?: string;
+      }
+    | undefined;
   inicial?: EventoDaAgenda;
   alcance?: { valor: AlcanceDaMudanca; dia: string } | undefined;
   /** No evento novo: o dia (e a hora) do horário tocado no calendário. */
@@ -721,7 +897,7 @@ export function FormularioDoEvento({
 }) {
   const pessoas = usePessoas();
   const hoje = diaLocal(new Date());
-  const [titulo, setTitulo] = useState(inicial?.titulo ?? "");
+  const [titulo, setTitulo] = useState(inicial?.titulo ?? ligacao?.titulo ?? "");
   const [descricao, setDescricao] = useState(inicial?.descricao ?? "");
   const [diaInteiro, setDiaInteiro] = useState(inicial?.diaInteiro ?? false);
   const [dia, setDia] = useState(
@@ -747,6 +923,14 @@ export function FormularioDoEvento({
   const [participantes, setParticipantes] = useState<string[]>(
     inicial?.participantes.map((p) => p.pessoaId).filter((p) => p !== inicial.criadoPor) ?? [],
   );
+  // M13-04: os contatos (clientes) no evento e os lembretes que eles recebem.
+  const [contatos, setContatos] = useState<{ id: string; nome: string }[]>(
+    inicial?.contatos?.map((k) => ({ id: k.contatoId, nome: k.nome })) ??
+      (ligacao?.contato ? [ligacao.contato] : []),
+  );
+  const [lembretes, setLembretes] = useState<LembretesAoContato | null | undefined>(
+    inicial ? inicial.lembretesAoContato : undefined,
+  );
   const [repetir, setRepetir] = useState<"" | "diaria" | "semanal" | "mensal">(
     (inicial?.regra?.frequencia as "diaria" | "semanal" | "mensal" | undefined) ?? "",
   );
@@ -766,10 +950,11 @@ export function FormularioDoEvento({
         diaInteiro,
         fuso: inicial?.fuso ?? FUSO_DAQUI,
         participantes,
+        ...(contatos.length > 0 ? { contatos: contatos.map((k) => k.id) } : {}),
       }).then((r) => setConferido(r.ok ? (r.dados ?? null) : null));
     }, 300);
     return () => clearTimeout(espera);
-  }, [dia, diaDoFim, inicio, fim, diaInteiro, participantes, inicial?.fuso]);
+  }, [dia, diaDoFim, inicio, fim, diaInteiro, participantes, contatos, inicial?.fuso]);
 
   async function sugerir() {
     const [hi, mi] = inicio.split(":").map(Number) as [number, number];
@@ -798,7 +983,10 @@ export function FormularioDoEvento({
   async function salvar() {
     if (!titulo.trim()) return setMensagem({ tipo: "erro", texto: "Dê um título ao evento." });
     // M13-03: o aviso nunca trava; a pessoa confirma.
-    const avisos = (conferido?.participantes ?? []).filter((p) => p.aviso);
+    const avisos = [
+      ...(conferido?.participantes ?? []).filter((p) => p.aviso),
+      ...(conferido?.contatos ?? []).filter((k) => k.foraDoHorario),
+    ];
     if (
       avisos.length > 0 &&
       !confirm(
@@ -839,6 +1027,10 @@ export function FormularioDoEvento({
         : {}),
       alertas: listaDeAlertas,
       ...(!inicial && agendaId ? { agendaId } : {}),
+      contatos: contatos.map((k) => k.id),
+      ...(lembretes !== undefined ? { lembretesAoContato: lembretes } : {}),
+      ...(!inicial && ligacao?.negocioId ? { negocioId: ligacao.negocioId } : {}),
+      ...(!inicial && ligacao?.chamadoId ? { chamadoId: ligacao.chamadoId } : {}),
       ...(repetir ? { pularFeriados } : {}),
     };
     setOcupado(true);
@@ -1009,6 +1201,55 @@ export function FormularioDoEvento({
                 </li>
               ))}
             </ul>
+          )}
+        </div>
+        <div className="grid gap-1.5 text-sm">
+          <span className="font-medium">Clientes (contatos)</span>
+          {contatos.length > 0 && (
+            <ul className="flex flex-wrap gap-2">
+              {contatos.map((k) => {
+                const h = conferido?.contatos?.find((x) => x.contatoId === k.id);
+                return (
+                  <li
+                    key={k.id}
+                    className={cn(
+                      "flex items-center gap-1 rounded-md border border-linha px-2 py-1",
+                      h?.foraDoHorario && "border-alerta/50 text-alerta",
+                    )}
+                  >
+                    {k.nome}
+                    {h?.inicio.hora
+                      ? `: ${h.inicio.hora} (${h.fuso.split("/").at(-1)?.replaceAll("_", " ")}${h.estimado ? ", estimado" : ""})`
+                      : ""}
+                    {h?.textoDoAviso ? `, ${h.textoDoAviso}` : ""}
+                    <button
+                      type="button"
+                      aria-label={`Tirar ${k.nome}`}
+                      className="ml-1 text-texto-2 hover:text-perigo"
+                      onClick={() => setContatos(contatos.filter((x) => x.id !== k.id))}
+                    >
+                      ×
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {contatos.length < MAXIMO_DE_CONTATOS_NO_EVENTO && (
+            <EscolherContato
+              rotulo="Convidar um cliente"
+              semIds={contatos.map((k) => k.id)}
+              aoEscolher={(k) => setContatos([...contatos, { id: k.id, nome: k.nome }])}
+            />
+          )}
+          {contatos.length > 0 && (
+            <>
+              <CardDescricao>
+                Eles recebem o convite por e-mail, com o arquivo para a agenda deles e o link para confirmar,
+                remarcar ou cancelar.
+              </CardDescricao>
+              <Lembretes valor={lembretes} aoMudar={setLembretes} />
+            </>
           )}
         </div>
         <label className="grid gap-1.5 text-sm font-medium">

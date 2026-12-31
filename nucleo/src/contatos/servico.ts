@@ -9,6 +9,7 @@ import type {
   AvisoDeRepetido,
   Contato,
   FiltroDeContatos,
+  HorarioDeAtendimento,
   Identificador,
   PapelDeContato,
   PedidoDeContato,
@@ -21,6 +22,7 @@ import type {
   VisaoDeContatos,
 } from "@mago-os/contratos";
 import type pg from "pg";
+import { fusoPeloTelefone } from "../agenda/fuso-do-contato.ts";
 import { idsForaDaEmpresa, uuidsDe } from "../ids-da-empresa.ts";
 import { areasDaAcao, type PermissoesNaEmpresa } from "../permissoes/verificar.ts";
 import { pessoaAtivaNaEmpresa } from "../tarefas/servico.ts";
@@ -86,6 +88,8 @@ interface LinhaDoContato {
   documento: string | null;
   responsavel_id: string | null;
   fuso: string | null;
+  horario_comercial: HorarioDeAtendimento | null;
+  fuso_da_empresa: string | null;
   observacoes: string | null;
   situacao: SituacaoDeContato;
   juntado_em_id: string | null;
@@ -108,6 +112,7 @@ interface LinhaDoIdentificador {
 }
 
 const COLUNAS = `k.id, k.empresa_id, k.tipo, k.nome, k.papeis, k.documento, k.responsavel_id, k.fuso, k.observacoes,
+  k.horario_comercial, (select m.fuso_horario from empresas m where m.id = k.empresa_id) as fuso_da_empresa,
   k.situacao, k.juntado_em_id, k.criado_por, k.criado_por_agente_id, k.criado_em, k.atualizado_em,
   coalesce((select json_agg(json_build_object('tipo', i.tipo, 'rede', i.rede, 'valor', i.valor, 'principal',
             i.principal, 'whatsapp', i.whatsapp, 'rotulo', i.rotulo) order by i.ordem, i.id)
@@ -148,6 +153,18 @@ function paraContato(l: LinhaDoContato): Contato {
     etiquetas: l.etiquetas,
     responsavelId: l.responsavel_id,
     fuso: l.fuso,
+    // M13-04: o horário comercial (nulo: o padrão) e o fuso estimado pelo telefone principal, para quem não ajustou.
+    horarioComercial: l.horario_comercial,
+    fusoEstimado:
+      l.fuso ??
+      fusoPeloTelefone(
+        (
+          l.identificadores.find((i) => i.tipo === "telefone" && i.principal) ??
+          l.identificadores.find((i) => i.tipo === "telefone")
+        )?.valor,
+      ) ??
+      l.fuso_da_empresa ??
+      "America/Sao_Paulo",
     observacoes: l.observacoes,
     situacao: l.situacao,
     juntadoEmId: l.juntado_em_id,
@@ -457,8 +474,8 @@ export async function criarContato(
   const papeis = pedido.papeis && pedido.papeis.length > 0 ? pedido.papeis : ["outro"];
   const r = await c.query<{ id: string }>(
     `insert into contatos (empresa_id, tipo, nome, papeis, documento, responsavel_id, fuso, observacoes,
-                           criado_por, criado_por_agente_id)
-     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+                           criado_por, criado_por_agente_id, horario_comercial)
+     values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
     [
       pedido.tipo,
       pedido.nome.trim(),
@@ -469,6 +486,7 @@ export async function criarContato(
       pedido.observacoes ?? null,
       autor.pessoaId,
       autor.agenteId ?? null,
+      pedido.horarioComercial ? JSON.stringify(pedido.horarioComercial) : null,
     ],
   );
   const id = r.rows[0]?.id as string;
@@ -491,6 +509,7 @@ export function camposQueMudaram(antes: Contato, depois: Contato): string[] {
     "etiquetas",
     "responsavelId",
     "fuso",
+    "horarioComercial",
     "observacoes",
     "situacao",
   ] as const;
@@ -525,6 +544,8 @@ export async function editarContato(
   if (m.documento !== undefined) set("documento", m.documento);
   if (m.responsavelId !== undefined) set("responsavel_id", m.responsavelId);
   if (m.fuso !== undefined) set("fuso", m.fuso);
+  if (m.horarioComercial !== undefined)
+    set("horario_comercial", m.horarioComercial ? JSON.stringify(m.horarioComercial) : null);
   if (m.observacoes !== undefined) set("observacoes", m.observacoes);
   if (m.situacao !== undefined) set("situacao", m.situacao);
   sets.push("atualizado_em = now()");

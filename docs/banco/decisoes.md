@@ -1448,3 +1448,28 @@ A M13-03 (decisão 0154, migração 0150) dá à agenda o expediente de cada pes
   mudança do evento.
 - Os feriados continuam em `feriados_do_atendimento`, agora a lista da empresa toda (atendimento e agenda), sem trocar o
   nome da tabela.
+
+## 146. O cliente no evento (30/12/2026)
+
+A M13-04 (decisão 0155, migração 0151) põe os contatos (os clientes) nos eventos da agenda:
+
+- `contatos_de_evento`: os contatos de cada evento, a resposta (`pendente`, `vou`, `nao_vou`, `remarcar`), quando
+  respondeu, o recado (`[pessoal]`, de quem pediu para remarcar ou cancelou) e a `chave` do link do convite. A chave
+  é aleatória e sozinha não abre nada: o link leva também uma assinatura do servidor sobre ela, que não fica no banco.
+  Quem só lê o banco não consegue montar um link que funcione.
+- `convite_do_link(chave)`: a função (`SECURITY DEFINER`, só ids) que a página pública usa para achar a empresa, o
+  evento e o contato da chave antes de entrar na empresa. Daí em diante, tudo passa pelo `comEmpresa`, com o RLS.
+  O link vence 24 horas depois do fim da reunião (a API confere) e deixa de abrir quando o contato sai do evento.
+- `lembretes_ao_contato`: o registro de cada lembrete e de cada aviso de "não respondeu", um por vez do evento, por
+  contato, tipo e minutos antes. É o que garante que nada sai duas vezes. O que não saiu fica com o `motivo`. A rotina
+  apaga as linhas com mais de 30 dias.
+- `eventos.negocio_id` e `eventos.chamado_id`: a reunião ligada ao negócio ou ao chamado (apagar um deles só tira a
+  ligação). `eventos.lembretes_ao_contato` e `agenda_da_empresa.lembretes_ao_contato`: os horários e os canais dos
+  lembretes ao cliente (nulo: o padrão da empresa; sem padrão, 1 dia e 1 hora antes, por WhatsApp e e-mail).
+- `contatos.horario_comercial`: quando o contato atende, no formato do expediente. O fuso nulo é estimado pelo DDD ou
+  pelo DDI do telefone principal (na API, sem coluna nova).
+- `emails_aos_contatos` ganha `evento_id` e os tipos `convite_de_evento` e `lembrete_de_evento`. O e-mail é montado na
+  hora de sair: o convite de um evento já cancelado (ou de um contato que saiu) sai como cancelamento.
+- Três tipos de aviso novos: `cliente_respondeu_ao_evento`, `cliente_sem_resposta_ao_evento` e
+  `lembrete_ao_cliente_falhou`. Vão a quem marcou; sem ele ativo, a quem cuida do contato e, por fim, ao administrador
+  mais antigo (regra 13).

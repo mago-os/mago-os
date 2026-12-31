@@ -75,7 +75,7 @@ export interface EmailDaEmpresaAoContato {
   html: string;
   text: string;
   /** Os anexos; com idDoConteudo, a imagem aparece no corpo (cid:), como o logo. */
-  anexos: { nome: string; conteudo: Buffer; idDoConteudo?: string }[];
+  anexos: { nome: string; conteudo: Buffer; idDoConteudo?: string; tipoDoConteudo?: string }[];
 }
 
 export interface DadosDoAparelhoNovo {

@@ -72,6 +72,7 @@ erDiagram
     jsonb expediente_padrao
     smallint nacionais_ate
     timestamp_with_time_zone atualizada_em
+    jsonb lembretes_ao_contato
   }
   agendas_ligadas {
     uuid id PK
@@ -938,6 +939,17 @@ erDiagram
     uuid origem_canal_id
     timestamp_with_time_zone sem_mensagens_automaticas_em
     timestamp_with_time_zone ficha_tentou_em
+    jsonb horario_comercial
+  }
+  contatos_de_evento {
+    uuid empresa_id FK
+    uuid evento_id PK
+    uuid contato_id PK
+    text resposta
+    timestamp_with_time_zone respondeu_em
+    text recado
+    uuid chave
+    timestamp_with_time_zone convidado_em
   }
   contatos_de_projeto {
     uuid empresa_id FK
@@ -1122,6 +1134,7 @@ erDiagram
     text assunto
     text texto
     uuid chamado_id
+    uuid evento_id
   }
   empresas {
     uuid id PK
@@ -1336,6 +1349,9 @@ erDiagram
     timestamp_with_time_zone atualizado_em
     uuid agenda_de_origem_id
     boolean pular_feriados
+    uuid negocio_id
+    uuid chamado_id
+    jsonb lembretes_ao_contato
   }
   eventos_a_enviar {
     uuid empresa_id FK
@@ -1695,6 +1711,18 @@ erDiagram
     jsonb estrutura
     timestamp_with_time_zone usado_em
     timestamp_with_time_zone criado_em
+  }
+  lembretes_ao_contato {
+    uuid empresa_id FK
+    uuid evento_id PK
+    uuid contato_id PK
+    timestamp_with_time_zone inicio_da_ocorrencia PK
+    text tipo PK
+    integer minutos PK
+    boolean whatsapp
+    boolean email
+    text motivo
+    timestamp_with_time_zone enviado_em
   }
   links_de_pagamento {
     uuid id PK
@@ -2926,6 +2954,7 @@ erDiagram
   empresas ||--o{ contas_de_pagamentos : "empresa_id"
   empresas ||--o{ contas_financeiras : "empresa_id"
   empresas ||--o{ contatos : "empresa_id"
+  empresas ||--o{ contatos_de_evento : "empresa_id"
   empresas ||--o{ contatos_de_projeto : "empresa_id"
   empresas ||--o{ contatos_de_tarefa : "empresa_id"
   empresas ||--o{ contatos_em_organizacoes : "empresa_id"
@@ -2986,6 +3015,7 @@ erDiagram
   empresas ||--o{ itens_dos_contratos_financeiros : "empresa_id"
   empresas ||--o{ lancamentos_financeiros : "empresa_id"
   empresas ||--o{ layouts_de_tela : "empresa_id"
+  empresas ||--o{ lembretes_ao_contato : "empresa_id"
   empresas ||--o{ links_de_pagamento : "empresa_id"
   empresas ||--o{ listas : "empresa_id"
   empresas ||--o{ logos_de_empresa : "empresa_id"
@@ -3211,6 +3241,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | expediente_padrao | jsonb | não |  | empresa | Expediente de quem não preencheu o seu, por dia da semana ("0" domingo a "6" sábado), com os intervalos HH:MM no fuso de cada pessoa (nulo: o horário do atendimento). |
 | nacionais_ate | smallint | não |  | sistema | Até que ano os feriados nacionais do Brasil já entraram sozinhos na lista. |
 | atualizada_em | timestamp with time zone | sim | `now()` | sistema | Última mudança. |
+| lembretes_ao_contato | jsonb | não |  | empresa | O padrão dos lembretes aos contatos dos eventos (nulo: 1 dia e 1 hora antes, por WhatsApp e e-mail). |
 
 ### agendas_ligadas
 
@@ -4469,6 +4500,24 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | origem_canal_id | uuid | não |  | sistema | O canal da conversa que criou o contato, se foi assim. |
 | sem_mensagens_automaticas_em | timestamp with time zone | não |  | sistema | Quando o contato pediu para não receber mensagens automáticas (as cadências não mandam mais nada). |
 | ficha_tentou_em | timestamp with time zone | não |  | sistema | A última vez que a ficha viva falhou (a fila tenta de novo depois de uma hora, M12-04). |
+| horario_comercial | jsonb | não |  | empresa | Quando o contato atende, por dia da semana ("0" domingo a "6" sábado), com os intervalos HH:MM no fuso dele (nulo: segunda a sexta, das 9h às 18h, estimado). |
+
+### contatos_de_evento
+
+Os contatos (clientes) de cada evento (M13-04), com a resposta pela página do link e a chave do link.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa do evento. Aponta para empresas.id. |
+| evento_id | uuid | sim |  | sistema | O evento (ou a série). Chave primária. |
+| contato_id | uuid | sim |  | sistema | O contato convidado. Chave primária. |
+| resposta | text | sim | `'pendente'::text` | pessoal | pendente, vou, nao_vou ou remarcar. |
+| respondeu_em | timestamp with time zone | não |  | sistema | Quando respondeu. |
+| recado | text | não |  | pessoal | O que o contato escreveu ao pedir para remarcar ou ao cancelar. |
+| chave | uuid | sim | `gen_random_uuid()` | sensivel | A chave do link do convite. O link leva também a assinatura do servidor, que não é guardada. |
+| convidado_em | timestamp with time zone | sim | `now()` | sistema | Quando o contato entrou no evento. |
 
 ### contatos_de_projeto
 
@@ -4722,7 +4771,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | --- | --- | --- | --- | --- | --- |
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa. Aponta para empresas.id. |
-| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato), lembrete_da_regua, envio_da_cobranca (uma pessoa mandou o link pela ficha da conta), resposta_do_chamado (M11-03), pesquisa_de_satisfacao (M11-11) ou confirmacao_do_chamado (o pedido do "não achei" da central chegou). |
+| tipo | text | sim |  | empresa | venda_fechada (no aceite), fatura_do_periodo (no período do contrato), lembrete_da_regua, envio_da_cobranca (uma pessoa mandou o link pela ficha da conta), resposta_do_chamado (M11-03), pesquisa_de_satisfacao (M11-11), confirmacao_do_chamado (o pedido do "não achei" da central chegou), convite_de_evento ou lembrete_de_evento (M13-04, com o arquivo de agenda). |
 | contato_id | uuid | sim |  | empresa | O contato que recebe. |
 | para | text | não |  | pessoal | O e-mail do contato no momento do envio (nulo: o contato não tinha e-mail). |
 | lancamento_ids | uuid[] | sim |  | empresa | As contas a receber do e-mail (as parcelas da venda, ou o período); vazio na resposta do chamado. |
@@ -4737,6 +4786,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | assunto | text | não |  | empresa | O assunto do lembrete da régua, do envio da cobrança ou da resposta do chamado. |
 | texto | text | não |  | pessoal | O texto do lembrete da régua, do envio da cobrança ou da resposta do chamado, pronto. |
 | chamado_id | uuid | não |  | empresa | O chamado (resposta do chamado). |
+| evento_id | uuid | não |  | sistema | O evento do convite ou do lembrete (M13-04). |
 
 ### empresas
 
@@ -5091,6 +5141,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | atualizado_em | timestamp with time zone | sim | `now()` | sistema | A última mudança. |
 | agenda_de_origem_id | uuid | não |  | sistema | M13-02: a agenda do Google de onde o evento veio. Tirar a agenda apaga o evento (os criados no Mago OS ficam). |
 | pular_feriados | boolean | sim | `false` | empresa | Na repetição, as vezes que caem num feriado da empresa ficam de fora. |
+| negocio_id | uuid | não |  | sistema | Negócio ligado ao evento (M13-04). |
+| chamado_id | uuid | não |  | sistema | Chamado ligado ao evento (M13-04). |
+| lembretes_ao_contato | jsonb | não |  | empresa | Os lembretes aos contatos do evento: minutos antes e canais (whatsapp, email). Nulo: o padrão da empresa. |
 
 ### eventos_a_enviar
 
@@ -5646,6 +5699,25 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | estrutura | jsonb | sim |  | pessoal | Os painéis e a divisão da tela (contrato EstruturaDoLayout). |
 | usado_em | timestamp with time zone | não |  | pessoal | Quando foi aberto pela última vez (o último abre sozinho). |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi salvo. |
+
+### lembretes_ao_contato
+
+Os lembretes aos contatos de um evento que já saíram, e o aviso ao responsável de que o contato não respondeu (M13-04). Cada um vai uma vez só por vez do evento. 30 dias.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| empresa_id | uuid | sim |  | sistema | Empresa do evento. Aponta para empresas.id. |
+| evento_id | uuid | sim |  | sistema | O evento (ou a série). Chave primária. |
+| contato_id | uuid | sim |  | sistema | O contato. Chave primária. |
+| inicio_da_ocorrencia | timestamp with time zone | sim |  | sistema | O começo da vez do evento. Chave primária. |
+| tipo | text | sim |  | sistema | lembrete (ao contato) ou sem_resposta (o aviso ao responsável de que o contato não confirmou). Chave primária. |
+| minutos | integer | sim |  | sistema | Quantos minutos antes do começo. Chave primária. |
+| whatsapp | boolean | sim | `false` | sistema | Saiu pelo WhatsApp. |
+| email | boolean | sim | `false` | sistema | Saiu por e-mail. |
+| motivo | text | não |  | sistema | Por que não saiu (ou por que saiu só por um canal). |
+| enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi cuidado. |
 
 ### links_de_pagamento
 

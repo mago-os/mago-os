@@ -28,12 +28,12 @@ const ASSINATURAS: Record<string, string> = {
   listar_skills: "0cb3f917f5a79670",
   pegar_skill: "c87ea4362a392c5f",
   listar_contatos: "63604fe7778e5c65",
-  ver_contato: "ed18599fc82d2b8a",
+  ver_contato: "e2b25e81e4de553d",
   // M8-01 (ajuste de 13/12/2026, decisão 0101): o histórico do contato.
-  ver_historico_do_contato: "6927784b52562cc0",
+  ver_historico_do_contato: "2466f1943f0cb462",
   ver_ficha_do_contato: "772c94214c2c31b0",
-  criar_contato: "464682cd2677d4cf",
-  atualizar_contato: "6deb10eb2e47fba9",
+  criar_contato: "60854ef5d0cbb22c",
+  atualizar_contato: "33844f26342301c6",
   ligar_contato: "be8ebcd543a4477e",
   // M9-06: o motivo de passagem lead_qualificado (conversas) e a nota do lead (negócios) mudaram as saídas.
   // M9-07: a conversa ganhou agenteAtual (quem atende: o agente geral ou um especialista).

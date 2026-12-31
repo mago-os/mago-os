@@ -52,6 +52,7 @@ import { cn } from "@/lib/utils";
 import { irPara } from "@/navegacao";
 import { pedir } from "@/tarefas";
 import { Aviso } from "./Acesso";
+import { linkParaMarcarReuniao } from "./Agenda";
 import { CadenciaDoNegocio, RegrasDasCadencias, useCadencias } from "./Cadencias";
 import { SeletorDeCanais } from "./CanaisDaCobranca";
 import { centavosDoTexto } from "./Catalogo";
@@ -711,6 +712,17 @@ export function PaginaDoNegocio({ id, podeEditar }: { id: string; podeEditar: bo
           >
             {n.situacao === "aberto" ? etapa?.nome : n.situacao === "ganho" ? "Ganho" : "Perdido"}
           </span>
+          {" · "}
+          <a
+            className="text-tinta underline-offset-2 hover:underline"
+            href={linkParaMarcarReuniao({
+              contato: n.contato,
+              negocioId: n.id,
+              titulo: `Reunião: ${n.titulo}`,
+            })}
+          >
+            Marcar reunião
+          </a>
         </p>
         {n.motivoDaPerda && (
           <p className="text-sm text-texto-2">

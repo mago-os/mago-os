@@ -278,6 +278,12 @@ const FORA: Record<string, string> = {
   "GET /publico/portal/:endereco/contratos": "sessão do cliente, no alcance dele (portal-financeiro.test.ts)",
   "POST /publico/portal/:endereco/pesquisas/:id":
     "sessão do cliente, só a pesquisa do próprio contato (satisfacao.test.ts)",
+  "GET /publico/convites/:codigo":
+    "link público do convite ao contato, pela chave e a assinatura do servidor (agenda-cliente.test.ts)",
+  "GET /publico/convites/:codigo/logo":
+    "link público do convite ao contato, pela chave e a assinatura do servidor (agenda-cliente.test.ts)",
+  "POST /publico/convites/:codigo/resposta":
+    "link público do convite ao contato, pela chave e a assinatura do servidor (agenda-cliente.test.ts)",
   "GET /publico/pesquisas/:codigo":
     "link público da pesquisa, pelo código de 43 caracteres (satisfacao.test.ts)",
   "POST /publico/pesquisas/:codigo":
@@ -1065,6 +1071,9 @@ describe.skipIf(!bancoDisponivel)("vazamento entre empresas em todas as partes (
     await usar(x, admin, "POST", "/agenda/sugestoes", { participantes: [func.id], duracaoEmMinutos: 60 });
     await usar(x, admin, "POST", "/empresa/agenda/expediente-padrao", {
       expedientePadrao: { "2": [["08:00", "17:00"]] },
+    });
+    await usar(x, admin, "POST", "/empresa/agenda/lembretes-ao-contato", {
+      lembretesAoContato: { minutos: [1440], canais: ["email"] },
     });
     const feriadoDaEmpresa = await usar(x, admin, "POST", "/empresa/agenda/feriados", {
       dia: "2030-11-28",

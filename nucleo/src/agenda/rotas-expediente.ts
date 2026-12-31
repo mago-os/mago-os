@@ -14,6 +14,7 @@ import {
   conferirPedidoDeSugestao,
   PedidoDeConferirHorario,
   PedidoDeFeriado,
+  PedidoDeLembretesPadrao,
   type Problema,
 } from "@mago-os/contratos";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -35,6 +36,7 @@ import {
   mudarExpediente,
   podeCuidarDe,
   salvarExpedientePadrao,
+  salvarLembretesPadrao,
   sugerirHorarios,
   tirarAusencia,
 } from "./expediente.ts";
@@ -274,6 +276,27 @@ export function registrarRotasDoExpediente(
         {
           doAtendimento: feito.padraoDoAtendimento,
         },
+      );
+      return feito;
+    },
+  );
+
+  app.post(
+    "/empresa/agenda/lembretes-ao-contato",
+    { preHandler: verificador.exigir("empresa", "editar") },
+    async (pedido, resposta) => {
+      const r = conferir(PedidoDeLembretesPadrao, pedido.body);
+      if (!r.ok) return invalido(resposta, r.problemas);
+      const { sessao } = acessoDo(pedido);
+      const feito = await naEmpresa(pedido, async (c) => {
+        await salvarLembretesPadrao(c, r.valor.lembretesAoContato);
+        return agendaDaEmpresa(c, new Date().getUTCFullYear());
+      });
+      await registrar(
+        pedido,
+        "lembretes_ao_contato.padrao_mudou",
+        { tipo: "empresa", id: sessao.empresaId },
+        { padrao: feito.lembretesDoPadrao },
       );
       return feito;
     },

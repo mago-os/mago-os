@@ -9,6 +9,7 @@ import { type Static, Type } from "typebox";
 import { Feriado, HorarioDeAtendimento, problemasDoHorario } from "../atendimento/filas.ts";
 import { conferir, DataHora, Dia, Id, OuNulo, type Problema, Texto } from "../comum.ts";
 import { FusoHorario } from "../identidade/pessoa.ts";
+import { LembretesAoContato } from "./contatos-no-evento.ts";
 import { MomentoDoEvento } from "./eventos.ts";
 
 /** O expediente: o mesmo formato do horário do atendimento. */
@@ -72,6 +73,9 @@ export const AgendaDaEmpresa = Type.Object(
     /** Verdadeiro: a empresa não escolheu, e vale o horário do atendimento. */
     padraoDoAtendimento: Type.Boolean(),
     feriados: Type.Array(Feriado),
+    /** M13-04: os lembretes aos contatos dos eventos (o escolhido ou o padrão: 1 dia e 1 hora antes, pelos dois). */
+    lembretesAoContato: Type.Optional(LembretesAoContato),
+    lembretesDoPadrao: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -157,15 +161,34 @@ export const PedidoDeConferirHorario = Type.Object(
     diaInteiro: Type.Optional(Type.Boolean()),
     fuso: Type.Optional(FusoHorario),
     participantes: Type.Array(Id, { maxItems: 50, uniqueItems: true }),
+    /** M13-04: os contatos do evento (o horário comercial e o fuso de cada um). */
+    contatos: Type.Optional(Type.Array(Id, { maxItems: 20, uniqueItems: true })),
   },
   { additionalProperties: false },
 );
 export type PedidoDeConferirHorario = Static<typeof PedidoDeConferirHorario>;
 
+/** M13-04: o horário de um contato do evento, no fuso dele, e se cai fora do horário comercial dele. */
+export const HorarioDoContato = Type.Object(
+  {
+    contatoId: Id,
+    nome: Texto(200, "Nome."),
+    fuso: FusoHorario,
+    /** O fuso ou o horário comercial ainda são estimados (ninguém ajustou na ficha). */
+    estimado: Type.Boolean(),
+    inicio: MomentoDoEvento,
+    foraDoHorario: Type.Boolean(),
+    textoDoAviso: OuNulo(Texto(300, "O aviso em texto.")),
+  },
+  { additionalProperties: false },
+);
+export type HorarioDoContato = Static<typeof HorarioDoContato>;
+
 export const HorarioConferido = Type.Object(
   {
     participantes: Type.Array(HorarioDoParticipante),
-    /** Algum participante (ou quem marca) tem aviso. */
+    contatos: Type.Optional(Type.Array(HorarioDoContato)),
+    /** Algum participante (ou quem marca) ou contato tem aviso. */
     temAviso: Type.Boolean(),
   },
   { additionalProperties: false },
@@ -230,5 +253,7 @@ export const ACOES_EXPEDIENTE = [
   "expediente.padrao_mudou",
   "ausencia.marcou",
   "ausencia.tirou",
+  // M13-04: o padrão dos lembretes aos contatos dos eventos mudou.
+  "lembretes_ao_contato.padrao_mudou",
 ] as const;
 export type AcaoDoExpediente = (typeof ACOES_EXPEDIENTE)[number];
