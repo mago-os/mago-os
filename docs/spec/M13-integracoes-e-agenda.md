@@ -114,14 +114,14 @@ Precisa da aprovação do Sandro (estrutura do banco, segurança e contratos).
 
 ### M13-04 Cliente no evento: convite, resposta e lembretes
 
-- [ ] Contatos como participantes, com o fuso deles e o horário comercial estimado, ajustável na ficha
-- [ ] Convite por e-mail que funciona em qualquer agenda (iCalendar). A resposta do cliente volta para o evento
-- [ ] Lembretes por WhatsApp, e-mail ou os dois, com a hora escolhida (por exemplo, 1 dia e 1 hora antes)
-- [ ] O lembrete leva um **link** para uma página com **Confirmar**, **Remarcar** e **Cancelar**, porque o WhatsApp de hoje
+- [x] Contatos como participantes, com o fuso deles e o horário comercial estimado, ajustável na ficha
+- [x] Convite por e-mail que funciona em qualquer agenda (iCalendar). A resposta do cliente volta para o evento
+- [x] Lembretes por WhatsApp, e-mail ou os dois, com a hora escolhida (por exemplo, 1 dia e 1 hora antes)
+- [x] O lembrete leva um **link** para uma página com **Confirmar**, **Remarcar** e **Cancelar**, porque o WhatsApp de hoje
   não envia botões. O link é só daquele convite e vence depois da reunião
-- [ ] Cancelou ou quer remarcar: o responsável é avisado na hora. Não respondeu até o prazo: ele é avisado antes da reunião
-- [ ] O evento nasce ligado ao negócio, chamado ou projeto e aparece no histórico do contato
-- [ ] Testes: link de outro cliente, link vencido, resposta repetida e lembrete de evento cancelado
+- [x] Cancelou ou quer remarcar: o responsável é avisado na hora. Não respondeu até o prazo: ele é avisado antes da reunião
+- [x] O evento nasce ligado ao negócio, chamado ou projeto e aparece no histórico do contato
+- [x] Testes: link de outro cliente, link vencido, resposta repetida e lembrete de evento cancelado
 
 ### M13-05 Link de agendamento
 

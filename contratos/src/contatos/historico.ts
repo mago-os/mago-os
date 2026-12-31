@@ -10,10 +10,17 @@
 import { type Static, Type } from "typebox";
 import { DataHora, Id, OuNulo } from "../comum.ts";
 
-export const GRUPOS_DO_HISTORICO = ["conversas", "vendas", "financeiro", "tarefas", "atendimento"] as const;
+export const GRUPOS_DO_HISTORICO = [
+  "conversas",
+  "vendas",
+  "financeiro",
+  "tarefas",
+  "atendimento",
+  "agenda",
+] as const;
 export const GrupoDoHistorico = Type.Enum(GRUPOS_DO_HISTORICO, {
   description:
-    "conversas, vendas (negócios e propostas), financeiro (contas, cobranças, e-mails, régua, contratos), tarefas ou atendimento (chamados).",
+    "conversas, vendas (negócios e propostas), financeiro (contas, cobranças, e-mails, régua, contratos), tarefas, atendimento (chamados) ou agenda (reuniões com o contato).",
 });
 export type GrupoDoHistorico = Static<typeof GrupoDoHistorico>;
 
@@ -23,6 +30,7 @@ export const NOMES_DOS_GRUPOS_DO_HISTORICO: Record<GrupoDoHistorico, string> = {
   financeiro: "Financeiro",
   tarefas: "Tarefas",
   atendimento: "Atendimento",
+  agenda: "Agenda",
 };
 
 export const TIPOS_DO_HISTORICO = [
@@ -48,6 +56,9 @@ export const TIPOS_DO_HISTORICO = [
   // M11-01: os chamados do atendimento.
   "chamado_aberto",
   "chamado_resolvido",
+  // M13-04: as reuniões com o contato e a resposta dele pela página do link.
+  "evento_marcado",
+  "evento_respondido",
 ] as const;
 export const TipoDoHistorico = Type.Enum(TIPOS_DO_HISTORICO);
 export type TipoDoHistorico = Static<typeof TipoDoHistorico>;
@@ -85,6 +96,7 @@ export const ItemDoHistorico = Type.Object(
             "contrato",
             "tarefa",
             "chamado",
+            "evento",
           ] as const),
           id: Id,
         },

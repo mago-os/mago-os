@@ -15,6 +15,7 @@ import { conferir, DataHora, Dia, Id, OuNulo, type Problema, Texto } from "../co
 import { FusoHorario } from "../identidade/pessoa.ts";
 import { OrigemNoGoogle } from "../integracoes/agenda.ts";
 import { Hora, RegraDeRecorrencia } from "../tarefas/prazos.ts";
+import { ContatoNoEvento, LembretesAoContato, MAXIMO_DE_CONTATOS_NO_EVENTO } from "./contatos-no-evento.ts";
 
 /** Até 5 alertas por evento, de 0 a 7 dias antes (em minutos). */
 export const MAXIMO_DE_ALERTAS = 5;
@@ -107,6 +108,12 @@ export const EventoDaAgenda = Type.Object(
     google: Type.Optional(OuNulo(OrigemNoGoogle)),
     /** M13-03: na repetição, as vezes que caem num feriado da empresa ficam de fora. */
     pularFeriados: Type.Optional(Type.Boolean()),
+    /** M13-04: os contatos (clientes) do evento, com a resposta pela página do link. */
+    contatos: Type.Optional(Type.Array(ContatoNoEvento, { maxItems: MAXIMO_DE_CONTATOS_NO_EVENTO })),
+    negocioId: Type.Optional(OuNulo(Id)),
+    chamadoId: Type.Optional(OuNulo(Id)),
+    /** Os lembretes aos contatos deste evento (nulo: o padrão da empresa). */
+    lembretesAoContato: Type.Optional(OuNulo(LembretesAoContato)),
   },
   { additionalProperties: false, description: "Evento da agenda simples." },
 );
@@ -197,6 +204,12 @@ export const PedidoDeEvento = Type.Object(
     agendaId: Type.Optional(OuNulo(Id)),
     /** M13-03: na repetição, deixar de fora as vezes que caem num feriado da empresa. */
     pularFeriados: Type.Optional(Type.Boolean()),
+    /** M13-04: os contatos (clientes) do evento; recebem o convite por e-mail e os lembretes. */
+    contatos: Type.Optional(Type.Array(Id, { maxItems: MAXIMO_DE_CONTATOS_NO_EVENTO, uniqueItems: true })),
+    negocioId: Type.Optional(OuNulo(Id)),
+    chamadoId: Type.Optional(OuNulo(Id)),
+    /** Os lembretes aos contatos deste evento (nulo: o padrão da empresa). */
+    lembretesAoContato: Type.Optional(OuNulo(LembretesAoContato)),
     /**
      * M13-03: a pessoa já viu e aceitou os avisos de horário (fora do expediente, feriado ou ausência de alguém). Sem
      * isso, o coordenador conta os avisos e não marca.
@@ -239,6 +252,12 @@ export const PedidoDeEdicaoDeEvento = Type.Object(
     regra: Type.Optional(OuNulo(RegraDeRecorrencia)),
     alertas: Type.Optional(OuNulo(Alertas)),
     pularFeriados: Type.Optional(Type.Boolean()),
+    /** M13-04: os contatos (clientes) do evento; recebem o convite por e-mail e os lembretes. */
+    contatos: Type.Optional(Type.Array(Id, { maxItems: MAXIMO_DE_CONTATOS_NO_EVENTO, uniqueItems: true })),
+    negocioId: Type.Optional(OuNulo(Id)),
+    chamadoId: Type.Optional(OuNulo(Id)),
+    /** Os lembretes aos contatos deste evento (nulo: o padrão da empresa). */
+    lembretesAoContato: Type.Optional(OuNulo(LembretesAoContato)),
     alcance: Type.Optional(AlcanceDaMudanca),
     ocorrencia: Type.Optional(Dia),
   },
@@ -271,5 +290,12 @@ export const PedidoDeResposta = Type.Object(
 export type PedidoDeResposta = Static<typeof PedidoDeResposta>;
 
 /** Ações de auditoria da agenda. Nos detalhes vão ids, o alcance e a resposta, nunca o título. */
-export const ACOES_AGENDA = ["evento.criou", "evento.editou", "evento.cancelou", "evento.respondeu"] as const;
+export const ACOES_AGENDA = [
+  "evento.criou",
+  "evento.editou",
+  "evento.cancelou",
+  "evento.respondeu",
+  // M13-04: o contato respondeu pela página do link.
+  "evento.contato_respondeu",
+] as const;
 export type AcaoDaAgenda = (typeof ACOES_AGENDA)[number];

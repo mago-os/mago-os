@@ -103,6 +103,9 @@ export const TEXTO_DO_PUSH: Record<TipoDeAviso, string> = {
   conexao_caiu: "Uma integração caiu e precisa de você",
   conexoes_paradas: "Integrações paradas porque uma pessoa saiu da empresa",
   agenda_mudou_nos_dois_lados: "Evento mudado no Mago OS e no Google ao mesmo tempo",
+  cliente_respondeu_ao_evento: "O cliente cancelou ou pediu para remarcar uma reunião",
+  cliente_sem_resposta_ao_evento: "O cliente ainda não confirmou a reunião",
+  lembrete_ao_cliente_falhou: "O convite ou o lembrete ao cliente não saiu",
 };
 
 /**

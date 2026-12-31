@@ -137,6 +137,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
   "public.pesquisas_a_criar":
     "o que terminou depois de a empresa ligar a pesquisa de satisfação e ainda não tem pesquisa (M11-11, só ids)",
   "public.pesquisas_devidas": "as pesquisas de satisfação agendadas que já podem sair (M11-11, só ids)",
+  "public.convite_do_link":
+    "a empresa, o evento e o contato do link do convite pela chave (M13-04, só ids; a API confere a assinatura antes)",
   "public.pesquisa_do_link": "a empresa e a pesquisa do link público pelo resumo do código (M11-11, só ids)",
   "public.emails_para_enviar":
     "e-mails ao cliente pendentes de todas as empresas, na hora da tentativa (só ids)",

@@ -68,6 +68,7 @@ import { Contratos } from "./telas/Contratos";
 import { Conversa } from "./telas/Conversa";
 import { CaixaDaConversaFalada, ProvedorDaConversaFalada } from "./telas/ConversaFaladaGlobal";
 import { AceitarConvite } from "./telas/Convite";
+import { ConvitePublico } from "./telas/ConvitePublico";
 import { Custos } from "./telas/Custos";
 import { DadosDaEmpresa } from "./telas/DadosDaEmpresa";
 import { AtivarDoisFatores, ConfirmarSegundoFator } from "./telas/DoisFatores";
@@ -318,6 +319,15 @@ export function App() {
     return (
       <div className="min-h-dvh">
         <PropostaPublica codigo={caminho.slice(3)} />
+      </div>
+    );
+  }
+
+  // O convite ao contato (M13-04): pelo link do e-mail ou do WhatsApp, sem login e sem a casca.
+  if (/^\/convite\/[0-9a-f]{32}\.[A-Za-z0-9_-]{43}$/.test(caminho)) {
+    return (
+      <div className="min-h-dvh">
+        <ConvitePublico codigo={caminho.slice(9)} />
       </div>
     );
   }

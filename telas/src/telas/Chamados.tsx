@@ -49,6 +49,7 @@ import { CLASSES_DO_PRAZO, estadoDoPrazo } from "@/prazo-do-chamado";
 import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
+import { linkParaMarcarReuniao } from "./Agenda";
 import { HistoricoDoContato } from "./HistoricoDoContato";
 import { SatisfacaoDoChamado } from "./PesquisaDeSatisfacao";
 import { quando, usePessoas } from "./Tarefas";
@@ -699,6 +700,16 @@ export function PaginaDoChamado({
           <SeloDaSituacao situacao={ch.situacao} />
           <SeloDaPrioridade prioridade={ch.prioridade} />
           <SeloDoPrazo chamado={ch} />
+          <a
+            className="text-tinta underline-offset-2 hover:underline"
+            href={linkParaMarcarReuniao({
+              contato: ch.contato,
+              chamadoId: ch.id,
+              titulo: `Chamado nº ${ch.numero}: ${ch.titulo}`.slice(0, 200),
+            })}
+          >
+            Marcar reunião
+          </a>
         </div>
         {ch.juntadoEm && (
           <p className="text-sm">

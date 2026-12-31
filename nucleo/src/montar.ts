@@ -14,7 +14,9 @@ import { criarLogin, type criarPoolDoLogin } from "./acesso/login.ts";
 import { registrarRotasDoLogin } from "./acesso/rotas.ts";
 import {
   cuidarDosAlertasDaAgenda,
+  cuidarDosLembretesAosContatos,
   registrarRotasDaAgenda,
+  registrarRotasDoConvitePublico,
   registrarRotasDoExpediente,
 } from "./agenda/index.ts";
 import { verificarAgentesVivos } from "./agentes/chaves.ts";
@@ -713,6 +715,12 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDosAvisos(app, verificador, banco.pool, config.acesso.vapid?.publica ?? null);
     // Agenda (M5-07): as rotas e os alertas, na verificação a cada minuto.
     registrarRotasDaAgenda(app, verificador, banco.pool);
+    // M13-04: a página do convite ao contato (sem login, /publico/convites/*).
+    registrarRotasDoConvitePublico(app, {
+      poolApp: banco.pool,
+      poolAcesso: poolDoLogin,
+      segredo: config.acesso.segredo,
+    });
     registrarRotasDoExpediente(app, verificador, banco.pool);
     registrarRotasDosContatos(app, verificador, banco.pool, {
       poolApp: banco.pool,
@@ -1112,6 +1120,17 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
         continuarRastreio(null, FILA_AGENDA, async () => {
           const n = await cuidarDosAlertasDaAgenda(banco.pool, app.log);
           if (n > 0) app.log.info({ evento: "agenda.alertas", n }, "Alertas da agenda");
+          // M13-04: os lembretes aos contatos dos eventos e o aviso de quem não confirmou.
+          const l = await cuidarDosLembretesAosContatos({
+            poolApp: banco.pool,
+            link: config.acesso
+              ? { urlPublica: config.acesso.urlPublica, segredo: config.acesso.segredo }
+              : null,
+            enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+            log: app.log,
+          });
+          if (l > 0)
+            app.log.info({ evento: "agenda.lembretes_aos_contatos", n: l }, "Lembretes aos contatos");
         }),
       );
     });
@@ -1156,6 +1175,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
             carteiro,
             deposito: servicosDosAnexos?.deposito ?? null,
             linkDaProposta: (id) => `${acesso.urlPublica}/p/${codigoDoLink(acesso.segredo, id)}`,
+            linkDoConvite: { urlPublica: acesso.urlPublica, segredo: acesso.segredo },
             log: app.log,
           });
           if (r.enviados + r.falharam > 0)

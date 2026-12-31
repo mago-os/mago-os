@@ -315,6 +315,11 @@ export const TIPOS_DE_AVISO = [
   "conexoes_paradas",
   // M13-02: o mesmo evento mudou no Mago OS e no Google entre duas leituras; vale a última mudança.
   "agenda_mudou_nos_dois_lados",
+  // M13-04: o cliente cancelou ou pediu para remarcar pela página do link (vai na hora ao responsável do evento), não
+  // confirmou até 2 horas antes, ou o convite ou o lembrete a ele não saiu.
+  "cliente_respondeu_ao_evento",
+  "cliente_sem_resposta_ao_evento",
+  "lembrete_ao_cliente_falhou",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

@@ -9,6 +9,7 @@ import {
   type Etiqueta,
   type FiltroDeContatos,
   filtrosDoEndereco,
+  type HorarioDeAtendimento,
   type Identificador,
   NOMES_DOS_PAPEIS,
   PAPEIS_DE_CONTATO,
@@ -37,6 +38,7 @@ import { ConfirmarSegundoFator } from "./DoisFatores";
 import { FichaDoContato } from "./FichaDoContato";
 import { HistoricoDoContato } from "./HistoricoDoContato";
 import { LancamentosLigados } from "./Lancamentos";
+import { FUSOS } from "./Perfil";
 import { PortalDoContato } from "./PortalDoContato";
 import { AVISO_DO_RASCUNHO_VENCIDO, AvisoDoRascunho, useRascunho } from "./Rascunho";
 import { Etiqueta as EtiquetaDeStatus, Filtro, usePessoas } from "./Tarefas";
@@ -447,6 +449,23 @@ interface Rascunho {
   responsavelId: string;
   observacoes: string;
   etiquetas: string[];
+  /** M13-04: o fuso ("" = estimado pelo telefone) e o horário comercial (nulo = segunda a sexta, das 9h às 18h). */
+  fuso: string;
+  horario: { dias: number[]; inicio: string; fim: string } | null;
+}
+
+/** O horário comercial no formulário: os dias e um intervalo só (o mesmo em todos os dias). */
+function horarioDoRascunho(h: HorarioDeAtendimento | null | undefined): Rascunho["horario"] {
+  if (!h) return null;
+  const dias = Object.keys(h)
+    .filter((d) => (h[d] ?? []).length > 0)
+    .map(Number);
+  const primeiro = h[String(dias[0])] ?? [];
+  return {
+    dias,
+    inicio: primeiro[0]?.[0] ?? "09:00",
+    fim: primeiro[primeiro.length - 1]?.[1] ?? "18:00",
+  };
 }
 
 function rascunhoDe(
@@ -488,6 +507,8 @@ function rascunhoDe(
     responsavelId: c?.responsavelId ?? "",
     observacoes: c?.observacoes ?? "",
     etiquetas: c?.etiquetas ?? [],
+    fuso: c?.fuso ?? "",
+    horario: horarioDoRascunho(c?.horarioComercial),
   };
 }
 
@@ -553,6 +574,10 @@ export function FormularioDoContato({
       documento: doc || null,
       etiquetas: r.etiquetas,
       observacoes: r.observacoes.trim() || null,
+      fuso: r.fuso || null,
+      horarioComercial: r.horario
+        ? Object.fromEntries(r.horario.dias.map((d) => [String(d), [[r.horario?.inicio, r.horario?.fim]]]))
+        : null,
       ...(r.responsavelId ? { responsavelId: r.responsavelId } : contato ? { responsavelId: null } : {}),
     };
     const resposta = contato
@@ -809,6 +834,95 @@ export function FormularioDoContato({
             />
           </div>
         </fieldset>
+
+        {r.tipo === "pessoa" && (
+          <fieldset className="grid gap-2">
+            <legend className="mb-1 text-sm font-medium">Fuso e horário comercial</legend>
+            <label className="grid gap-1 text-sm" htmlFor="contato-fuso">
+              Fuso
+              <select
+                id="contato-fuso"
+                className="h-10 rounded-md border border-linha bg-cartao px-3"
+                value={r.fuso}
+                onChange={(e) => setR({ ...r, fuso: e.target.value })}
+              >
+                <option value="">
+                  Pelo telefone
+                  {contato?.fusoEstimado
+                    ? ` (${contato.fusoEstimado.split("/").at(-1)?.replaceAll("_", " ")})`
+                    : ""}
+                </option>
+                {[...new Set([...(r.fuso ? [r.fuso] : []), ...FUSOS])].map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={!r.horario}
+                onChange={(e) =>
+                  setR({
+                    ...r,
+                    horario: e.target.checked
+                      ? null
+                      : { dias: [1, 2, 3, 4, 5], inicio: "09:00", fim: "18:00" },
+                  })
+                }
+              />
+              Horário comercial padrão (segunda a sexta, das 9h às 18h)
+            </label>
+            {r.horario && (
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((nome, i) => (
+                  <label key={nome} className="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={r.horario?.dias.includes(i) ?? false}
+                      onChange={(e) =>
+                        r.horario &&
+                        setR({
+                          ...r,
+                          horario: {
+                            ...r.horario,
+                            dias: e.target.checked
+                              ? [...r.horario.dias, i].sort()
+                              : r.horario.dias.filter((d) => d !== i),
+                          },
+                        })
+                      }
+                    />
+                    {nome}
+                  </label>
+                ))}
+                <input
+                  aria-label="Começa às"
+                  type="time"
+                  className="h-9 rounded-md border border-linha bg-cartao px-2"
+                  value={r.horario.inicio}
+                  onChange={(e) =>
+                    r.horario && setR({ ...r, horario: { ...r.horario, inicio: e.target.value } })
+                  }
+                />
+                <span>às</span>
+                <input
+                  aria-label="Termina às"
+                  type="time"
+                  className="h-9 rounded-md border border-linha bg-cartao px-2"
+                  value={r.horario.fim}
+                  onChange={(e) =>
+                    r.horario && setR({ ...r, horario: { ...r.horario, fim: e.target.value } })
+                  }
+                />
+              </div>
+            )}
+            <span className="text-xs text-texto-2">
+              Usados nos convites para reuniões e no aviso de horário ruim para o cliente.
+            </span>
+          </fieldset>
+        )}
 
         <div className="grid gap-1.5">
           <label htmlFor="contato-observacoes" className="text-sm font-medium">

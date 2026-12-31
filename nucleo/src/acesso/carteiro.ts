@@ -183,6 +183,7 @@ export function carteiroResend(chave: string, envio: typeof fetch = fetch): Cart
                 filename: a.nome,
                 content: a.conteudo.toString("base64"),
                 ...(a.idDoConteudo ? { content_id: a.idDoConteudo } : {}),
+                ...(a.tipoDoConteudo ? { content_type: a.tipoDoConteudo } : {}),
               })),
             }
           : {}),

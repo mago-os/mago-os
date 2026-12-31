@@ -943,7 +943,7 @@ Mostra o histórico de um contato que o seu responsável pode ver, do mais novo 
 Recebe:
 
 - `contatoId` (id, obrigatório): Identificador (UUID).
-- `grupo` ("conversas" | "vendas" | "financeiro" | "tarefas" | "atendimento"): conversas, vendas (negócios e propostas), financeiro (contas, cobranças, e-mails, régua, contratos), tarefas ou atendimento (chamados).
+- `grupo` ("conversas" | "vendas" | "financeiro" | "tarefas" | "atendimento" | "agenda"): conversas, vendas (negócios e propostas), financeiro (contas, cobranças, e-mails, régua, contratos), tarefas, atendimento (chamados) ou agenda (reuniões com o contato).
 - `antes` (data e hora): Data e hora ISO 8601 com fuso.
 
 Devolve:
@@ -966,6 +966,7 @@ Recebe:
 - `etiquetas` (lista de id)
 - `responsavelId` (id ou null)
 - `fuso` (string ou null)
+- `horarioComercial` (objeto ou null)
 - `observacoes` (string ou null)
 
 Devolve:
