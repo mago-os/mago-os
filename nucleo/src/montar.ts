@@ -16,6 +16,7 @@ import {
   cuidarDosAlertasDaAgenda,
   cuidarDosLembretesAosContatos,
   registrarRotasDaAgenda,
+  registrarRotasDoAgendamento,
   registrarRotasDoConvitePublico,
   registrarRotasDoExpediente,
 } from "./agenda/index.ts";
@@ -114,9 +115,12 @@ import {
   criarProvedores,
   cuidarDasAgendas,
   cuidarDasIntegracoes,
+  cuidarDosCanais,
+  lerAgendasDasPessoas,
   ligarAgendaDaConta,
   type OpcoesDasIntegracoes,
   provedorGoogleAgenda,
+  registrarAvisoDoGoogle,
   registrarRotasDasAgendas,
   registrarRotasDasIntegracoes,
 } from "./integracoes/index.ts";
@@ -235,6 +239,8 @@ const FILA_TELEGRAM_ENTREGAS = "telegram-entregas";
 /** As integrações (M13-01): a cada minuto, os testes, os avisos, quem saiu da empresa e o que esperava uma conexão. */
 const FILA_INTEGRACOES = "integracoes";
 const FILA_AGENDA_GOOGLE = "agenda_google";
+/** M13-05: a cada hora, abre e renova os canais de aviso de mudança do Google. */
+const FILA_CANAIS_DO_GOOGLE = "agenda_google_canais";
 
 /** O que a API recebe pronto de quem a monta. */
 export interface DependenciasDaApi {
@@ -455,6 +461,19 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       },
     });
     registrarRotasDasAgendas(app, { ...opcoesDasIntegracoes, verificador });
+    // M13-05: o aviso de mudança do Google (sem login) e os canais, abertos e renovados a cada hora.
+    registrarAvisoDoGoogle(app, opcoesDasIntegracoes);
+    const urlPublicaDosCanais = config.acesso.urlPublica;
+    trabalhos.push(async () => {
+      await fila.createQueue(FILA_CANAIS_DO_GOOGLE);
+      await fila.schedule(FILA_CANAIS_DO_GOOGLE, "17 * * * *");
+      await fila.work(FILA_CANAIS_DO_GOOGLE, () =>
+        continuarRastreio(null, FILA_CANAIS_DO_GOOGLE, async () => {
+          const n = await cuidarDosCanais({ ...opcoesDasIntegracoes, urlPublica: urlPublicaDosCanais });
+          if (n > 0) app.log.info({ evento: "agenda_google.canais", n }, "Agenda do Google");
+        }),
+      );
+    });
     trabalhos.push(async () => {
       await fila.createQueue(FILA_AGENDA_GOOGLE);
       await fila.schedule(FILA_AGENDA_GOOGLE, "* * * * *");
@@ -722,6 +741,15 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       segredo: config.acesso.segredo,
     });
     registrarRotasDoExpediente(app, verificador, banco.pool);
+    // M13-05: o link de agendamento (com login, e a página pública /publico/agendamentos/*), que lê o Google na hora.
+    registrarRotasDoAgendamento(app, {
+      poolApp: banco.pool,
+      poolAcesso: poolDoLogin,
+      verificador,
+      segredo: config.acesso.segredo,
+      urlPublica: config.acesso.urlPublica,
+      lerGoogle: (empresaId, pessoas) => lerAgendasDasPessoas(opcoesDasIntegracoes, empresaId, pessoas),
+    });
     registrarRotasDosContatos(app, verificador, banco.pool, {
       poolApp: banco.pool,
       cofre,

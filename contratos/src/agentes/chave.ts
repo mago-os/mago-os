@@ -320,6 +320,8 @@ export const TIPOS_DE_AVISO = [
   "cliente_respondeu_ao_evento",
   "cliente_sem_resposta_ao_evento",
   "lembrete_ao_cliente_falhou",
+  // M13-05: um cliente marcou uma reunião pelo link de agendamento (vai a quem atende).
+  "cliente_marcou_pelo_link",
 ] as const;
 export const TipoDeAviso = Type.Enum(TIPOS_DE_AVISO);
 export type TipoDeAviso = Static<typeof TipoDeAviso>;

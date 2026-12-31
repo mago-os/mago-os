@@ -109,4 +109,22 @@ export interface ApiDaAgenda {
   ): Promise<EventoNoGoogle>;
   /** Apaga (sem mandar aviso). Já apagado não é erro. */
   apagar(cred: Credencial, agenda: string, id: string): Promise<void>;
+  /**
+   * M13-05: pede ao Google o aviso de mudança da agenda (events.watch). O Google chama o endereço com o id do canal e
+   * o segredo (token) quando algo muda. Devolve o id do recurso (para parar) e quando o canal vence.
+   */
+  vigiar(
+    cred: Credencial,
+    agenda: string,
+    canal: CanalPedido,
+  ): Promise<{ idDoRecurso: string; venceEm: Date }>;
+  /** Para o canal (channels.stop). Já parado não é erro. */
+  pararDeVigiar(cred: Credencial, canal: { id: string; idDoRecurso: string }): Promise<void>;
+}
+
+export interface CanalPedido {
+  id: string;
+  segredo: string;
+  endereco: string;
+  segundos: number;
 }

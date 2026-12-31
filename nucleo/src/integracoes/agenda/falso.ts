@@ -25,6 +25,9 @@ export class GoogleFalso {
   readonly contas = new Map<string, Map<string, AgendaFalsa>>();
   /** As ocorrências que `ocorrencias` devolve, por série (o teste preenche para a repetição que o Mago OS não guarda). */
   readonly instancias = new Map<string, EventoNoGoogle[]>();
+  /** M13-05: os canais de aviso abertos (id do canal: a agenda e o segredo), e com true o Google recusa abrir. */
+  readonly canais = new Map<string, { agenda: string; segredo: string }>();
+  recusarCanais = false;
   /** Com true, o próximo syncToken usado responde 410. */
   vencerPontos = false;
   /** O que o Mago OS mandou, para o teste conferir. */
@@ -217,6 +220,18 @@ export class GoogleFalso {
           return;
         }
         this.gravar(conta, agenda, { ...atual, status: "cancelled" });
+      },
+      vigiar: async (cred, agenda, canal) => {
+        this.conferir(cred);
+        this.chamadas.push({ metodo: "vigiar", agenda, id: canal.id, corpo: { endereco: canal.endereco } });
+        if (this.recusarCanais) throw new RecusaDoGoogle(403, "O Google recusou: insufficientPermissions.");
+        this.canais.set(canal.id, { agenda, segredo: canal.segredo });
+        return { idDoRecurso: `recurso-${canal.id}`, venceEm: new Date(Date.now() + canal.segundos * 1000) };
+      },
+      pararDeVigiar: async (cred, canal) => {
+        this.conferir(cred);
+        this.chamadas.push({ metodo: "pararDeVigiar", agenda: "", id: canal.id });
+        this.canais.delete(canal.id);
       },
     };
   }

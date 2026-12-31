@@ -1,3 +1,4 @@
+export { cuidarDosCanais, lerAgendasDasPessoas, registrarAvisoDoGoogle } from "./agenda/canais.ts";
 export { GoogleFalso, googleAgendaFalso } from "./agenda/falso.ts";
 export { registrarRotasDasAgendas } from "./agenda/rotas.ts";
 export { agendasQueDependem, cuidarDasAgendas, ligarAgendaDaConta } from "./agenda/servico.ts";

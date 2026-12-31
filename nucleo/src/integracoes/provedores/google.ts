@@ -223,6 +223,41 @@ export function apiDoGoogleAgenda(): ApiDaAgenda {
       if (r.ok || r.status === 404 || r.status === 410) return;
       throw new RecusaDoGoogle(r.status, `O Google recusou: ${await motivo(r)}.`);
     },
+    async vigiar(cred, agenda, canal) {
+      // Direto, sem chamarApi: uma recusa aqui (permissão, domínio) não derruba a conexão; a leitura de 5 em 5
+      // minutos continua valendo.
+      const j = await jsonOuRecusa<{ resourceId?: string; expiration?: string }>(
+        await chamar(`${API}${ag(agenda)}/events/watch`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${String(cred.acesso ?? "")}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            id: canal.id,
+            type: "web_hook",
+            address: canal.endereco,
+            token: canal.segredo,
+            params: { ttl: String(canal.segundos) },
+          }),
+        }),
+      );
+      if (!j.resourceId) throw new RecusaDoGoogle(502, "O Google não devolveu o canal.");
+      const vence = Number(j.expiration);
+      return {
+        idDoRecurso: j.resourceId,
+        venceEm: new Date(Number.isFinite(vence) && vence > 0 ? vence : Date.now() + canal.segundos * 1000),
+      };
+    },
+    async pararDeVigiar(cred, canal) {
+      const r = await chamar(`${API}/channels/stop`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${String(cred.acesso ?? "")}`, "content-type": "application/json" },
+        body: JSON.stringify({ id: canal.id, resourceId: canal.idDoRecurso }),
+      });
+      if (r.ok || r.status === 404) return;
+      throw new RecusaDoGoogle(r.status, `O Google recusou: ${await motivo(r)}.`);
+    },
   };
 }
 
