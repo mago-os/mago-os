@@ -50,8 +50,9 @@ como elas são compatíveis com a versão anterior, voltar o código basta. Para
   pelo `plataforma.ts iniciar` dentro da imagem no ar (como no teste, trocando a rede e o `api.env` pelos da
   produção). 2FA obrigatório para administradores desde o primeiro acesso.
 - **Telegram:** bot de produção próprio (token em `MAGO_TELEGRAM_TOKEN`), webhook em app.osmago.com/api/telegram/webhook.
-- **Login com Google:** cliente "Mago OS" para app.osmago.com, ainda em "Testando" (só os usuários de teste da lista,
-  até 100) até existir a página de Política de Privacidade (cartão #190).
+- **Login com Google:** cliente "Mago OS" para app.osmago.com, "Em produção" desde 25/11/2026. Em 30/12/2026 ganhou as
+  permissões da agenda (M13-02), o domínio osmago.com confirmado no Search Console e a marca verificada; ver
+  [google-agenda.md](google-agenda.md).
 - **E-mail:** Resend, chave só de envio da produção, remetente `nao-responda@osmago.com`.
 - **MCP:** `https://app.osmago.com/mcp`; cada agente da produção tem chave própria, criada na tela do agente (as do
   teste não valem aqui).
