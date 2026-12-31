@@ -125,7 +125,7 @@ export function registrarRotasDoAgendamento(app: FastifyInstance, o: OpcoesDoLin
     naEmpresa(pedido, (c) => meuLink(c, o, acessoDo(pedido).sessao.pessoa.id)),
   );
 
-  app.patch(
+  app.post(
     "/agenda/meu-link",
     { preHandler: o.verificador.exigir("agenda", "criar") },
     async (pedido, resposta) => {

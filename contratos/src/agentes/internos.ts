@@ -7,6 +7,7 @@
  * congeladas por teste, como as do MCP (o texto muda o que o agente faz).
  */
 import { type Static, type TSchema, Type } from "typebox";
+import { PedidoDeLinkDeReuniao } from "../agenda/agendamento.ts";
 import { PedidoDeEvento } from "../agenda/eventos.ts";
 import { PedidoDeSugestao } from "../agenda/expediente.ts";
 import { EntradaDeProcurarNaCentral, EntradaDeSugerirArtigo } from "../atendimento/central.ts";
@@ -531,6 +532,20 @@ export const FERRAMENTAS_INTERNAS = [
     papeis: ["coordenador", "especialista"],
   },
   {
+    nome: "ver_link_de_agendamento",
+    descricao:
+      "Mostra o link de agendamento de quem pediu (ou de outra pessoa da empresa, se o link dela estiver ligado): a página em que o cliente escolhe o horário livre e marca a reunião sozinho, sem cadastro. Use para mandar o link a um cliente em vez de combinar o horário por mensagem. Se o link de quem pediu estiver desligado, diga que ela liga em Perfil, Agendamento.",
+    entrada: Type.Object({ pessoaId: Type.Optional(Id) }, { additionalProperties: false }),
+    papeis: ["coordenador", "especialista"],
+  },
+  {
+    nome: "criar_link_de_reuniao",
+    descricao:
+      "Cria o link de uma reunião específica em nome de quem pediu: a página mostra ao cliente só os horários em que quem pediu e as outras pessoas da equipe que vão participar estão livres, e vale para uma marcação só, por 14 dias. Ligue ao negócio ou ao chamado quando houver. Devolve o endereço para mandar ao cliente.",
+    entrada: PedidoDeLinkDeReuniao,
+    papeis: ["coordenador", "especialista"],
+  },
+  {
     nome: "criar_rotina",
     descricao:
       "Cria uma rotina em nome de quem pediu: no horário marcado (gatilho horario) ou quando um evento acontece numa tarefa (gatilho evento, como tarefa concluída num projeto), ela cria uma tarefa, pede algo a um agente interno ou manda um aviso, com a permissão de quem pediu. Nos textos da rotina por evento, {tarefa} vira o título da tarefa que disparou. A rotina nasce desligada; para ligar, use ligar_rotina ou peça à pessoa para ligar em Rotinas. Use só quando a pessoa pedir algo que se repete (exemplo: toda segunda às 8h, ou sempre que uma tarefa do Blog for concluída). Confirme os dias, a hora e o fuso se a pessoa não disse.",
@@ -598,6 +613,13 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Marca a reunião do cliente desta conversa na agenda do vendedor, num horário livre que o cliente aceitou (veja horarios_livres), e liga ao negócio. Depois confirme o dia e a hora ao cliente na resposta.",
     entrada: EntradaDeMarcarReuniao,
+    papeis: ["atendimento"],
+  },
+  {
+    nome: "link_de_agendamento_do_vendedor",
+    descricao:
+      "Devolve o link de agendamento do vendedor (o responsável pelo negócio ou o vendedor padrão): o cliente abre, vê os horários livres e marca a reunião sozinho, e recebe o convite por e-mail. Quando o vendedor tem o link ligado, mande o link ao cliente na resposta em vez de oferecer horários um a um. Sem link ligado, use horarios_livres e marcar_reuniao.",
+    entrada: Type.Object({}, { additionalProperties: false }),
     papeis: ["atendimento"],
   },
   // M9-07 (decisão 0075): a passagem entre o agente geral e os especialistas do canal, os itens do negócio e o desconto.

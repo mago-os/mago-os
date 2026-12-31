@@ -306,6 +306,27 @@ export async function mudarMeuLink(
   return meuLink(c, o, pessoaId);
 }
 
+/** O link da pessoa, se está ligado (para os agentes mandarem): o endereço e a duração. */
+export async function linkLigadoDaPessoa(
+  c: pg.PoolClient,
+  o: OpcoesDoAgendamento,
+  pessoaId: string,
+): Promise<{ url: string; titulo: string; duracaoEmMinutos: number } | null> {
+  const r = await c.query<{ id: string }>(
+    `select l.id from links_de_agendamento l
+       join vinculos v on v.empresa_id = l.empresa_id and v.pessoa_id = l.pessoa_id and v.situacao = 'ativo'
+      where l.empresa_id = empresa_ativa() and l.pessoa_id = $1 and l.tipo = 'pessoa' and l.ligado`,
+    [pessoaId],
+  );
+  const l = r.rows[0] ? await lerLink(c, r.rows[0].id) : null;
+  if (!l) return null;
+  return {
+    url: urlDoLink(o, l, await enderecoDaEmpresa(c)),
+    titulo: l.titulo,
+    duracaoEmMinutos: l.duracao_em_minutos,
+  };
+}
+
 function paraLinkDeReuniao(o: OpcoesDoAgendamento, l: LinhaDoLink): LinkDeReuniao {
   return {
     id: l.id,

@@ -50,6 +50,7 @@ import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
 import { linkParaMarcarReuniao } from "./Agenda";
+import { LinkDeReuniao } from "./Agendamento";
 import { HistoricoDoContato } from "./HistoricoDoContato";
 import { SatisfacaoDoChamado } from "./PesquisaDeSatisfacao";
 import { quando, usePessoas } from "./Tarefas";
@@ -711,6 +712,11 @@ export function PaginaDoChamado({
             Marcar reunião
           </a>
         </div>
+        <LinkDeReuniao
+          euId={euId}
+          titulo={`Chamado nº ${ch.numero}: ${ch.titulo}`.slice(0, 200)}
+          chamadoId={ch.id}
+        />
         {ch.juntadoEm && (
           <p className="text-sm">
             Juntado ao{" "}
