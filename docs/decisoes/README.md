@@ -161,3 +161,4 @@ Uma nota curta por decisão importante: o que foi decidido, por quê e o que foi
 | [0153](0153-google-agenda.md) | Google Agenda nos dois sentidos, com várias contas: agendas completas ou só ocupado, uma principal, sem eco, a última mudança vale, e quem manda o alerta | Aceita |
 | [0154](0154-expediente-feriados-e-sugestao.md) | Expediente de cada pessoa, ausências, feriados da empresa numa lista só, aviso de fora do expediente e sugestão de horários | Aceita |
 | [0155](0155-cliente-no-evento.md) | Cliente no evento: convite por e-mail com arquivo de agenda, resposta pela página do link, lembretes por WhatsApp e e-mail e avisos ao responsável | Aceita |
+| [0156](0156-link-de-agendamento.md) | Link de agendamento: o da pessoa e o de uma reunião, página sem cadastro, contato sem duplicar, um horário por cliente, remarcar pela página, link pelos agentes e aviso rápido do Google | Proposta |
