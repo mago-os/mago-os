@@ -51,7 +51,7 @@ catalog:
   "@simplewebauthn/browser": 13.3.0
   qrcode: 1.5.4
   "@types/qrcode": 1.5.6
-  "@fastify/websocket": 11.3.7
+  "@fastify/websocket": 11.3.8
   "@modelcontextprotocol/sdk": 1.32.2
   # M4-10: o Claude Code oficial, para os agentes internos usarem o plano de assinatura da Anthropic.
   "@anthropic-ai/claude-agent-sdk": 0.3.329
@@ -80,6 +80,10 @@ overrides:
   # @modelcontextprotocol/sdk e pelo glob do vite-plugin-pwa, que ainda aceitam a 7.0.x. Tirar quando os dois pedirem
   # a 7.1.0 ou maior (conferir com `pnpm why cross-spawn`).
   "cross-spawn@<7.1.0": ^7.1.2
+  # ws >= 8.0.0 < 8.23.2: duas falhas de negação de serviço nas conexões WebSocket (alertas altos GHSA-rx28-c24h-x234 e
+  # GHSA-w7p6-25gg-jppr, 30/12/2026). Chega pelo @fastify/websocket. Tirar quando ele pedir a 8.23.2 ou maior
+  # (conferir com `pnpm why ws`).
+  "ws@>=8.0.0 <8.23.2": ^8.23.4
 
 # Alertas de segurança ignorados pelo `pnpm audit`, sempre com motivo, aprovação do Sandro e data para rever.
 auditConfig:
