@@ -17,7 +17,7 @@ import type {
   PedidoDeMarcacao,
 } from "@mago-os/contratos";
 import { CalendarClock, ChevronLeft, ChevronRight, Copy, Link2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/componentes/ui/button";
 import { Campo } from "@/componentes/ui/campo";
 import { Card, CardDescricao, CardTitulo } from "@/componentes/ui/card";
@@ -234,19 +234,38 @@ export function AgendarPublico({ caminho }: { caminho: string }) {
     [base, versao],
   );
 
+  type Prova = { desafio: DesafioDoAgendamento; resposta: string; em: number } | null;
+  const desafio = useRef<{ em: number; prova: Promise<Prova> } | null>(null);
+  const novaProva = useCallback(async (): Promise<Prova> => {
+    const em = Date.now();
+    const d = await pedir<DesafioDoAgendamento>("GET", `${base}/desafio`);
+    if (!d.ok || !d.dados) return null;
+    return { desafio: d.dados, resposta: await resolverDesafio(d.dados), em };
+  }, [base]);
+  useEffect(() => {
+    if (escolhido && base) desafio.current = { em: Date.now(), prova: novaProva() };
+  }, [escolhido, base, novaProva]);
+
   async function marcar(ev: React.FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     if (!escolhido) return;
     const f = new FormData(ev.currentTarget);
     setEnviando(true);
     setMensagem(null);
-    const d = await pedir<DesafioDoAgendamento>("GET", `${base}/desafio`);
-    if (!d.ok || !d.dados) {
+    // O desafio começa a ser resolvido quando o horário é escolhido; só vale 2 segundos depois de pedido.
+    const prova = await (desafio.current && Date.now() - desafio.current.em < 9 * 60_000
+      ? desafio.current.prova
+      : novaProva());
+    desafio.current = null;
+    if (!prova) {
       setEnviando(false);
-      setMensagem({ tipo: "erro", texto: d.mensagem ?? "Não deu para marcar agora. Tente de novo." });
+      setMensagem({ tipo: "erro", texto: "Não deu para marcar agora. Tente de novo." });
       return;
     }
-    const resposta = await resolverDesafio(d.dados);
+    const falta = prova.em + 2_200 - Date.now();
+    if (falta > 0) await new Promise((r) => setTimeout(r, falta));
+    const d = { dados: prova.desafio };
+    const resposta = prova.resposta;
     const whatsapp = String(f.get("whatsapp") ?? "").replace(/[^\d+]/g, "");
     const assunto = String(f.get("assunto") ?? "").trim();
     const corpo: PedidoDeMarcacao = {
@@ -387,7 +406,7 @@ export function MeuLinkDeAgendamento() {
     if (r.ok && r.dados) {
       setLink(r.dados);
       setVersao((v) => v + 1);
-    }
+    } else await carregar();
     setMensagem(r.ok ? { tipo: "ok", texto: ok } : { tipo: "erro", texto: r.mensagem ?? "" });
   }
 
@@ -426,9 +445,11 @@ export function MeuLinkDeAgendamento() {
         <input
           type="checkbox"
           checked={link.ligado}
-          onChange={(e) =>
-            void mudar({ ligado: e.target.checked }, e.target.checked ? "Link ligado." : "Link desligado.")
-          }
+          onChange={(e) => {
+            const ligado = e.target.checked;
+            setLink({ ...link, ligado });
+            void mudar({ ligado }, ligado ? "Link ligado." : "Link desligado.");
+          }}
         />
         Receber marcações pelo link
       </label>
