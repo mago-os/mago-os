@@ -1,7 +1,7 @@
 # 0157 E-mail da empresa em Conversas
 
 - **Data:** 01/01/2027
-- **Situação:** proposta (esperando o Sandro nas perguntas A a J)
+- **Situação:** aceita (o Sandro aprovou as recomendações das perguntas A a K em 01/01/2027, depois de pedir mais explicação de A, B, C, G e H)
 - **Tarefa:** M13-06, cartão #541
 - **Usa:** a [0152](0152-integracoes-ligadas-direto.md) (conexões, cofre, saúde e avisos), a
   [0051](0051-conversas-com-contatos.md) (canais, conversas e alcance) e o antivírus dos anexos
