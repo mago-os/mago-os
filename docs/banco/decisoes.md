@@ -1496,3 +1496,26 @@ A M13-05 (decisão 0156, migração 0152) deixa o cliente marcar sozinho e traz 
   abre e renova os canais.
 - Um tipo de aviso novo: `cliente_marcou_pelo_link`, para o dono do link (ou quem criou o link da reunião).
 
+
+## 148. O e-mail da empresa em Conversas (01/01/2027)
+
+A M13-06 (decisão 0157, migração 0153) traz as caixas de e-mail da empresa para Conversas:
+
+- A caixa é uma conexão das integrações (`conexoes`, provedores `email_workspace`, `email_gmail` e `email_outro`), com
+  a senha ou o token no cofre. `apps_das_integracoes` guarda o app interno do Google Workspace de cada empresa (o ID e
+  o segredo cifrado; o segredo nunca volta à tela).
+- `canais_de_contato` aceita o provedor `email`: o `identificador` é o endereço do canal (o da caixa ou um apelido
+  dela), `conexao_id` liga o canal à caixa, `principal_da_caixa` marca o canal que recebe o que chega para um endereço
+  sem canal (um por caixa), `so_da_area` deixa o canal só para a área e o administrador e `assinatura_do_email` vai
+  no fim de cada resposta.
+- `conversas_com_contatos` ganha `assunto` e `por_email`. No e-mail, cada troca é uma conversa: a regra de "uma
+  aberta por contato no canal" não vale para elas.
+- `mensagens_com_contatos` ganha `email` (o cabeçalho: de, para, cópia e assunto) e `html` (o corpo formatado, que a
+  tela mostra isolado e que a IA não lê). O `id_no_provedor` de uma mensagem de e-mail é o Message-ID: é ele que junta
+  a resposta à troca e que evita repetir o que a leitura dos Enviados acha.
+- `leituras_de_email`: onde parou a leitura de cada pasta (Caixa de entrada e Enviados) de cada caixa, pelo número do
+  servidor (UID) e pela validade dele. A primeira leitura só marca o ponto: só entra o que chegar depois da conexão.
+- `emails_filtrados`: propaganda, resposta automática e aviso de sistema, por 30 dias, com o e-mail inteiro no
+  depósito para liberar depois.
+- `empresas_com_caixas_de_email_a_ler()`: a função (`SECURITY DEFINER`, só ids) que a rotina de cada minuto usa para
+  achar as empresas com leitura vencida ou filtrado a apagar. Daí em diante, tudo passa pelo `comEmpresa`, com o RLS.

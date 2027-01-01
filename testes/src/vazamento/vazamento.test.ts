@@ -48,6 +48,20 @@ const TELEGRAM_DO_FUNCIONARIO: Record<Sigla, number> = { A: 7201, B: 7202 };
  * Rotas fora do roteiro, com o motivo. Cada uma é coberta de outro jeito (nesta mesma suíte ou num teste próprio).
  */
 const FORA: Record<string, string> = {
+  "GET /email/servidor":
+    "e-mail da empresa (M13-06): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não cria canal com a caixa, não lista nem libera os filtrados (404) e não vê as conversas",
+  "GET /email/app-do-workspace":
+    "e-mail da empresa (M13-06): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não cria canal com a caixa, não lista nem libera os filtrados (404) e não vê as conversas",
+  "PUT /email/app-do-workspace":
+    "e-mail da empresa (M13-06): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não cria canal com a caixa, não lista nem libera os filtrados (404) e não vê as conversas",
+  "POST /canais/email":
+    "e-mail da empresa (M13-06): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não cria canal com a caixa, não lista nem libera os filtrados (404) e não vê as conversas",
+  "POST /canais/:id/email":
+    "e-mail da empresa (M13-06): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não cria canal com a caixa, não lista nem libera os filtrados (404) e não vê as conversas",
+  "GET /email/filtrados":
+    "e-mail da empresa (M13-06): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não cria canal com a caixa, não lista nem libera os filtrados (404) e não vê as conversas",
+  "POST /email/filtrados/:id/liberar":
+    "e-mail da empresa (M13-06): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não cria canal com a caixa, não lista nem libera os filtrados (404) e não vê as conversas",
   "GET /integracoes/provedores":
     "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
   "GET /integracoes/conexoes":

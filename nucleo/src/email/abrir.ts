@@ -107,6 +107,40 @@ export function motivoDoFiltro(
   return null;
 }
 
+const ENTIDADES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/**
+ * O texto de um e-mail só em HTML, como a pessoa vê: sem script, estilo e cabeçalho, sem o que está escondido
+ * (display:none, visibility:hidden, tamanho ou opacidade zero, o atributo hidden) e sem as imagens. É este texto que a
+ * IA lê (pergunta F): uma instrução escondida no HTML não chega a ela.
+ */
+export function textoDoHtml(html: string): string {
+  let h = html.slice(0, 2_000_000).replace(/<!--[\s\S]*?-->/g, "");
+  h = h.replace(/<(script|style|head|title|noscript|template|svg)\b[\s\S]*?<\/\1\s*>/gi, "");
+  // As citações das mensagens anteriores (o Gmail e o Outlook citam em blockquote).
+  h = h.replace(/<blockquote\b[\s\S]*?<\/blockquote\s*>/gi, "");
+  const escondido =
+    /<(\w+)\b[^>]*(?:\bhidden\b|style\s*=\s*["'][^"']*(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])|max-height\s*:\s*0(?![.\d]))[^"']*["'])[^>]*>[\s\S]*?<\/\1\s*>/gi;
+  for (let i = 0; i < 5 && escondido.test(h); i++) h = h.replace(escondido, "");
+  h = h
+    .replace(/<(br|\/p|\/div|\/li|\/tr|\/h[1-6])\b[^>]*>/gi, "\n")
+    .replace(/<li\b[^>]*>/gi, "- ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (t, e: string) => {
+      if (e[0] === "#") {
+        const n = e[1]?.toLowerCase() === "x" ? Number.parseInt(e.slice(2), 16) : Number(e.slice(1));
+        return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : "";
+      }
+      return ENTIDADES[e.toLowerCase()] ?? t;
+    });
+  return h
+    .split("\n")
+    .map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** Abre o e-mail. Sem Message-ID, usa um resumo do conteúdo (o mesmo e-mail lido duas vezes não entra duas vezes). */
 export async function abrirEmail(fonte: Buffer): Promise<EmailLido> {
   const m = await simpleParser(fonte, {
@@ -127,7 +161,8 @@ export async function abrirEmail(fonte: Buffer): Promise<EmailLido> {
     })
     .map((x) => x.replace(/[<>]/g, "").trim().toLowerCase())
     .filter((x) => x.includes("@"));
-  const textoCru = m.text ?? (typeof m.html === "string" ? m.html.replace(/<[^>]+>/g, " ") : "");
+  // Com HTML, o texto sai dele, como a pessoa vê: sem o que está escondido (instrução para a IA) e sem as imagens.
+  const textoCru = typeof m.html === "string" ? textoDoHtml(m.html) || m.text || "" : (m.text ?? "");
   const texto = semCitacoes(textoCru).slice(0, TEXTO_MAXIMO) || null;
   const html = typeof m.html === "string" && m.html.length <= HTML_MAXIMO ? m.html : null;
   const anexos = m.attachments
