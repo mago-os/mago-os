@@ -784,7 +784,7 @@ export async function receberMensagem(c: pg.PoolClient, m: MensagemQueChegou): P
  * minutos por conversa. A mensagem que cai na folga depois de resolver (regra 13) avisa o dono ou, sem dono, a equipe
  * do canal, também no máximo uma vez a cada 5 minutos. O texto do aviso nunca leva o que o cliente escreveu.
  */
-async function avisarDaMensagemNova(
+export async function avisarDaMensagemNova(
   c: pg.PoolClient,
   conversaId: string,
   conversaNova: boolean,

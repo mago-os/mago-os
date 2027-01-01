@@ -12,12 +12,17 @@
 import { type Static, Type } from "typebox";
 import { conferir, DataHora, Id, OuNulo, type Problema, Texto } from "../comum.ts";
 import { Area } from "../identidade/vinculo.ts";
+import { CabecalhoDoEmail } from "./email.ts";
 import { AgenteAtual } from "./especialistas.ts";
 
-/** evolution (WhatsApp pela Evolution API), meta (WhatsApp oficial) ou site (o balão do chat no site). */
-export const PROVEDORES_DE_CANAL = ["evolution", "meta", "site"] as const;
+/**
+ * evolution (WhatsApp pela Evolution API), meta (WhatsApp oficial), site (o balão do chat no site) ou email (uma
+ * caixa de e-mail da empresa, M13-06).
+ */
+export const PROVEDORES_DE_CANAL = ["evolution", "meta", "site", "email"] as const;
 export const ProvedorDeCanal = Type.Enum(PROVEDORES_DE_CANAL, {
-  description: "evolution (WhatsApp pela Evolution API), meta (WhatsApp oficial) ou site (balão do site).",
+  description:
+    "evolution (WhatsApp pela Evolution API), meta (WhatsApp oficial), site (balão do site) ou email (caixa de e-mail da empresa).",
 });
 export type ProvedorDeCanal = Static<typeof ProvedorDeCanal>;
 
@@ -29,6 +34,12 @@ export type SituacaoDeCanal = Static<typeof SituacaoDeCanal>;
 const TelefoneDoCanal = Type.String({
   pattern: "^\\+[1-9][0-9]{7,14}$",
   description: "O número conectado, no formato internacional (ex.: +5511987654321).",
+});
+/** O endereço de um canal de e-mail (M13-06), em minúsculas. */
+export const EnderecoDoCanal = Type.String({
+  pattern: "^[^@\\sA-Z]{1,64}@[a-z0-9.-]{3,253}$",
+  maxLength: 320,
+  description: "O endereço de e-mail do canal, em minúsculas (ex.: contato@empresa.com.br).",
 });
 
 /** O modo do agente no canal (decisão 3 da spec do M8): começa em "sugere". */
@@ -242,8 +253,8 @@ export const Canal = Type.Object(
     nome: Texto(80, "Nome do canal (ex.: WhatsApp comercial)."),
     provedor: ProvedorDeCanal,
     situacao: SituacaoDeCanal,
-    /** O número conectado (no balão do site, nulo). */
-    identificador: OuNulo(TelefoneDoCanal),
+    /** O número conectado, ou o endereço no canal de e-mail (no balão do site, nulo). */
+    identificador: OuNulo(Type.Union([TelefoneDoCanal, EnderecoDoCanal])),
     /** A equipe que atende (a área das pessoas). Nula: todos os funcionários veem as conversas do canal. */
     area: OuNulo(Area),
     agenteId: OuNulo(Id),
@@ -286,11 +297,19 @@ export const Canal = Type.Object(
     vendaSemHumano: Type.Optional(OuNulo(VendaSemHumano)),
     /** M11-04: o canal de suporte (nulo: não abre chamado sozinho). */
     chamados: Type.Optional(OuNulo(ChamadosDoCanal)),
+    /** M13-06, só no e-mail: a caixa conectada em Integrações que recebe e envia pelo canal. */
+    conexaoId: Type.Optional(Id),
+    /** M13-06: recebe o que chega à caixa para um endereço sem canal próprio. */
+    principalDaCaixa: Type.Optional(Type.Boolean()),
+    /** M13-06: só a área do canal e o administrador veem as conversas (nem os gestores de outras áreas). */
+    soDaArea: Type.Optional(Type.Boolean()),
+    /** M13-06: a assinatura no fim dos e-mails do canal. */
+    assinaturaDoEmail: Type.Optional(OuNulo(Type.String({ maxLength: 2000 }))),
     criadoEm: DataHora,
   },
   {
     additionalProperties: false,
-    description: "Canal de conversa da empresa: um número de WhatsApp ou um balão.",
+    description: "Canal de conversa da empresa: um número de WhatsApp, um balão ou uma caixa de e-mail.",
   },
 );
 export type Canal = Static<typeof Canal>;
@@ -331,8 +350,8 @@ export const ConversaComContato = Type.Object(
     contatoNome: Texto(200, "Nome do contato."),
     /** Falso no contato criado sozinho pela conversa, até alguém confirmar o nome. */
     contatoIdentificado: Type.Boolean(),
-    /** Por onde o contato fala: o telefone ou o visitante do site. */
-    identificador: Texto(120, "O telefone ou o visitante do site."),
+    /** Por onde o contato fala: o telefone, o e-mail ou o visitante do site. */
+    identificador: Texto(320, "O telefone, o e-mail ou o visitante do site."),
     /** O telefone está em mais de um contato: a tela avisa e deixa trocar. */
     maisDeUmContato: Type.Boolean(),
     /** A pessoa da equipe que cuida (nula: com o agente ou sem dono). */
@@ -350,6 +369,8 @@ export const ConversaComContato = Type.Object(
     idiomaDoCliente: Type.Optional(OuNulo(IdiomaDoCliente)),
     /** Quem atende agora, com a conversa no agente (M9-07): o agente geral do canal ou um especialista. */
     agenteAtual: Type.Optional(OuNulo(AgenteAtual)),
+    /** M13-06: no e-mail, cada troca é uma conversa, com o assunto dela. Só vem no e-mail. */
+    assunto: Type.Optional(OuNulo(Type.String({ maxLength: 300 }))),
     /** Quando o agente passou a conversa para uma pessoa (M8-06), com o motivo e o resumo; nula sem passagem. */
     passagem: Type.Optional(
       OuNulo(
@@ -488,6 +509,10 @@ export const MensagemDaConversa = Type.Object(
     arquivo: OuNulo(ArquivoDaMensagem),
     /** No balão do site (M8-07): a página onde o visitante escreveu. */
     pagina: Type.Optional(OuNulo(PaginaDoSite)),
+    /** M13-06, no e-mail: de, para, cópia e assunto. Só vem no e-mail. */
+    email: Type.Optional(CabecalhoDoEmail),
+    /** M13-06: o e-mail tem versão formatada (HTML), que a tela pede à parte. Só vem quando é verdade. */
+    temHtml: Type.Optional(Type.Literal(true)),
     /** Mandada pela API pública, por uma chave da empresa (M8-11, decisão 0060). Só vem quando é verdade. */
     pelaApi: Type.Optional(Type.Literal(true)),
     /** Na resposta do agente em áudio (M12-14): a voz que falou (ex.: "gpt-4o-mini-tts:coral"). Só vem quando há. */

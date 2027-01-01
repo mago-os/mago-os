@@ -29,6 +29,7 @@ import { criarAviso } from "../avisos/index.ts";
 import type { Cofre } from "../contas-de-ia/cofre.ts";
 import { comEmpresa } from "../empresa.ts";
 import {
+  type AppDoProvedor,
   type CamadaDoProvedor,
   type ConexaoFeita,
   type Credencial,
@@ -255,7 +256,69 @@ export async function iniciarLogin(
       MINUTOS_DO_LOGIN,
     ],
   );
-  return camada.enderecoDeLogin({ estado, desafio, retorno: p.retorno });
+  const app = camada.appDaEmpresa ? await appDoProvedor(o, c, empresaId, camada) : undefined;
+  return camada.enderecoDeLogin({ estado, desafio, retorno: p.retorno, ...(app ? { app } : {}) });
+}
+
+const rotuloDoApp = (provedor: string) => `integracoes-app:${provedor}`;
+
+/**
+ * O app da própria empresa num provedor (M13-06: o app interno do Google Workspace). Sem ele guardado, o login não
+ * começa: o administrador segue o passo a passo e guarda o ID e o segredo antes.
+ */
+export async function appDoProvedor(
+  o: OpcoesDasIntegracoes,
+  c: pg.PoolClient,
+  empresaId: string,
+  camada: CamadaDoProvedor,
+): Promise<AppDoProvedor> {
+  const cofre = cofreOuErro(o);
+  const r = await c.query<{ cliente_id: string; segredo_cifrado: Buffer }>(
+    "select cliente_id, segredo_cifrado from apps_das_integracoes where empresa_id = empresa_ativa() and provedor = $1",
+    [camada.id],
+  );
+  const l = r.rows[0];
+  if (!l)
+    throw new ErroDaIntegracao(
+      "APP_NAO_GUARDADO",
+      `Antes de conectar, guarde o app da empresa para ${camada.nome} (o passo a passo está na tela).`,
+      409,
+    );
+  return {
+    id: l.cliente_id,
+    segredo: await cofre.abrirSegredo(c, empresaId, rotuloDoApp(camada.id), l.segredo_cifrado),
+  };
+}
+
+/** Guarda (ou troca) o app da empresa num provedor. O segredo vai cifrado para o cofre e nunca volta. */
+export async function guardarAppDoProvedor(
+  o: OpcoesDasIntegracoes,
+  c: pg.PoolClient,
+  empresaId: string,
+  d: { provedor: string; clienteId: string; segredo: string; pessoaId: string },
+): Promise<void> {
+  const cofre = cofreOuErro(o);
+  const cifrado = await cofre.guardarSegredo(c, empresaId, rotuloDoApp(d.provedor), d.segredo);
+  await c.query(
+    `insert into apps_das_integracoes (empresa_id, provedor, cliente_id, segredo_cifrado, guardado_por)
+     values (empresa_ativa(), $1, $2, $3, $4)
+     on conflict (empresa_id, provedor) do update set cliente_id = excluded.cliente_id,
+        segredo_cifrado = excluded.segredo_cifrado, guardado_por = excluded.guardado_por, guardado_em = now()`,
+    [d.provedor, d.clienteId, cifrado, d.pessoaId],
+  );
+}
+
+/** O app guardado, como a tela mostra (o ID e quando; nunca o segredo). */
+export async function appGuardado(
+  c: pg.PoolClient,
+  provedor: string,
+): Promise<{ clienteId: string; guardadoEm: string } | null> {
+  const r = await c.query<{ cliente_id: string; guardado_em: Date }>(
+    "select cliente_id, guardado_em from apps_das_integracoes where empresa_id = empresa_ativa() and provedor = $1",
+    [provedor],
+  );
+  const l = r.rows[0];
+  return l ? { clienteId: l.cliente_id, guardadoEm: l.guardado_em.toISOString() } : null;
 }
 
 interface PedidoAberto {

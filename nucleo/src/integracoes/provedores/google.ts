@@ -50,14 +50,14 @@ export function permissoesDoGoogle(scope: string | undefined): string[] {
   return [...new Set(lista)];
 }
 
-const LOGIN = "https://accounts.google.com/o/oauth2/v2/auth";
+export const LOGIN = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
-const REVOGAR = "https://oauth2.googleapis.com/revoke";
+export const REVOGAR = "https://oauth2.googleapis.com/revoke";
 const API = "https://www.googleapis.com/calendar/v3";
 const ESPERA_MS = 20_000;
 
 /** Chama o Google: erro de rede, tempo esgotado, 429 e 5xx são "fora do ar"; 401 é a autorização. */
-async function chamar(url: string, init: RequestInit): Promise<Response> {
+export async function chamar(url: string, init: RequestInit): Promise<Response> {
   let r: Response;
   try {
     r = await fetch(url, { ...init, signal: AbortSignal.timeout(ESPERA_MS) });
@@ -104,7 +104,7 @@ async function jsonOuRecusa<T>(r: Response): Promise<T> {
 }
 
 /** O e-mail da conta, do id_token que veio direto do Google (pela conexão segura, sem precisar conferir a assinatura). */
-function emailDoIdToken(idToken: unknown): string | null {
+export function emailDoIdToken(idToken: unknown): string | null {
   if (typeof idToken !== "string") return null;
   const partes = idToken.split(".");
   try {
@@ -126,7 +126,7 @@ interface RespostaDoToken {
   error?: string;
 }
 
-async function pedirToken(campos: Record<string, string>): Promise<RespostaDoToken> {
+export async function pedirToken(campos: Record<string, string>): Promise<RespostaDoToken> {
   const r = await chamar(TOKEN, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },

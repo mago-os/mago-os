@@ -51,6 +51,7 @@ export * from "./contatos/historico.ts";
 export * from "./conversas/balao.ts";
 export * from "./conversas/conversa-falada.ts";
 export * from "./conversas/conversas.ts";
+export * from "./conversas/email.ts";
 export * from "./conversas/especialistas.ts";
 export * from "./conversas/fala.ts";
 export * from "./conversas/navegacao.ts";

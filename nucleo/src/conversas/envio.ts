@@ -91,7 +91,7 @@ const caminhoDoArquivo = (empresaId: string, arquivoId: string) => `conversas/${
  * Grava o arquivo de uma mensagem: passa pelo antivírus e, limpo, vai para o depósito. Bloqueado, grande demais ou
  * sem o depósito fica só o registro (a mensagem mostra o porquê).
  */
-async function gravarArquivo(
+export async function gravarArquivo(
   o: Pick<OpcoesDasMensagens, "poolApp" | "arquivos">,
   empresaId: string,
   mensagemId: string,
