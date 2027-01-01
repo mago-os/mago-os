@@ -80,7 +80,8 @@ export function servidorDeEmailFalso(): ServidorDeEmailFalso {
         const caixa = entrar(acesso);
         s.leituras++;
         const p = caixa[pasta];
-        if (desde === null) return { pasta: nome(pasta), uidValidity: p.uidValidity, proximoUid: p.proximo, emails: [] };
+        if (desde === null)
+          return { pasta: nome(pasta), uidValidity: p.uidValidity, proximoUid: p.proximo, emails: [] };
         const emails = p.emails.filter((e) => e.uid > desde).slice(0, limite);
         return { pasta: nome(pasta), uidValidity: p.uidValidity, proximoUid: p.proximo, emails };
       },
@@ -93,7 +94,8 @@ export function servidorDeEmailFalso(): ServidorDeEmailFalso {
         }
         s.enviados.push({ usuario: acesso.usuario, de: e.de, para: e.para, fonte: e.fonte });
         // Como o Gmail: o envio já guarda nos Enviados.
-        if (acesso.smtpGuardaNosEnviados) caixa.enviados.emails.push({ uid: caixa.enviados.proximo++, fonte: e.fonte });
+        if (acesso.smtpGuardaNosEnviados)
+          caixa.enviados.emails.push({ uid: caixa.enviados.proximo++, fonte: e.fonte });
       },
       async guardarNosEnviados(acesso, fonte) {
         const caixa = entrar(acesso);
@@ -118,7 +120,8 @@ export function servidorDeEmailFalso(): ServidorDeEmailFalso {
     }
     const caixa = caixas.get(acesso.usuario.toLowerCase());
     const senha = "senha" in acesso.entrada ? acesso.entrada.senha : `token:${acesso.entrada.token}`;
-    if (!caixa || caixa.senha !== senha) throw new ErroDeAutorizacao("A caixa recusou a senha ou a autorização.");
+    if (!caixa || caixa.senha !== senha)
+      throw new ErroDeAutorizacao("A caixa recusou a senha ou a autorização.");
     return caixa;
   }
 

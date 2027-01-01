@@ -87,6 +87,12 @@ import { registrarRotasDosConvites } from "./convites/rotas.ts";
 import { registrarRotasDosCustos } from "./custos/index.ts";
 import { registrarRotasDosDadosDaEmpresa } from "./dados-da-empresa/index.ts";
 import { registrarRotasDaMarca } from "./dados-da-empresa/marca.ts";
+import { type ClienteDeEmail, clienteDeEmail } from "./email/cliente.ts";
+import { enviarEmailPendente } from "./email/enviar.ts";
+import { comecarLeituras, lerCaixasDeEmail } from "./email/ler.ts";
+import { ehProvedorDeEmail, provedoresDeEmail, type ResolverMx } from "./email/provedores.ts";
+import { registrarRotasDoEmail } from "./email/rotas.ts";
+import { comEmpresa } from "./empresa.ts";
 import { registrarRotasDasEtiquetas } from "./etiquetas/rotas.ts";
 import { registrarRotasDosAgentesNoFinanceiro } from "./financeiro/agentes.ts";
 import { conferirContasDePagamentos } from "./financeiro/baixa-automatica.ts";
@@ -238,6 +244,7 @@ const FILA_WHATSAPP_ENTREGAS = "whatsapp-entregas";
 const FILA_TELEGRAM_ENTREGAS = "telegram-entregas";
 /** As integrações (M13-01): a cada minuto, os testes, os avisos, quem saiu da empresa e o que esperava uma conexão. */
 const FILA_INTEGRACOES = "integracoes";
+const FILA_EMAIL = "email_leitura";
 const FILA_AGENDA_GOOGLE = "agenda_google";
 /** M13-05: a cada hora, abre e renova os canais de aviso de mudança do Google. */
 const FILA_CANAIS_DO_GOOGLE = "agenda_google_canais";
@@ -275,6 +282,10 @@ export interface DependenciasDaApi {
   conectoresDePagamento?: FabricaDeConectores;
   /** Os provedores das integrações (M13-01). Nos testes, o falso. */
   integracoes?: CamadaDoProvedor[];
+  /** Nos testes: o servidor de e-mail falso (M13-06). Padrão: IMAP e SMTP de verdade. */
+  clienteDeEmail?: ClienteDeEmail;
+  /** Nos testes: a consulta do MX dos domínios (M13-06). Padrão: o DNS de verdade. */
+  mxDoEmail?: ResolverMx;
 }
 
 /** As peças de dentro, para os testes rodarem os trabalhos da fila com a mesma montagem (M6-01). */
@@ -439,12 +450,20 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     });
     // Integrações (M13-01, decisão 0152): as conexões com os provedores de fora, a saúde e o que espera por elas. O
     // Google Agenda (M13-02, decisão 0153) liga com MAGO_GOOGLE_ID e MAGO_GOOGLE_SEGREDO.
+    // M13-06 (decisão 0157): as caixas de e-mail da empresa são conexões das integrações, pelo IMAP e pelo SMTP.
+    const clienteDoEmail = deps.clienteDeEmail ?? clienteDeEmail();
+    const camadasDasIntegracoes =
+      deps.integracoes ?? (config.acesso?.google ? [provedorGoogleAgenda(config.acesso.google)] : []);
     const opcoesDasIntegracoes: OpcoesDasIntegracoes = {
       poolApp: banco.pool,
       cofre,
-      provedores: criarProvedores(
-        deps.integracoes ?? (config.acesso?.google ? [provedorGoogleAgenda(config.acesso.google)] : []),
-      ),
+      provedores: criarProvedores([
+        ...camadasDasIntegracoes,
+        ...provedoresDeEmail({
+          cliente: clienteDoEmail,
+          ...(deps.mxDoEmail ? { mx: deps.mxDoEmail } : {}),
+        }).filter((e) => !camadasDasIntegracoes.some((x) => x.id === e.id)),
+      ]),
       dependentes: [agendasQueDependem],
       log: app.log,
       reenviar: async (nome, dados) => {
@@ -458,6 +477,9 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
       aoConectar: async (empresaId, conexaoId, provedor) => {
         if (provedor === PROVEDOR_GOOGLE_AGENDA)
           await ligarAgendaDaConta(opcoesDasIntegracoes, empresaId, conexaoId);
+        // M13-06: a caixa de e-mail começa a ser lida (só o que chegar daqui em diante).
+        if (ehProvedorDeEmail(provedor))
+          await comEmpresa(banco.pool, empresaId, (c) => comecarLeituras(c, conexaoId));
       },
     });
     registrarRotasDasAgendas(app, { ...opcoesDasIntegracoes, verificador });
@@ -968,31 +990,64 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     trabalhos.push(async () => {
       await fila.createQueue(FILA_EVOLUTION_ENVIOS);
     });
-    if (evolution)
-      trabalhos.push(async () => {
-        await fila.work<{ empresaId: string; mensagemId: string; rastreio?: RastreioLevado }>(
-          FILA_EVOLUTION_ENVIOS,
-          async (lote) => {
-            for (const t of lote) {
-              const esperar = await continuarRastreio(t.data.rastreio, FILA_EVOLUTION_ENVIOS, () =>
-                enviarPendente(
-                  {
-                    poolApp: banco.pool,
-                    evolution: evolution.cliente,
-                    arquivos: servicosDosAnexos,
-                    log: app.log,
-                    fala: { falador, cofre, log: app.log },
-                    enfileirar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
-                  },
-                  t.data.empresaId,
-                  t.data.mensagemId,
-                ),
-              );
-              if (esperar !== null) await enfileirarEnvio(t.data.empresaId, t.data.mensagemId, esperar);
-            }
-          },
-        );
-      });
+    // M13-06: o e-mail sai pela mesma fila de envio, pela caixa do canal (sem depender da Evolution).
+    const opcoesDoEmail = {
+      ...opcoesDasIntegracoes,
+      cliente: clienteDoEmail,
+      arquivos: servicosDosAnexos,
+      log: app.log,
+      atendimento: {
+        poolApp: banco.pool,
+        acordar: acordarAgente,
+        enviar: (empresaId: string, mensagemId: string) => enfileirarEnvio(empresaId, mensagemId),
+      },
+    };
+    const enviarEmail = (empresaId: string, mensagemId: string) =>
+      enviarEmailPendente(opcoesDoEmail, empresaId, mensagemId);
+    trabalhos.push(async () => {
+      await fila.work<{ empresaId: string; mensagemId: string; rastreio?: RastreioLevado }>(
+        FILA_EVOLUTION_ENVIOS,
+        async (lote) => {
+          for (const t of lote) {
+            const esperar = await continuarRastreio(t.data.rastreio, FILA_EVOLUTION_ENVIOS, () =>
+              evolution
+                ? enviarPendente(
+                    {
+                      poolApp: banco.pool,
+                      evolution: evolution.cliente,
+                      arquivos: servicosDosAnexos,
+                      log: app.log,
+                      fala: { falador, cofre, log: app.log },
+                      enfileirar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
+                      email: enviarEmail,
+                    },
+                    t.data.empresaId,
+                    t.data.mensagemId,
+                  )
+                : // Sem a Evolution, só o e-mail sai (o WhatsApp fica pendente, como antes).
+                  enviarEmail(t.data.empresaId, t.data.mensagemId),
+            );
+            if (esperar !== null) await enfileirarEnvio(t.data.empresaId, t.data.mensagemId, esperar);
+          }
+        },
+      );
+    });
+    // A leitura das caixas de e-mail, a cada minuto (M13-06).
+    trabalhos.push(async () => {
+      await fila.createQueue(FILA_EMAIL);
+      await fila.schedule(FILA_EMAIL, "* * * * *");
+      await fila.work(FILA_EMAIL, () =>
+        continuarRastreio(null, FILA_EMAIL, async () => {
+          const { lidos } = await lerCaixasDeEmail(opcoesDoEmail);
+          if (lidos > 0) app.log.info({ evento: "email.leu", lidos }, "E-mail");
+        }),
+      );
+    });
+    registrarRotasDoEmail(app, {
+      ...opcoesDoEmail,
+      verificador,
+      ...(deps.mxDoEmail ? { mx: deps.mxDoEmail } : {}),
+    });
     // O balão do site (M8-07, decisão 0057): as rotas públicas, sem login, separadas em /balao/*.
     registrarRotasDoBalao(app, {
       poolApp: banco.pool,

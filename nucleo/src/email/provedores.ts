@@ -26,13 +26,17 @@ import type { AcessoAoEmail, ClienteDeEmail } from "./cliente.ts";
 export const ESCOPO_DO_GMAIL = "https://mail.google.com/";
 
 const PERMISSOES_DA_CAIXA: PermissaoDoProvedor[] = [
-  { id: "ler", texto: "Ler os e-mails que chegam e os enviados, a partir da conexão, sem mudar nada na caixa" },
+  {
+    id: "ler",
+    texto: "Ler os e-mails que chegam e os enviados, a partir da conexão, sem mudar nada na caixa",
+  },
   { id: "enviar", texto: "Enviar as respostas escritas no Mago OS" },
 ];
 const PERMISSOES_DO_WORKSPACE: PermissaoDoProvedor[] = [
   {
     id: ESCOPO_DO_GMAIL,
-    texto: "Ler os e-mails da caixa e enviar as respostas escritas no Mago OS (o Mago OS não apaga nem move nada)",
+    texto:
+      "Ler os e-mails da caixa e enviar as respostas escritas no Mago OS (o Mago OS não apaga nem move nada)",
   },
   { id: "email", texto: "Saber qual caixa foi ligada" },
 ];
@@ -105,7 +109,8 @@ const CONHECIDOS: { dominio?: RegExp; mx?: RegExp; servidores: Servidores }[] = 
 
 const DOMINIOS_DO_GMAIL = /^(gmail\.com|googlemail\.com)$/;
 const MX_DO_GOOGLE = /(google\.com|googlemail\.com)$/;
-const DOMINIOS_DA_MICROSOFT = /^(outlook\.com|hotmail\.com|live\.com|msn\.com|outlook\.com\.br|hotmail\.com\.br)$/;
+const DOMINIOS_DA_MICROSOFT =
+  /^(outlook\.com|hotmail\.com|live\.com|msn\.com|outlook\.com\.br|hotmail\.com\.br)$/;
 const MX_DA_MICROSOFT = /(outlook\.com|protection\.outlook\.com)$/;
 
 export type ResolverMx = (dominio: string) => Promise<string[]>;
@@ -126,7 +131,10 @@ export class RecusaDoEmail extends Error {}
  * Descobre o jeito de conectar e os servidores pelo endereço (pergunta A): @gmail.com pede a senha de app; um domínio
  * no Google pede o app interno do Workspace; um provedor conhecido já vem preenchido; o resto, a pessoa preenche.
  */
-export async function descobrirServidor(endereco: string, mx: ResolverMx = resolverMxDeVerdade): Promise<ServidorDeEmail> {
+export async function descobrirServidor(
+  endereco: string,
+  mx: ResolverMx = resolverMxDeVerdade,
+): Promise<ServidorDeEmail> {
   const dominio = endereco.split("@")[1]?.toLowerCase() ?? "";
   if (DOMINIOS_DO_GMAIL.test(dominio))
     return { provedor: "Gmail", jeito: "email_gmail", imap: GMAIL.imap, smtp: GMAIL.smtp };
@@ -255,7 +263,8 @@ export function provedoresDeEmail(o: OpcoesDosProvedoresDeEmail): CamadaDoProved
   const outro: CamadaDoProvedor = {
     id: "email_outro",
     nome: "E-mail de outro provedor",
-    descricao: "Uma caixa da empresa (Hostinger, Locaweb, Zoho e outros) em Conversas, com o e-mail e a senha.",
+    descricao:
+      "Uma caixa da empresa (Hostinger, Locaweb, Zoho e outros) em Conversas, com o e-mail e a senha.",
     tipos: ["empresa"],
     formas: ["senha"],
     permissoes: PERMISSOES_DA_CAIXA,
@@ -267,7 +276,8 @@ export function provedoresDeEmail(o: OpcoesDosProvedoresDeEmail): CamadaDoProved
   const workspace: CamadaDoProvedor = {
     id: "email_workspace",
     nome: "E-mail do Google Workspace",
-    descricao: "Uma caixa do Google Workspace da empresa em Conversas, pelo app interno que o administrador cria.",
+    descricao:
+      "Uma caixa do Google Workspace da empresa em Conversas, pelo app interno que o administrador cria.",
     tipos: ["empresa"],
     formas: ["login"],
     permissoes: PERMISSOES_DO_WORKSPACE,
@@ -301,7 +311,8 @@ export function provedoresDeEmail(o: OpcoesDosProvedoresDeEmail): CamadaDoProved
       const escopos = (t.scope ?? "").split(" ");
       if (!escopos.includes(ESCOPO_DO_GMAIL))
         throw new ErroDeAutorizacao("Faltou marcar a permissão do Gmail na tela do Google. Tente de novo.");
-      if (!t.refresh_token) throw new ErroDeAutorizacao("O Google não devolveu o acesso contínuo. Tente de novo.");
+      if (!t.refresh_token)
+        throw new ErroDeAutorizacao("O Google não devolveu o acesso contínuo. Tente de novo.");
       const conta = emailDoIdToken(t.id_token)?.toLowerCase();
       if (!conta) throw new ErroDeAutorizacao("O Google não disse qual caixa foi ligada.");
       const credencial: Credencial = {
@@ -345,6 +356,10 @@ export function provedoresDeEmail(o: OpcoesDosProvedoresDeEmail): CamadaDoProved
   return [workspace, gmail, outro];
 }
 
-export const PROVEDORES_DE_EMAIL_IDS: readonly ProvedorDeEmail[] = ["email_workspace", "email_gmail", "email_outro"];
+export const PROVEDORES_DE_EMAIL_IDS: readonly ProvedorDeEmail[] = [
+  "email_workspace",
+  "email_gmail",
+  "email_outro",
+];
 export const ehProvedorDeEmail = (p: string): p is ProvedorDeEmail =>
   (PROVEDORES_DE_EMAIL_IDS as readonly string[]).includes(p);

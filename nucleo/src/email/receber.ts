@@ -59,7 +59,12 @@ export function assuntoDaTroca(assunto: string | null): string {
 }
 
 export function cabecalhoDe(e: EmailLido): CabecalhoDoEmail {
-  return { de: e.de, para: e.para.slice(0, 100), cc: e.cc.slice(0, 100), assunto: e.assunto?.slice(0, 300) ?? null };
+  return {
+    de: e.de,
+    para: e.para.slice(0, 100),
+    cc: e.cc.slice(0, 100),
+    assunto: e.assunto?.slice(0, 300) ?? null,
+  };
 }
 
 export interface CanalDaCaixa {
@@ -71,7 +76,12 @@ export interface CanalDaCaixa {
 
 /** Os canais de e-mail de uma caixa (os apelidos). */
 export async function canaisDaCaixa(c: pg.PoolClient, conexaoId: string): Promise<CanalDaCaixa[]> {
-  const r = await c.query<{ id: string; identificador: string; principal_da_caixa: boolean; criado_por: string }>(
+  const r = await c.query<{
+    id: string;
+    identificador: string;
+    principal_da_caixa: boolean;
+    criado_por: string;
+  }>(
     `select id, identificador, principal_da_caixa, criado_por from canais_de_contato
       where empresa_id = empresa_ativa() and conexao_id = $1 and provedor = 'email' and situacao <> 'pausado'
       order by principal_da_caixa desc, criado_em`,
@@ -90,8 +100,8 @@ export async function canaisDaCaixa(c: pg.PoolClient, conexaoId: string): Promis
  * canal para o endereço, o principal da caixa. Sem nenhum canal, nulo (a caixa ainda não tem canal).
  */
 export function canalDoEmail(canais: CanalDaCaixa[], e: EmailLido): CanalDaCaixa | null {
-  const destinos = [...e.entregueA, ...e.para.map((p) => p.endereco), ...e.cc.map((p) => p.endereco)].map((x) =>
-    x.toLowerCase(),
+  const destinos = [...e.entregueA, ...e.para.map((p) => p.endereco), ...e.cc.map((p) => p.endereco)].map(
+    (x) => x.toLowerCase(),
   );
   for (const d of destinos) {
     const canal = canais.find((k) => k.identificador === d);
@@ -270,8 +280,9 @@ export async function receberEmail(
     conversaNova = true;
   }
 
-  const enviadaEm = (e.data && !Number.isNaN(e.data.getTime()) && e.data <= new Date() ? e.data : new Date())
-    .toISOString();
+  const enviadaEm = (
+    e.data && !Number.isNaN(e.data.getTime()) && e.data <= new Date() ? e.data : new Date()
+  ).toISOString();
   const gravada = await c.query<{ id: string }>(
     `insert into mensagens_com_contatos (empresa_id, conversa_id, canal_id, direcao, autor, tipo, texto,
                                          id_no_provedor, enviada_em, email, html)

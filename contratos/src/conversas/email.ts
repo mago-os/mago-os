@@ -61,10 +61,7 @@ export type PedidoDeCanalDeEmail = Static<typeof PedidoDeCanalDeEmail>;
 
 export function conferirPedidoDeCanalDeEmail(valor: unknown): Resultado<PedidoDeCanalDeEmail> {
   return conferir(PedidoDeCanalDeEmail, valor, [
-    (p) =>
-      p.soDaArea && !p.area
-        ? [{ caminho: "/area", mensagem: "Escolha a área que vê o canal." }]
-        : [],
+    (p) => (p.soDaArea && !p.area ? [{ caminho: "/area", mensagem: "Escolha a área que vê o canal." }] : []),
   ]);
 }
 
@@ -82,7 +79,8 @@ export type PedidoDeEditarCanalDeEmail = Static<typeof PedidoDeEditarCanalDeEmai
 /** Por que o e-mail ficou nos Filtrados (pergunta E). */
 export const MOTIVOS_DO_FILTRO = ["propaganda", "resposta_automatica", "aviso_de_sistema"] as const;
 export const MotivoDoFiltro = Type.Enum(MOTIVOS_DO_FILTRO, {
-  description: "propaganda, resposta_automatica (ex.: fora do escritório) ou aviso_de_sistema (ex.: não entregue).",
+  description:
+    "propaganda, resposta_automatica (ex.: fora do escritório) ou aviso_de_sistema (ex.: não entregue).",
 });
 export type MotivoDoFiltro = Static<typeof MotivoDoFiltro>;
 

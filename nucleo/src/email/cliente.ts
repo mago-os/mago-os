@@ -166,7 +166,8 @@ export function clienteDeEmail(): ClienteDeEmail {
           if (!caixa) throw new ErroDoProvedorFora("A pasta não abriu.");
           const uidValidity = caixa.uidValidity.toString();
           const proximoUid = caixa.uidNext;
-          if (desde === null || proximoUid <= desde + 1) return { pasta: nome, uidValidity, proximoUid, emails: [] };
+          if (desde === null || proximoUid <= desde + 1)
+            return { pasta: nome, uidValidity, proximoUid, emails: [] };
           const emails: EmailBruto[] = [];
           for await (const m of imap.fetch(`${desde + 1}:*`, { uid: true, source: true }, { uid: true })) {
             // O "*" do IMAP devolve o último e-mail mesmo quando ele é anterior ao pedido.
