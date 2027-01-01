@@ -234,8 +234,8 @@ async function filtrar(o: OpcoesDaLeitura, empresaId: string, canalId: string, e
   if (o.arquivos && caminho) await o.arquivos.deposito.gravar(caminho, fonte, "message/rfc822");
   const gravou = await comEmpresa(o.poolApp, empresaId, (c) =>
     c.query(
-      `insert into emails_filtrados (id, empresa_id, canal_id, motivo, de, nome_de, assunto, inicio, id_no_provedor, caminho)
-       values ($1, empresa_ativa(), $2, $3, $4, $5, $6, $7, $8, $9)
+      `insert into emails_filtrados (id, empresa_id, canal_id, motivo, de, nome_de, assunto, inicio, id_no_provedor, caminho, recebido_em)
+       values ($1, empresa_ativa(), $2, $3, $4, $5, $6, $7, $8, $9, $10)
        on conflict (canal_id, id_no_provedor) do nothing`,
       [
         id,
@@ -247,6 +247,10 @@ async function filtrar(o: OpcoesDaLeitura, empresaId: string, canalId: string, e
         e.texto?.replace(/\s+/g, " ").slice(0, 300) ?? null,
         e.messageId,
         caminho,
+        (e.data && !Number.isNaN(e.data.getTime()) && e.data <= new Date()
+          ? e.data
+          : new Date()
+        ).toISOString(),
       ],
     ),
   );

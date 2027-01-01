@@ -93,6 +93,7 @@ export function motivoDoFiltro(
     precedencia === "bulk" ||
     precedencia === "list" ||
     precedencia === "junk" ||
+    h.has("list") ||
     h.has("list-unsubscribe") ||
     h.has("list-id")
   )

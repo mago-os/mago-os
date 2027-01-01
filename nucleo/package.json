@@ -36,6 +36,7 @@
     "./contatos": "./src/contatos/index.ts",
     "./vendas": "./src/vendas/index.ts",
     "./conversas": "./src/conversas/index.ts",
+    "./email": "./src/email/index.ts",
     "./agentes": "./src/agentes/index.ts",
     "./contas-de-ia": "./src/contas-de-ia/index.ts",
     "./voz-em-tempo-real": "./src/voz-em-tempo-real/index.ts",
