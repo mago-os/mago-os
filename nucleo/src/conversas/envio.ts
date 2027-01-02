@@ -7,11 +7,13 @@ import {
   type AssinaturaNoWhatsapp,
   type ConversaComContato,
   conferir,
+  type DestinatariosDoEmail,
   LIMITES_DA_API,
   type MensagemQueChegou,
   PedidoDeEnviarSugestao,
   PedidoDeMensagemNaConversa,
   type Problema,
+  problemasDosDestinatarios,
   SEGUNDOS_ENTRE_MENSAGENS_AO_CONTATO,
   type SituacaoDeEntrega,
   TAMANHO_MAXIMO_DO_ARQUIVO_DA_CONVERSA,
@@ -309,7 +311,15 @@ export async function criarMensagemQueSai(
   empresaId: string,
   conversa: ConversaComContato,
   autor: { pessoaId: string } | { agenteId: string },
-  pedido: { texto?: string; arquivo?: { nome: string; tipo: string; base64: string }; voz?: boolean },
+  pedido: {
+    texto?: string;
+    arquivo?: { nome: string; tipo: string; base64: string };
+    voz?: boolean;
+    /** M13-06, no e-mail: para quem vai (sem isto, a todos da troca). */
+    destinatarios?: DestinatariosDoEmail;
+    /** M13-06, no e-mail encaminhado: os arquivos do e-mail original que vão junto. */
+    anexosEncaminhados?: string[];
+  },
   /** A chave de API que mandou pela API pública (M8-11): fica marcada na mensagem. */
   chaveDeApiId: string | null = null,
   /** A resposta que sai pelo próprio chamado (M11-03) já fica na linha do tempo dele: não entra de novo (M11-04). */
@@ -319,6 +329,12 @@ export async function criarMensagemQueSai(
   if (conversa.canal.provedor === "site" && pedido.arquivo)
     throw new RecusaDasConversas("Pelo balão do site, por enquanto, só texto.");
   if (conversa.situacao === "resolvida") throw new RecusaDasConversas("Reabra a conversa para responder.");
+  // M13-06: só o e-mail aceita texto longo (até 20 mil letras); o WhatsApp e o balão, até 4.096.
+  const porEmail = conversa.canal.provedor === "email";
+  if (!porEmail && (pedido.texto?.length ?? 0) > 4096)
+    throw new RecusaDasConversas("A mensagem pode ter até 4.096 letras.");
+  if (!porEmail && (pedido.destinatarios || pedido.anexosEncaminhados))
+    throw new RecusaDasConversas("Escolher os destinatários só vale no e-mail.");
   // A voz gravada na caixa (M8-08): só no WhatsApp, só áudio, até 5 MB (cerca de 5 minutos).
   const voz = !!pedido.voz;
   if (voz) {
@@ -366,6 +382,36 @@ export async function criarMensagemQueSai(
     ],
   );
   const mensagemId = m.rows[0]?.id as string;
+  if (porEmail && (pedido.destinatarios || pedido.anexosEncaminhados?.length)) {
+    // Os destinatários escolhidos (o envio completa o remetente e o assunto) e os anexos do e-mail encaminhado.
+    const caixa = await c.query<{ identificador: string; nome: string }>(
+      "select identificador, nome from canais_de_contato where id = $1 and empresa_id = empresa_ativa()",
+      [conversa.canal.id],
+    );
+    const cabecalho = pedido.destinatarios
+      ? {
+          de: { endereco: caixa.rows[0]?.identificador ?? "", nome: caixa.rows[0]?.nome ?? null },
+          para: pedido.destinatarios.para.map((p) => ({
+            endereco: p.endereco.trim().toLowerCase(),
+            nome: p.nome,
+          })),
+          cc: pedido.destinatarios.cc.map((p) => ({
+            endereco: p.endereco.trim().toLowerCase(),
+            nome: p.nome,
+          })),
+          assunto: null,
+        }
+      : null;
+    await c.query(
+      `update mensagens_com_contatos set email = coalesce($2::jsonb, email), anexos_encaminhados = $3
+        where id = $1 and empresa_id = empresa_ativa()`,
+      [
+        mensagemId,
+        cabecalho ? JSON.stringify(cabecalho) : null,
+        pedido.anexosEncaminhados?.length ? pedido.anexosEncaminhados.slice(0, 20) : null,
+      ],
+    );
+  }
   if (pedido.arquivo && dados && o.arquivos) {
     const arquivoId = crypto.randomUUID();
     const caminho = caminhoDoArquivo(empresaId, arquivoId);
@@ -727,13 +773,15 @@ export function registrarRotasDoEnvio(app: FastifyInstance, o: OpcoesDasRotasDoE
     { preHandler: o.verificador.exigir("conversas", "criar"), bodyLimit: 36 * 1024 * 1024 },
     async (pedido, resposta) => {
       const { id } = pedido.params as { id: string };
-      const r = conferir(PedidoDeMensagemNaConversa, pedido.body);
+      const r = conferir(PedidoDeMensagemNaConversa, pedido.body, [
+        (p) => (p.destinatarios ? problemasDosDestinatarios(p.destinatarios, "/destinatarios") : []),
+      ]);
       if (!r.ok) return invalido(resposta, r.problemas);
       const { sessao } = acessoDo(pedido);
       // Pela API pública (M8-11, decisão 0060): só texto, só em conversa aberta, até 60 por hora por chave.
       const chaveDeApiId = identidadeDaPonte(pedido)?.chaveId || null;
       try {
-        if (chaveDeApiId && (r.valor.arquivo || r.valor.voz || !r.valor.texto))
+        if (chaveDeApiId && (r.valor.arquivo || r.valor.voz || !r.valor.texto || r.valor.destinatarios))
           throw new RecusaDasConversas("Pela API, por enquanto, só texto.");
         const feito = await naEmpresa(pedido, async (c) => {
           const conversa = await buscarConversa(c, [olha(pedido, "criar")], id, true);
@@ -749,7 +797,7 @@ export function registrarRotasDoEnvio(app: FastifyInstance, o: OpcoesDasRotasDoE
                 `Esta chave já mandou ${LIMITES_DA_API.mensagensPorHoraPorChave} mensagens na última hora. Espere um pouco.`,
               );
           }
-          return criarMensagemQueSai(
+          const mensagemId = await criarMensagemQueSai(
             o,
             c,
             sessao.empresaId,
@@ -758,6 +806,13 @@ export function registrarRotasDoEnvio(app: FastifyInstance, o: OpcoesDasRotasDoE
             r.valor,
             chaveDeApiId,
           );
+          // M13-06: a resposta escrita num rascunho tira o rascunho (só o da própria pessoa).
+          if (r.valor.rascunhoId)
+            await c.query(
+              "delete from rascunhos_de_email where id = $1 and empresa_id = empresa_ativa() and pessoa_id = $2",
+              [r.valor.rascunhoId, sessao.pessoa.id],
+            );
+          return mensagemId;
         });
         if (!feito) return naoEncontrada(resposta);
         await o.enfileirar(sessao.empresaId, feito);

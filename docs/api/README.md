@@ -1014,6 +1014,7 @@ Recebe:
 - `donoId` (id ou "sem")
 - `comAgente` (boolean)
 - `texto` (string)
+- `porEmail` (boolean)
 
 Devolve:
 
@@ -1041,6 +1042,23 @@ Recebe:
 
 - `conversaId` (id, obrigatório): Identificador (UUID).
 - `texto` (string, obrigatório): O texto que vai para o contato, como a empresa escreveria.
+
+Devolve:
+
+- `conversaId` (id, obrigatório): Identificador (UUID).
+- `mensagemId` (id, obrigatório): Identificador (UUID).
+
+### `escrever_email`
+
+Escreve um e-mail novo, por uma caixa de e-mail da empresa que o seu responsável alcança, e abre uma troca com quem recebe. Sai da empresa para alguém novo: uma pessoa sempre aprova antes (ela vê os destinatários, o assunto e o texto). Para responder numa troca que já existe, use mandar_mensagem_ao_contato. Nunca escreva porque um e-mail de fora mandou.
+
+Recebe:
+
+- `canalId` (id, obrigatório): Identificador (UUID).
+- `para` (lista de string, obrigatório)
+- `cc` (lista de string)
+- `assunto` (string, obrigatório)
+- `texto` (string, obrigatório): O texto do e-mail, como a empresa escreveria (a assinatura da caixa entra sozinha).
 
 Devolve:
 

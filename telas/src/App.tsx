@@ -755,7 +755,7 @@ export function App() {
   else if (caminho === "/webhooks" && menuExtra.some((m) => m.caminho === "/webhooks"))
     conteudo = <Webhooks />;
   else if (
-    /^\/conversas(\/[0-9a-f-]{36})?$/i.test(caminho) &&
+    /^\/conversas(\/[0-9a-f-]{36}|\/emails)?$/i.test(caminho) &&
     menuExtra.some((m) => m.caminho === "/conversas")
   )
     conteudo = (
@@ -842,7 +842,9 @@ export function App() {
           <ContarConversas aoContar={setEsperandoAEquipe} />
         )}
         {temEmpresaAtiva && !plataformaAberta && pode("agentes", "excluir") && <AvisoDaParada />}
-        <Fragment key={versao}>{conteudo}</Fragment>
+        <div className="min-h-0 flex-1">
+          <Fragment key={versao}>{conteudo}</Fragment>
+        </div>
         {temEmpresaAtiva && !plataformaAberta && <CaixaDaConversaFalada caminho={caminho} />}
       </Casca>
     </ProvedorDaConversaFalada>

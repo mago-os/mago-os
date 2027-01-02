@@ -149,6 +149,28 @@ export async function entrar(page: Page, email: string) {
   await page.getByLabel("Senha").fill(SENHA);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
+  await responderAcessosAntigos(email);
+}
+
+/**
+ * Cada teste entra por um navegador novo, e cada entrada de aparelho novo deixa um aviso de acesso no alto da tela.
+ * Numa pasta com muitos testes da mesma pessoa, os avisos se empilham e tomam a tela: os mais antigos ficam como
+ * respondidos ("Foi eu"), e só o do último acesso continua, como na vida real.
+ */
+async function responderAcessosAntigos(email: string) {
+  const c = new pg.Client({ connectionString: BANCO_DONO });
+  await c.connect();
+  try {
+    await c.query(
+      `update acesso.avisos a set respondido_em = now(), resposta = 'foi_eu'
+        where a.respondido_em is null
+          and a.pessoa_id = (select id from pessoas where email = $1)
+          and a.id <> (select b.id from acesso.avisos b where b.pessoa_id = a.pessoa_id order by b.id desc limit 1)`,
+      [email],
+    );
+  } finally {
+    await c.end();
+  }
 }
 
 /**

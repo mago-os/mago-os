@@ -59,6 +59,7 @@ import { corDaPessoa, dasPessoasDaConversa, nomeNaConversa, primeiroNome } from 
 import { pedir } from "@/tarefas";
 import { useTempoReal } from "@/tempo-real";
 import { Aviso } from "./Acesso";
+import { useCaixasDeEmail, VisaoDeEmails } from "./Emails";
 import { usePessoas } from "./Tarefas";
 import { NegociosDoContato } from "./Vendas";
 
@@ -2265,6 +2266,9 @@ export function CaixaDeConversas({
   const [digitando, setDigitando] = useState<Record<string, number>>({});
   const [respostas, setRespostas] = useState<RespostaPronta[]>([]);
   const [podeCuidar, setPodeCuidar] = useState(false);
+  // A visão "E-mails" (M13-06) aparece quando a pessoa vê alguma caixa de e-mail.
+  const { caixas, recarregar: recarregarCaixas } = useCaixasDeEmail();
+  const [visaoDeEmails, setVisaoDeEmails] = useState(() => location.pathname.startsWith("/conversas/emails"));
 
   const carregarRespostas = useCallback(async () => {
     const r = await pedir<{ respostas: RespostaPronta[]; podeCuidar: boolean }>("GET", "/respostas-prontas");
@@ -2295,9 +2299,50 @@ export function CaixaDeConversas({
     history.pushState(null, "", id ? `/conversas/${id}` : "/conversas");
   }
 
+  const temEmail = (caixas?.length ?? 0) > 0;
+  const trocar = temEmail && (
+    <div
+      className="flex shrink-0 gap-1 border-b border-linha bg-cartao px-3 py-1.5"
+      role="tablist"
+      aria-label="Visão"
+    >
+      {[
+        { id: false, nome: "Conversas" },
+        { id: true, nome: "E-mails" },
+      ].map((v) => (
+        <button
+          key={v.nome}
+          type="button"
+          role="tab"
+          aria-selected={visaoDeEmails === v.id}
+          onClick={() => {
+            setVisaoDeEmails(v.id);
+            history.pushState(
+              null,
+              "",
+              v.id ? "/conversas/emails" : aberta ? `/conversas/${aberta}` : "/conversas",
+            );
+          }}
+          className={classeDoFiltro(visaoDeEmails === v.id)}
+        >
+          {v.nome}
+        </button>
+      ))}
+    </div>
+  );
+  if (temEmail && visaoDeEmails && caixas)
+    return (
+      <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
+        {trocar}
+        <div className="min-h-0 min-w-0">
+          <VisaoDeEmails euId={euId} caixas={caixas} aoMudarCaixas={recarregarCaixas} versao={versao} />
+        </div>
+      </div>
+    );
+
   // A tela inteira na largura e na altura da janela (decisão 0066): a lista à esquerda e a conversa (com a ficha) à
   // direita, cada uma rolando sozinha. No celular, uma de cada vez, com "voltar".
-  return (
+  const principal = (
     <main className="grid h-full min-h-0 md:grid-cols-[19rem_minmax(0,1fr)] xl:grid-cols-[21rem_minmax(0,1fr)]">
       <div className={cn("min-h-0 border-linha bg-cartao md:border-r", aberta && "hidden md:block")}>
         <Lista
@@ -2334,6 +2379,15 @@ export function CaixaDeConversas({
         )}
       </div>
     </main>
+  );
+  if (!trocar) return principal;
+  return (
+    // Com a troca de visão em cima, a grade reparte a altura: a troca no tamanho dela e a tela no resto, sem passar da
+    // janela (a caixa de escrever continua à vista).
+    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
+      {trocar}
+      <div className="min-h-0 min-w-0">{principal}</div>
+    </div>
   );
 }
 

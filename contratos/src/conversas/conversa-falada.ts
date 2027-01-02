@@ -22,6 +22,7 @@ export const FERRAMENTAS_QUE_CONFIRMAM_NA_VOZ = [
   "pedir_reembolso",
   // Algo que sai da empresa (para um contato ou cliente).
   "mandar_mensagem_ao_contato",
+  "escrever_email",
   "enviar_midia",
   "enviar_proposta",
   "responder_chamado",

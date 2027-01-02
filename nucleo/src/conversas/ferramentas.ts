@@ -5,10 +5,11 @@
  * texto das mensagens é sempre texto de outros (M4-04). Mandar mensagem pede aprovação por padrão (catálogo de ações):
  * quando chega aqui, já foi aprovada ou o administrador liberou.
  */
-import type { FiltroDeConversas } from "@mago-os/contratos";
+import { type FiltroDeConversas, FORMATO_DE_EMAIL } from "@mago-os/contratos";
 import type pg from "pg";
 import type { ServicosDosAnexos } from "../anexos/servico.ts";
 import { auditar, type DadosDoEvento } from "../auditoria/registrar.ts";
+import { escreverEmailNovo } from "../email/visao.ts";
 import { comEmpresa } from "../empresa.ts";
 import { arquivoDaMidia, RecusaDasMidias } from "../vendas/midias.ts";
 import { passarConversaPara } from "./acoes.ts";
@@ -32,6 +33,8 @@ export const FERRAMENTAS_DE_CONVERSAS = [
   "resolver_conversa",
   // M9-05 (decisão 0073): mandar uma mídia comercial na conversa (pede aprovação por padrão, como a mensagem).
   "enviar_midia",
+  // M13-06 (decisão 0157): um e-mail novo por uma caixa da empresa (sempre pede aprovação: destinatário novo).
+  "escrever_email",
 ] as const;
 export type FerramentaDeConversas = (typeof FERRAMENTAS_DE_CONVERSAS)[number];
 
@@ -162,6 +165,54 @@ export async function executarFerramentaDeConversas(
       await enviar(ctx.empresaId, mensagemId);
       await registrar("conversa.enviou", { mensagemId, comArquivo: true, midiaId });
       return { conversaId, mensagemId };
+    }
+    case "escrever_email": {
+      const enviar = ctx.enviarAoContato;
+      if (!enviar) throw new RecusaDasConversas("O envio aos contatos não está ligado neste ambiente.");
+      const enderecos = (x: unknown) =>
+        (Array.isArray(x) ? x : [])
+          .filter((e): e is string => typeof e === "string")
+          .map((e) => ({ endereco: e.trim().toLowerCase(), nome: null }));
+      const para = enderecos(entrada.para);
+      const cc = enderecos(entrada.cc);
+      const ruim = [...para, ...cc].find((e) => !FORMATO_DE_EMAIL.test(e.endereco));
+      if (ruim) throw new RecusaDasConversas(`Confira o endereço ${ruim.endereco}.`);
+      const criar = ctx.olham("criar");
+      if (criar.some((q) => q.alcance === "nada"))
+        throw new RecusaDasConversas("Quem você atende não pode escrever nas conversas.");
+      // Quem pediu (ou, pelo MCP, o responsável pelo agente) fica com a troca nova.
+      const donoId = criar[0]?.pessoaId as string;
+      const feito = await naEmpresa((c) =>
+        escreverEmailNovo(
+          { poolApp: ctx.poolApp, arquivos: null },
+          c,
+          ctx.empresaId,
+          { agenteId: ctx.agente.id, responsavelId: donoId },
+          { ver: ctx.olham("ver"), criar },
+          {
+            canalId: entrada.canalId as string,
+            para,
+            cc,
+            assunto: entrada.assunto as string,
+            texto: entrada.texto as string,
+          },
+        ),
+      );
+      await enviar(ctx.empresaId, feito.mensagemId);
+      await auditar(
+        ctx.poolApp,
+        {
+          empresaId: ctx.empresaId,
+          ator: { tipo: "agente", agenteId: ctx.agente.id },
+          acao: "email.escreveu",
+          alvo: { tipo: "conversa", id: feito.conversaId },
+          origem: ctx.origem,
+          rastreio: ctx.rastreio,
+          detalhes: { ...ctx.detalhes, mensagemId: feito.mensagemId, destinatarios: para.length + cc.length },
+        },
+        ctx.log,
+      );
+      return feito;
     }
     case "escrever_nota_na_conversa": {
       const mensagemId = await naEmpresa(async (c) => {

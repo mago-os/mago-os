@@ -9,17 +9,24 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sempreComAprovacao } from "@mago-os/contratos";
 import { criarLogin, criarPoolDoLogin, embaralharSenha, registrarRotasDoLogin } from "@mago-os/nucleo/acesso";
 import { antivirusDeTeste } from "@mago-os/nucleo/anexos/antivirus";
 import { criarDepositoEmDisco } from "@mago-os/nucleo/anexos/deposito";
 import { type BancoTemporario, criarBancoTemporario } from "@mago-os/nucleo/banco-temporario";
 import { criarCofre } from "@mago-os/nucleo/contas-de-ia";
-import { condicaoDasConversas, terminarAtendimento } from "@mago-os/nucleo/conversas";
+import {
+  condicaoDasConversas,
+  executarFerramentaDeConversas,
+  listarConversas,
+  terminarAtendimento,
+} from "@mago-os/nucleo/conversas";
 import {
   abrirEmail,
   comecarLeituras,
   descobrirServidor,
   enviarEmailPendente,
+  htmlLimpo,
   lerCaixasDeEmail,
   type OpcoesDaLeitura,
   provedoresDeEmail,
@@ -112,6 +119,8 @@ describe.skipIf(!bancoDisponivel)("e-mail da empresa em Conversas", () => {
   let empresaId: string;
   let ip = 0;
   const servidor = servidorDeEmailFalso();
+  /** O que as rotas põem na fila de envio (o teste manda com enviarEmailPendente). */
+  const filaDeEnvio: string[] = [];
   let opcoes: OpcoesDaLeitura;
   const ids = {} as Record<
     "ana" | "gil" | "fabi" | "otto" | "conexao" | "suporte" | "financeiro" | "orcamento",
@@ -175,7 +184,7 @@ describe.skipIf(!bancoDisponivel)("e-mail da empresa em Conversas", () => {
     return cookies[emailDaPessoa];
   }
 
-  function pedir(metodo: "GET" | "POST" | "PUT", url: string, cookie: string, corpo?: unknown) {
+  function pedir(metodo: "GET" | "POST" | "PUT" | "DELETE", url: string, cookie: string, corpo?: unknown) {
     return app.inject({
       method: metodo,
       url,
@@ -272,7 +281,14 @@ describe.skipIf(!bancoDisponivel)("e-mail da empresa em Conversas", () => {
       urlPublica: SITE,
       aoConectar: (empresa, conexao) => comEmpresa(poolApp, empresa, (c) => comecarLeituras(c, conexao)),
     });
-    registrarRotasDoEmail(app, { ...opcoes, verificador, mx });
+    registrarRotasDoEmail(app, {
+      ...opcoes,
+      verificador,
+      mx,
+      enviar: async (_empresa, mensagemId) => {
+        filaDeEnvio.push(mensagemId);
+      },
+    });
     await app.ready();
   });
 
@@ -695,6 +711,329 @@ describe.skipIf(!bancoDisponivel)("e-mail da empresa em Conversas", () => {
     );
     expect(m.rows[0]).toMatchObject({ texto: "Quero falar do pedido.", autor: "contato" });
     expect(m.rows[0]?.html).toContain("display:none");
+  });
+
+  // A visão "E-mails" (M13-06, segunda parte) ------------------------------------------------------------------------
+
+  it("a visão lista as caixas que a pessoa vê, com o que espera a equipe; o gestor de outra área não vê o financeiro", async () => {
+    const ana = await como("ana@teste.invalid");
+    const r = await pedir("GET", "/email/caixas", ana);
+    expect(r.statusCode).toBe(200);
+    const caixas = r.json().caixas as {
+      canalId: string;
+      esperando: number;
+      abertas: number;
+      podeEscrever: boolean;
+    }[];
+    expect(caixas.map((x) => x.canalId).sort()).toEqual([ids.suporte, ids.financeiro].sort());
+    const suporte = caixas.find((x) => x.canalId === ids.suporte);
+    expect(suporte?.esperando).toBeGreaterThan(0);
+    expect(suporte?.podeEscrever).toBe(true);
+    const gil = await como("gil@teste.invalid");
+    const doGil = (await pedir("GET", "/email/caixas", gil)).json().caixas as { canalId: string }[];
+    expect(doGil.map((x) => x.canalId)).not.toContain(ids.financeiro);
+    // A outra empresa não vê nenhuma caixa daqui.
+    const otto = await como("otto@teste.invalid");
+    expect((await pedir("GET", "/email/caixas", otto)).json().caixas).toEqual([]);
+    // A busca acha pelo assunto e pelo endereço; o filtro porEmail traz só as trocas.
+    const porAssunto = await comEmpresa(poolApp, empresaId, (c) =>
+      listarConversas(c, [{ pessoaId: ids.ana as string, alcance: "tudo", areas: [] }], {
+        texto: "nota fiscal",
+        porEmail: true,
+      }),
+    );
+    expect(porAssunto.map((x) => x.conversa.assunto)).toEqual(["Problema na nota fiscal"]);
+    const porEndereco = await comEmpresa(poolApp, empresaId, (c) =>
+      listarConversas(c, [{ pessoaId: ids.ana as string, alcance: "tudo", areas: [] }], {
+        texto: "carla@cliente",
+        porEmail: true,
+      }),
+    );
+    expect(porEndereco.length).toBeGreaterThan(1);
+  });
+
+  it("escrever um e-mail novo abre uma troca com quem escreveu; o destinatário vira contato; sai sem Re:", async () => {
+    const ana = await como("ana@teste.invalid");
+    const ruim = await pedir("POST", "/email/escrever", ana, {
+      canalId: ids.suporte,
+      para: [{ endereco: "sem-arroba", nome: null }],
+      assunto: "Oi",
+      texto: "Oi",
+    });
+    expect(ruim.statusCode).toBe(400);
+    const r = await pedir("POST", "/email/escrever", ana, {
+      canalId: ids.suporte,
+      para: [{ endereco: "Nova@Cliente.invalid", nome: "Nora Nova" }],
+      cc: [{ endereco: "davi@cliente.invalid", nome: null }],
+      assunto: "Proposta comercial",
+      texto: "Segue a proposta.",
+    });
+    expect(r.statusCode).toBe(201);
+    const { conversaId, mensagemId } = r.json() as { conversaId: string; mensagemId: string };
+    expect(filaDeEnvio.at(-1)).toBe(mensagemId);
+    const cv = await dono.query<{
+      dono_id: string;
+      assunto: string;
+      identificador: string;
+      por_email: boolean;
+    }>("select dono_id, assunto, identificador, por_email from conversas_com_contatos where id = $1", [
+      conversaId,
+    ]);
+    expect(cv.rows[0]).toEqual({
+      dono_id: ids.ana,
+      assunto: "Proposta comercial",
+      identificador: "nova@cliente.invalid",
+      por_email: true,
+    });
+    const contato = await dono.query(
+      "select 1 from identificadores_de_contato where tipo = 'email' and valor = 'nova@cliente.invalid'",
+    );
+    expect(contato.rowCount).toBe(1);
+    expect(await enviarEmailPendente(opcoes, empresaId, mensagemId)).toBeNull();
+    const enviado = servidor.enviados.at(-1);
+    expect(enviado?.para).toEqual(["nova@cliente.invalid", "davi@cliente.invalid"]);
+    const aberto = await abrirEmail(enviado?.fonte as Buffer);
+    expect(aberto.assunto).toBe("Proposta comercial");
+    expect(aberto.emResposta).toBeNull();
+    // Quem não escreve pela caixa (o gestor de outra área no financeiro) é recusado.
+    const gil = await como("gil@teste.invalid");
+    const recusa = await pedir("POST", "/email/escrever", gil, {
+      canalId: ids.financeiro,
+      para: [{ endereco: "x@cliente.invalid", nome: null }],
+      assunto: "Oi",
+      texto: "Oi",
+    });
+    expect(recusa.statusCode).toBe(400);
+    // Nem a outra empresa escreve pela caixa daqui.
+    const otto = await como("otto@teste.invalid");
+    const daOutra = await pedir("POST", "/email/escrever", otto, {
+      canalId: ids.suporte,
+      para: [{ endereco: "x@cliente.invalid", nome: null }],
+      assunto: "Oi",
+      texto: "Oi",
+    });
+    expect(daOutra.statusCode).toBe(400);
+  });
+
+  it("encaminhar leva o texto citado e os anexos disponíveis do original, numa troca nova", async () => {
+    const ana = await como("ana@teste.invalid");
+    const original = await dono.query<{ id: string }>(
+      `select m.id from mensagens_com_contatos m join conversas_com_contatos cv on cv.id = m.conversa_id
+        where cv.assunto = 'Planilha' and m.direcao = 'chegou' and m.tipo = 'texto'`,
+    );
+    const r = await pedir("POST", "/email/escrever", ana, {
+      canalId: ids.suporte,
+      para: [{ endereco: "parceiro@fornecedor.invalid", nome: null }],
+      assunto: "Enc: Planilha",
+      texto: "Veja abaixo.",
+      encaminharMensagemId: original.rows[0]?.id,
+    });
+    expect(r.statusCode).toBe(201);
+    expect(await enviarEmailPendente(opcoes, empresaId, r.json().mensagemId)).toBeNull();
+    const aberto = await abrirEmail(servidor.enviados.at(-1)?.fonte as Buffer);
+    expect(aberto.texto).toContain("Veja abaixo.");
+    expect(aberto.anexos.map((a) => a.nome)).toEqual(["planilha.csv"]);
+    const texto = (await mensagensDa(r.json().conversaId))[0]?.texto ?? "";
+    expect(texto).toContain("Mensagem encaminhada");
+    expect(texto).toContain("Segue a planilha.");
+    // Encaminhar de uma troca que a pessoa não vê: recusado (o gestor de outra área e o Boleto do financeiro).
+    const boleto = await dono.query<{ id: string }>(
+      `select m.id from mensagens_com_contatos m join conversas_com_contatos cv on cv.id = m.conversa_id
+        where cv.assunto = 'Boleto' limit 1`,
+    );
+    const gil = await como("gil@teste.invalid");
+    const recusa = await pedir("POST", "/email/escrever", gil, {
+      canalId: ids.suporte,
+      para: [{ endereco: "x@fora.invalid", nome: null }],
+      assunto: "Enc: Boleto",
+      texto: "Olha.",
+      encaminharMensagemId: boleto.rows[0]?.id,
+    });
+    expect(recusa.statusCode).toBe(400);
+  });
+
+  it("o rascunho fica guardado só para quem escreve; um por troca; sai ao enviar", async () => {
+    const ana = await como("ana@teste.invalid");
+    const gil = await como("gil@teste.invalid");
+    const novo = await pedir("POST", "/email/rascunhos", ana, {
+      canalId: ids.suporte,
+      modo: "novo",
+      para: [{ endereco: "alguem@cliente.invalid", nome: null }],
+      cc: [],
+      assunto: "Rascunho",
+      texto: "Começo",
+    });
+    expect(novo.statusCode).toBe(201);
+    const id = novo.json().rascunho.id as string;
+    expect(
+      (await pedir("PUT", `/email/rascunhos/${id}`, ana, { ...novo.json().rascunho, id: undefined }))
+        .statusCode,
+    ).toBe(400);
+    const mudou = await pedir("PUT", `/email/rascunhos/${id}`, ana, {
+      canalId: ids.suporte,
+      modo: "novo",
+      para: [],
+      cc: [],
+      assunto: "Rascunho",
+      texto: "Começo e meio",
+    });
+    expect(mudou.json().rascunho.texto).toBe("Começo e meio");
+    // O de outra pessoa: nem vê, nem muda, nem apaga.
+    expect((await pedir("GET", "/email/rascunhos", gil)).json().rascunhos).toEqual([]);
+    expect(
+      (
+        await pedir("PUT", `/email/rascunhos/${id}`, gil, {
+          canalId: ids.suporte,
+          modo: "novo",
+          para: [],
+          cc: [],
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect((await pedir("DELETE", `/email/rascunhos/${id}`, gil)).statusCode).toBe(404);
+    const otto = await como("otto@teste.invalid");
+    expect((await pedir("GET", "/email/rascunhos", otto)).json().rascunhos).toEqual([]);
+    expect((await pedir("DELETE", `/email/rascunhos/${id}`, otto)).statusCode).toBe(404);
+    // Um rascunho da outra empresa numa caixa daqui: recusado.
+    expect(
+      (
+        await pedir("POST", "/email/rascunhos", otto, {
+          canalId: ids.suporte,
+          modo: "novo",
+          para: [],
+          cc: [],
+        })
+      ).statusCode,
+    ).toBeGreaterThanOrEqual(400);
+    // A resposta numa troca: guardar duas vezes fica um só rascunho.
+    const resp = {
+      canalId: ids.suporte,
+      conversaId: ids.orcamento,
+      modo: "responder",
+      para: [],
+      cc: [],
+      texto: "a",
+    };
+    await pedir("POST", "/email/rascunhos", ana, resp);
+    await pedir("POST", "/email/rascunhos", ana, { ...resp, texto: "ab" });
+    const meus = (await pedir("GET", "/email/rascunhos", ana)).json().rascunhos as { texto: string }[];
+    expect(meus.map((x) => x.texto).sort()).toEqual(["Começo e meio", "ab"]);
+    // A resposta sem troca (ou o novo com troca) é recusada.
+    expect((await pedir("POST", "/email/rascunhos", ana, { ...resp, conversaId: null })).statusCode).toBe(
+      400,
+    );
+    // Enviar o e-mail novo com o rascunho tira o rascunho.
+    const enviou = await pedir("POST", "/email/escrever", ana, {
+      canalId: ids.suporte,
+      para: [{ endereco: "alguem@cliente.invalid", nome: null }],
+      assunto: "Rascunho",
+      texto: "Começo e meio",
+      rascunhoId: id,
+    });
+    expect(enviou.statusCode).toBe(201);
+    const depois = (await pedir("GET", "/email/rascunhos", ana)).json().rascunhos as { id: string }[];
+    expect(depois.map((x) => x.id)).not.toContain(id);
+    expect(
+      (await pedir("DELETE", `/email/rascunhos/${(depois[0] as { id: string }).id}`, ana)).statusCode,
+    ).toBe(200);
+  });
+
+  it("o e-mail formatado sai limpo, isolado, e sem as imagens de fora até pedir", async () => {
+    const ana = await como("ana@teste.invalid");
+    const m = await dono.query<{ id: string; conversa_id: string }>(
+      "select m.id, m.conversa_id from mensagens_com_contatos m join conversas_com_contatos cv on cv.id = m.conversa_id where cv.assunto = 'Pedido especial'",
+    );
+    const { id, conversa_id } = m.rows[0] as { id: string; conversa_id: string };
+    const sem = await pedir("GET", `/conversas-com-contatos/${conversa_id}/mensagens/${id}/html`, ana);
+    expect(sem.statusCode).toBe(200);
+    expect(sem.json().temImagens).toBe(true);
+    const doc = sem.json().documento as string;
+    expect(doc).not.toContain("<script");
+    expect(doc).toContain("img-src data: cid:;");
+    expect(doc).not.toContain("https: http:");
+    const com = await pedir(
+      "GET",
+      `/conversas-com-contatos/${conversa_id}/mensagens/${id}/html?imagens=1`,
+      ana,
+    );
+    expect(com.json().documento).toContain("img-src data: cid: https: http:");
+    // A outra empresa não acha.
+    const otto = await como("otto@teste.invalid");
+    expect(
+      (await pedir("GET", `/conversas-com-contatos/${conversa_id}/mensagens/${id}/html`, otto)).statusCode,
+    ).toBe(404);
+    // A limpeza tira eventos, endereços que executam e formulários.
+    const limpo = htmlLimpo(
+      '<a href="javascript:alert(1)" onclick="x()">a</a><form action="https://x"><input name="s"></form><img src="data:image/png;base64,AA" onerror="y()"><iframe src="https://x"></iframe>',
+    );
+    expect(limpo).not.toMatch(/javascript:|onclick|onerror|<form|<input|<iframe/i);
+    expect(limpo).toContain('src="data:image/png;base64,AA"');
+  });
+
+  it("o agente escreve um e-mail novo pela ferramenta: a troca fica com quem pediu, e a regra sempre pede aprovação", async () => {
+    expect(sempreComAprovacao("escrever_email")).toBe(true);
+    const agente = await dono.query<{ id: string }>(
+      "insert into agentes (empresa_id, nome, responsavel_id) values ($1, 'Assistente', $2) returning id",
+      [empresaId, ids.ana],
+    );
+    const enviados: string[] = [];
+    const q = {
+      pessoaId: ids.ana as string,
+      alcance: "tudo" as const,
+      areas: [],
+      administrador: true,
+      minhasAreas: [],
+    };
+    const feito = await executarFerramentaDeConversas(
+      {
+        poolApp,
+        empresaId,
+        olham: () => [q],
+        limiteDaLista: 100,
+        agente: { id: agente.rows[0]?.id as string, nome: "Assistente" },
+        enviarAoContato: async (_e, m) => {
+          enviados.push(m);
+        },
+        origem: { canal: "sistema", ip: null, aparelho: null },
+        rastreio: null,
+        log: app.log,
+      },
+      "escrever_email",
+      {
+        canalId: ids.suporte,
+        para: ["Agente@Cliente.invalid"],
+        assunto: "Retorno",
+        texto: "Como combinado, segue o retorno.",
+      },
+    );
+    expect(enviados).toEqual([feito.mensagemId]);
+    const cv = await dono.query<{ dono_id: string }>(
+      "select dono_id from conversas_com_contatos where id = $1",
+      [feito.conversaId],
+    );
+    expect(cv.rows[0]?.dono_id).toBe(ids.ana);
+    const m = await dono.query<{ autor: string; autor_agente_id: string }>(
+      "select autor, autor_agente_id from mensagens_com_contatos where id = $1",
+      [feito.mensagemId],
+    );
+    expect(m.rows[0]).toMatchObject({ autor: "agente", autor_agente_id: agente.rows[0]?.id });
+    await expect(
+      executarFerramentaDeConversas(
+        {
+          poolApp,
+          empresaId,
+          olham: () => [q],
+          limiteDaLista: 100,
+          agente: { id: agente.rows[0]?.id as string, nome: "Assistente" },
+          enviarAoContato: async () => {},
+          origem: { canal: "sistema", ip: null, aparelho: null },
+          rastreio: null,
+          log: app.log,
+        },
+        "escrever_email",
+        { canalId: ids.suporte, para: ["sem-arroba"], assunto: "x", texto: "x" },
+      ),
+    ).rejects.toThrow(/Confira o endereço/);
   });
 
   it("o canal só da área: só quem é da área e o administrador veem; o gestor de outra área não", async () => {

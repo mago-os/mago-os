@@ -1106,7 +1106,8 @@ export async function executar(
     case "escrever_nota_na_conversa":
     case "atribuir_conversa":
     case "resolver_conversa":
-    case "enviar_midia": {
+    case "enviar_midia":
+    case "escrever_email": {
       const r = await naEmpresa((c) =>
         c.query<{ responsavel_id: string }>(
           "select responsavel_id from agentes where id = $1 and empresa_id = empresa_ativa()",

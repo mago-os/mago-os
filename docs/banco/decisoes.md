@@ -1519,3 +1519,16 @@ A M13-06 (decisão 0157, migração 0153) traz as caixas de e-mail da empresa pa
   depósito para liberar depois.
 - `empresas_com_caixas_de_email_a_ler()`: a função (`SECURITY DEFINER`, só ids) que a rotina de cada minuto usa para
   achar as empresas com leitura vencida ou filtrado a apagar. Daí em diante, tudo passa pelo `comEmpresa`, com o RLS.
+
+## 149. A visão "E-mails": rascunhos e encaminhamento (02/01/2027)
+
+A segunda parte da M13-06 (decisão 0157, item 10; migração 0154) traz a visão "E-mails" em Conversas:
+
+- `rascunhos_de_email`: o que a pessoa está escrevendo (novo, resposta, resposta a todos ou encaminhamento), guardado
+  sozinho enquanto ela escreve. É só de quem escreve: as rotas só leem, mudam e apagam os da própria pessoa, e o RLS
+  isola a empresa. Uma resposta tem a troca (`conversa_id`) e fica uma só por pessoa e troca; o novo e o
+  encaminhamento não têm troca (abrem uma ao enviar). Enviar apaga o rascunho.
+- `mensagens_com_contatos.anexos_encaminhados`: os anexos do e-mail original que vão junto no encaminhamento. A
+  mensagem guarda só a referência aos arquivos que já estão no depósito (e já passaram pelo antivírus), sem copiar.
+- O cabeçalho `email` da mensagem que sai passa a guardar os destinatários que a pessoa escolheu (para e cópia). Sem
+  eles, a resposta vai a todos da troca, como antes.

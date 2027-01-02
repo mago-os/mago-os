@@ -208,9 +208,10 @@ export function registrarRotasDaCaixa(
 
   acao("reabrir", "conversa.reabriu", async (c, conversa, pedido) => {
     if (conversa.situacao !== "resolvida") throw new RecusaDasConversas("A conversa não está resolvida.");
+    // No e-mail (M13-06), cada troca é uma conversa: reabrir uma não depende das outras do mesmo contato.
     const nova = await c.query(
       `select 1 from conversas_com_contatos where empresa_id = empresa_ativa() and canal_id = $1 and contato_id = $2
-          and id <> $3 and (situacao <> 'resolvida' or aberta_em > $4)`,
+          and id <> $3 and not por_email and (situacao <> 'resolvida' or aberta_em > $4)`,
       [conversa.canal.id, conversa.contatoId, conversa.id, conversa.abertaEm],
     );
     if ((nova.rowCount ?? 0) > 0)

@@ -35,6 +35,7 @@ interface Linha {
   arquivo_tipo: string | null;
   arquivo_caminho: string | null;
   tentativas: number;
+  anexos_encaminhados: string[] | null;
 }
 
 /** Os destinatários da resposta: todos da troca, menos a empresa. */
@@ -79,7 +80,8 @@ export async function enviarEmailPendente(
     const r = await c.query<Linha>(
       `select m.conversa_id, cn.nome as canal_nome, cn.identificador as endereco, cn.conexao_id, cn.assinatura_do_email,
               cn.situacao as canal_situacao, cv.assunto, cv.identificador, coalesce(m.texto_para_o_contato, m.texto) as texto,
-              m.email, a.nome as arquivo_nome, a.tipo as arquivo_tipo, a.caminho as arquivo_caminho, m.tentativas
+              m.email, a.nome as arquivo_nome, a.tipo as arquivo_tipo, a.caminho as arquivo_caminho, m.tentativas,
+              m.anexos_encaminhados
          from mensagens_com_contatos m
          join canais_de_contato cn on cn.id = m.canal_id and cn.empresa_id = m.empresa_id
          join conversas_com_contatos cv on cv.id = m.conversa_id and cv.empresa_id = m.empresa_id
@@ -105,11 +107,22 @@ export async function enviarEmailPendente(
       `select lower(identificador) as e from canais_de_contato
         where empresa_id = empresa_ativa() and provedor = 'email' and identificador is not null`,
     );
-    return { l, troca: troca.rows, daEmpresa: new Set(daEmpresa.rows.map((x) => x.e)) };
+    // O e-mail encaminhado leva os arquivos do original que ainda estão disponíveis (M13-06).
+    const encaminhados = l.anexos_encaminhados?.length
+      ? (
+          await c.query<{ nome: string; tipo: string; caminho: string }>(
+            `select nome, tipo, caminho from arquivos_de_conversa
+              where empresa_id = empresa_ativa() and id = any($1::uuid[]) and situacao = 'disponivel'
+              order by criado_em`,
+            [l.anexos_encaminhados],
+          )
+        ).rows
+      : [];
+    return { l, troca: troca.rows, daEmpresa: new Set(daEmpresa.rows.map((x) => x.e)), encaminhados };
   });
   if (!preparado) return null;
-  const { l, troca, daEmpresa } = preparado;
-  if (!l.texto && !l.arquivo_caminho) {
+  const { l, troca, daEmpresa, encaminhados } = preparado;
+  if (!l.texto && !l.arquivo_caminho && encaminhados.length === 0) {
     await falhar("A mensagem não tem texto nem arquivo.");
     return null;
   }
@@ -147,16 +160,22 @@ export async function enviarEmailPendente(
       [mensagemId, messageId, JSON.stringify(cabecalho)],
     ),
   );
-  const anexos =
-    l.arquivo_caminho && o.arquivos
-      ? [
-          {
-            filename: l.arquivo_nome ?? "arquivo",
-            contentType: l.arquivo_tipo ?? "application/octet-stream",
-            content: await o.arquivos.deposito.ler(l.arquivo_caminho),
-          },
-        ]
-      : [];
+  const arquivos = o.arquivos;
+  const paraAnexar = [
+    ...(l.arquivo_caminho
+      ? [{ nome: l.arquivo_nome ?? "arquivo", tipo: l.arquivo_tipo, caminho: l.arquivo_caminho }]
+      : []),
+    ...encaminhados,
+  ];
+  const anexos = arquivos
+    ? await Promise.all(
+        paraAnexar.map(async (a) => ({
+          filename: a.nome,
+          contentType: a.tipo ?? "application/octet-stream",
+          content: await arquivos.deposito.ler(a.caminho),
+        })),
+      )
+    : [];
   const fonte = await new MailComposer({
     from: formatar(cabecalho.de),
     to: para.map(formatar),

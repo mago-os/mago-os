@@ -12,7 +12,7 @@
 import { type Static, Type } from "typebox";
 import { conferir, DataHora, Id, OuNulo, type Problema, Texto } from "../comum.ts";
 import { Area } from "../identidade/vinculo.ts";
-import { CabecalhoDoEmail } from "./email.ts";
+import { CabecalhoDoEmail, DestinatariosDoEmail } from "./email.ts";
 import { AgenteAtual } from "./especialistas.ts";
 
 /**
@@ -587,6 +587,8 @@ export const FiltroDeConversas = Type.Object(
     comAgente: Type.Optional(Type.Boolean()),
     /** No nome e no telefone do contato e no texto das mensagens, sem acento e aceitando erro de digitação (M8-04). */
     texto: Type.Optional(Type.String({ minLength: 2, maxLength: 200 })),
+    /** M13-06: só as trocas de e-mail (a visão E-mails), ou só as outras conversas. */
+    porEmail: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -762,7 +764,8 @@ export const SEGUNDOS_ENTRE_MENSAGENS_AO_CONTATO = 3;
 /** Mandar uma mensagem na conversa (M8-03): texto, ou um arquivo (foto ou documento) com a legenda opcional. */
 export const PedidoDeMensagemNaConversa = Type.Object(
   {
-    texto: Type.Optional(Type.String({ minLength: 1, maxLength: 4096, pattern: "\\S" })),
+    /** Até 4.096 letras; no e-mail, até 20 mil (M13-06). */
+    texto: Type.Optional(Type.String({ minLength: 1, maxLength: 20000, pattern: "\\S" })),
     arquivo: Type.Optional(
       Type.Object(
         {
@@ -776,6 +779,10 @@ export const PedidoDeMensagemNaConversa = Type.Object(
     ),
     /** O arquivo é um áudio gravado na caixa (M8-08): sai como mensagem de voz do WhatsApp (até 5 minutos). */
     voz: Type.Optional(Type.Boolean()),
+    /** M13-06, no e-mail: para quem vai (responder só a quem escreveu, ou a todos). Sem isto, vai a todos da troca. */
+    destinatarios: Type.Optional(DestinatariosDoEmail),
+    /** M13-06, no e-mail: o rascunho que vira esta resposta (sai depois de enviar). */
+    rascunhoId: Type.Optional(Id),
   },
   { additionalProperties: false, minProperties: 1 },
 );

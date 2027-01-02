@@ -8,6 +8,7 @@
 import { randomBytes } from "node:crypto";
 import {
   type Alcance,
+  type CabecalhoDoEmail,
   type Canal,
   type ConversaComContato,
   type FiltroDeConversas,
@@ -103,6 +104,8 @@ export function condicaoDasConversas(
 
 interface LinhaDaConversa {
   id: string;
+  por_email: boolean;
+  assunto: string | null;
   empresa_id: string;
   canal_id: string;
   canal_nome: string;
@@ -137,7 +140,7 @@ const COLUNAS = `cv.id, cv.empresa_id, cv.canal_id, cn.nome as canal_nome, cn.pr
   cn.situacao as canal_situacao, cv.contato_id, k.nome as contato_nome, k.identificado as contato_identificado,
   cv.identificador, cv.mais_de_um_contato, cv.dono_id, cv.com_agente, cv.situacao, cv.ultimo_a_responder,
   cv.ultima_mensagem_em, cv.aberta_em, cv.resolvida_em, cv.resolvida_por, cv.passada_em, cv.motivo_da_passagem,
-  cv.resumo_da_passagem, cv.escalada_em, cv.pode_ser_contato_id, cv.idioma_do_cliente, ag.id as agente_atual_id, ag.nome as agente_atual_nome,
+  cv.resumo_da_passagem, cv.escalada_em, cv.pode_ser_contato_id, cv.idioma_do_cliente, cv.por_email, cv.assunto, ag.id as agente_atual_id, ag.nome as agente_atual_nome,
   (cv.agente_atual_id is not null) as agente_especialista,
   (cv.passada_em is not null and exists (select 1 from mensagens_com_contatos mp where mp.conversa_id = cv.id
      and mp.empresa_id = cv.empresa_id and mp.direcao = 'saiu' and mp.autor = 'pessoa'
@@ -175,6 +178,8 @@ function paraConversa(l: LinhaDaConversa): ConversaComContato {
       l.com_agente && l.agente_atual_id
         ? { id: l.agente_atual_id, nome: l.agente_atual_nome ?? "", especialista: l.agente_especialista }
         : null,
+    // M13-06: no e-mail, cada troca tem o seu assunto.
+    ...(l.por_email ? { assunto: l.assunto } : {}),
     passagem:
       l.passada_em && l.motivo_da_passagem
         ? {
@@ -207,6 +212,7 @@ export async function listarConversas(
   if (filtro.donoId === "sem") partes.push("cv.dono_id is null");
   else if (filtro.donoId) partes.push(`cv.dono_id = ${v(filtro.donoId)}::uuid`);
   if (filtro.comAgente !== undefined) partes.push(`cv.com_agente = ${v(filtro.comAgente)}`);
+  if (filtro.porEmail !== undefined) partes.push(`cv.por_email = ${v(filtro.porEmail)}`);
   // Busca (M8-04): o nome do contato (com erro de digitação), o telefone e o texto das mensagens, sem acento.
   if (filtro.texto) {
     const Q = `para_busca(${v(filtro.texto)}::text)`;
@@ -215,7 +221,9 @@ export async function listarConversas(
     const noTelefone = /^[0-9]{4,15}$/.test(digitos)
       ? ` or cv.identificador like '%' || ${v(digitos)} || '%'`
       : "";
+    // M13-06: no e-mail, também o assunto da troca e o endereço de quem escreveu.
     partes.push(`(para_busca(k.nome) like ${contem} or ${Q} <% para_busca(k.nome)${noTelefone}
+       or (cv.por_email and (para_busca(coalesce(cv.assunto, '')) like ${contem} or lower(cv.identificador) like ${contem}))
        or exists (select 1 from mensagens_com_contatos mt where mt.conversa_id = cv.id and mt.empresa_id = cv.empresa_id
                     and para_busca(coalesce(mt.texto, '')) like ${contem}))`);
   }
@@ -288,6 +296,8 @@ interface LinhaDaMensagem {
   reacao_da_equipe_por: string | null;
   reacao_do_contato: string | null;
   pode_reagir: boolean;
+  email: CabecalhoDoEmail | null;
+  tem_html: boolean;
 }
 
 const paraMensagem = (l: LinhaDaMensagem): MensagemDaConversa => ({
@@ -320,6 +330,9 @@ const paraMensagem = (l: LinhaDaMensagem): MensagemDaConversa => ({
       }
     : {}),
   ...(l.pode_reagir ? { podeReagir: true as const } : {}),
+  // M13-06: os cabeçalhos do e-mail e se ele tem a versão formatada (a tela pede à parte).
+  ...(l.email ? { email: l.email } : {}),
+  ...(l.tem_html ? { temHtml: true as const } : {}),
 });
 
 /** As últimas mensagens da conversa (já conferida), na ordem em que aconteceram. */
@@ -333,7 +346,7 @@ export async function mensagensDaConversa(
        select m.id, m.conversa_id, m.direcao, m.autor, m.autor_pessoa_id, m.autor_agente_id, m.tipo, m.texto,
               m.enviada_em, m.pelo_celular, m.entrega, m.motivo_da_falha, m.pagina_url, m.pagina_titulo,
               m.transcricao, m.transcricao_situacao, m.chave_de_api_id, m.voz, m.traducao,
-              m.reacao_da_equipe, m.reacao_da_equipe_por, m.reacao_do_contato,
+              m.reacao_da_equipe, m.reacao_da_equipe_por, m.reacao_do_contato, m.email, (m.html is not null) as tem_html,
               (m.direcao = 'chegou' and m.id_no_provedor is not null and exists (select 1 from canais_de_contato cr
                  where cr.id = m.canal_id and cr.empresa_id = m.empresa_id and cr.provedor = 'evolution')) as pode_reagir,
               (select json_build_object('id', a.id, 'nome', a.nome, 'tipo', a.tipo, 'tamanho', a.tamanho,

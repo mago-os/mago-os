@@ -74,6 +74,11 @@ export interface AcaoDoCatalogo {
    * cliente é sempre texto de outros, e mesmo assim a ação executa (senão o atendimento não funcionaria).
    */
   soNaPropriaConversa?: true;
+  /**
+   * Sempre pede aprovação, mesmo que a regra do agente diga "executa" (só dá para deixar bloqueada). M13-06: o e-mail
+   * a um destinatário novo, escrito por um agente (decisão 0157, pergunta G).
+   */
+  sempreComAprovacao?: true;
 }
 
 /**
@@ -891,6 +896,16 @@ export const CATALOGO_DE_ACOES: readonly AcaoDoCatalogo[] = [
     padraoInterno: "pede_aprovacao",
     padraoExterno: "pede_aprovacao",
   },
+  // M13-06 (decisão 0157, pergunta G): e-mail a um destinatário novo escrito por um agente pede aprovação sempre.
+  {
+    acao: "escrever_email",
+    area: "conversas",
+    nome: "Escrever um e-mail novo (abre uma troca)",
+    mudaDados: true,
+    padraoInterno: "pede_aprovacao",
+    padraoExterno: "pede_aprovacao",
+    sempreComAprovacao: true,
+  },
   {
     acao: "escrever_nota_na_conversa",
     area: "conversas",
@@ -1229,6 +1244,11 @@ export function padraoDaAcao(acao: string, tipo: "interno" | "externo"): ModoDeA
   const a = CATALOGO_DE_ACOES.find((x) => x.acao === acao);
   if (!a) return null;
   return tipo === "interno" ? a.padraoInterno : a.padraoExterno;
+}
+
+/** A ação sempre pede aprovação quando não está bloqueada (M13-06: o e-mail a um destinatário novo). */
+export function sempreComAprovacao(acao: string): boolean {
+  return CATALOGO_DE_ACOES.find((x) => x.acao === acao)?.sempreComAprovacao === true;
 }
 
 /**

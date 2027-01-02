@@ -11,6 +11,7 @@ import {
   type ModoDeAcao,
   NOMES_DAS_AREAS_DAS_ACOES,
   type RegraDeAgente,
+  sempreComAprovacao,
 } from "@mago-os/contratos";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/componentes/ui/button";
@@ -28,6 +29,15 @@ const NOME_DO_MODO: Record<ModoDeAcao, string> = {
 /** Para a busca: sem acento e sem diferença de maiúsculas. */
 function paraBuscar(texto: string): string {
   return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+/**
+ * Os modos que a regra aceita: a que só lê fica em executa ou bloqueado, e a que sempre pede aprovação (M13-06: o
+ * e-mail a um destinatário novo) fica em pede aprovação ou bloqueado, como o núcleo confere.
+ */
+function aceitaModo(r: RegraDeAgente, m: ModoDeAcao): boolean {
+  if (sempreComAprovacao(r.acao)) return m === "pede_aprovacao" || m === "bloqueado";
+  return r.mudaDados || m === "executa" || m === "bloqueado";
 }
 
 export function RegrasDoAgente({ agenteId, externo = false }: { agenteId: string; externo?: boolean }) {
@@ -83,7 +93,7 @@ export function RegrasDoAgente({ agenteId, externo = false }: { agenteId: string
     const ix = (m: ModoDeAcao) => MODOS_DE_ACAO.indexOf(m);
     const cabe = (r: RegraDeAgente) =>
       r.modo !== paraTodas &&
-      (r.mudaDados || paraTodas === "executa" || paraTodas === "bloqueado") &&
+      aceitaModo(r, paraTodas) &&
       (dados.podeMudar === "tudo" || ix(paraTodas) >= ix(r.modo));
     const mudancas = visiveis
       .filter(cabe)
@@ -201,9 +211,7 @@ export function RegrasDoAgente({ agenteId, externo = false }: { agenteId: string
             {g.regras.map((r) => {
               // O que só lê fica em executa ou bloqueado; o responsável só vai para os modos mais restritos.
               const modos = MODOS_DE_ACAO.filter(
-                (m) =>
-                  (r.mudaDados || m === "executa" || m === "bloqueado") &&
-                  (dados.podeMudar === "tudo" || indice(m) >= indice(r.modo)),
+                (m) => aceitaModo(r, m) && (dados.podeMudar === "tudo" || indice(m) >= indice(r.modo)),
               );
               const sugerir =
                 r.modo === "pede_aprovacao" && r.aprovadasSemEdicao >= APROVACOES_PARA_SUGERIR_LIBERAR;

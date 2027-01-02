@@ -1955,6 +1955,7 @@ erDiagram
     text reacao_do_contato
     jsonb email
     text html
+    uuid[] anexos_encaminhados
   }
   mensagens_de_conversa {
     uuid id PK
@@ -2336,6 +2337,21 @@ erDiagram
     uuid episodio_id
     text citacao
     timestamp_with_time_zone criada_em
+  }
+  rascunhos_de_email {
+    uuid id PK
+    uuid empresa_id FK
+    uuid pessoa_id
+    uuid canal_id
+    uuid conversa_id
+    text modo
+    uuid mensagem_id
+    jsonb para
+    jsonb cc
+    text assunto
+    text texto
+    timestamp_with_time_zone criado_em
+    timestamp_with_time_zone atualizado_em
   }
   rascunhos_de_formulario {
     uuid id PK
@@ -3154,6 +3170,7 @@ erDiagram
   empresas ||--o{ propostas : "empresa_id"
   empresas ||--o{ provas : "empresa_id"
   empresas ||--o{ provas_de_fato : "empresa_id"
+  empresas ||--o{ rascunhos_de_email : "empresa_id"
   empresas ||--o{ rascunhos_de_formulario : "empresa_id"
   empresas ||--o{ reembolsos : "empresa_id"
   empresas ||--o{ regras_da_cobranca : "empresa_id"
@@ -6157,6 +6174,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | reacao_do_contato | text | não |  | pessoal | O emoji com que o contato reagiu à mensagem no WhatsApp (decisão 0149). Nulo: sem reação. |
 | email | jsonb | não |  | pessoal | No e-mail: de, para, cópia, assunto e os identificadores da troca (In-Reply-To e References). |
 | html | text | não |  | pessoal | No e-mail: o HTML como chegou. A tela mostra isolado, sem scripts e sem as imagens de fora até a pessoa pedir. |
+| anexos_encaminhados | uuid[] | não |  | sistema | No e-mail encaminhado (M13-06): os arquivos do e-mail original que vão junto (os que ainda estiverem disponíveis). |
 
 ### mensagens_de_conversa
 
@@ -6741,6 +6759,28 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | episodio_id | uuid | sim |  | sistema | O episódio de onde saiu. |
 | citacao | text | sim |  | pessoal | A frase exata do episódio. |
 | criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a prova entrou (a confirmação). |
+
+### rascunhos_de_email
+
+O e-mail que uma pessoa começou a escrever na visão E-mails (M13-06): novo, resposta ou encaminhamento. Só ela vê; sai ao enviar ou descartar.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do canal. Aponta para empresas.id. |
+| pessoa_id | uuid | sim |  | sistema | Quem está escrevendo (só ela vê o rascunho). |
+| canal_id | uuid | sim |  | sistema | O canal de e-mail por onde vai sair. |
+| conversa_id | uuid | não |  | sistema | Na resposta: a troca respondida. |
+| modo | text | sim |  | sistema | novo, responder, responder_a_todos ou encaminhar. |
+| mensagem_id | uuid | não |  | sistema | A mensagem respondida ou encaminhada (no encaminhamento, os anexos dela vão junto). |
+| para | jsonb | sim | `'[]'::jsonb` | pessoal | Os destinatários (endereço e nome). |
+| cc | jsonb | sim | `'[]'::jsonb` | pessoal | Os destinatários em cópia. |
+| assunto | text | não |  | pessoal | O assunto. |
+| texto | text | não |  | pessoal | O texto escrito até agora. |
+| criado_em | timestamp with time zone | sim | `now()` | sistema | Quando começou. |
+| atualizado_em | timestamp with time zone | sim | `now()` | sistema | A última vez que foi guardado. |
 
 ### rascunhos_de_formulario
 

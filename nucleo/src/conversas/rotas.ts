@@ -61,6 +61,7 @@ export function filtroDeConversasDaQuery(q: Record<string, unknown>): Record<str
     typeof q[n] === "string" && (q[n] as string).trim() ? (q[n] as string).trim() : undefined;
   const situacoes = varios(q.situacoes);
   const comAgente = um("comAgente");
+  const porEmail = um("porEmail");
   return {
     ...(situacoes.length > 0 ? { situacoes } : {}),
     ...(um("canal") ? { canalId: um("canal") } : {}),
@@ -69,6 +70,8 @@ export function filtroDeConversasDaQuery(q: Record<string, unknown>): Record<str
     ...(um("texto") ? { texto: um("texto") } : {}),
     ...(comAgente === "1" || comAgente === "true" ? { comAgente: true } : {}),
     ...(comAgente === "0" || comAgente === "false" ? { comAgente: false } : {}),
+    ...(porEmail === "1" || porEmail === "true" ? { porEmail: true } : {}),
+    ...(porEmail === "0" || porEmail === "false" ? { porEmail: false } : {}),
   };
 }
 

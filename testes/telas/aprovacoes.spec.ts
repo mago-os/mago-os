@@ -94,7 +94,17 @@ test.describe("regras e aprovações", () => {
     await page.getByLabel("Filtrar por área").selectOption("");
     await expect(page.getByLabel("Regra de Atribuir a outra pessoa")).toHaveValue("executa");
     await page.getByLabel("Filtrar por modo").selectOption("bloqueado");
+    // O e-mail novo sempre pede aprovação (M13-06): o "executa em todas" não o tirou do bloqueado.
+    await expect(regras).toHaveCount(1);
+    await expect(page.getByLabel("Regra de Escrever um e-mail novo (abre uma troca)")).toHaveValue(
+      "bloqueado",
+    );
+    await expect(
+      page.getByLabel("Regra de Escrever um e-mail novo (abre uma troca)").locator("option"),
+    ).toHaveCount(2);
+    await page.getByLabel("Buscar ação").fill("lancar");
     await expect(page.getByText("Nenhuma ação com essa busca e esses filtros.")).toBeVisible();
+    await page.getByLabel("Buscar ação").fill("");
     await page.getByLabel("Filtrar por modo").selectOption("");
     await page.getByLabel("Só as que foram mudadas").check();
     await expect(page.getByLabel("Regra de Atribuir a outra pessoa")).toBeVisible();

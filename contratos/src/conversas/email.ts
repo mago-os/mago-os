@@ -6,7 +6,7 @@
  * O texto dos e-mails é `[pessoal]`: não entra na auditoria e chega aos agentes marcado como dado de fora, nunca ordem.
  */
 import { type Static, Type } from "typebox";
-import { conferir, DataHora, Id, OuNulo, type Resultado, Texto } from "../comum.ts";
+import { conferir, DataHora, Id, OuNulo, type Problema, type Resultado, Texto } from "../comum.ts";
 import { Area } from "../identidade/vinculo.ts";
 
 /** Um endereço de e-mail como chega (o nome é o que o remetente pôs, pode faltar). */
@@ -157,4 +157,170 @@ export const DIAS_DOS_FILTRADOS = 30;
 export const RESPOSTAS_AUTOMATICAS_POR_HORA_AO_MESMO_ENDERECO = 3;
 
 /** Ações de auditoria do e-mail. Levam só ids e quantidades, nunca o texto, o assunto ou o endereço. */
-export const ACOES_EMAIL = ["email.enviou", "email.liberou_filtrado", "email.guardou_app"] as const;
+export const ACOES_EMAIL = [
+  "email.enviou",
+  "email.liberou_filtrado",
+  "email.guardou_app",
+  "email.escreveu",
+  "email.encaminhou",
+] as const;
+
+// A visão "E-mails" em Conversas (M13-06, segunda parte, decisão 0157 item 10) ------------------------------------
+
+/** Os destinatários que a pessoa escolhe (responder, responder a todos, encaminhar ou escrever um novo). */
+export const DestinatariosDoEmail = Type.Object(
+  {
+    para: Type.Array(EnderecoDeEmail, { minItems: 1, maxItems: 50 }),
+    cc: Type.Array(EnderecoDeEmail, { maxItems: 50 }),
+  },
+  { additionalProperties: false },
+);
+export type DestinatariosDoEmail = Static<typeof DestinatariosDoEmail>;
+
+/** Um endereço de e-mail aceitável (simples: nome@dominio.tld, sem espaço). */
+export const FORMATO_DE_EMAIL = /^[^@\s<>(),;:"]{1,64}@[^@\s<>(),;:"]+\.[^@\s<>(),;:"]{2,}$/;
+
+/** Confere os endereços dos destinatários (o formato e, no máximo, 50 ao todo). */
+export function problemasDosDestinatarios(d: DestinatariosDoEmail, caminho = ""): Problema[] {
+  const todos = [...d.para, ...d.cc];
+  const ruins = todos.filter((p) => !FORMATO_DE_EMAIL.test(p.endereco.trim()));
+  if (ruins.length > 0)
+    return [{ caminho: `${caminho}/para`, mensagem: `Confira o endereço ${ruins[0]?.endereco ?? ""}.` }];
+  if (todos.length > 50) return [{ caminho: `${caminho}/cc`, mensagem: "Até 50 destinatários por e-mail." }];
+  return [];
+}
+
+/** Uma caixa (canal de e-mail) na coluna da esquerda da visão, com o que espera resposta. */
+export const CaixaNaVisaoDeEmails = Type.Object(
+  {
+    canalId: Id,
+    nome: Type.String({ maxLength: 80 }),
+    endereco: Type.String({ maxLength: 320 }),
+    situacao: Type.String({ maxLength: 40 }),
+    /** Trocas esperando a equipe. */
+    esperando: Type.Integer({ minimum: 0 }),
+    /** Trocas não resolvidas. */
+    abertas: Type.Integer({ minimum: 0 }),
+    /** E-mails nos Filtrados. */
+    filtrados: Type.Integer({ minimum: 0 }),
+    assinatura: OuNulo(Type.String({ maxLength: 2000 })),
+    /** Quem pode mudar o canal (a assinatura). */
+    podeEditar: Type.Boolean(),
+    /** Quem pode escrever por esta caixa. */
+    podeEscrever: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type CaixaNaVisaoDeEmails = Static<typeof CaixaNaVisaoDeEmails>;
+
+export const MODOS_DO_RASCUNHO = ["novo", "responder", "responder_a_todos", "encaminhar"] as const;
+export const ModoDoRascunho = Type.Enum(MODOS_DO_RASCUNHO);
+export type ModoDoRascunho = Static<typeof ModoDoRascunho>;
+
+/** Guardar o rascunho (a tela guarda sozinha enquanto a pessoa escreve). */
+export const PedidoDeRascunhoDeEmail = Type.Object(
+  {
+    canalId: Id,
+    /** Só na resposta: a troca respondida. */
+    conversaId: Type.Optional(OuNulo(Id)),
+    modo: ModoDoRascunho,
+    /** A mensagem respondida ou encaminhada. */
+    mensagemId: Type.Optional(OuNulo(Id)),
+    para: Type.Array(EnderecoDeEmail, { maxItems: 50 }),
+    cc: Type.Array(EnderecoDeEmail, { maxItems: 50 }),
+    assunto: Type.Optional(OuNulo(Type.String({ maxLength: 300 }))),
+    texto: Type.Optional(OuNulo(Type.String({ maxLength: 20000 }))),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeRascunhoDeEmail = Static<typeof PedidoDeRascunhoDeEmail>;
+
+export function conferirPedidoDeRascunhoDeEmail(valor: unknown): Resultado<PedidoDeRascunhoDeEmail> {
+  return conferir(PedidoDeRascunhoDeEmail, valor, [
+    (p) =>
+      (p.modo === "responder" || p.modo === "responder_a_todos") !== !!p.conversaId
+        ? [{ caminho: "/conversaId", mensagem: "A resposta vai numa troca; o e-mail novo, não." }]
+        : [],
+  ]);
+}
+
+export const RascunhoDeEmail = Type.Object(
+  {
+    id: Id,
+    canalId: Id,
+    conversaId: OuNulo(Id),
+    modo: ModoDoRascunho,
+    mensagemId: OuNulo(Id),
+    para: Type.Array(EnderecoDeEmail),
+    cc: Type.Array(EnderecoDeEmail),
+    assunto: OuNulo(Type.String({ maxLength: 300 })),
+    texto: OuNulo(Type.String({ maxLength: 20000 })),
+    atualizadoEm: DataHora,
+  },
+  { additionalProperties: false },
+);
+export type RascunhoDeEmail = Static<typeof RascunhoDeEmail>;
+
+/** Escrever um e-mail novo (abre uma troca) ou encaminhar um e-mail de uma troca (abre outra). */
+export const PedidoDeEmailNovo = Type.Object(
+  {
+    canalId: Id,
+    para: Type.Array(EnderecoDeEmail, { minItems: 1, maxItems: 50 }),
+    cc: Type.Optional(Type.Array(EnderecoDeEmail, { maxItems: 50 })),
+    assunto: Type.String({ minLength: 1, maxLength: 300, pattern: "\\S" }),
+    texto: Type.String({ minLength: 1, maxLength: 20000, pattern: "\\S" }),
+    /** Um arquivo novo (até 25 MB), como na conversa. */
+    arquivo: Type.Optional(
+      Type.Object(
+        {
+          nome: Texto(200, "Nome do arquivo."),
+          tipo: Type.String({ pattern: "^[a-z0-9.+-]+/[a-z0-9.+-]+$", maxLength: 120 }),
+          base64: Type.String({ minLength: 4, maxLength: 35_000_000, pattern: "^[A-Za-z0-9+/]+={0,2}$" }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    /** Encaminhar: a mensagem de origem (o texto dela vai citado no fim, e os anexos dela vão junto). */
+    encaminharMensagemId: Type.Optional(Id),
+    /** O rascunho que vira este e-mail (sai depois de enviar). */
+    rascunhoId: Type.Optional(Id),
+  },
+  { additionalProperties: false },
+);
+export type PedidoDeEmailNovo = Static<typeof PedidoDeEmailNovo>;
+
+export function conferirPedidoDeEmailNovo(valor: unknown): Resultado<PedidoDeEmailNovo> {
+  return conferir(PedidoDeEmailNovo, valor, [
+    (p) => problemasDosDestinatarios({ para: p.para, cc: p.cc ?? [] }),
+  ]);
+}
+
+/** O e-mail novo escrito por um agente (ferramenta escrever_email): sempre pede aprovação (destinatário novo). */
+export const EntradaDeEscreverEmail = Type.Object(
+  {
+    canalId: Id,
+    para: Type.Array(
+      Type.String({ maxLength: 320, description: "Um endereço, ex.: cliente@empresa.com.br." }),
+      {
+        minItems: 1,
+        maxItems: 10,
+      },
+    ),
+    cc: Type.Optional(Type.Array(Type.String({ maxLength: 320 }), { maxItems: 10 })),
+    assunto: Type.String({ minLength: 1, maxLength: 300, pattern: "\\S" }),
+    texto: Type.String({
+      minLength: 1,
+      maxLength: 20000,
+      pattern: "\\S",
+      description: "O texto do e-mail, como a empresa escreveria (a assinatura da caixa entra sozinha).",
+    }),
+  },
+  { additionalProperties: false },
+);
+export type EntradaDeEscreverEmail = Static<typeof EntradaDeEscreverEmail>;
+
+export const EmailNovoCriado = Type.Object(
+  { conversaId: Id, mensagemId: Id },
+  { additionalProperties: false },
+);
+export type EmailNovoCriado = Static<typeof EmailNovoCriado>;

@@ -124,7 +124,7 @@ export async function acharContatoPeloEmail(c: pg.PoolClient, email: string): Pr
 }
 
 /** O contato "não identificado" de quem escreveu (como no WhatsApp, decisão 0051): o nome do e-mail e o endereço. */
-async function criarContatoDoEmail(
+export async function criarContatoDoEmail(
   c: pg.PoolClient,
   canal: CanalDaCaixa,
   quem: EnderecoDeEmail,
@@ -148,7 +148,7 @@ async function criarContatoDoEmail(
 }
 
 /** Os endereços que nunca viram contato: os dos canais da empresa e os das pessoas da empresa. */
-async function enderecosDaEmpresa(c: pg.PoolClient): Promise<Set<string>> {
+export async function enderecosDaEmpresa(c: pg.PoolClient): Promise<Set<string>> {
   const r = await c.query<{ e: string }>(
     `select lower(identificador) as e from canais_de_contato
       where empresa_id = empresa_ativa() and provedor = 'email' and identificador is not null

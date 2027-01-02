@@ -1046,6 +1046,7 @@ export async function montarApi(config: Config, deps: DependenciasDaApi): Promis
     registrarRotasDoEmail(app, {
       ...opcoesDoEmail,
       verificador,
+      enviar: (empresaId, mensagemId) => enfileirarEnvio(empresaId, mensagemId),
       ...(deps.mxDoEmail ? { mx: deps.mxDoEmail } : {}),
     });
     // O balão do site (M8-07, decisão 0057): as rotas públicas, sem login, separadas em /balao/*.

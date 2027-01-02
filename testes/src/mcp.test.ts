@@ -160,6 +160,7 @@ describe.skipIf(!bancoDisponivel)("servidor MCP", () => {
       "listar_conversas",
       "ver_conversa",
       "mandar_mensagem_ao_contato",
+      "escrever_email",
       "escrever_nota_na_conversa",
       "atribuir_conversa",
       "resolver_conversa",

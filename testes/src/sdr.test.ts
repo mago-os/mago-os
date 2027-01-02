@@ -51,6 +51,13 @@ function diaDaquiA(n: number): string {
   return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
+/** Um dia útil daqui a pelo menos n dias (a vendedora não atende no fim de semana): o teste não depende do dia em que roda. */
+function diaUtilDaquiA(n: number): string {
+  let i = n;
+  while ([0, 6].includes(new Date(`${diaDaquiA(i)}T12:00:00Z`).getUTCDay())) i++;
+  return diaDaquiA(i);
+}
+
 describe.skipIf(!bancoDisponivel)("agente SDR", () => {
   let banco: BancoTemporario;
   let dono: pg.Client;
@@ -569,7 +576,7 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
   });
 
   it("marca a reunião na agenda do vendedor, que vira o responsável e é avisado; uma segunda reunião é recusada", async () => {
-    const dia = diaDaquiA(7);
+    const dia = diaUtilDaquiA(7);
     await clienteEscreve("Pode ser semana que vem, às 10h?");
     roteiro = [
       chama("horarios_livres", { dia }),
@@ -626,7 +633,7 @@ describe.skipIf(!bancoDisponivel)("agente SDR", () => {
     await pedir("POST", `/canais/${ids.canal}`, "ana@sdr.invalid", { modo: "sugere" });
     await dono.query("update eventos set situacao = 'cancelado' where empresa_id = $1", [ids.empresa]);
     await clienteEscreve("Na verdade, pode ser às 15h?");
-    const dia = diaDaquiA(8);
+    const dia = diaUtilDaquiA(8);
     roteiro = [chama("marcar_reuniao", { dia, hora: "15:00" }), responde("Vou confirmar com a equipe.")];
     const execucaoId = await rodarFila();
     const p = await passos(execucaoId);
