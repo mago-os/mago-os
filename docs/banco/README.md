@@ -185,6 +185,15 @@ erDiagram
     uuid enviado_por_contato_id
     timestamp_with_time_zone enviado_em
   }
+  apps_das_integracoes {
+    uuid id PK
+    uuid empresa_id FK
+    text provedor
+    text cliente_id
+    bytea segredo_cifrado
+    uuid guardado_por
+    timestamp_with_time_zone guardado_em
+  }
   aprendizados_de_perda {
     uuid motivo_id PK
     uuid empresa_id FK
@@ -453,6 +462,10 @@ erDiagram
     text respostas_do_agente
     text idioma_padrao
     boolean responder_no_idioma_do_cliente
+    uuid conexao_id
+    boolean principal_da_caixa
+    boolean so_da_area
+    text assinatura_do_email
   }
   canais_do_google {
     uuid id PK
@@ -1063,6 +1076,8 @@ erDiagram
     timestamp_with_time_zone resumo_tentou_em
     timestamp_with_time_zone aviso_de_audio_em
     text idioma_do_cliente
+    text assunto
+    boolean por_email
   }
   conversas_de_chamado {
     uuid empresa_id FK
@@ -1144,6 +1159,22 @@ erDiagram
     text texto
     uuid chamado_id
     uuid evento_id
+  }
+  emails_filtrados {
+    uuid id PK
+    uuid empresa_id FK
+    uuid canal_id
+    text motivo
+    text de
+    text nome_de
+    text assunto
+    text inicio
+    text id_no_provedor
+    text caminho
+    timestamp_with_time_zone recebido_em
+    timestamp_with_time_zone apagar_em
+    timestamp_with_time_zone liberado_em
+    uuid liberado_por
   }
   empresas {
     uuid id PK
@@ -1722,6 +1753,18 @@ erDiagram
     timestamp_with_time_zone usado_em
     timestamp_with_time_zone criado_em
   }
+  leituras_de_email {
+    uuid id PK
+    uuid empresa_id FK
+    uuid conexao_id
+    text pasta
+    text nome_no_servidor
+    bigint uid_validity
+    bigint ultimo_uid
+    timestamp_with_time_zone lida_em
+    timestamp_with_time_zone proxima_em
+    timestamp_with_time_zone criada_em
+  }
   lembretes_ao_contato {
     uuid empresa_id FK
     uuid evento_id PK
@@ -1910,6 +1953,8 @@ erDiagram
     text reacao_da_equipe
     uuid reacao_da_equipe_por
     text reacao_do_contato
+    jsonb email
+    text html
   }
   mensagens_de_conversa {
     uuid id PK
@@ -2941,6 +2986,7 @@ erDiagram
   empresas ||--o{ alertas_de_evento : "empresa_id"
   empresas ||--o{ anexos : "empresa_id"
   empresas ||--o{ anexos_de_chamado : "empresa_id"
+  empresas ||--o{ apps_das_integracoes : "empresa_id"
   empresas ||--o{ aprendizados_de_perda : "empresa_id"
   empresas ||--o{ aprovacoes : "empresa_id"
   empresas ||--o{ aprovacoes_no_telegram : "empresa_id"
@@ -3012,6 +3058,7 @@ erDiagram
   empresas ||--o{ dados_para_receber : "empresa_id"
   empresas ||--o{ documentos_de_conhecimento : "empresa_id"
   empresas ||--o{ emails_aos_contatos : "empresa_id"
+  empresas ||--o{ emails_filtrados : "empresa_id"
   vinculos ||--o{ empresas : "id"
   empresas ||--o{ entregas_de_webhook : "empresa_id"
   empresas ||--o{ entregas_para_aprovar : "empresa_id"
@@ -3060,6 +3107,7 @@ erDiagram
   empresas ||--o{ itens_dos_contratos_financeiros : "empresa_id"
   empresas ||--o{ lancamentos_financeiros : "empresa_id"
   empresas ||--o{ layouts_de_tela : "empresa_id"
+  empresas ||--o{ leituras_de_email : "empresa_id"
   empresas ||--o{ lembretes_ao_contato : "empresa_id"
   empresas ||--o{ links_de_agendamento : "empresa_id"
   empresas ||--o{ links_de_pagamento : "empresa_id"
@@ -3450,6 +3498,22 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | enviado_por_contato_id | uuid | não |  | sistema | Contato que anexou (pelo portal). |
 | enviado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi anexado. |
 
+### apps_das_integracoes
+
+O app da própria empresa num provedor (M13-06): hoje o app interno do Google Workspace, criado pelo administrador dela, para as caixas de e-mail.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa dona do app. Aponta para empresas.id. |
+| provedor | text | sim |  | sistema | O provedor (ex.: email_workspace). |
+| cliente_id | text | sim |  | empresa | O ID do cliente do app (não é segredo). |
+| segredo_cifrado | bytea | sim |  | sensivel | O segredo do cliente do app, cifrado no cofre. Nunca volta para a tela. |
+| guardado_por | uuid | não |  | sistema | Quem guardou. |
+| guardado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi guardado. |
+
 ### aprendizados_de_perda
 
 O motivo de perda repetido que já virou memória da empresa (M12-03): no máximo uma por motivo.
@@ -3797,9 +3861,9 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
 | empresa_id | uuid | sim |  | sistema | Empresa do canal. Aponta para empresas.id. |
 | nome | text | sim |  | empresa | Nome do canal (ex.: WhatsApp comercial). |
-| provedor | text | sim |  | sistema | evolution, meta (WhatsApp oficial) ou site (balão). |
+| provedor | text | sim |  | sistema | evolution, meta (WhatsApp oficial), site (balão) ou email (uma caixa de e-mail da empresa). |
 | situacao | text | sim | `'esperando_conexao'::text` | sistema | esperando_conexao, conectado, desconectado ou pausado. |
-| identificador | text | não |  | empresa | O número conectado (formato internacional). Único no banco inteiro: um número, uma empresa. |
+| identificador | text | não |  | empresa | O número conectado (formato internacional) ou o endereço de e-mail do canal. Único no banco inteiro. |
 | area | text | não |  | empresa | A equipe que atende (a área das pessoas). Vazia: todos os funcionários veem as conversas do canal. |
 | agente_id | uuid | não |  | sistema | O agente que atende o canal (M8-05). |
 | configuracao | jsonb | sim | `'{}'::jsonb` | sistema | Configuração do provedor, sem nenhum segredo (os segredos ficam no Infisical ou cifrados). |
@@ -3844,6 +3908,10 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | respostas_do_agente | text | sim | `'audio_quando_o_cliente_mandar'::text` | empresa | Como o agente responde (M12-14): audio_quando_o_cliente_mandar (em áudio quando o cliente mandou áudio) ou sempre_texto. |
 | idioma_padrao | text | sim | `'pt'::text` | empresa | O idioma da conversa quando as regras ficam na dúvida (M12-14): pt ou en. |
 | responder_no_idioma_do_cliente | boolean | sim | `true` | empresa | O agente responde ao cliente na língua dele (decisão 0143). Falso: sempre em português do Brasil. |
+| conexao_id | uuid | não |  | sistema | No e-mail (M13-06): a caixa conectada em Integrações que recebe e envia pelo canal. |
+| principal_da_caixa | boolean | sim | `false` | empresa | No e-mail: recebe o que chega à caixa para um endereço sem canal próprio. |
+| so_da_area | boolean | sim | `false` | empresa | Só a área do canal e o administrador veem as conversas (ex.: o financeiro@), nem os gestores de outras áreas. |
+| assinatura_do_email | text | não |  | empresa | A assinatura no fim dos e-mails do canal. |
 
 ### canais_do_google
 
@@ -4703,7 +4771,7 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | empresa_id | uuid | sim |  | sistema | Empresa da conversa. Aponta para empresas.id. |
 | canal_id | uuid | sim |  | sistema | O canal (número ou balão). |
 | contato_id | uuid | sim |  | sistema | O contato da conversa. |
-| identificador | text | sim |  | pessoal | Por onde o contato fala: o telefone (formato internacional) ou o visitante do site. |
+| identificador | text | sim |  | pessoal | Por onde o contato fala: o telefone (formato internacional), o e-mail ou o visitante do site. |
 | mais_de_um_contato | boolean | sim | `false` | sistema | O telefone está em mais de um contato: a conversa avisa e deixa trocar à mão. |
 | dono_id | uuid | não |  | sistema | A pessoa da equipe que cuida da conversa. |
 | com_agente | boolean | sim | `false` | sistema | A conversa está com o agente do canal. |
@@ -4727,6 +4795,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | resumo_tentou_em | timestamp with time zone | não |  | sistema | A última tentativa do resumo corrido sem modelo disponível (M12-03). |
 | aviso_de_audio_em | timestamp with time zone | não |  | sistema | Quando saiu ao cliente a resposta fixa do áudio sem transcrição (M12-14), para não repetir em 24 horas. |
 | idioma_do_cliente | text | não |  | sistema | A última língua em que o cliente escreveu, pelo código ISO 639 (pt, en, es...), como o agente informou (decisão 0143). Nula: ainda não se sabe. |
+| assunto | text | não |  | pessoal | No e-mail: o assunto da troca. |
+| por_email | boolean | sim | `false` | sistema | A conversa é uma troca de e-mail: o mesmo contato pode ter várias abertas no canal. |
 
 ### conversas_de_chamado
 
@@ -4850,6 +4920,29 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | texto | text | não |  | pessoal | O texto do lembrete da régua, do envio da cobrança ou da resposta do chamado, pronto. |
 | chamado_id | uuid | não |  | empresa | O chamado (resposta do chamado). |
 | evento_id | uuid | não |  | sistema | O evento do convite ou do lembrete (M13-04). |
+
+### emails_filtrados
+
+E-mails que não são de gente (M13-06): propaganda, resposta automática e aviso de sistema. Não abrem conversa nem chamam a IA; ficam 30 dias, e uma pessoa pode liberar.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa do canal. Aponta para empresas.id. |
+| canal_id | uuid | sim |  | sistema | O canal de e-mail para onde foi escrito. |
+| motivo | text | sim |  | sistema | propaganda, resposta_automatica ou aviso_de_sistema. |
+| de | text | sim |  | pessoal | O endereço de quem mandou. |
+| nome_de | text | não |  | pessoal | O nome de quem mandou. |
+| assunto | text | não |  | pessoal | O assunto. |
+| inicio | text | não |  | pessoal | O começo do texto. |
+| id_no_provedor | text | sim |  | sistema | O Message-ID (para não guardar duas vezes). |
+| caminho | text | sim |  | sistema | Onde o e-mail inteiro está no depósito. |
+| recebido_em | timestamp with time zone | sim |  | sistema | Quando chegou. |
+| apagar_em | timestamp with time zone | sim | `(now() + '30 days'::interval)` | sistema | Quando sai do Mago OS (30 dias depois de chegar). |
+| liberado_em | timestamp with time zone | não |  | sistema | Quando uma pessoa tirou dos filtrados (virou conversa). |
+| liberado_por | uuid | não |  | sistema | Quem tirou dos filtrados. |
 
 ### empresas
 
@@ -5764,6 +5857,25 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | usado_em | timestamp with time zone | não |  | pessoal | Quando foi aberto pela última vez (o último abre sozinho). |
 | criado_em | timestamp with time zone | sim | `now()` | sistema | Quando foi salvo. |
 
+### leituras_de_email
+
+Até onde cada pasta de cada caixa de e-mail já foi lida (M13-06): a Caixa de entrada e os Enviados, pelo número do IMAP.
+
+Isolamento por empresa (Row Level Security): ligado e forçado.
+
+| Coluna | Tipo | Obrigatória | Padrão | Marca | Descrição |
+| --- | --- | --- | --- | --- | --- |
+| id | uuid | sim | `uuidv7()` | sistema | Identificador. Chave primária. |
+| empresa_id | uuid | sim |  | sistema | Empresa da caixa. Aponta para empresas.id. |
+| conexao_id | uuid | sim |  | sistema | A caixa conectada em Integrações. |
+| pasta | text | sim |  | sistema | entrada ou enviados. |
+| nome_no_servidor | text | não |  | sistema | O nome da pasta no servidor (ex.: INBOX). |
+| uid_validity | bigint | não |  | sistema | A validade dos números da pasta (UIDVALIDITY). Mudou: a leitura recomeça do fim, sem repetir. |
+| ultimo_uid | bigint | sim | `0` | sistema | O último número (UID) já lido. |
+| lida_em | timestamp with time zone | não |  | sistema | A última leitura que deu certo. |
+| proxima_em | timestamp with time zone | sim | `now()` | sistema | Quando ler de novo. |
+| criada_em | timestamp with time zone | sim | `now()` | sistema | Quando a pasta começou a ser lida. |
+
 ### lembretes_ao_contato
 
 Os lembretes aos contatos de um evento que já saíram, e o aviso ao responsável de que o contato não respondeu (M13-04). Cada um vai uma vez só por vez do evento. 30 dias.
@@ -6043,6 +6155,8 @@ Isolamento por empresa (Row Level Security): ligado e forçado.
 | reacao_da_equipe | text | não |  | empresa | O emoji com que a equipe reagiu à mensagem no WhatsApp (decisão 0149). Nulo: sem reação. |
 | reacao_da_equipe_por | uuid | não |  | sistema | A pessoa que reagiu pela caixa. Nula com reação: foi direto no celular do número. |
 | reacao_do_contato | text | não |  | pessoal | O emoji com que o contato reagiu à mensagem no WhatsApp (decisão 0149). Nulo: sem reação. |
+| email | jsonb | não |  | pessoal | No e-mail: de, para, cópia, assunto e os identificadores da troca (In-Reply-To e References). |
+| html | text | não |  | pessoal | No e-mail: o HTML como chegou. A tela mostra isolado, sem scripts e sem as imagens de fora até a pessoa pedir. |
 
 ### mensagens_de_conversa
 

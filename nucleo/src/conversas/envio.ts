@@ -62,6 +62,8 @@ export interface OpcoesDasMensagens {
   atendimento?: OpcoesDoAtendimento;
   /** A resposta do agente em áudio (M12-14): a voz da conta da empresa que fala. Sem ela, a resposta sai por escrito. */
   fala?: OpcoesDaFala;
+  /** M13-06: envia a mensagem de uma troca de e-mail pela caixa do canal. Devolve os segundos para tentar de novo. */
+  email?: (empresaId: string, mensagemId: string) => Promise<number | null>;
   /** Leva uma mensagem nova à fila de envio (o texto que sai depois do áudio, M12-14). */
   enfileirar?: (empresaId: string, mensagemId: string) => Promise<void>;
   /** O áudio que chega vai para a fila de transcrição (M8-08); o agente atende depois dela. */
@@ -91,7 +93,7 @@ const caminhoDoArquivo = (empresaId: string, arquivoId: string) => `conversas/${
  * Grava o arquivo de uma mensagem: passa pelo antivírus e, limpo, vai para o depósito. Bloqueado, grande demais ou
  * sem o depósito fica só o registro (a mensagem mostra o porquê).
  */
-async function gravarArquivo(
+export async function gravarArquivo(
   o: Pick<OpcoesDasMensagens, "poolApp" | "arquivos">,
   empresaId: string,
   mensagemId: string,
@@ -490,6 +492,8 @@ export async function enviarPendente(
     if (!l) return { fim: true as const };
     // O balão do site (M8-07) busca as mensagens sozinho: fica "pendente" até o balão receber.
     if (l.provedor === "site") return { fim: true as const };
+    // M13-06: o e-mail sai pela caixa do canal (nucleo/src/email/enviar.ts), fora desta transação.
+    if (l.provedor === "email") return { email: true as const };
     if (l.canal_situacao !== "conectado") return { falha: "O número do canal não está conectado." };
     const destino = destinoDoIdentificador(l.identificador);
     if (!destino) return { falha: "Este contato não tem um número de WhatsApp para responder." };
@@ -516,6 +520,11 @@ export async function enviarPendente(
     return { linha: l, destino };
   });
   if ("fim" in preparado) return null;
+  if ("email" in preparado) {
+    if (o.email) return o.email(empresaId, mensagemId);
+    await falhar("O envio de e-mail não está ligado neste servidor.");
+    return null;
+  }
   if ("falha" in preparado) {
     await falhar(preparado.falha as string);
     return null;

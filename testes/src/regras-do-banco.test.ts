@@ -147,6 +147,8 @@ const FUNCOES_COMO_DONO: Record<string, string> = {
     "a empresa e a agenda do canal de aviso do Google pelo id do canal (M13-05, só ids e o resumo do segredo)",
   "public.empresas_com_canais_do_google_a_cuidar":
     "as empresas com agenda do Google ligada, para abrir e renovar os canais de aviso (M13-05, só ids)",
+  "public.empresas_com_caixas_de_email_a_ler":
+    "as empresas com caixa de e-mail a ler ou e-mail filtrado a apagar, para a rotina de cada minuto (M13-06, só ids)",
   "public.pesquisa_do_link": "a empresa e a pesquisa do link público pelo resumo do código (M11-11, só ids)",
   "public.emails_para_enviar":
     "e-mails ao cliente pendentes de todas as empresas, na hora da tentativa (só ids)",

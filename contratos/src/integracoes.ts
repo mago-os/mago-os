@@ -129,6 +129,9 @@ export const PedidoDeConexao = Type.Object(
     /** Forma senha, provedor sem dados conhecidos: o servidor (ex.: imap.provedor.com.br). */
     servidor: Type.Optional(Type.String({ pattern: "^[a-z0-9.-]{3,253}$", maxLength: 253 })),
     porta: Type.Optional(Type.Integer({ minimum: 1, maximum: 65535 })),
+    /** M13-06, e-mail de provedor sem dados conhecidos: o servidor de envio (SMTP) e a porta. */
+    servidorDeEnvio: Type.Optional(Type.String({ pattern: "^[a-z0-9.-]{3,253}$", maxLength: 253 })),
+    portaDeEnvio: Type.Optional(Type.Integer({ minimum: 1, maximum: 65535 })),
   },
   { additionalProperties: false },
 );

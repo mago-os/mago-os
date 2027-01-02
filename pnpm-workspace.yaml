@@ -63,6 +63,10 @@ catalog:
   unpdf: 2.2.3
   # M12-02 (decisão 0121): o modelo de busca por significado (multilingual-e5-small) no serviço vetores (Apache 2.0).
   "@huggingface/transformers": 4.3.2
+  # M13-06 (decisão 0157): ler (IMAP), abrir e enviar (SMTP) o e-mail das caixas da empresa, do mesmo autor (MIT).
+  imapflow: 2.16.0
+  mailparser: 3.15.17
+  nodemailer: 11.4.1
 
 # Só instala versões publicadas há pelo menos 1 dia (protege contra pacote adulterado recém-publicado).
 minimumReleaseAge: 1440

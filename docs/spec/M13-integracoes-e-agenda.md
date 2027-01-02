@@ -138,21 +138,21 @@ Precisa da aprovação do Sandro (segurança e Política de Privacidade).
 
 - [ ] **Começa com uma prova** em caixas de teste sem dados reais (Google Workspace, @gmail.com e um provedor comum): receber
   em poucos minutos, responder na mesma troca, anexos e reconexão
-- [ ] Cada e-mail da empresa (comercial@, suporte@, financeiro@) é um **canal**, com a sua equipe, o seu agente e o seu modo
-- [ ] **Google Workspace:** o administrador da empresa cria um app interno na conta dele, com o nosso passo a passo, e depois
+- [x] Cada e-mail da empresa (comercial@, suporte@, financeiro@) é um **canal**, com a sua equipe, o seu agente e o seu modo
+- [x] **Google Workspace:** o administrador da empresa cria um app interno na conta dele, com o nosso passo a passo, e depois
   cada caixa só autoriza. App interno não passa pela verificação do Google
-- [ ] **@gmail.com:** senha de app de 16 dígitos, com a verificação em duas etapas ligada. **Outros provedores** (Hostinger,
+- [x] **@gmail.com:** senha de app de 16 dígitos, com a verificação em duas etapas ligada. **Outros provedores** (Hostinger,
   Locaweb e parecidos): e-mail e senha, com os dados do servidor preenchidos quando o provedor é conhecido
-- [ ] Endereços que caem na mesma caixa (apelidos) são separados pelo endereço para o qual o cliente escreveu
-- [ ] Opção do canal **"só a área do canal e o administrador"**, para o financeiro@. Hoje, os gestores veem as conversas de
+- [x] Endereços que caem na mesma caixa (apelidos) são separados pelo endereço para o qual o cliente escreveu
+- [x] Opção do canal **"só a área do canal e o administrador"**, para o financeiro@. Hoje, os gestores veem as conversas de
   todas as áreas (decisão 0051)
 - [ ] **Visão "E-mails"** na tela Conversas, só com as caixas da equipe: as caixas à esquerda com quantos esperam resposta; a
   lista com remetente, assunto, começo do texto, hora e responsável; a troca inteira ao abrir, com anexos e a sugestão do agente
 - [ ] Escrever um novo, responder, responder a todos, encaminhar, guardar rascunho, passar para um colega, resolver e buscar
   por pessoa, assunto ou texto. Assinatura por caixa
-- [ ] O agente começa só sugerindo, e uma pessoa envia. O administrador pode liberar o envio sozinho
-- [ ] Propaganda, resposta automática e aviso de sistema não abrem conversa nem chamam a IA. Anexos passam pelo antivírus
-- [ ] Testes: troca com várias pessoas, resposta automática em laço, instrução escondida, anexo com vírus, canal restrito à
+- [x] O agente começa só sugerindo, e uma pessoa envia. O administrador pode liberar o envio sozinho
+- [x] Propaganda, resposta automática e aviso de sistema não abrem conversa nem chamam a IA. Anexos passam pelo antivírus
+- [x] Testes: troca com várias pessoas, resposta automática em laço, instrução escondida, anexo com vírus, canal restrito à
   área e isolamento
 
 ### M13-07 E-mail que vira chamado, negócio ou tarefa

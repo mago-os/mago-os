@@ -22,7 +22,7 @@ test.describe("páginas públicas", () => {
     await expect(
       page.getByRole("heading", { name: "Política de Privacidade do Mago OS", level: 1 }),
     ).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(14);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(15);
     await expect(page.getByRole("heading", { name: "5. Google: login e agenda" })).toBeVisible();
     await expect(page.getByRole("table").first()).toBeVisible();
     const texto = await page.getByRole("main").textContent();

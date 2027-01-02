@@ -67,11 +67,11 @@ describe("lerTexto", () => {
     expect(lerTexto(`Veja ![x](imagem:${id}) aqui`)[0]?.tipo).toBe("paragrafo");
   });
 
-  it("a política de privacidade não tem dado faltando nem travessão, e tem as 14 seções", () => {
+  it("a política de privacidade não tem dado faltando nem travessão, e tem as 15 seções", () => {
     const blocos = lerTexto(politica);
     const titulos = blocos.filter((b) => b.tipo === "titulo");
     expect(titulos[0]).toEqual({ tipo: "titulo", nivel: 1, texto: "Política de Privacidade do Mago OS" });
-    expect(titulos.filter((t) => t.tipo === "titulo" && t.nivel === 2)).toHaveLength(14);
+    expect(titulos.filter((t) => t.tipo === "titulo" && t.nivel === 2)).toHaveLength(15);
     const visivel = JSON.stringify(blocos);
     expect(visivel).not.toMatch(/\[[A-ZÇÃÉ ]{4,}\]/);
     expect(visivel).not.toContain("—");

@@ -4,7 +4,12 @@
  * (montado como dado, nunca como ordem), as quatro ferramentas dele, o fim (sugestão no modo "sugere", mensagem no
  * "sozinho") e a volta para as pessoas quando ele não pode atender.
  */
-import type { HorarioDoCanal, ModoDoCanal, MotivoDaPassagem } from "@mago-os/contratos";
+import {
+  type HorarioDoCanal,
+  type ModoDoCanal,
+  type MotivoDaPassagem,
+  RESPOSTAS_AUTOMATICAS_POR_HORA_AO_MESMO_ENDERECO,
+} from "@mago-os/contratos";
 import type pg from "pg";
 import { haParadaAtiva } from "../agentes/parada.ts";
 import { avisarSobreTarefa } from "../avisos/eventos.ts";
@@ -1013,16 +1018,32 @@ async function terminarSemALingua(
     "update conversas_com_contatos set passagens_entre_agentes = 0 where id = $1 and empresa_id = empresa_ativa()",
     [conversaId],
   );
-  const r = await c.query<{ modo: ModoDoCanal; canal_id: string }>(
-    `select cn.modo, cn.id as canal_id from conversas_com_contatos cv
+  const r = await c.query<{
+    modo: ModoDoCanal;
+    canal_id: string;
+    provedor: string;
+    respostas_na_hora: number;
+  }>(
+    `select cn.modo, cn.id as canal_id, cn.provedor,
+            -- M13-06: quantas respostas do agente saíram para este endereço de e-mail na última hora.
+            (select count(*)::int from mensagens_com_contatos x
+               join conversas_com_contatos y on y.id = x.conversa_id and y.empresa_id = x.empresa_id
+              where x.empresa_id = cv.empresa_id and x.canal_id = cn.id and x.direcao = 'saiu' and x.autor = 'agente'
+                and y.identificador = cv.identificador and x.recebida_em > now() - interval '1 hour') as respostas_na_hora
+       from conversas_com_contatos cv
        join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
       where cv.id = $1 and cv.empresa_id = empresa_ativa()`,
     [conversaId],
   );
   const l = r.rows[0];
-  const limpo = texto.trim().slice(0, 4096);
+  const limpo = l?.provedor === "email" ? texto.trim().slice(0, 20_000) : texto.trim().slice(0, 4096);
   if (!l || (!limpo && !midia)) return { mensagemId: null, sugestaoId: null };
-  if (l.modo === "sugere") {
+  // M13-06 (decisão 0157, pergunta G): no e-mail, mesmo "sozinho", o anexo do agente espera a aprovação de uma pessoa,
+  // e passadas 3 respostas na hora ao mesmo endereço as próximas também (duas caixas automáticas não conversam sem fim).
+  const emailPedeAprovacao =
+    l.provedor === "email" &&
+    (!!midia || l.respostas_na_hora >= RESPOSTAS_AUTOMATICAS_POR_HORA_AO_MESMO_ENDERECO);
+  if (l.modo === "sugere" || emailPedeAprovacao) {
     // Uma sugestão pendente por conversa: a nova substitui a que ninguém usou.
     await c.query(
       `update sugestoes_de_resposta set situacao = 'descartada', decidida_em = now()

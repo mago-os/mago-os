@@ -21,8 +21,15 @@ import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { comPessoa } from "../empresa.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
-import { type CamadaDoProvedor, type ConexaoFeita, paraProvedorDaTela, textoDoErro } from "./provedores.ts";
 import {
+  type CamadaDoProvedor,
+  type ConexaoFeita,
+  type DadosDaSenha,
+  paraProvedorDaTela,
+  textoDoErro,
+} from "./provedores.ts";
+import {
+  appDoProvedor,
   buscarConexao,
   ConexaoIndisponivel,
   camadaOuErro,
@@ -164,6 +171,8 @@ export function registrarRotasDasIntegracoes(app: FastifyInstance, o: OpcoesDasR
           senha: p.senha ?? "",
           ...(p.servidor ? { servidor: p.servidor } : {}),
           ...(p.porta ? { porta: p.porta } : {}),
+          ...(p.servidorDeEnvio ? { servidorDeEnvio: p.servidorDeEnvio } : {}),
+          ...(p.portaDeEnvio ? { portaDeEnvio: p.portaDeEnvio } : {}),
         });
         const feito = await naEmpresa(pedido, (c) =>
           gravarConexao(o, c, sessao.empresaId, {
@@ -185,6 +194,15 @@ export function registrarRotasDasIntegracoes(app: FastifyInstance, o: OpcoesDasR
             forma: "senha",
           },
         );
+        // M13-06: a caixa de e-mail conectada com senha começa a ser lida (como o login faz no retorno).
+        await o
+          .aoConectar?.(sessao.empresaId, feito.conexaoId, camada.id)
+          .catch((erro: unknown) =>
+            pedido.log.warn(
+              { provedor: camada.id, erro: textoDoErro(erro) },
+              "Integrações: depois de conectar",
+            ),
+          );
         const conexao = await naEmpresa(pedido, (c) => buscarConexao(o, c, feito.conexaoId, olha));
         return { conexao };
       } catch (erro) {
@@ -219,10 +237,15 @@ export function registrarRotasDasIntegracoes(app: FastifyInstance, o: OpcoesDasR
       if (!camada?.trocarCodigo) return voltar(tela, "erro=PROVEDOR_DESCONHECIDO");
       let feita: ConexaoFeita;
       try {
+        // M13-06: o login pelo app da própria empresa (o app interno do Google Workspace).
+        const app = camada.appDaEmpresa
+          ? await naEmpresa(pedido, (c) => appDoProvedor(o, c, sessao.empresaId, camada))
+          : undefined;
         feita = await camada.trocarCodigo({
           codigo: q.code,
           verificador: aberto.verificador,
           retorno: enderecoDeRetorno(o.urlPublica),
+          ...(app ? { app } : {}),
         });
       } catch (erro) {
         pedido.log.warn(
@@ -316,7 +339,7 @@ export function registrarRotasDasIntegracoes(app: FastifyInstance, o: OpcoesDasR
           return resposta.code(400).send({ code: "PEDIDO_INVALIDO", message: "Informe a senha nova." });
         const configuracao = await naEmpresa(pedido, (c) =>
           c
-            .query<{ configuracao: { servidor?: string; porta?: number } }>(
+            .query<{ configuracao: Partial<Omit<DadosDaSenha, "conta" | "senha">> }>(
               "select configuracao from conexoes where id = $1",
               [id],
             )
@@ -327,6 +350,8 @@ export function registrarRotasDasIntegracoes(app: FastifyInstance, o: OpcoesDasR
           senha,
           ...(configuracao.servidor ? { servidor: configuracao.servidor } : {}),
           ...(configuracao.porta ? { porta: configuracao.porta } : {}),
+          ...(configuracao.servidorDeEnvio ? { servidorDeEnvio: configuracao.servidorDeEnvio } : {}),
+          ...(configuracao.portaDeEnvio ? { portaDeEnvio: configuracao.portaDeEnvio } : {}),
         });
         await naEmpresa(pedido, (c) =>
           gravarConexao(o, c, sessao.empresaId, {
@@ -398,10 +423,7 @@ export function registrarRotasDasIntegracoes(app: FastifyInstance, o: OpcoesDasR
   );
 }
 
-async function conectarComSenha(
-  camada: CamadaDoProvedor,
-  d: { conta: string; senha: string; servidor?: string; porta?: number },
-): Promise<ConexaoFeita> {
+async function conectarComSenha(camada: CamadaDoProvedor, d: DadosDaSenha): Promise<ConexaoFeita> {
   if (!camada.conectarComSenha)
     throw new ErroDaIntegracao("FORMA_INVALIDA", `${camada.nome} não conecta com senha.`);
   try {

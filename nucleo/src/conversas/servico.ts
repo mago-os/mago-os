@@ -36,6 +36,21 @@ export interface QuemOlhaConversas {
   alcance: Alcance;
   /** As áreas que "equipe" cobre (decisão 0068): a pessoa pode estar em várias. */
   areas: string[];
+  /**
+   * M13-06 (decisão 0157, pergunta H): o canal "só da área" fica só para o administrador e para quem é da área dele.
+   * Sem estes campos (trabalho do sistema), a regra não se aplica.
+   */
+  administrador?: boolean;
+  minhasAreas?: string[];
+}
+
+/** A regra do canal "só da área" (pergunta H da decisão 0157): o canal é visto por quem olha? */
+export function vePeloCanalRestrito(
+  q: QuemOlhaConversas,
+  canal: { soDaArea: boolean; area: string | null },
+): boolean {
+  if (!canal.soDaArea || q.administrador === undefined || q.administrador) return true;
+  return canal.area !== null && (q.minhasAreas ?? []).includes(canal.area);
 }
 
 export type AcaoNasConversas = "ver" | "criar" | "editar" | "excluir";
@@ -49,6 +64,8 @@ export function quemOlhaConversas(
     pessoaId,
     alcance: p.modulos.get("conversas")?.acoes[acao] ?? "nada",
     areas: areasDaAcao(p, "conversas", acao),
+    administrador: p.perfil === "administrador",
+    minhasAreas: p.areas.map((a) => a.area),
   };
 }
 
@@ -70,11 +87,16 @@ export function condicaoDasConversas(
   };
   const partes = olham.map((q) => {
     if (q.alcance === "nada") return "false";
-    if (q.alcance === "tudo") return "true";
+    // O canal "só da área" (M13-06): fora dele, nem o dono da conversa vê, a não ser o administrador.
+    const restrito =
+      q.administrador === undefined || q.administrador
+        ? ""
+        : ` and (not ${cn}.so_da_area or ${cn}.area = any(${v(q.minhasAreas ?? [])}::text[]))`;
+    if (q.alcance === "tudo") return restrito ? `(true${restrito})` : "true";
     const minhas = `${cv}.dono_id = ${v(q.pessoaId)}::uuid`;
-    if (q.alcance === "meus") return `(${minhas})`;
+    if (q.alcance === "meus") return `((${minhas})${restrito})`;
     const daEquipe = q.areas.length === 0 ? "false" : `${cn}.area = any(${v(q.areas)}::text[])`;
-    return `(${minhas} or ${cn}.area is null or ${daEquipe})`;
+    return `((${minhas} or ${cn}.area is null or ${daEquipe})${restrito})`;
   });
   return partes.length === 0 ? "false" : `(${partes.join(" and ")})`;
 }
@@ -428,6 +450,10 @@ interface LinhaDoCanal {
   abre_chamado: boolean;
   categoria_do_chamado_id: string | null;
   fila_do_chamado_id: string | null;
+  conexao_id: string | null;
+  principal_da_caixa: boolean;
+  so_da_area: boolean;
+  assinatura_do_email: string | null;
 }
 
 const COLUNAS_DO_CANAL = `id, empresa_id, nome, provedor, situacao, identificador, area, agente_id, criado_por, criado_em,
@@ -435,7 +461,8 @@ const COLUNAS_DO_CANAL = `id, empresa_id, nome, provedor, situacao, identificado
   assuntos_para_pessoas, prazo_para_assumir, mensagem_de_passagem, sugerir_com_pessoa, finalidade, chave_publica, dominios, cor,
   posicao, boas_vindas, politica_url, whatsapp_canal_id, nomes_no_balao, assinatura_no_whatsapp, venda_sem_humano,
   valor_maximo_sem_humano_centavos, condicoes_sem_humano, resumo_sem_humano_para, abre_chamado, categoria_do_chamado_id,
-  fila_do_chamado_id, mostrar_central, respostas_do_agente, idioma_padrao, responder_no_idioma_do_cliente`;
+  fila_do_chamado_id, mostrar_central, respostas_do_agente, idioma_padrao, responder_no_idioma_do_cliente,
+  conexao_id, principal_da_caixa, so_da_area, assinatura_do_email`;
 
 const paraCanal = (l: LinhaDoCanal): Canal => ({
   id: l.id,
@@ -470,6 +497,14 @@ const paraCanal = (l: LinhaDoCanal): Canal => ({
     ? { assinaturaNoWhatsapp: l.assinatura_no_whatsapp, respostasDoAgente: l.respostas_do_agente }
     : {}),
   idiomaPadrao: l.idioma_padrao,
+  ...(l.provedor === "email"
+    ? {
+        ...(l.conexao_id ? { conexaoId: l.conexao_id } : {}),
+        principalDaCaixa: l.principal_da_caixa,
+        soDaArea: l.so_da_area,
+        assinaturaDoEmail: l.assinatura_do_email,
+      }
+    : {}),
   ...(l.provedor === "site"
     ? {
         chavePublica: l.chave_publica,
@@ -514,14 +549,18 @@ export async function criarCanal(
     /** No balão do site (M8-07). */
     dominios?: string[];
     politicaUrl?: string | null;
+    /** No e-mail (M13-06): a caixa, se é o canal principal dela, se só a área vê e a assinatura. */
+    email?: { conexaoId: string; principal: boolean; soDaArea: boolean; assinatura: string | null };
   },
 ): Promise<Canal> {
   try {
     await c.query("savepoint criar_canal");
     const r = await c.query<LinhaDoCanal>(
       `insert into canais_de_contato (empresa_id, nome, provedor, identificador, area, criado_por, chave_publica,
-                                      dominios, politica_url, situacao)
-       values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9) returning ${COLUNAS_DO_CANAL}`,
+                                      dominios, politica_url, situacao, conexao_id, principal_da_caixa, so_da_area,
+                                      assinatura_do_email)
+       values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, false), coalesce($12, false), $13)
+       returning ${COLUNAS_DO_CANAL}`,
       [
         dados.nome.trim(),
         dados.provedor,
@@ -531,7 +570,11 @@ export async function criarCanal(
         dados.provedor === "site" ? novaChaveDoBalao() : null,
         dados.dominios ?? [],
         dados.politicaUrl ?? null,
-        dados.provedor === "site" ? "conectado" : "esperando_conexao",
+        dados.provedor === "site" || dados.provedor === "email" ? "conectado" : "esperando_conexao",
+        dados.email?.conexaoId ?? null,
+        dados.email?.principal ?? null,
+        dados.email?.soDaArea ?? null,
+        dados.email?.assinatura ?? null,
       ],
     );
     await c.query("release savepoint criar_canal");
@@ -539,7 +582,13 @@ export async function criarCanal(
   } catch (erro) {
     await c.query("rollback to savepoint criar_canal");
     if ((erro as { constraint?: string }).constraint === "canais_de_contato_numero_unico")
-      throw new RecusaDasConversas("Esse número já está conectado em outro canal.");
+      throw new RecusaDasConversas(
+        dados.provedor === "email"
+          ? "Esse endereço de e-mail já está em outro canal."
+          : "Esse número já está conectado em outro canal.",
+      );
+    if ((erro as { constraint?: string }).constraint === "canais_de_contato_um_principal_por_caixa")
+      throw new RecusaDasConversas("Essa caixa já tem um canal principal.");
     throw erro;
   }
 }
@@ -784,7 +833,7 @@ export async function receberMensagem(c: pg.PoolClient, m: MensagemQueChegou): P
  * minutos por conversa. A mensagem que cai na folga depois de resolver (regra 13) avisa o dono ou, sem dono, a equipe
  * do canal, também no máximo uma vez a cada 5 minutos. O texto do aviso nunca leva o que o cliente escreveu.
  */
-async function avisarDaMensagemNova(
+export async function avisarDaMensagemNova(
   c: pg.PoolClient,
   conversaId: string,
   conversaNova: boolean,
@@ -795,13 +844,14 @@ async function avisarDaMensagemNova(
     dono_id: string | null;
     com_agente: boolean;
     area: string | null;
+    so_da_area: boolean;
     canal: string;
     contato: string;
   }>(
     // O dono que saiu da empresa conta como sem dono (regra 13: o aviso precisa chegar a alguém).
     `select case when exists (select 1 from vinculos v where v.empresa_id = cv.empresa_id
                                 and v.pessoa_id = cv.dono_id and v.situacao = 'ativo') then cv.dono_id end as dono_id,
-            cv.com_agente, cn.area, cn.nome as canal, k.nome as contato
+            cv.com_agente, cn.area, cn.so_da_area, cn.nome as canal, k.nome as contato
        from conversas_com_contatos cv
        join canais_de_contato cn on cn.id = cv.canal_id and cn.empresa_id = cv.empresa_id
        join contatos k on k.id = cv.contato_id and k.empresa_id = cv.empresa_id
@@ -831,8 +881,9 @@ async function avisarDaMensagemNova(
        select pessoa_id from da_area
        union
        select pessoa_id from vinculos where empresa_id = empresa_ativa() and situacao = 'ativo'
-          and perfil in ('administrador', 'gestor_area') and not exists (select 1 from da_area)`,
-      [cv.area],
+          and (perfil = 'administrador' or (perfil = 'gestor_area' and not $2)) and not exists (select 1 from da_area)`,
+      // O canal "só da área" (M13-06): sem ninguém da área, só os administradores.
+      [cv.area, cv.so_da_area],
     );
     for (const p of equipe.rows)
       await criarAviso(c, {

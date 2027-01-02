@@ -41,11 +41,20 @@ export interface ConexaoFeita {
   configuracao?: Record<string, string | number>;
 }
 
+/** O app de login de um provedor (o ID e o segredo do cliente OAuth). */
+export interface AppDoProvedor {
+  id: string;
+  segredo: string;
+}
+
 export interface DadosDaSenha {
   conta: string;
   senha: string;
   servidor?: string;
   porta?: number;
+  /** M13-06: o servidor de envio (SMTP), quando o provedor não é conhecido. */
+  servidorDeEnvio?: string;
+  portaDeEnvio?: number;
 }
 
 export interface CamadaDoProvedor {
@@ -59,10 +68,20 @@ export interface CamadaDoProvedor {
   linkParaTirarOAcesso: string | null;
   /** Falso quando falta a configuração deste ambiente (ex.: o app do Google). */
   disponivel: boolean;
+  /**
+   * O login usa o app da própria empresa no provedor, e não o do Mago OS (M13-06: o app interno do Google Workspace,
+   * pergunta A da decisão 0157). O app fica em apps_das_integracoes e vem em `app` no login.
+   */
+  appDaEmpresa?: boolean;
   /** Login na página do provedor: o endereço a abrir, com o state e o desafio do PKCE (S256). */
-  enderecoDeLogin?(d: { estado: string; desafio: string; retorno: string }): string;
+  enderecoDeLogin?(d: { estado: string; desafio: string; retorno: string; app?: AppDoProvedor }): string;
   /** Troca o código que o provedor devolveu pela credencial. */
-  trocarCodigo?(d: { codigo: string; verificador: string; retorno: string }): Promise<ConexaoFeita>;
+  trocarCodigo?(d: {
+    codigo: string;
+    verificador: string;
+    retorno: string;
+    app?: AppDoProvedor;
+  }): Promise<ConexaoFeita>;
   /** Conecta com a senha (senha de app do @gmail.com, IMAP): testa antes de devolver. */
   conectarComSenha?(d: DadosDaSenha): Promise<ConexaoFeita>;
   /**
