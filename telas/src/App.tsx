@@ -755,7 +755,7 @@ export function App() {
   else if (caminho === "/webhooks" && menuExtra.some((m) => m.caminho === "/webhooks"))
     conteudo = <Webhooks />;
   else if (
-    /^\/conversas(\/[0-9a-f-]{36})?$/i.test(caminho) &&
+    /^\/conversas(\/[0-9a-f-]{36}|\/emails)?$/i.test(caminho) &&
     menuExtra.some((m) => m.caminho === "/conversas")
   )
     conteudo = (

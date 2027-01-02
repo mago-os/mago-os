@@ -19,3 +19,11 @@ export {
 } from "./provedores.ts";
 export { assuntoDaTroca, canalDoEmail, receberEmail } from "./receber.ts";
 export { type OpcoesDasRotasDoEmail, registrarRotasDoEmail } from "./rotas.ts";
+export {
+  caixasDaVisao,
+  documentoDoEmail,
+  escreverEmailNovo,
+  htmlLimpo,
+  temImagemDeFora,
+  textoEncaminhado,
+} from "./visao.ts";

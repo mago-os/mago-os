@@ -62,6 +62,20 @@ const FORA: Record<string, string> = {
     "e-mail da empresa (M13-06): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não cria canal com a caixa, não lista nem libera os filtrados (404) e não vê as conversas",
   "POST /email/filtrados/:id/liberar":
     "e-mail da empresa (M13-06): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não cria canal com a caixa, não lista nem libera os filtrados (404) e não vê as conversas",
+  "GET /email/caixas":
+    "e-mail da empresa (M13-06, visão E-mails): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não vê as caixas, não escreve pela caixa, não lê o e-mail formatado (404) e não vê, não cria nem apaga rascunhos",
+  "POST /email/escrever":
+    "e-mail da empresa (M13-06, visão E-mails): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não vê as caixas, não escreve pela caixa, não lê o e-mail formatado (404) e não vê, não cria nem apaga rascunhos",
+  "GET /conversas-com-contatos/:id/mensagens/:mensagemId/html":
+    "e-mail da empresa (M13-06, visão E-mails): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não vê as caixas, não escreve pela caixa, não lê o e-mail formatado (404) e não vê, não cria nem apaga rascunhos",
+  "GET /email/rascunhos":
+    "e-mail da empresa (M13-06, visão E-mails): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não vê as caixas, não escreve pela caixa, não lê o e-mail formatado (404) e não vê, não cria nem apaga rascunhos",
+  "POST /email/rascunhos":
+    "e-mail da empresa (M13-06, visão E-mails): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não vê as caixas, não escreve pela caixa, não lê o e-mail formatado (404) e não vê, não cria nem apaga rascunhos",
+  "PUT /email/rascunhos/:id":
+    "e-mail da empresa (M13-06, visão E-mails): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não vê as caixas, não escreve pela caixa, não lê o e-mail formatado (404) e não vê, não cria nem apaga rascunhos",
+  "DELETE /email/rascunhos/:id":
+    "e-mail da empresa (M13-06, visão E-mails): o roteiro não tem caixa de e-mail (pede o servidor IMAP); email.test.ts confere que a outra empresa não vê as caixas, não escreve pela caixa, não lê o e-mail formatado (404) e não vê, não cria nem apaga rascunhos",
   "GET /integracoes/provedores":
     "integrações (M13-01): o roteiro não tem provedor de integração (o primeiro de verdade chega na M13-02); integracoes.test.ts confere que a outra empresa não vê, não testa e não desliga (404) e que o banco não mostra a conexão",
   "GET /integracoes/conexoes":

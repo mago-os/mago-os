@@ -7,6 +7,8 @@
 import {
   conferir,
   conferirPedidoDeCanalDeEmail,
+  conferirPedidoDeEmailNovo,
+  conferirPedidoDeRascunhoDeEmail,
   type EmailFiltrado,
   PedidoDeAppDoWorkspace,
   PedidoDeEditarCanalDeEmail,
@@ -18,6 +20,7 @@ import { origemDoPedido } from "../acesso/rotas.ts";
 import { auditar } from "../auditoria/registrar.ts";
 import { buscarCanal } from "../conversas/canais.ts";
 import {
+  buscarConversa,
   criarCanal,
   quemOlhaConversas,
   RecusaDasConversas,
@@ -28,10 +31,21 @@ import { appGuardado, guardarAppDoProvedor } from "../integracoes/servico.ts";
 import { acessoDo, type Verificador } from "../permissoes/verificar.ts";
 import { liberarFiltrado, type OpcoesDaLeitura } from "./ler.ts";
 import { descobrirServidor, ehProvedorDeEmail, RecusaDoEmail, type ResolverMx } from "./provedores.ts";
+import {
+  COLUNAS_DO_RASCUNHO,
+  caixasDaVisao,
+  documentoDoEmail,
+  escreverEmailNovo,
+  paraRascunho,
+  rascunhosDaPessoa,
+  temImagemDeFora,
+} from "./visao.ts";
 
 export interface OpcoesDasRotasDoEmail extends OpcoesDaLeitura {
   verificador: Verificador;
   mx?: ResolverMx;
+  /** Leva a mensagem nova à fila de envio (o e-mail novo e o encaminhado). */
+  enviar?: (empresaId: string, mensagemId: string) => Promise<void>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -319,6 +333,196 @@ export function registrarRotasDoEmail(app: FastifyInstance, o: OpcoesDasRotasDoE
           .send({ code: "JA_LIBERADO", message: "Este e-mail já foi liberado ou expirou." });
       await registrar(pedido, "email.liberou_filtrado", { tipo: "conversa", id: feito.conversaId });
       return feito;
+    },
+  );
+
+  // A visão "E-mails" (M13-06, segunda parte) ----------------------------------------------------------------------
+
+  /** As caixas que a pessoa vê, com quantas trocas esperam a equipe, quantas estão abertas e os filtrados. */
+  app.get("/email/caixas", { preHandler: verificador.exigir("conversas", "ver") }, async (pedido) => {
+    const { sessao, permissoes } = acessoDo(pedido);
+    const ver = quemOlhaConversas(permissoes, sessao.pessoa.id, "ver");
+    const escrever = quemOlhaConversas(permissoes, sessao.pessoa.id, "criar");
+    const podeEditar = (permissoes.modulos.get("canais")?.acoes.editar ?? "nada") !== "nada";
+    return { caixas: await naEmpresa(pedido, (c) => caixasDaVisao(c, ver, escrever, podeEditar)) };
+  });
+
+  /** Escreve um e-mail novo, ou encaminha um e-mail de uma troca: abre uma troca nova, com quem escreveu. */
+  app.post(
+    "/email/escrever",
+    { preHandler: verificador.exigir("conversas", "criar"), bodyLimit: 36 * 1024 * 1024 },
+    async (pedido, resposta) => {
+      const r = conferirPedidoDeEmailNovo(pedido.body);
+      if (!r.ok) return resposta.code(400).send({ code: "PEDIDO_INVALIDO", problemas: r.problemas });
+      if (!o.enviar)
+        return resposta
+          .code(503)
+          .send({ code: "SEM_ENVIO", message: "O envio de e-mail não está ligado neste servidor." });
+      const { sessao, permissoes } = acessoDo(pedido);
+      try {
+        const feito = await naEmpresa(pedido, async (c) => {
+          const criado = await escreverEmailNovo(
+            { poolApp, arquivos: o.arquivos },
+            c,
+            sessao.empresaId,
+            { pessoaId: sessao.pessoa.id },
+            {
+              ver: [quemOlhaConversas(permissoes, sessao.pessoa.id, "ver")],
+              criar: [quemOlhaConversas(permissoes, sessao.pessoa.id, "criar")],
+            },
+            { ...r.valor, cc: r.valor.cc ?? [] },
+          );
+          if (r.valor.rascunhoId)
+            await c.query(
+              "delete from rascunhos_de_email where id = $1 and empresa_id = empresa_ativa() and pessoa_id = $2",
+              [r.valor.rascunhoId, sessao.pessoa.id],
+            );
+          return criado;
+        });
+        await o.enviar(sessao.empresaId, feito.mensagemId);
+        // Só ids e quantidades (o texto, o assunto e os endereços são pessoais).
+        await registrar(
+          pedido,
+          r.valor.encaminharMensagemId ? "email.encaminhou" : "email.escreveu",
+          { tipo: "conversa", id: feito.conversaId },
+          {
+            mensagemId: feito.mensagemId,
+            destinatarios: r.valor.para.length + (r.valor.cc?.length ?? 0),
+            comArquivo: !!r.valor.arquivo,
+          },
+        );
+        return resposta.code(201).send(feito);
+      } catch (erro) {
+        if (erro instanceof RecusaDasConversas)
+          return resposta.code(400).send({ code: "EMAIL_RECUSADO", message: erro.message });
+        throw erro;
+      }
+    },
+  );
+
+  /** O e-mail formatado, pronto para o quadro isolado da tela. As imagens de fora só com imagens=1. */
+  app.get(
+    "/conversas-com-contatos/:id/mensagens/:mensagemId/html",
+    { preHandler: verificador.exigir("conversas", "ver") },
+    async (pedido, resposta) => {
+      const { id, mensagemId } = pedido.params as { id: string; mensagemId: string };
+      const imagens = (pedido.query as Record<string, unknown>).imagens === "1";
+      const { sessao, permissoes } = acessoDo(pedido);
+      const q = quemOlhaConversas(permissoes, sessao.pessoa.id, "ver");
+      const html = await naEmpresa(pedido, async (c) => {
+        if (!UUID.test(mensagemId) || !(await buscarConversa(c, [q], id))) return null;
+        const m = await c.query<{ html: string | null }>(
+          `select html from mensagens_com_contatos
+            where id = $1 and conversa_id = $2 and empresa_id = empresa_ativa() and html is not null`,
+          [mensagemId, id],
+        );
+        return m.rows[0]?.html ?? null;
+      });
+      if (html === null)
+        return resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "E-mail não encontrado." });
+      resposta.header("cache-control", "private, no-store");
+      return { documento: documentoDoEmail(html, imagens), temImagens: temImagemDeFora(html) };
+    },
+  );
+
+  /** Os rascunhos da pessoa (só os dela). */
+  app.get("/email/rascunhos", { preHandler: verificador.exigir("conversas", "criar") }, async (pedido) => {
+    const { sessao } = acessoDo(pedido);
+    return { rascunhos: await naEmpresa(pedido, (c) => rascunhosDaPessoa(c, sessao.pessoa.id)) };
+  });
+
+  /** Guarda um rascunho: sem id, cria (a resposta numa troca troca o rascunho da pessoa nela); com id, muda. */
+  const guardarRascunho = async (pedido: FastifyRequest, resposta: FastifyReply, id: string | null) => {
+    const r = conferirPedidoDeRascunhoDeEmail(pedido.body);
+    if (!r.ok) return resposta.code(400).send({ code: "PEDIDO_INVALIDO", problemas: r.problemas });
+    const p = r.valor;
+    const { sessao, permissoes } = acessoDo(pedido);
+    const q = quemOlhaConversas(permissoes, sessao.pessoa.id, "criar");
+    try {
+      const rascunho = await naEmpresa(pedido, async (c) => {
+        // A caixa precisa ser de e-mail; na resposta, a troca precisa ser dela e alcançável por quem escreve.
+        const canal = await c.query<{ provedor: string }>(
+          "select provedor from canais_de_contato where id = $1 and empresa_id = empresa_ativa()",
+          [p.canalId],
+        );
+        if (canal.rows[0]?.provedor !== "email") throw new RecusaDasConversas("Escolha uma caixa de e-mail.");
+        if (p.conversaId) {
+          const cv = await buscarConversa(c, [q], p.conversaId);
+          if (!cv || cv.canal.id !== p.canalId) throw new RecusaDasConversas("Troca não encontrada.");
+        }
+        const valores = [
+          sessao.pessoa.id,
+          p.canalId,
+          p.conversaId ?? null,
+          p.modo,
+          p.mensagemId ?? null,
+          JSON.stringify(p.para),
+          JSON.stringify(p.cc),
+          p.assunto?.trim() || null,
+          p.texto ?? null,
+        ];
+        type Linha = Parameters<typeof paraRascunho>[0];
+        const l = id
+          ? await c.query<Linha>(
+              `update rascunhos_de_email set canal_id = $2, conversa_id = $3, modo = $4, mensagem_id = $5, para = $6,
+                      cc = $7, assunto = $8, texto = $9, atualizado_em = now()
+                where id = $10 and empresa_id = empresa_ativa() and pessoa_id = $1
+                returning ${COLUNAS_DO_RASCUNHO}`,
+              [...valores, id],
+            )
+          : await c.query<Linha>(
+              `insert into rascunhos_de_email (empresa_id, pessoa_id, canal_id, conversa_id, modo, mensagem_id, para, cc,
+                                              assunto, texto)
+               values (empresa_ativa(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
+               on conflict (pessoa_id, conversa_id) where conversa_id is not null do update set
+                 modo = excluded.modo, mensagem_id = excluded.mensagem_id, para = excluded.para, cc = excluded.cc,
+                 assunto = excluded.assunto, texto = excluded.texto, atualizado_em = now()
+               returning ${COLUNAS_DO_RASCUNHO}`,
+              valores,
+            );
+        return l.rows[0] ? paraRascunho(l.rows[0]) : null;
+      });
+      if (!rascunho)
+        return resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Rascunho não encontrado." });
+      return resposta.code(id ? 200 : 201).send({ rascunho });
+    } catch (erro) {
+      if (erro instanceof RecusaDasConversas)
+        return resposta.code(400).send({ code: "RASCUNHO_RECUSADO", message: erro.message });
+      throw erro;
+    }
+  };
+  app.post("/email/rascunhos", { preHandler: verificador.exigir("conversas", "criar") }, (pedido, resposta) =>
+    guardarRascunho(pedido, resposta, null),
+  );
+  app.put(
+    "/email/rascunhos/:id",
+    { preHandler: verificador.exigir("conversas", "criar") },
+    (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      if (!UUID.test(id))
+        return resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Rascunho não encontrado." });
+      return guardarRascunho(pedido, resposta, id);
+    },
+  );
+  app.delete(
+    "/email/rascunhos/:id",
+    { preHandler: verificador.exigir("conversas", "criar") },
+    async (pedido, resposta) => {
+      const { id } = pedido.params as { id: string };
+      const { sessao } = acessoDo(pedido);
+      const apagou = UUID.test(id)
+        ? await naEmpresa(pedido, (c) =>
+            c
+              .query(
+                "delete from rascunhos_de_email where id = $1 and empresa_id = empresa_ativa() and pessoa_id = $2",
+                [id, sessao.pessoa.id],
+              )
+              .then((x) => (x.rowCount ?? 0) > 0),
+          )
+        : false;
+      if (!apagou)
+        return resposta.code(404).send({ code: "NAO_ENCONTRADO", message: "Rascunho não encontrado." });
+      return { ok: true };
     },
   );
 }

@@ -33,7 +33,7 @@ const SEM_CONEXAO = "Sem conexão com o Mago OS. Confira a internet e tente de n
 const PADRAO = "Não foi possível concluir agora. Tente de novo em instantes.";
 
 export async function pedir<T>(
-  metodo: "GET" | "POST" | "DELETE",
+  metodo: "GET" | "POST" | "PUT" | "DELETE",
   caminho: string,
   corpo?: unknown,
 ): Promise<Resposta<T>> {

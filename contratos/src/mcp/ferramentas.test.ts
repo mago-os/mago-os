@@ -37,7 +37,7 @@ const ASSINATURAS: Record<string, string> = {
   ligar_contato: "be8ebcd543a4477e",
   // M9-06: o motivo de passagem lead_qualificado (conversas) e a nota do lead (negócios) mudaram as saídas.
   // M9-07: a conversa ganhou agenteAtual (quem atende: o agente geral ou um especialista).
-  listar_conversas: "ffa38f8197bb9ea6",
+  listar_conversas: "6d5cfc4d9c38153b",
   // M8-11: a mensagem ganhou "pelaApi" (decisão 0060).
   ver_conversa: "b964d89d45333546",
   mandar_mensagem_ao_contato: "f0a56f23652e693c",
@@ -47,6 +47,7 @@ const ASSINATURAS: Record<string, string> = {
   // M9-05: mídias comerciais (decisão 0073).
   listar_midias: "f59a8d653884d80d",
   enviar_midia: "f6689b44e11c9975",
+  escrever_email: "0d5a579e732c7c5e",
   // M9-04: funis e negócios (decisão 0072).
   listar_negocios: "160c94eb75fdb721",
   ver_negocio: "45aa1690e080f8c1",
@@ -162,6 +163,7 @@ describe("ferramentas do MCP", () => {
       "listar_conversas",
       "ver_conversa",
       "mandar_mensagem_ao_contato",
+      "escrever_email",
       "escrever_nota_na_conversa",
       "atribuir_conversa",
       "resolver_conversa",

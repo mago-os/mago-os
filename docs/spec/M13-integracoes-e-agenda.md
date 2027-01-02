@@ -146,9 +146,9 @@ Precisa da aprovação do Sandro (segurança e Política de Privacidade).
 - [x] Endereços que caem na mesma caixa (apelidos) são separados pelo endereço para o qual o cliente escreveu
 - [x] Opção do canal **"só a área do canal e o administrador"**, para o financeiro@. Hoje, os gestores veem as conversas de
   todas as áreas (decisão 0051)
-- [ ] **Visão "E-mails"** na tela Conversas, só com as caixas da equipe: as caixas à esquerda com quantos esperam resposta; a
+- [x] **Visão "E-mails"** na tela Conversas, só com as caixas da equipe: as caixas à esquerda com quantos esperam resposta; a
   lista com remetente, assunto, começo do texto, hora e responsável; a troca inteira ao abrir, com anexos e a sugestão do agente
-- [ ] Escrever um novo, responder, responder a todos, encaminhar, guardar rascunho, passar para um colega, resolver e buscar
+- [x] Escrever um novo, responder, responder a todos, encaminhar, guardar rascunho, passar para um colega, resolver e buscar
   por pessoa, assunto ou texto. Assinatura por caixa
 - [x] O agente começa só sugerindo, e uma pessoa envia. O administrador pode liberar o envio sozinho
 - [x] Propaganda, resposta automática e aviso de sistema não abrem conversa nem chamam a IA. Anexos passam pelo antivírus

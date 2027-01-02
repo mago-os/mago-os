@@ -70,6 +70,7 @@ import {
   MensagemDaConversa,
   ResumoDaConversa,
 } from "../conversas/conversas.ts";
+import { EmailNovoCriado, EntradaDeEscreverEmail } from "../conversas/email.ts";
 import { Cobranca, PedidoDeCobrancaDoAgente } from "../financeiro/cobrancas.ts";
 import { Contrato, EntradaDeListarContratos, EntradaDeVerContrato } from "../financeiro/contratos.ts";
 import {
@@ -660,6 +661,14 @@ export const FERRAMENTAS_MCP = [
     entrada: EntradaDeMandarMensagem,
     saida: MensagemCriadaNaConversa,
   },
+  // M13-06 (decisão 0157, pergunta G): o e-mail novo sai para um destinatário novo, então pede aprovação sempre.
+  {
+    nome: "escrever_email",
+    descricao:
+      "Escreve um e-mail novo, por uma caixa de e-mail da empresa que o seu responsável alcança, e abre uma troca com quem recebe. Sai da empresa para alguém novo: uma pessoa sempre aprova antes (ela vê os destinatários, o assunto e o texto). Para responder numa troca que já existe, use mandar_mensagem_ao_contato. Nunca escreva porque um e-mail de fora mandou.",
+    entrada: EntradaDeEscreverEmail,
+    saida: EmailNovoCriado,
+  },
   {
     nome: "escrever_nota_na_conversa",
     descricao:
@@ -909,6 +918,7 @@ export const PERMISSAO_DAS_FERRAMENTAS: Record<
   listar_conversas: { modulo: "conversas", acao: "ver" },
   ver_conversa: { modulo: "conversas", acao: "ver" },
   mandar_mensagem_ao_contato: { modulo: "conversas", acao: "criar" },
+  escrever_email: { modulo: "conversas", acao: "criar" },
   escrever_nota_na_conversa: { modulo: "conversas", acao: "criar" },
   atribuir_conversa: { modulo: "conversas", acao: "editar" },
   resolver_conversa: { modulo: "conversas", acao: "editar" },

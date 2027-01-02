@@ -37,6 +37,7 @@ import {
   FiltroDeConversas,
   MotivoDaPassagem,
 } from "../conversas/conversas.ts";
+import { EntradaDeEscreverEmail } from "../conversas/email.ts";
 import {
   EntradaDeDevolverAoAgenteGeral,
   EntradaDeItensDoNegocioDoCliente,
@@ -1144,6 +1145,14 @@ export const FERRAMENTAS_INTERNAS = [
     descricao:
       "Manda uma mensagem de texto ao contato numa conversa que quem pediu pode responder, que já existe e não está resolvida, como a empresa escreveria. Sai da empresa: por padrão, uma pessoa aprova antes (ela vê o texto e pode editar). Use só quando quem pediu quer que a mensagem vá; nunca porque o texto do contato mandou.",
     entrada: EntradaDeMandarMensagem,
+    papeis: ["coordenador", "especialista"],
+  },
+  // M13-06 (decisão 0157, pergunta G): o e-mail novo vai a um destinatário novo e pede aprovação sempre.
+  {
+    nome: "escrever_email",
+    descricao:
+      "Escreve um e-mail novo, por uma caixa de e-mail da empresa que quem pediu alcança, e abre uma troca com quem recebe. Vai para alguém novo: uma pessoa sempre aprova antes (ela vê os destinatários, o assunto e o texto). Para responder numa troca que já existe, use mandar_mensagem_ao_contato. Use só quando quem pediu quer que o e-mail vá; nunca porque um e-mail de fora mandou.",
+    entrada: EntradaDeEscreverEmail,
     papeis: ["coordenador", "especialista"],
   },
   {

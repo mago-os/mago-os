@@ -436,7 +436,8 @@ function fontesDaFerramenta(
     case "procurar_na_central":
     case "sugerir_artigo":
       return null;
-    // As ações (M8-11) só devolvem ids e a própria conversa (sem mensagens).
+    // As ações (M8-11) só devolvem ids e a própria conversa (sem mensagens). O e-mail novo (M13-06), só ids.
+    case "escrever_email":
     case "mandar_mensagem_ao_contato":
     case "escrever_nota_na_conversa":
     case "atribuir_conversa":
@@ -2114,7 +2115,8 @@ async function executarSemMarca(
     case "escrever_nota_na_conversa":
     case "atribuir_conversa":
     case "resolver_conversa":
-    case "enviar_midia": {
+    case "enviar_midia":
+    case "escrever_email": {
       if (!eFerramentaDeConversas(nome)) throw new RecusaDaFerramenta("Ferramenta desconhecida.");
       // Mídia comercial (M9-05): também quem vê vendas (quem pediu e o responsável), como em listar_midias.
       if (

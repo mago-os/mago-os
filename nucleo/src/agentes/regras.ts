@@ -22,6 +22,7 @@ import {
   padraoDaAcao,
   type RegraDeAgente,
   type SituacaoDaAprovacao,
+  sempreComAprovacao,
 } from "@mago-os/contratos";
 import type pg from "pg";
 import { criarAviso } from "../avisos/index.ts";
@@ -75,6 +76,8 @@ export async function avaliarAcao(
   const modo = await modoDaAcao(c, agente, acao);
   if (modo === "bloqueado") return "bloqueado";
   if (modo === "pede_aprovacao") return "aprovacao";
+  // M13-06: o que sempre pede aprovação (o e-mail a um destinatário novo) não executa sozinho, nem liberado.
+  if (sempreComAprovacao(acao)) return "aprovacao";
   // executa_nas_dele: sem tarefa na entrada (ex.: criar), executa; com tarefa, só se for do agente.
   const tarefaId = typeof entrada.tarefaId === "string" ? entrada.tarefaId : null;
   if (modo === "executa_nas_dele" && tarefaId && !(await tarefaEhDoAgente(c, agente.id, tarefaId)))
@@ -134,6 +137,8 @@ export async function mudarRegras(
     const para = m.modo ?? atual.padrao;
     if (!atual.mudaDados && (para === "pede_aprovacao" || para === "executa_nas_dele"))
       return { problema: `${atual.nome} só lê: fica em executa ou bloqueado.` };
+    if (sempreComAprovacao(m.acao) && para !== "pede_aprovacao" && para !== "bloqueado")
+      return { problema: `${atual.nome} sempre pede aprovação: fica em pede aprovação ou bloqueado.` };
     if (!quem.administrador && !maisRestrito(atual.modo, para))
       return { problema: "O responsável pelo agente só pode deixar as regras mais restritas." };
     if (para === atual.modo) continue;
@@ -237,6 +242,13 @@ export async function resumoDaAcao(
         )
       : null;
     frase = `${acao === "ligar_rotina" ? "Ligar" : "Desligar"} a rotina “${(r?.rows[0]?.nome ?? "?").slice(0, 120)}”`;
+  } else if (acao === "escrever_email") {
+    // M13-06: os destinatários, o assunto e o começo do texto exatos que a pessoa aprova.
+    const lista = (x: unknown) =>
+      Array.isArray(x) ? x.filter((e): e is string => typeof e === "string").slice(0, 10) : [];
+    const para = lista(p.para);
+    const cc = lista(p.cc);
+    frase = `Mandar um e-mail novo a ${para.join(", ").slice(0, 200) || "?"}${cc.length > 0 ? `, com cópia a ${cc.join(", ").slice(0, 160)}` : ""}, com o assunto “${String(p.assunto ?? "").slice(0, 120)}”: “${String(p.texto ?? "").slice(0, 160)}”`;
   } else if (
     acao === "mandar_mensagem_ao_contato" ||
     acao === "escrever_nota_na_conversa" ||

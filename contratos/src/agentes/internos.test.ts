@@ -52,7 +52,7 @@ const ASSINATURAS: Record<string, string> = {
   criar_contato: "fa413593e756d9cc",
   atualizar_contato: "300ecbcc93ffd63c",
   ligar_contato: "3660cd46aa7a69a0",
-  listar_conversas: "7aefabfa5a5f22a7",
+  listar_conversas: "d74462624c47f2bd",
   ver_ficha_do_cliente: "86ab10a5ea80c4ac",
   completar_cliente: "0209be05422281d1",
   criar_tarefa_para_a_equipe: "414f4dc5d0bb9580", // 08/12/2026: prazo e responsável automático
@@ -79,6 +79,7 @@ const ASSINATURAS: Record<string, string> = {
   // M9-05: mídias comerciais (decisão 0073).
   listar_midias: "694dba9afc4d48b7",
   enviar_midia: "05cccc3fd5dd0d51",
+  escrever_email: "d430687c5be50fc7",
   enviar_midia_ao_cliente: "525aea06e62ebc0f",
   // M9-04: funis e negócios (decisão 0072).
   listar_negocios: "f12fddc2693ef5be",
