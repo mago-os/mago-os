@@ -842,7 +842,9 @@ export function App() {
           <ContarConversas aoContar={setEsperandoAEquipe} />
         )}
         {temEmpresaAtiva && !plataformaAberta && pode("agentes", "excluir") && <AvisoDaParada />}
-        <Fragment key={versao}>{conteudo}</Fragment>
+        <div className="min-h-0 flex-1">
+          <Fragment key={versao}>{conteudo}</Fragment>
+        </div>
         {temEmpresaAtiva && !plataformaAberta && <CaixaDaConversaFalada caminho={caminho} />}
       </Casca>
     </ProvedorDaConversaFalada>

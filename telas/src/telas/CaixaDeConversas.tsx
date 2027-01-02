@@ -2332,9 +2332,9 @@ export function CaixaDeConversas({
   );
   if (temEmail && visaoDeEmails && caixas)
     return (
-      <div className="flex h-full min-h-0 flex-col">
+      <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
         {trocar}
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 min-w-0">
           <VisaoDeEmails euId={euId} caixas={caixas} aoMudarCaixas={recarregarCaixas} versao={versao} />
         </div>
       </div>
@@ -2382,9 +2382,11 @@ export function CaixaDeConversas({
   );
   if (!trocar) return principal;
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // Com a troca de visão em cima, a grade reparte a altura: a troca no tamanho dela e a tela no resto, sem passar da
+    // janela (a caixa de escrever continua à vista).
+    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
       {trocar}
-      <div className="min-h-0 flex-1">{principal}</div>
+      <div className="min-h-0 min-w-0">{principal}</div>
     </div>
   );
 }

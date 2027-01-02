@@ -357,7 +357,9 @@ export function Casca(props: PropsDaCasca) {
             ))}
           </nav>
         )}
-        <div className={cn("flex-1", props.telaCheia && "min-h-0")}>{props.children}</div>
+        {/* Na tela cheia, os avisos de cima (como o de acesso novo) ficam no tamanho deles e a tela fica com o resto da
+            altura, sem empurrar a parte de baixo para fora da janela. */}
+        <div className={cn("flex-1", props.telaCheia && "flex min-h-0 flex-col")}>{props.children}</div>
       </div>
 
       {/* Menu de baixo (celular), ao alcance do polegar, com o mago no centro (fora da Mago Plataforma) */}
